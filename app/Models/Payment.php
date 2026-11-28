@@ -81,6 +81,11 @@ class Payment extends Model
         return $this->belongsTo(Order::class);
     }
 
+    public function terminal(): BelongsTo
+    {
+        return $this->belongsTo(PaymentTerminal::class, 'payment_terminal_id');
+    }
+
     public function refunds(): HasMany
     {
         return $this->hasMany(PaymentRefund::class);

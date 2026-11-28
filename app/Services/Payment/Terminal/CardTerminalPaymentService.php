@@ -1,0 +1,157 @@
+<?php
+
+namespace App\Services\Payment\Terminal;
+
+use App\Contracts\CardTerminalGatewayInterface;
+use App\DTOs\CardPaymentDetails;
+use App\Exceptions\ConnectTefException;
+use App\Exceptions\PdvPaymentException;
+use App\Models\Order;
+use App\Models\Payment;
+use App\Models\PaymentTerminal;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+
+/**
+ * Fase A da cobrança na maquininha integrada: grava a cobrança (Payment pendente, com referência
+ * nova) e pede ao ConnectTEF. A resposta 202 só diz que o pedido foi aceito; o resultado final chega
+ * pelo webhook (ProcessCardTerminalEvent). Nunca finaliza a venda aqui.
+ */
+class CardTerminalPaymentService
+{
+    public function __construct(private readonly CardTerminalGatewayInterface $gateway) {}
+
+    /**
+     * Abre uma nova cobrança para o pedido. Cada tentativa tem referência nova (UUID), por isso uma
+     * recusa ou falha antiga não bloqueia a próxima.
+     *
+     * @throws PdvPaymentException
+     */
+    public function start(Order $order, PaymentTerminal $terminal, CardPaymentDetails $details, float $amount): Payment
+    {
+        if (! $terminal->external_terminal_id || $terminal->status !== PaymentTerminal::STATUS_ACTIVE) {
+            throw new PdvPaymentException('A maquininha selecionada não está ativa. Vincule uma maquininha em Configurações.');
+        }
+
+        $payment = DB::transaction(function () use ($order, $terminal, $details, $amount) {
+            return Payment::query()->create([
+                'order_id' => $order->id,
+                'payment_gateway' => 'connecttef',
+                'amount' => round($amount, 2),
+                'pix_fee' => 0.0,
+                'status' => 'pending',
+                'payment_token' => hash('sha256', 'terminal'.$order->id.now()->timestamp.Str::random(8)),
+                'integration_type' => 'integrated',
+                'payment_terminal_id' => $terminal->id,
+                'terminal_charge_id' => (string) Str::uuid(),
+                'terminal_status' => 'sending',
+                'terminal_requested_at' => now(),
+            ] + $details->toPaymentAttributes());
+        });
+
+        return $this->send($payment, $terminal, $details);
+    }
+
+    /**
+     * Envia a cobrança à maquininha. Em timeout ou erro de conexão tenta uma vez com a MESMA
+     * referência: 409 REFERENCIA_DUPLICADA significa que a primeira chegou.
+     */
+    private function send(Payment $payment, PaymentTerminal $terminal, CardPaymentDetails $details): Payment
+    {
+        $payload = $this->payload($payment, $terminal, $details);
+
+        for ($attempt = 1; $attempt <= 2; $attempt++) {
+            try {
+                $ack = $this->gateway->requestPayment($payload);
+
+                $payment->update([
+                    'terminal_status' => $this->ackStatus($ack),
+                    'terminal_requested_at' => now(),
+                ]);
+
+                return $payment->refresh();
+            } catch (ConnectTefException $e) {
+                if ($e->codigo === 'REFERENCIA_DUPLICADA') {
+                    $payment->update(['terminal_status' => 'sent']);
+
+                    return $payment->refresh();
+                }
+
+                if ($e->retryable && $attempt === 1) {
+                    continue;
+                }
+
+                $this->failSend($payment, $terminal, $e);
+
+                return $payment->refresh();
+            }
+        }
+
+        return $payment->refresh();
+    }
+
+    /** @return array<string, mixed> */
+    private function payload(Payment $payment, PaymentTerminal $terminal, CardPaymentDetails $details): array
+    {
+        $isCredit = $details->type === CardPaymentDetails::TYPE_CREDIT;
+
+        $payload = [
+            'referencia' => $payment->terminal_charge_id,
+            'documentoCliente' => $terminal->customer?->document,
+            'smartposId' => $terminal->external_terminal_id,
+            'valorCentavos' => (int) round(((float) $payment->amount) * 100),
+            'formaPagamento' => $isCredit ? 'credito' : 'debito',
+            'parcelas' => $isCredit ? $details->installments : 1,
+            'modoExecucao' => 'imediato',
+            'opcoes' => ['permitirMultiplasFormasPagamento' => false],
+        ];
+
+        if ($isCredit && $details->installments > 1) {
+            // Quem recebe o parcelamento (loja ou administradora) é decisão da empresa; padrão da config.
+            $payload['parcelamento'] = (string) config('connecttef.default_installment_mode', 'estabelecimento');
+        }
+
+        return $payload;
+    }
+
+    /** @param  array<string, mixed>  $ack */
+    private function ackStatus(array $ack): string
+    {
+        $targetStatus = (string) ($ack['targets'][0]['status'] ?? '');
+
+        return str_contains(mb_strtolower($targetStatus), 'fila') ? 'queued' : 'sent';
+    }
+
+    private function failSend(Payment $payment, PaymentTerminal $terminal, ConnectTefException $e): void
+    {
+        $message = match ($e->codigo) {
+            'SMARTPOS_NAO_ENCONTRADO' => 'Maquininha desvinculada no ConnectTEF. Refaça o vínculo em Configurações.',
+            'SMARTPOS_INDISPONIVEL' => 'Maquininha indisponível no momento.',
+            'CLIENTE_NAO_AUTORIZADO', 'API_KEY_INVALIDA', 'API_KEY_NAO_INFORMADA' => 'Integração com a maquininha indisponível. Avise o suporte.',
+            default => $e->retryable
+                ? 'A maquininha não respondeu. Tente de novo ou registre manualmente.'
+                : 'O ConnectTEF recusou o envio ('.$e->codigo.').',
+        };
+
+        $payment->update([
+            'status' => 'failed',
+            'terminal_status' => 'send_failed',
+            'terminal_message' => $message,
+            'terminal_resolved_at' => now(),
+        ]);
+
+        if ($e->codigo === 'SMARTPOS_NAO_ENCONTRADO') {
+            // Maquininha trocada ou removida no ConnectTEF: sai do PDV até refazer o vínculo.
+            $terminal->update(['status' => PaymentTerminal::STATUS_INACTIVE]);
+        }
+
+        Log::channel('payments')->warning('Cobrança na maquininha não enviada', [
+            'payment_id' => $payment->id,
+            'order_id' => $payment->order_id,
+            'terminal_id' => $terminal->id,
+            'code' => $e->codigo,
+            'retryable' => $e->retryable,
+        ]);
+    }
+}

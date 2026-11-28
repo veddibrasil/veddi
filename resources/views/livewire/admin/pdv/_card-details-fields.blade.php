@@ -1,6 +1,7 @@
 {{-- Dados do cartão registrados na maquininha. $model = caminho do array no Livewire (ex.: cardDetails ou splitPayments.0.card). --}}
 @php
-    $mode = $this->cardDetailsMode;
+    // Maquininha integrada: a máquina devolve NSU e autorização, então o PDV só pede tipo e parcelas.
+    $mode = ! empty($basic) ? \App\DTOs\CardPaymentDetails::MODE_BASIC : $this->cardDetailsMode;
     $isDebit = ($card['type'] ?? 'credit') === 'debit';
     $brands = \App\DTOs\CardPaymentDetails::BRANDS;
     $maxInstallments = \App\DTOs\CardPaymentDetails::MAX_INSTALLMENTS;

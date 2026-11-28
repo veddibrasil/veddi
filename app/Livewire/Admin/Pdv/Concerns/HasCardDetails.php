@@ -4,7 +4,9 @@ namespace App\Livewire\Admin\Pdv\Concerns;
 
 use App\DTOs\CardPaymentDetails;
 use App\Models\Payment;
+use App\Models\PaymentTerminal;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 
 /**
  * Dados de conciliação do cartão no PDV (tipo, parcelas, bandeira, NSU, autorização) para a
@@ -17,6 +19,67 @@ trait HasCardDetails
 {
     /** @var array{type: string, installments: int|string, brand: string, auth_code: string, nsu: string} */
     public array $cardDetails = [];
+
+    /** 'integrated' = cobra na maquininha do ConnectTEF; 'manual' = só registra o que a máquina já cobrou. */
+    public string $cardChannel = 'integrated';
+
+    public ?int $cardTerminalId = null;
+
+    /** Pedido aguardando a maquininha (fase A) e a cobrança atual dele. */
+    #[Locked]
+    public ?int $terminalOrderId = null;
+
+    #[Locked]
+    public ?int $terminalPaymentId = null;
+
+    /** Maquininhas integradas ativas que a filial pode usar. Vazio = módulo sem maquininha vinculada. */
+    #[Computed]
+    public function integratedTerminals(): \Illuminate\Support\Collection
+    {
+        $company = app()->bound('current.company') ? app('current.company') : null;
+
+        if (! $company || ! $company->card_terminal_module_enabled) {
+            return collect();
+        }
+
+        return PaymentTerminal::query()
+            ->licensed()
+            ->where('status', PaymentTerminal::STATUS_ACTIVE)
+            ->whereNotNull('external_terminal_id')
+            ->where(fn ($query) => $query->whereNull('branch_id')->orWhere('branch_id', $this->selectedBranchId))
+            ->orderBy('name')
+            ->get();
+    }
+
+    /** Maquininha escolhida no PDV (ou a primeira ativa). */
+    public function selectedIntegratedTerminal(): ?PaymentTerminal
+    {
+        $terminals = $this->integratedTerminals;
+
+        return $terminals->firstWhere('id', $this->cardTerminalId) ?? $terminals->first();
+    }
+
+    /**
+     * Só a venda direta (Terminal) cobra na maquininha integrada. A comanda continua no registro
+     * manual até ter o próprio fluxo de cobrança, para não pular a validação do cartão.
+     */
+    public function supportsIntegratedCharge(): bool
+    {
+        return false;
+    }
+
+    /** Venda à vista no cartão que será cobrada na maquininha integrada (não dividida). */
+    public function isIntegratedCardCharge(): bool
+    {
+        return $this->supportsIntegratedCharge()
+            && ! $this->isSplitPayment
+            && $this->paymentMethod === 'credit_card'
+            && $this->cardChannel === 'integrated'
+            && ! $this->isScheduled
+            && ! ($this->deliveryType === 'entrega' && $this->deliveryPaymentStatus === 'on_delivery')
+            && ! ($this->deliveryType === 'retirar' && $this->pickupPaymentStatus === 'on_pickup')
+            && $this->selectedIntegratedTerminal() !== null;
+    }
 
     #[Computed]
     public function cardDetailsMode(): string
@@ -33,7 +96,8 @@ trait HasCardDetails
      */
     private function cardPaymentsError(): ?string
     {
-        $mode = $this->cardDetailsMode;
+        // Na maquininha integrada a máquina cobra e devolve NSU/autorização: o PDV só informa tipo e parcelas.
+        $mode = $this->isIntegratedCardCharge() ? CardPaymentDetails::MODE_BASIC : $this->cardDetailsMode;
 
         if ($this->isSplitPayment) {
             foreach ($this->splitPayments as $part) {
@@ -93,5 +157,7 @@ trait HasCardDetails
     private function resetCardDetails(): void
     {
         $this->cardDetails = CardPaymentDetails::defaultInput();
+        $this->cardChannel = $this->integratedTerminals->isNotEmpty() ? 'integrated' : 'manual';
+        $this->cardTerminalId = null;
     }
 }

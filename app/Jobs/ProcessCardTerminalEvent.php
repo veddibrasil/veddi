@@ -2,11 +2,13 @@
 
 namespace App\Jobs;
 
+use App\Events\NewOrderPlaced;
 use App\Events\OrderStatusUpdated;
 use App\Exceptions\CardTerminalEventRejected;
 use App\Models\CardTerminalEvent;
 use App\Services\Payment\Terminal\CardTerminalLinkService;
 use App\Services\Payment\Terminal\CardTerminalPaymentResolver;
+use App\Services\Payment\Terminal\CardTerminalRefundResolver;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -31,7 +33,7 @@ class ProcessCardTerminalEvent implements ShouldQueue
 
     public function __construct(public readonly int $eventId) {}
 
-    public function handle(CardTerminalLinkService $links, CardTerminalPaymentResolver $payments): void
+    public function handle(CardTerminalLinkService $links, CardTerminalPaymentResolver $payments, CardTerminalRefundResolver $refunds): void
     {
         $event = CardTerminalEvent::query()->find($this->eventId);
 
@@ -48,13 +50,15 @@ class ProcessCardTerminalEvent implements ShouldQueue
                 'smartpos.identificado' => $links->completeIdentification($dados),
                 'pagamento.aprovado' => $paidOrder = $payments->approved($dados),
                 'pagamento.recusado' => $payments->declined($dados),
-                // Estorno pela maquininha entra na fase 7 do plano: fica pendente, sem marcar processado.
-                'estorno.aprovado', 'estorno.falhou' => throw new CardTerminalEventRejected('Estorno pela maquininha ainda não é tratado.'),
+                'estorno.aprovado' => $refunds->approved($dados),
+                'estorno.falhou' => $refunds->failed($dados),
                 default => Log::channel('payments')->info('Evento ConnectTEF sem tratamento', ['type' => $event->type]),
             };
 
             if ($paidOrder) {
+                // Cozinha e status só depois da aprovação: mesmo se a tela do PDV já foi fechada.
                 $this->afterCommit(fn () => OrderStatusUpdated::dispatch($paidOrder));
+                $this->afterCommit(fn () => NewOrderPlaced::dispatch($paidOrder->load('customer')));
             }
 
             $event->update(['processed_at' => now(), 'error' => null]);
@@ -62,6 +66,7 @@ class ProcessCardTerminalEvent implements ShouldQueue
             // Regra de negócio: não retenta, deixa o motivo registrado para análise.
             $event->update(['error' => Str::limit($e->getMessage(), 500)]);
 
+            // Sem estorno ou cobrança correspondente ainda: fica sem processed_at para reprocessar depois.
             if (! in_array($event->type, ['estorno.aprovado', 'estorno.falhou'], true)) {
                 $event->update(['processed_at' => now()]);
             }

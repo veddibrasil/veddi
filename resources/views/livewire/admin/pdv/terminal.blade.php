@@ -871,6 +871,10 @@
                 @include('livewire.admin.pdv._payment-modal')
             @endif
 
+            @if ($step === 'awaiting_terminal')
+                @include('livewire.admin.pdv._awaiting-terminal')
+            @endif
+
         </div>
         {{-- fim 3 colunas --}}
     @endif

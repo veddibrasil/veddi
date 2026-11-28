@@ -201,6 +201,7 @@ class RefundService implements RefundServiceInterface
         return match ($gateway) {
             'vindi' => app(VindiRefundGateway::class),
             'asaas' => app(AsaasRefundGateway::class),
+            'connecttef' => app(ConnectTefRefundGateway::class),
             default => app(OfflineRefundGateway::class),
         };
     }

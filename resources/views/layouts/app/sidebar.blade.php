@@ -304,6 +304,11 @@
                                 </flux:sidebar.item>
                             @endif
                             @endif
+                            @if ($company->card_terminal_module_enabled && $user?->isCompanyAdmin($company))
+                                <flux:sidebar.item icon="credit-card" :href="route('admin.settings.card-terminals')" :current="request()->routeIs('admin.settings.card-terminals')" wire:navigate>
+                                    Maquininhas
+                                </flux:sidebar.item>
+                            @endif
                             {{-- A rota é só de company_admin (route middleware): quem tem company.settings por papel customizado levaria 403. --}}
                            
                         </flux:sidebar.group>

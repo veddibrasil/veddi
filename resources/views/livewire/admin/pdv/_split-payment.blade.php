@@ -24,8 +24,40 @@
         </flux:radio.group>
 
         @if ($paymentMethod === 'credit_card')
-            <div class="pt-3">
-                @include('livewire.admin.pdv._card-details-fields', ['model' => 'cardDetails', 'card' => $cardDetails])
+            <div class="pt-3 space-y-3">
+                @if ($this->supportsIntegratedCharge() && $this->integratedTerminals->isNotEmpty())
+                    <flux:radio.group wire:model.live="cardChannel" variant="segmented" class="w-full" aria-label="Como cobrar o cartão">
+                        <flux:radio value="integrated" label="Maquininha integrada" />
+                        <flux:radio value="manual" label="Registrar manualmente" />
+                    </flux:radio.group>
+
+                    @if ($cardChannel === 'integrated')
+                        @if ($this->integratedTerminals->count() > 1)
+                            <flux:select wire:model.live="cardTerminalId" size="sm" aria-label="Maquininha">
+                                @foreach ($this->integratedTerminals as $terminal)
+                                    <flux:select.option :value="$terminal->id">{{ $terminal->name }}</flux:select.option>
+                                @endforeach
+                            </flux:select>
+                        @endif
+                        <p class="text-xs text-neutral-500 dark:text-neutral-400">
+                            O valor vai direto para a maquininha. O pedido fecha quando ela aprovar a cobrança.
+                        </p>
+                    @endif
+                @endif
+
+                @php $failedCharge = $terminalOrderId ? $this->terminalCharge : null; @endphp
+                @if ($failedCharge && $failedCharge->terminal_status === 'send_failed')
+                    <div class="flex flex-wrap gap-2">
+                        <flux:button size="sm" variant="primary" wire:click="processOrder">Tentar na maquininha</flux:button>
+                        <flux:button size="sm" wire:click="registerTerminalChargeManually">Registrar manualmente</flux:button>
+                    </div>
+                @endif
+
+                @include('livewire.admin.pdv._card-details-fields', [
+                    'model' => 'cardDetails',
+                    'card' => $cardDetails,
+                    'basic' => $cardChannel === 'integrated' && $this->isIntegratedCardCharge(),
+                ])
             </div>
         @endif
 

@@ -16,6 +16,7 @@ trait HasPaymentFlow
     use HasAutoPrint;
     use HasCheckoutFiscalNote;
     use HasPaymentSettlement;
+    use HasTerminalCharge;
 
     // Guarda contra double-submit: se duas chamadas a processOrder() caírem na mesma
     // requisição (ex.: F10 e clique no botão disparados no mesmo tick, que o Livewire
@@ -81,6 +82,13 @@ trait HasPaymentFlow
 
     private function doProcessOrder(): void
     {
+        // Cobrança já aberta na maquininha: não cria outro pedido, só tenta a cobrança de novo.
+        if ($this->terminalOrderId) {
+            $this->retryIntegratedCharge();
+
+            return;
+        }
+
         if ($error = $this->paymentAvailabilityError()) {
             $this->addError('order', $error);
 
@@ -251,6 +259,14 @@ trait HasPaymentFlow
             return;
         }
 
+        // Maquininha integrada: o pedido fica aguardando o resultado da máquina (webhook). Cozinha e
+        // cupom saem só depois da aprovação, e o carrinho segue na tela até lá.
+        if ($this->isIntegratedCardCharge()) {
+            $this->beginIntegratedCharge($order);
+
+            return;
+        }
+
         // Fora da transação: pedido nasce 'paid' aqui (à vista/cartão/pix no PDV, quando não
         // agendado) e nunca passa por outra transição depois — sem isso os listeners de status
         // (WhatsApp, e-mail) nunca disparam. Se agendado, status é 'scheduled'.
@@ -284,6 +300,7 @@ trait HasPaymentFlow
     private function checkoutSettlesNow(): bool
     {
         return ($this->isSplitPayment || in_array($this->paymentMethod, ['cash', 'credit_card', 'pix', BranchPaymentMethods::STAFF]))
+            && ! $this->isIntegratedCardCharge()
             && ! ($this->deliveryType === 'entrega' && $this->deliveryPaymentStatus === 'on_delivery')
             && ! ($this->deliveryType === 'retirar' && $this->pickupPaymentStatus === 'on_pickup');
     }

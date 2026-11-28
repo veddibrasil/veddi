@@ -52,4 +52,10 @@ class ConnectTefGateway implements CardTerminalGatewayInterface
     {
         return $this->client->post('/v1/payments', $payload);
     }
+
+    /** @param  array<string, mixed>  $payload */
+    public function refund(array $payload): array
+    {
+        return $this->client->post('/v1/refunds', $payload);
+    }
 }

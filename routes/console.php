@@ -29,6 +29,9 @@ Artisan::command('inspire', function () {
 // Bloqueia empresas inadimplentes após 3 dias úteis do vencimento
 Schedule::command('companies:block-overdue')->dailyAt('08:00');
 
+// Maquininha integrada: cobrança sem retorno do ConnectTEF vira revisão (não cancela sozinho).
+Schedule::job(new \App\Jobs\FlagStaleCardTerminalPaymentsJob)->everyFiveMinutes()->withoutOverlapping();
+
 // Avisa restaurantes com integração iFood sem autorização ou sem consultar o iFood (pedidos não chegam)
 Schedule::command('ifood:check-connections')
     ->name('ifood-check-connections')

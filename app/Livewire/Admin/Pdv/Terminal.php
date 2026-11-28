@@ -295,6 +295,12 @@ class Terminal extends Component
         $this->changeAmount = 0.0;
     }
 
+    /** Venda direta cobra na maquininha integrada quando houver uma vinculada (ver HasCardDetails). */
+    public function supportsIntegratedCharge(): bool
+    {
+        return true;
+    }
+
     private function resetCartForNextOrder(): void
     {
         $this->cart = [];
