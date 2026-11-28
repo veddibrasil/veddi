@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Pdv\Concerns;
 
+use App\DTOs\CardPaymentDetails;
 use App\Exceptions\InsufficientStockException;
 use App\Exceptions\PdvPaymentException;
 use App\Models\Order;
@@ -18,6 +19,8 @@ use Illuminate\Support\Facades\Log;
  */
 trait HasPaymentSettlement
 {
+    use HasCardDetails;
+
     /**
      * Valor do campo "Valor recebido" no instante do clique/F10. O campo sincroniza com debounce
      * (`wire:model.live`); confirmar antes do debounce vencer deixaria o servidor com o valor antigo.
@@ -53,7 +56,7 @@ trait HasPaymentSettlement
 
         match ($this->paymentMethod) {
             'cash' => $this->settleCashPayment($order),
-            'credit_card' => app(PaymentOrchestrator::class)->processCardMachine($order),
+            'credit_card' => app(PaymentOrchestrator::class)->processCardMachine($order, null, CardPaymentDetails::fromInput($this->cardDetails)),
             'pix' => app(PaymentOrchestrator::class)->processPixManual($order),
             'staff' => app(PaymentOrchestrator::class)->processStaffAccount($order),
             default => null,

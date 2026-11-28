@@ -29,6 +29,12 @@ class Payment extends Model
         'platform_fee',
         'company_net_amount',
         'installments',
+        // Dados de conciliação da venda de cartão no PDV (CardPaymentDetails::toPaymentAttributes()).
+        'card_type',
+        'card_brand',
+        'card_auth_code',
+        'acquirer_transaction_id',
+        'integration_type',
         'anticipation_days',
         'status',
         'paid_at',

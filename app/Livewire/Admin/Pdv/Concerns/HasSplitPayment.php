@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Pdv\Concerns;
 
+use App\DTOs\CardPaymentDetails;
 use App\Support\MoneyInput;
 use Livewire\Attributes\Computed;
 
@@ -17,7 +18,7 @@ trait HasSplitPayment
 
     public bool $isSplitPayment = false;
 
-    /** @var array<int, array{method: string, amount: string, cash_received: string, paid: bool}> */
+    /** @var array<int, array{method: string, amount: string, cash_received: string, paid: bool, card: array<string, mixed>}> */
     public array $splitPayments = [];
 
     /** Livewire chama automaticamente ao mudar $isSplitPayment (bound via wire:model.live no switch). */
@@ -28,8 +29,8 @@ trait HasSplitPayment
         $second = in_array('credit_card', $methods, true) ? 'credit_card' : (array_values(array_diff($methods, ['cash']))[0] ?? '');
         $this->splitPayments = $this->isSplitPayment
             ? [
-                ['method' => $first, 'amount' => '', 'cash_received' => '', 'paid' => false],
-                ['method' => $second, 'amount' => '', 'cash_received' => '', 'paid' => false],
+                ['method' => $first, 'amount' => '', 'cash_received' => '', 'paid' => false, 'card' => CardPaymentDetails::defaultInput()],
+                ['method' => $second, 'amount' => '', 'cash_received' => '', 'paid' => false, 'card' => CardPaymentDetails::defaultInput()],
             ]
             : [];
     }
@@ -94,7 +95,7 @@ trait HasSplitPayment
     {
         $methods = array_values(array_diff($this->availablePaymentMethods, ['staff']));
         $method = in_array('credit_card', $methods, true) ? 'credit_card' : (array_values(array_diff($methods, ['cash']))[0] ?? 'cash');
-        $this->splitPayments[] = ['method' => $method, 'amount' => '', 'cash_received' => '', 'paid' => false];
+        $this->splitPayments[] = ['method' => $method, 'amount' => '', 'cash_received' => '', 'paid' => false, 'card' => CardPaymentDetails::defaultInput()];
     }
 
     public function removeSplitPart(int $index): void
@@ -193,6 +194,10 @@ trait HasSplitPayment
 
             if ($part['method'] === 'cash') {
                 $result['cash_received'] = round((MoneyInput::parse($part['cash_received']) ?? $amount), 2);
+            }
+
+            if ($part['method'] === 'credit_card') {
+                $result['card'] = $this->cardPartPayload($part['method'], $part['card'] ?? []);
             }
 
             return $result;

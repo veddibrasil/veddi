@@ -4,6 +4,7 @@ namespace App\Services\Payment;
 
 use App\Contracts\TransactionServiceInterface;
 use App\Contracts\WalletServiceInterface;
+use App\DTOs\CardPaymentDetails;
 use App\DTOs\CreditCardDTO;
 use App\DTOs\CreditCardHolderDTO;
 use App\Enums\CardBrand;
@@ -719,7 +720,7 @@ class PaymentOrchestrator
     /**
      * Maquininha física no PDV — operador cobrou no terminal externo, só registra.
      */
-    public function processCardMachine(Order $order, ?float $amount = null): array
+    public function processCardMachine(Order $order, ?float $amount = null, ?CardPaymentDetails $details = null): array
     {
         $chargeAmount = $amount ?? (float) $order->total;
 
@@ -731,11 +732,15 @@ class PaymentOrchestrator
             'status' => 'paid',
             'paid_at' => now(),
             'payment_token' => hash('sha256', 'card'.$order->id.now()->timestamp.Str::random(8)),
+            // Dados de conciliação (NSU, bandeira...) ficam só no banco: o log leva apenas tipo e parcelas.
+            ...($details?->toPaymentAttributes() ?? ['integration_type' => 'manual']),
         ]);
 
         Log::channel('payments')->info('Pagamento em cartão (maquininha PDV) registrado', [
             'order_id' => $order->id,
             'amount' => $chargeAmount,
+            'card_type' => $details?->type,
+            'installments' => $details?->installments,
         ]);
 
         return [
@@ -810,7 +815,7 @@ class PaymentOrchestrator
      * A soma já foi validada na camada Livewire antes de abrir a transação — aqui é
      * defesa em profundidade, não a validação principal.
      *
-     * @param  array<int, array{method: string, amount: float, cash_received?: float}>  $parts
+     * @param  array<int, array{method: string, amount: float, cash_received?: float, card?: array<string, mixed>|null}>  $parts
      * @return array<int, array>
      */
     public function processSplit(Order $order, array $parts): array
@@ -825,7 +830,7 @@ class PaymentOrchestrator
         foreach ($parts as $part) {
             $results[] = match ($part['method']) {
                 'cash' => $this->processCash($order, (float) $part['amount'], $part['cash_received'] ?? null),
-                'credit_card' => $this->processCardMachine($order, (float) $part['amount']),
+                'credit_card' => $this->processCardMachine($order, (float) $part['amount'], CardPaymentDetails::fromArray($part['card'] ?? null)),
                 'pix' => $this->processPixManual($order, (float) $part['amount']),
                 default => throw new \RuntimeException("Método inválido no split: {$part['method']}"),
             };

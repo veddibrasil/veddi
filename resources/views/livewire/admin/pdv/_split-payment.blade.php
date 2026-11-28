@@ -23,6 +23,12 @@
             @endforeach
         </flux:radio.group>
 
+        @if ($paymentMethod === 'credit_card')
+            <div class="pt-3">
+                @include('livewire.admin.pdv._card-details-fields', ['model' => 'cardDetails', 'card' => $cardDetails])
+            </div>
+        @endif
+
         @if ($paymentMethod === 'staff')
             <div class="pt-3 space-y-1.5" id="pdv-staff-consumption">
                 <flux:label class="text-xs font-semibold">Funcionário</flux:label>
@@ -114,6 +120,12 @@
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
                             </svg>
                         </button>
+                    @endif
+
+                    @if ($part['method'] === 'credit_card')
+                        <div class="w-full">
+                            @include('livewire.admin.pdv._card-details-fields', ['model' => 'splitPayments.'.$index.'.card', 'card' => $part['card'] ?? []])
+                        </div>
                     @endif
 
                     @if ($part['method'] === 'cash' && filled($part['cash_received'] ?? null))

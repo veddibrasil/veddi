@@ -275,6 +275,15 @@
                     </flux:field>
                 </label>
             </div>
+
+            <div class="space-y-2">
+                <flux:select wire:model.live="pdvCardDetailsMode" label="Dados do cartão no registro da venda" description="Quanto o operador preenche ao registrar uma venda no cartão da maquininha. Básico: tipo e parcelas. Bandeira: + bandeira. Completo: + NSU (obrigatório) e autorização, para conciliação e nota fiscal.">
+                    <flux:select.option value="basic">Básico (tipo e parcelas)</flux:select.option>
+                    <flux:select.option value="brand">Com bandeira</flux:select.option>
+                    <flux:select.option value="full">Completo (NSU obrigatório)</flux:select.option>
+                </flux:select>
+                <flux:error name="pdvCardDetailsMode" />
+            </div>
         </div>
     @endif
 

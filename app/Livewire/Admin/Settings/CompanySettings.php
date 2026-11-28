@@ -51,6 +51,8 @@ class CompanySettings extends Component
 
     public bool $pdvManualDiscountEnabled = true;
 
+    public string $pdvCardDetailsMode = 'basic';
+
     public array $chat_highlights = [];
 
     public ?string $facebook_pixel_id = '';
@@ -85,6 +87,7 @@ class CompanySettings extends Component
         $this->pixFeeAbsorbedByCompany = (bool) $company->pix_fee_absorbed_by_company;
         $this->cardFeeAbsorbedByCompany = (bool) $company->card_fee_absorbed_by_company;
         $this->pdvManualDiscountEnabled = (bool) $company->pdv_manual_discount_enabled;
+        $this->pdvCardDetailsMode = $company->pdv_card_details_mode ?: 'basic';
     }
 
     protected function rules(): array
@@ -107,6 +110,7 @@ class CompanySettings extends Component
             'pixFeeAbsorbedByCompany' => ['boolean'],
             'cardFeeAbsorbedByCompany' => ['boolean'],
             'pdvManualDiscountEnabled' => ['boolean'],
+            'pdvCardDetailsMode' => ['required', 'in:basic,brand,full'],
             'schedulingEnabled' => ['boolean'],
             'chatAcceptanceEnabled' => ['boolean'],
             'chatAcceptanceMinutes' => ['required', 'integer', 'min:1', 'max:1440'],
@@ -147,6 +151,7 @@ class CompanySettings extends Component
         $data['pix_fee_absorbed_by_company'] = $this->pixFeeAbsorbedByCompany;
         $data['card_fee_absorbed_by_company'] = $this->cardFeeAbsorbedByCompany;
         $data['pdv_manual_discount_enabled'] = $this->pdvManualDiscountEnabled;
+        $data['pdv_card_details_mode'] = $this->pdvCardDetailsMode;
         $data['schedule_min_advance_minutes'] = $this->schedulingEnabled
             ? ($this->scheduleMinAdvanceMinutes ?: 60)
             : 0;

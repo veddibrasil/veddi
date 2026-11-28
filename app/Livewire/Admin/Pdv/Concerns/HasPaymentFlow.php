@@ -87,6 +87,12 @@ trait HasPaymentFlow
             return;
         }
 
+        if ($error = $this->cardPaymentsError()) {
+            $this->addError('order', $error);
+
+            return;
+        }
+
         if (in_array($this->deliveryType, ['entrega', 'retirar']) && ! $this->customerId) {
             $this->addError('order', $this->deliveryType === 'entrega'
                 ? 'Selecione ou cadastre um cliente para entrega.'

@@ -78,6 +78,7 @@ class Company extends Model
         'fiscal_addon_asaas_id',
         'pdv_module_enabled',
         'pdv_manual_discount_enabled',
+        'pdv_card_details_mode',
         'waiter_module_enabled',
         'vindi_affiliate_token',
         'vindi_partner_id',

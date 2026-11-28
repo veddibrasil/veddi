@@ -106,7 +106,10 @@ class FiscalNoteService
             // usa a lista quando a soma bate com o total, senão manda a forma do pedido.
             payments: $order->payments()->where('status', 'paid')->get()->map(fn ($payment) => [
                 'method' => match ($payment->payment_gateway) {
-                    'cash' => 'cash', 'card_machine' => 'credit_card', 'pix_manual' => 'pix',
+                    'cash' => 'cash',
+                    // Cartão registrado com tipo (PDV): débito sai como 04; sem tipo, crédito como antes.
+                    'card_machine' => $payment->card_type === 'debit' ? 'debit_card' : 'credit_card',
+                    'pix_manual' => 'pix',
                     default => $order->payment_method,
                 },
                 'amount' => (float) ($payment->original_amount ?? $payment->amount),

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Pdv\Concerns;
 
+use App\DTOs\CardPaymentDetails;
 use App\Events\NewOrderPlaced;
 use App\Events\OrderStatusUpdated;
 use App\Events\TabOrderSentToProduction;
@@ -374,6 +375,7 @@ trait HasOpenTabs
                 'amount' => $amount,
                 'cash_received' => $method === 'cash' ? $amount : '',
                 'paid' => false,
+                'card' => CardPaymentDetails::defaultInput(),
             ];
         })->all();
     }
@@ -383,6 +385,12 @@ trait HasOpenTabs
         abort_unless(! $this->isWaiter, 403);
 
         if ($error = $this->paymentAvailabilityError()) {
+            $this->addError('order', $error);
+
+            return;
+        }
+
+        if ($error = $this->cardPaymentsError()) {
             $this->addError('order', $error);
 
             return;
@@ -506,6 +514,12 @@ trait HasOpenTabs
             return;
         }
 
+        if ($error = $this->cardPaymentsError()) {
+            $this->addError('order', $error);
+
+            return;
+        }
+
         $orders = $this->closingTableOrders;
 
         if ($orders->isEmpty()) {
@@ -545,6 +559,7 @@ trait HasOpenTabs
                 'method' => $part['method'],
                 'cents' => (int) round($part['amount'] * 100),
                 'cash_received_cents' => array_key_exists('cash_received', $part) ? (int) round($part['cash_received'] * 100) : null,
+                'card' => $part['card'] ?? null,
             ], $this->buildSplitPartsForOrchestrator())
             : [[
                 'method' => $this->paymentMethod,
@@ -552,6 +567,7 @@ trait HasOpenTabs
                 'cash_received_cents' => $this->paymentMethod === 'cash'
                     ? (int) round($cashReceivedTotal * 100)
                     : null,
+                'card' => $this->cardPartPayload($this->paymentMethod, $this->cardDetails),
             ]];
 
         // Capturado antes do loop: taxa única da mesa (subtotal combinado, taxa calculada uma
@@ -592,6 +608,11 @@ trait HasOpenTabs
                         $take = min($pool[0]['cents'], $orderCents);
                         $piece = ['method' => $pool[0]['method'], 'amount' => $take / 100];
                         $lastMethod = $pool[0]['method'];
+
+                        if ($pool[0]['card'] !== null) {
+                            // Cada fatia de um cartão vira um Payment com os mesmos dados (mesmo NSU).
+                            $piece['card'] = $pool[0]['card'];
+                        }
 
                         if ($pool[0]['method'] === 'cash') {
                             // Só a fatia que esgota a parte cash do pool carrega o "recebido" de
