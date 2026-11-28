@@ -110,6 +110,69 @@ test('carteira abre na mesma aba: é uma tela interna do painel', function () {
     expect($wallet[0])->not->toContain('target="_blank"');
 });
 
+test('conciliação da maquininha fica no Financeiro e marca o item atual', function () {
+    $company = snCompany(['card_terminal_module_enabled' => true]);
+    snBranch($company);
+
+    $html = $this->actingAs(snAdmin($company))
+        ->get(route('admin.pdv.card-reconcile'))
+        ->assertOk()
+        ->assertSee('Conciliar cobranças da maquininha')
+        ->getContent();
+
+    $document = new DOMDocument;
+    @$document->loadHTML('<?xml encoding="UTF-8">'.$html);
+    $xpath = new DOMXPath($document);
+    $link = $xpath->query('//a[@href="'.route('admin.pdv.card-reconcile').'"]')->item(0);
+    expect($link)->not->toBeNull();
+    $group = $xpath->query('ancestor::*[@data-flux-sidebar-group][1]', $link)->item(0);
+
+    expect($link->hasAttribute('data-current'))->toBeTrue();
+    expect($group->textContent)->toContain('Financeiro')->not->toContain('Configurações');
+    expect($xpath->query('//a[@href="'.route('admin.pdv.card-reconcile').'"]')->length)->toBe(1);
+});
+
+test('gerente com permissão de conciliação tem acesso pelo Financeiro sem configurações da empresa', function () {
+    $company = snCompany(['card_terminal_module_enabled' => true]);
+    $branch = snBranch($company);
+    $manager = snManager($company, $branch);
+    snGrant($manager, $company, 'pdv.card_terminal_reconcile');
+
+    $this->actingAs($manager)
+        ->get(route('admin.pdv.card-reconcile'))
+        ->assertOk()
+        ->assertSee('>Financeiro<', false)
+        ->assertSee('href="'.route('admin.pdv.card-reconcile').'"', false)
+        ->assertDontSee('href="'.route('admin.settings').'"', false)
+        ->assertDontSee('href="'.route('admin.billing').'"', false)
+        ->assertDontSee('href="'.route('admin.wallet').'"', false);
+});
+
+test('sem permissão de conciliação o gerente não vê o link e recebe 403 na tela', function () {
+    $company = snCompany(['card_terminal_module_enabled' => true]);
+    $branch = snBranch($company);
+    $manager = snManager($company, $branch);
+
+    $this->actingAs($manager)
+        ->get(route('admin.branches.index'))
+        ->assertOk()
+        ->assertDontSee('href="'.route('admin.pdv.card-reconcile').'"', false);
+
+    $this->get(route('admin.pdv.card-reconcile'))->assertForbidden();
+});
+
+test('sem módulo de maquininha o Financeiro mantém assinatura e carteira sem conciliação', function () {
+    $company = snCompany(['card_terminal_module_enabled' => false]);
+    snBranch($company);
+
+    $this->actingAs(snAdmin($company))
+        ->get(route('admin.settings'))
+        ->assertOk()
+        ->assertSee('href="'.route('admin.billing').'"', false)
+        ->assertSee('href="'.route('admin.wallet').'"', false)
+        ->assertDontSee('href="'.route('admin.pdv.card-reconcile').'"', false);
+});
+
 test('menu do usuário chama de "Minha conta" o que era "Configurações" (perfil, senha, 2FA)', function () {
     $company = snCompany();
     snBranch($company);

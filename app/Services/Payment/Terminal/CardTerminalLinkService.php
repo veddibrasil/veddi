@@ -6,6 +6,7 @@ use App\Contracts\CardTerminalGatewayInterface;
 use App\Exceptions\CardTerminalEventRejected;
 use App\Exceptions\ConnectTefException;
 use App\Exceptions\PdvPaymentException;
+use App\Models\Branch;
 use App\Models\CardTerminalCustomer;
 use App\Models\Company;
 use App\Models\PaymentTerminal;
@@ -51,6 +52,10 @@ class CardTerminalLinkService
      */
     public function startLinking(Company $company, string $name, ?int $branchId = null): array
     {
+        if ($branchId !== null && ! Branch::withoutGlobalScopes()->where('company_id', $company->id)->whereKey($branchId)->exists()) {
+            throw new PdvPaymentException('A filial informada não pertence a esta empresa.');
+        }
+
         $customer = $this->ensureCustomer($company);
 
         $terminal = DB::transaction(function () use ($company, $name, $branchId, $customer) {
@@ -105,52 +110,59 @@ class CardTerminalLinkService
      */
     public function completeIdentification(array $dados): PaymentTerminal
     {
-        $reference = (string) ($dados['referencia'] ?? '');
-        $smartposId = trim((string) ($dados['smartposId'] ?? ''));
+        // Serializa a identificação com o cancelamento para não reativar um vínculo encerrado.
+        return DB::transaction(function () use ($dados) {
+            $reference = (string) ($dados['referencia'] ?? '');
+            $smartposId = trim((string) ($dados['smartposId'] ?? ''));
 
-        if ($reference === '' || $smartposId === '') {
-            throw new CardTerminalEventRejected('Evento de identificação sem referência ou smartposId.');
-        }
+            if ($reference === '' || $smartposId === '') {
+                throw new CardTerminalEventRejected('Evento de identificação sem referência ou smartposId.');
+            }
 
-        $terminal = PaymentTerminal::withoutGlobalScopes()->where('identification_reference', $reference)->first();
+            $terminal = PaymentTerminal::withoutGlobalScopes()->where('identification_reference', $reference)->lockForUpdate()->first();
 
-        if (! $terminal) {
-            throw new CardTerminalEventRejected('Maquininha não encontrada para a referência do QR.');
-        }
+            if (! $terminal) {
+                throw new CardTerminalEventRejected('Maquininha não encontrada para a referência do QR.');
+            }
 
-        $customer = CardTerminalCustomer::withoutGlobalScopes()
-            ->where('company_id', $terminal->company_id)
-            ->find($terminal->card_terminal_customer_id);
+            if ($terminal->status === PaymentTerminal::STATUS_INACTIVE) {
+                throw new CardTerminalEventRejected('O vínculo desta maquininha foi cancelado. Gere um novo QR.');
+            }
 
-        if (! $customer || $customer->document !== FiscalRecipient::normalizeDocument((string) ($dados['documentoCliente'] ?? ''))) {
-            throw new CardTerminalEventRejected('Documento do cliente não confere com a empresa da maquininha.');
-        }
+            $customer = CardTerminalCustomer::withoutGlobalScopes()
+                ->where('company_id', $terminal->company_id)
+                ->find($terminal->card_terminal_customer_id);
 
-        $acquirerKey = strtoupper(trim((string) ($dados['adquirente'] ?? '')));
-        $acquirer = $acquirerKey !== '' ? config("acquirers.{$acquirerKey}") : null;
+            if (! $customer || $customer->document !== FiscalRecipient::normalizeDocument((string) ($dados['documentoCliente'] ?? ''))) {
+                throw new CardTerminalEventRejected('Documento do cliente não confere com a empresa da maquininha.');
+            }
 
-        if ($acquirerKey !== '' && $acquirer === null) {
-            // Maquininha ativa mesmo assim: a NFC-e sai sem CNPJ da credenciadora até o cadastro.
-            Log::channel('payments')->warning('Adquirente sem CNPJ cadastrado na maquininha', [
+            $acquirerKey = strtoupper(trim((string) ($dados['adquirente'] ?? '')));
+            $acquirer = $acquirerKey !== '' ? config("acquirers.{$acquirerKey}") : null;
+
+            if ($acquirerKey !== '' && $acquirer === null) {
+                // Maquininha ativa mesmo assim: a NFC-e sai sem CNPJ da credenciadora até o cadastro.
+                Log::channel('payments')->warning('Adquirente sem CNPJ cadastrado na maquininha', [
+                    'company_id' => $terminal->company_id,
+                    'terminal_id' => $terminal->id,
+                    'acquirer' => $acquirerKey,
+                ]);
+            }
+
+            $terminal->update([
+                'status' => PaymentTerminal::STATUS_ACTIVE,
+                'external_terminal_id' => $smartposId,
+                'serial_number' => isset($dados['numeroSerieTerminal']) ? (string) $dados['numeroSerieTerminal'] : null,
+                'acquirer_name' => $acquirer['name'] ?? ($acquirerKey !== '' ? $acquirerKey : null),
+                'acquirer_cnpj' => $acquirer['cnpj'] ?? null,
+            ]);
+
+            Log::channel('payments')->info('Maquininha vinculada ao PDV', [
                 'company_id' => $terminal->company_id,
                 'terminal_id' => $terminal->id,
-                'acquirer' => $acquirerKey,
             ]);
-        }
 
-        $terminal->update([
-            'status' => PaymentTerminal::STATUS_ACTIVE,
-            'external_terminal_id' => $smartposId,
-            'serial_number' => isset($dados['numeroSerieTerminal']) ? (string) $dados['numeroSerieTerminal'] : null,
-            'acquirer_name' => $acquirer['name'] ?? ($acquirerKey !== '' ? $acquirerKey : null),
-            'acquirer_cnpj' => $acquirer['cnpj'] ?? null,
-        ]);
-
-        Log::channel('payments')->info('Maquininha vinculada ao PDV', [
-            'company_id' => $terminal->company_id,
-            'terminal_id' => $terminal->id,
-        ]);
-
-        return $terminal;
+            return $terminal;
+        });
     }
 }

@@ -9,6 +9,13 @@
         As alterações valem para novos pedidos e para comandas no momento do fechamento.
     </p>
 
+    @if ($branch->company?->pdv_module_enabled && auth()->user()?->isCompanyAdmin($branch->company))
+        <p class="text-sm text-neutral-600 dark:text-neutral-400">
+            Para enviar a cobrança de cartão diretamente à máquina,
+            <a href="{{ route('admin.branches.card-terminals', $branch) }}" class="font-medium text-amber-700 underline underline-offset-2 dark:text-amber-200">configure as maquininhas desta filial</a>.
+        </p>
+    @endif
+
     <fieldset @disabled(! $canSave) class="min-w-0 space-y-6">
         <legend class="sr-only">Formas de pagamento da filial</legend>
         @foreach ($orderTypes as $channel => $types)

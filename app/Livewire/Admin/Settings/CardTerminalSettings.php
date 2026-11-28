@@ -3,33 +3,53 @@
 namespace App\Livewire\Admin\Settings;
 
 use App\Exceptions\PdvPaymentException;
+use App\Models\Branch;
+use App\Models\CardTerminalCustomer;
 use App\Models\PaymentTerminal;
 use App\Services\Payment\Terminal\CardTerminalLinkService;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Validate;
 use Livewire\Component;
 
 /**
- * Maquininhas integradas da empresa: abrir o vínculo (QR para a Smart POS ler), acompanhar a
+ * Maquininhas integradas da filial: abrir o vínculo (QR para a Smart POS ler), acompanhar a
  * confirmação e inativar uma máquina. Só company_admin (rota com company.role).
  */
 class CardTerminalSettings extends Component
 {
+    #[Locked]
+    public Branch $branch;
+
     #[Validate('required|string|min:2|max:60')]
     public string $name = '';
 
     /** QR em aberto (a Smart POS lê e o ConnectTEF confirma por webhook). */
+    #[Locked]
     public ?string $qrCode = null;
 
+    #[Locked]
     public ?int $pendingTerminalId = null;
 
+    #[Locked]
+    public ?int $qrExpiresAt = null;
+
+    #[Locked]
     public ?string $flash = null;
+
+    public function mount(Branch $branch): void
+    {
+        $this->branch = $branch;
+        $this->authorizeCompanyAdmin();
+    }
 
     #[Computed]
     public function terminals(): Collection
     {
         return PaymentTerminal::query()
+            ->where('company_id', $this->branch->company_id)
+            ->where('branch_id', $this->branch->id)
             ->where('mode', PaymentTerminal::MODE_CONNECTTEF)
             ->where('status', '!=', PaymentTerminal::STATUS_INACTIVE)
             ->orderBy('name')
@@ -39,16 +59,56 @@ class CardTerminalSettings extends Component
     #[Computed]
     public function licensesInUse(): int
     {
-        return PaymentTerminal::query()->licensed()->count();
+        return PaymentTerminal::query()->where('company_id', $this->branch->company_id)->licensed()->count();
+    }
+
+    #[Computed]
+    public function unassignedTerminals(): Collection
+    {
+        return PaymentTerminal::query()
+            ->where('company_id', $this->branch->company_id)
+            ->whereNull('branch_id')
+            ->licensed()
+            ->orderBy('name')
+            ->get();
+    }
+
+    public function assignToBranch(int $terminalId): void
+    {
+        $this->authorizeCompanyAdmin();
+        $terminal = PaymentTerminal::query()
+            ->where('company_id', $this->branch->company_id)
+            ->whereNull('branch_id')
+            ->licensed()
+            ->findOrFail($terminalId);
+
+        // Duas filiais tentando adotar a mesma máquina: apenas a primeira pode concluir.
+        $updated = PaymentTerminal::query()->whereKey($terminal->id)->whereNull('branch_id')
+            ->update(['branch_id' => $this->branch->id]);
+        abort_unless($updated, 409);
+
+        $this->flash = "Maquininha {$terminal->name} associada a {$this->branch->name}.";
+        unset($this->terminals, $this->unassignedTerminals);
+    }
+
+    #[Computed]
+    public function customer(): ?CardTerminalCustomer
+    {
+        return CardTerminalCustomer::query()
+            ->where('company_id', $this->branch->company_id)
+            ->where('provider', 'connecttef')
+            ->where('document', preg_replace('/\D/', '', app('current.company')->owner_cpf_cnpj ?? ''))
+            ->first();
     }
 
     public function startLinking(CardTerminalLinkService $links): void
     {
         $this->authorizeCompanyAdmin();
+        $this->name = trim($this->name);
         $this->validate();
         $company = app('current.company');
 
-        if (! $company->card_terminal_module_enabled) {
+        if (! $company->pdv_module_enabled || ! $company->card_terminal_module_enabled) {
             $this->addError('name', 'Ative o módulo Maquininha Integrada em Assinatura antes de vincular.');
 
             return;
@@ -60,7 +120,7 @@ class CardTerminalSettings extends Component
         }
 
         try {
-            $opened = $links->startLinking($company, trim($this->name));
+            $opened = $links->startLinking($company, $this->name, $this->branch->id);
         } catch (PdvPaymentException $e) {
             $this->addError('name', $e->getMessage());
 
@@ -69,24 +129,38 @@ class CardTerminalSettings extends Component
 
         $this->qrCode = $opened['qr_code'];
         $this->pendingTerminalId = $opened['terminal']->id;
+        $this->qrExpiresAt = $opened['expires_at'];
         $this->name = '';
         $this->flash = null;
+        unset($this->terminals, $this->licensesInUse);
     }
 
     /** Polling enquanto o QR está aberto: sai sozinho quando o ConnectTEF confirma o vínculo. */
     public function checkLinking(): void
     {
+        $this->authorizeCompanyAdmin();
+
         if (! $this->pendingTerminalId) {
             return;
         }
 
-        $terminal = PaymentTerminal::query()->find($this->pendingTerminalId);
+        $terminal = $this->terminalQuery()->find($this->pendingTerminalId);
 
-        if (! $terminal || $terminal->status === PaymentTerminal::STATUS_ACTIVE) {
-            $this->flash = $terminal ? "Maquininha {$terminal->name} vinculada ao PDV." : null;
+        if (! $terminal || $terminal->status !== PaymentTerminal::STATUS_PENDING) {
+            $this->flash = $terminal?->status === PaymentTerminal::STATUS_ACTIVE
+                ? "Maquininha {$terminal->name} vinculada ao PDV desta filial."
+                : 'Este vínculo foi encerrado. Gere um novo QR para tentar novamente.';
             $this->qrCode = null;
             $this->pendingTerminalId = null;
+            $this->qrExpiresAt = null;
             unset($this->terminals, $this->licensesInUse);
+
+            return;
+        }
+
+        if ($this->qrExpiresAt && now()->timestamp >= $this->qrExpiresAt) {
+            $this->cancelLinking();
+            $this->flash = 'O QR de vínculo expirou. Gere um novo QR para continuar.';
         }
     }
 
@@ -95,7 +169,7 @@ class CardTerminalSettings extends Component
         $this->authorizeCompanyAdmin();
 
         if ($this->pendingTerminalId) {
-            PaymentTerminal::query()
+            $this->terminalQuery()
                 ->whereKey($this->pendingTerminalId)
                 ->where('status', PaymentTerminal::STATUS_PENDING)
                 ->update(['status' => PaymentTerminal::STATUS_INACTIVE]);
@@ -103,7 +177,19 @@ class CardTerminalSettings extends Component
 
         $this->qrCode = null;
         $this->pendingTerminalId = null;
+        $this->qrExpiresAt = null;
+        $this->resetErrorBag();
         unset($this->terminals, $this->licensesInUse);
+    }
+
+    /** Um QR novo substitui o vínculo pendente que ficou aberto em outra visita à tela. */
+    public function restartLinking(int $terminalId, CardTerminalLinkService $links): void
+    {
+        $this->authorizeCompanyAdmin();
+        $terminal = $this->terminalQuery()->where('status', PaymentTerminal::STATUS_PENDING)->findOrFail($terminalId);
+        $this->pendingTerminalId = $terminal->id;
+        $this->name = $terminal->name;
+        $this->startLinking($links);
     }
 
     /** Inativa a maquininha: libera a licença e sai do PDV. O vínculo no ConnectTEF não é apagado aqui. */
@@ -111,7 +197,11 @@ class CardTerminalSettings extends Component
     {
         $this->authorizeCompanyAdmin();
 
-        PaymentTerminal::query()->whereKey($terminalId)->update(['status' => PaymentTerminal::STATUS_INACTIVE]);
+        $this->terminalQuery()->findOrFail($terminalId)->update(['status' => PaymentTerminal::STATUS_INACTIVE]);
+
+        if ($this->pendingTerminalId === $terminalId) {
+            $this->cancelLinking();
+        }
 
         $this->flash = 'Maquininha inativada. A licença ficou livre.';
         unset($this->terminals, $this->licensesInUse);
@@ -119,12 +209,25 @@ class CardTerminalSettings extends Component
 
     public function render()
     {
+        $this->authorizeCompanyAdmin();
+
         return view('livewire.admin.settings.card-terminal-settings')
-            ->layout('layouts.app', ['title' => 'Maquininhas integradas']);
+            ->layout('layouts.app', ['title' => 'Maquininhas — '.$this->branch->name]);
+    }
+
+    private function terminalQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        return PaymentTerminal::query()
+            ->where('company_id', $this->branch->company_id)
+            ->where('branch_id', $this->branch->id)
+            ->where('mode', PaymentTerminal::MODE_CONNECTTEF);
     }
 
     private function authorizeCompanyAdmin(): void
     {
-        abort_unless(auth()->user()?->isCompanyAdmin(app('current.company')), 403);
+        $company = app()->bound('current.company') ? app('current.company') : null;
+        abort_unless($company
+            && (int) $this->branch->company_id === (int) $company->id
+            && auth()->user()?->isCompanyAdmin($company), 403);
     }
 }

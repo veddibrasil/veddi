@@ -1,6 +1,7 @@
 <?php
 
 use App\Livewire\Admin\Settings\CardTerminalSettings;
+use App\Models\Branch;
 use App\Models\CardTerminalCustomer;
 use App\Models\Company;
 use App\Models\PaymentTerminal;
@@ -11,6 +12,14 @@ use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
+function settingsTerminalBranch(Company $company, string $name = 'Filial Centro'): Branch
+{
+    return Branch::withoutGlobalScopes()->firstOrCreate(
+        ['company_id' => $company->id, 'name' => $name],
+        ['active' => true],
+    );
+}
+
 function settingsTerminalCompany(array $attributes = []): Company
 {
     $company = Company::create(array_merge([
@@ -20,7 +29,7 @@ function settingsTerminalCompany(array $attributes = []): Company
     ], $attributes))->fresh();
 
     CardTerminalCustomer::withoutGlobalScopes()->create([
-        'company_id' => $company->id, 'provider' => 'connecttef', 'document' => '12345678000199',
+        'company_id' => $company->id, 'provider' => 'connecttef', 'document' => preg_replace('/\D/', '', $company->owner_cpf_cnpj),
         'request_identifier' => "veddi-company-{$company->id}", 'active' => true,
     ]);
 
@@ -36,13 +45,13 @@ function settingsTerminalAdmin(Company $company, string $role = 'company_admin')
 }
 
 test('admin gera o QR de vínculo e a tela sai do estado de espera quando a maquininha é confirmada', function () {
-    Http::fake(['*/qrcode' => Http::response(['qrCode' => 'QR-PAYLOAD', 'referencia' => 'x', 'expiresAt' => 1], 201)]);
+    Http::fake(['*/qrcode' => Http::response(['qrCode' => 'QR-PAYLOAD', 'referencia' => 'x', 'expiresAt' => now()->addMinutes(5)->timestamp], 201)]);
     $company = settingsTerminalCompany();
     app()->instance('current.company', $company);
     $admin = settingsTerminalAdmin($company);
 
     $component = Livewire::actingAs($admin)
-        ->test(CardTerminalSettings::class)
+        ->test(CardTerminalSettings::class, ['branch' => settingsTerminalBranch($company)])
         ->set('name', 'Caixa 1')
         ->call('startLinking')
         ->assertHasNoErrors()
@@ -65,7 +74,7 @@ test('nome obrigatório para abrir o vínculo', function () {
     app()->instance('current.company', $company);
 
     Livewire::actingAs(settingsTerminalAdmin($company))
-        ->test(CardTerminalSettings::class)
+        ->test(CardTerminalSettings::class, ['branch' => settingsTerminalBranch($company)])
         ->set('name', '')
         ->call('startLinking')
         ->assertHasErrors(['name']);
@@ -74,15 +83,15 @@ test('nome obrigatório para abrir o vínculo', function () {
 });
 
 test('vínculo além das licenças mostra erro e não pede QR', function () {
-    Http::fake(['*/qrcode' => Http::response(['qrCode' => 'QR', 'referencia' => 'x', 'expiresAt' => 1], 201)]);
+    Http::fake(['*/qrcode' => Http::response(['qrCode' => 'QR', 'referencia' => 'x', 'expiresAt' => now()->addMinutes(5)->timestamp], 201)]);
     $company = settingsTerminalCompany(['card_terminal_licenses' => 1]);
     app()->instance('current.company', $company);
     $admin = settingsTerminalAdmin($company);
 
-    Livewire::actingAs($admin)->test(CardTerminalSettings::class)->set('name', 'Caixa 1')->call('startLinking');
+    Livewire::actingAs($admin)->test(CardTerminalSettings::class, ['branch' => settingsTerminalBranch($company)])->set('name', 'Caixa 1')->call('startLinking');
 
     Livewire::actingAs($admin)
-        ->test(CardTerminalSettings::class)
+        ->test(CardTerminalSettings::class, ['branch' => settingsTerminalBranch($company)])
         ->set('name', 'Caixa 2')
         ->call('startLinking')
         ->assertHasErrors(['name']);
@@ -95,29 +104,255 @@ test('inativar maquininha libera a licença', function () {
     app()->instance('current.company', $company);
     $customerId = CardTerminalCustomer::withoutGlobalScopes()->where('company_id', $company->id)->value('id');
     $terminal = PaymentTerminal::withoutGlobalScopes()->create([
-        'company_id' => $company->id, 'card_terminal_customer_id' => $customerId, 'name' => 'Caixa 1',
+        'company_id' => $company->id, 'branch_id' => settingsTerminalBranch($company)->id, 'card_terminal_customer_id' => $customerId, 'name' => 'Caixa 1',
         'mode' => 'connecttef', 'status' => 'active', 'external_terminal_id' => 'SP-1',
         'identification_reference' => (string) \Illuminate\Support\Str::uuid(),
     ]);
 
     Livewire::actingAs(settingsTerminalAdmin($company))
-        ->test(CardTerminalSettings::class)
+        ->test(CardTerminalSettings::class, ['branch' => settingsTerminalBranch($company)])
         ->call('deactivate', $terminal->id);
 
     expect($terminal->refresh()->status)->toBe('inactive');
 });
 
 test('papel que não é admin não abre nem inativa maquininha', function () {
-    Http::fake(['*/qrcode' => Http::response(['qrCode' => 'QR', 'referencia' => 'x', 'expiresAt' => 1], 201)]);
+    Http::fake(['*/qrcode' => Http::response(['qrCode' => 'QR', 'referencia' => 'x', 'expiresAt' => now()->addMinutes(5)->timestamp], 201)]);
     $company = settingsTerminalCompany();
     app()->instance('current.company', $company);
     $manager = settingsTerminalAdmin($company, 'branch_manager');
 
     Livewire::actingAs($manager)
-        ->test(CardTerminalSettings::class)
-        ->set('name', 'Caixa 1')
-        ->call('startLinking')
-        ->assertStatus(403);
+        ->test(CardTerminalSettings::class, ['branch' => settingsTerminalBranch($company)])
+        ->assertForbidden();
 
     expect(PaymentTerminal::withoutGlobalScopes()->count())->toBe(0);
+});
+
+test('vínculo grava a filial e mostra as etapas de ativação e uso no PDV', function () {
+    Http::fake(['*/qrcode' => Http::response(['qrCode' => 'QR-FILIAL', 'expiresAt' => now()->addMinutes(5)->timestamp], 201)]);
+    $company = settingsTerminalCompany();
+    app()->instance('current.company', $company);
+    $branch = settingsTerminalBranch($company);
+    CardTerminalCustomer::query()->firstOrFail()->update(['activation_code' => 'ATIVACAO-123']);
+
+    Livewire::actingAs(settingsTerminalAdmin($company))
+        ->test(CardTerminalSettings::class, ['branch' => $branch])
+        ->assertSee('ATIVACAO-123')
+        ->assertSeeHtml('href="'.route('admin.branches.payments', $branch).'"')
+        ->assertSeeHtml('href="'.route('admin.pdv').'"')
+        ->set('name', '  Caixa Centro  ')
+        ->call('startLinking')
+        ->assertHasNoErrors()
+        ->assertSet('qrCode', 'QR-FILIAL');
+
+    expect(PaymentTerminal::query()->firstOrFail())
+        ->branch_id->toBe($branch->id)
+        ->name->toBe('Caixa Centro');
+});
+
+test('lista e inativação ficam isoladas por filial da mesma empresa', function () {
+    $company = settingsTerminalCompany();
+    app()->instance('current.company', $company);
+    $own = settingsTerminalBranch($company);
+    $other = settingsTerminalBranch($company, 'Filial Jardim');
+    $terminal = PaymentTerminal::create([
+        'company_id' => $company->id, 'branch_id' => $other->id,
+        'name' => 'Máquina exclusiva Jardim', 'mode' => 'connecttef', 'status' => 'active',
+    ]);
+
+    $component = Livewire::actingAs(settingsTerminalAdmin($company))
+        ->test(CardTerminalSettings::class, ['branch' => $own])
+        ->assertDontSee('Máquina exclusiva Jardim');
+    expect(fn () => $component->call('deactivate', $terminal->id))
+        ->toThrow(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
+
+    expect($terminal->refresh()->status)->toBe('active');
+});
+
+test('licenças ocupadas por outra filial impedem novo vínculo', function () {
+    Http::fake();
+    $company = settingsTerminalCompany();
+    app()->instance('current.company', $company);
+    PaymentTerminal::create([
+        'company_id' => $company->id, 'branch_id' => settingsTerminalBranch($company, 'Outra')->id,
+        'name' => 'Outra filial', 'mode' => 'connecttef', 'status' => 'active',
+    ]);
+
+    Livewire::actingAs(settingsTerminalAdmin($company))
+        ->test(CardTerminalSettings::class, ['branch' => settingsTerminalBranch($company)])
+        ->assertSee('1 de 1 licenças em uso')
+        ->set('name', 'Novo caixa')
+        ->call('startLinking')
+        ->assertHasErrors('name');
+    Http::assertNothingSent();
+});
+
+test('módulo desligado oferece assinatura e bloqueia geração de QR', function () {
+    Http::fake();
+    $company = settingsTerminalCompany(['card_terminal_module_enabled' => false]);
+    app()->instance('current.company', $company);
+
+    Livewire::actingAs(settingsTerminalAdmin($company))
+        ->test(CardTerminalSettings::class, ['branch' => settingsTerminalBranch($company)])
+        ->assertSee('Ir para assinatura')
+        ->assertDontSee('Gerar QR de vínculo')
+        ->set('name', 'Caixa 1')
+        ->call('startLinking')
+        ->assertHasErrors('name');
+    Http::assertNothingSent();
+});
+
+test('cancelamento e expiração do QR liberam a licença e não aceitam identificação atrasada', function (bool $expire) {
+    Http::fake(['*/qrcode' => Http::response(['qrCode' => 'QR', 'expiresAt' => now()->addMinutes(5)->timestamp], 201)]);
+    $company = settingsTerminalCompany();
+    app()->instance('current.company', $company);
+    $component = Livewire::actingAs(settingsTerminalAdmin($company))
+        ->test(CardTerminalSettings::class, ['branch' => settingsTerminalBranch($company)])
+        ->set('name', 'Caixa 1')->call('startLinking');
+    $terminal = PaymentTerminal::query()->firstOrFail();
+
+    if ($expire) {
+        $this->travel(6)->minutes();
+        $component->call('checkLinking')->assertSee('expirou');
+    } else {
+        $component->call('cancelLinking');
+    }
+    $component->assertSet('qrCode', null)->assertSet('pendingTerminalId', null);
+    expect($terminal->refresh()->status)->toBe('inactive');
+    expect(fn () => app(\App\Services\Payment\Terminal\CardTerminalLinkService::class)->completeIdentification([
+        'referencia' => $terminal->identification_reference,
+        'documentoCliente' => '12345678000199', 'smartposId' => 'SP-ATRASADO',
+    ]))->toThrow(\App\Exceptions\CardTerminalEventRejected::class, 'cancelado');
+    expect($terminal->refresh()->status)->toBe('inactive');
+})->with([false, true]);
+
+test('visita posterior permite substituir o QR pendente sem ocupar outra licença', function () {
+    Http::fake(['*/qrcode' => Http::response(['qrCode' => 'NOVO-QR', 'expiresAt' => now()->addMinutes(5)->timestamp], 201)]);
+    $company = settingsTerminalCompany();
+    app()->instance('current.company', $company);
+    $branch = settingsTerminalBranch($company);
+    $terminal = app(\App\Services\Payment\Terminal\CardTerminalLinkService::class)->startLinking($company, 'Caixa 1', $branch->id)['terminal'];
+
+    Livewire::actingAs(settingsTerminalAdmin($company))
+        ->test(CardTerminalSettings::class, ['branch' => $branch])
+        ->assertSee('Gerar novo QR')
+        ->call('restartLinking', $terminal->id)
+        ->assertHasNoErrors()
+        ->assertSet('qrCode', 'NOVO-QR');
+
+    expect($terminal->refresh()->status)->toBe('inactive');
+    expect(PaymentTerminal::query()->licensed()->count())->toBe(1);
+    expect(PaymentTerminal::query()->licensed()->firstOrFail()->branch_id)->toBe($branch->id);
+});
+
+test('filial de outra empresa não pode ser aberta nem usada pelo serviço de vínculo', function () {
+    Http::fake();
+    $company = settingsTerminalCompany();
+    $other = settingsTerminalCompany(['owner_cpf_cnpj' => '99887766000155']);
+    $branch = settingsTerminalBranch($other);
+    app()->instance('current.company', $company);
+
+    Livewire::actingAs(settingsTerminalAdmin($company))
+        ->test(CardTerminalSettings::class, ['branch' => $branch])
+        ->assertForbidden();
+    expect(fn () => app(\App\Services\Payment\Terminal\CardTerminalLinkService::class)->startLinking($company, 'Caixa', $branch->id))
+        ->toThrow(\App\Exceptions\PdvPaymentException::class, 'filial');
+    Http::assertNothingSent();
+});
+
+test('maquininha antiga sem filial pode ser atribuída uma única vez sem nova licença', function () {
+    $company = settingsTerminalCompany();
+    app()->instance('current.company', $company);
+    $own = settingsTerminalBranch($company);
+    $other = settingsTerminalBranch($company, 'Outra');
+    $terminal = PaymentTerminal::create([
+        'company_id' => $company->id, 'name' => 'Caixa legado', 'mode' => 'connecttef', 'status' => 'active',
+    ]);
+    $admin = settingsTerminalAdmin($company);
+
+    Livewire::actingAs($admin)->test(CardTerminalSettings::class, ['branch' => $own])
+        ->assertSee('Maquininhas sem filial')
+        ->call('assignToBranch', $terminal->id)
+        ->assertSee('associada a Filial Centro');
+    expect($terminal->refresh()->branch_id)->toBe($own->id);
+    expect(PaymentTerminal::query()->licensed()->count())->toBe(1);
+
+    $component = Livewire::actingAs($admin)->test(CardTerminalSettings::class, ['branch' => $other])
+        ->assertDontSee('Caixa legado');
+    expect(fn () => $component->call('assignToBranch', $terminal->id))
+        ->toThrow(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
+    expect($terminal->refresh()->branch_id)->toBe($own->id);
+});
+
+test('rotas e navegação ligam filiais, pagamentos e maquininhas e preservam o link antigo', function () {
+    $company = settingsTerminalCompany();
+    app()->instance('current.company', $company);
+    $branch = settingsTerminalBranch($company);
+    $this->actingAs(settingsTerminalAdmin($company));
+
+    $this->get(route('admin.branches.index'))->assertOk()->assertSee(route('admin.branches.card-terminals', $branch), false);
+    $this->get(route('admin.branches.card-terminals', $branch))->assertOk()->assertSee('Maquininhas — Filial Centro');
+    $this->get(route('admin.branches.payments', $branch))->assertOk()->assertSee('configure as maquininhas desta filial');
+    $this->get(route('admin.settings.card-terminals'))->assertRedirect(route('admin.branches.index'));
+});
+
+test('gerente não vê link de maquininhas nem acessa a rota diretamente', function () {
+    $company = settingsTerminalCompany();
+    app()->instance('current.company', $company);
+    $branch = settingsTerminalBranch($company);
+    $manager = settingsTerminalAdmin($company, 'branch_manager');
+    $manager->companies()->updateExistingPivot($company->id, ['branch_id' => $branch->id]);
+
+    $this->actingAs($manager)->get(route('admin.branches.edit', $branch))
+        ->assertOk()->assertDontSee(route('admin.branches.card-terminals', $branch), false);
+    $this->get(route('admin.branches.card-terminals', $branch))->assertForbidden();
+});
+
+test('falha do provedor mostra erro recuperável e libera a licença da filial', function () {
+    Http::fake(['*/qrcode' => Http::response(['erro' => ['codigo' => 'SMARTPOS_INDISPONIVEL']], 404)]);
+    $company = settingsTerminalCompany();
+    app()->instance('current.company', $company);
+
+    Livewire::actingAs(settingsTerminalAdmin($company))
+        ->test(CardTerminalSettings::class, ['branch' => settingsTerminalBranch($company)])
+        ->set('name', 'Caixa 1')
+        ->call('startLinking')
+        ->assertHasErrors('name')
+        ->assertSet('pendingTerminalId', null)
+        ->assertSet('qrCode', null)
+        ->assertSee('Não foi possível gerar o QR');
+    expect(PaymentTerminal::query()->licensed()->count())->toBe(0);
+});
+
+test('navegador não pode trocar a filial nem o vínculo pendente', function (string $property) {
+    $company = settingsTerminalCompany();
+    app()->instance('current.company', $company);
+    $component = Livewire::actingAs(settingsTerminalAdmin($company))
+        ->test(CardTerminalSettings::class, ['branch' => settingsTerminalBranch($company)]);
+
+    expect(fn () => $component->set($property, 999))
+        ->toThrow(\Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException::class);
+})->with(['branch.id', 'pendingTerminalId']);
+
+test('maquininha criada na filial aparece somente no PDV daquela filial', function () {
+    $ctx = pdvContext();
+    $company = $ctx['company'];
+    $company->update(['card_terminal_module_enabled' => true]);
+    app()->instance('current.company', $company);
+    $other = settingsTerminalBranch($company, 'Outra filial');
+    $terminal = PaymentTerminal::create([
+        'company_id' => $company->id, 'branch_id' => $ctx['branch']->id,
+        'name' => 'Caixa próprio', 'mode' => 'connecttef', 'status' => 'active', 'external_terminal_id' => 'SP-FILIAL',
+    ]);
+    $otherTerminal = PaymentTerminal::create([
+        'company_id' => $company->id, 'branch_id' => $other->id,
+        'name' => 'Caixa de outra filial', 'mode' => 'connecttef', 'status' => 'active', 'external_terminal_id' => 'SP-OUTRA',
+    ]);
+
+    $component = Livewire::actingAs($ctx['admin'])->test(\App\Livewire\Admin\Pdv\Terminal::class);
+    expect($component->instance()->integratedTerminals()->pluck('id')->all())->toBe([$terminal->id]);
+
+    $component->set('selectedBranchId', $other->id);
+    expect($component->instance()->integratedTerminals()->pluck('id')->all())->toBe([$otherTerminal->id]);
 });

@@ -196,7 +196,9 @@ Route::middleware(['auth', 'verified', 'company.active'])
         Route::middleware('company.role:company_admin')->group(function () {
             Route::get('/settings', \App\Livewire\Admin\Settings\CompanySettings::class)->name('settings');
             Route::get('/settings/whatsapp', \App\Livewire\Admin\Settings\WhatsAppSettings::class)->name('settings.whatsapp');
-            Route::get('/settings/maquininhas', \App\Livewire\Admin\Settings\CardTerminalSettings::class)->name('settings.card-terminals');
+            // Links antigos e Assinatura levam à escolha da filial; o vínculo sempre pertence a ela.
+            Route::get('/settings/maquininhas', fn () => redirect()->route('admin.branches.index'))->name('settings.card-terminals');
+            Route::get('/branches/{branch}/maquininhas', \App\Livewire\Admin\Settings\CardTerminalSettings::class)->name('branches.card-terminals');
             Route::get('/settings/ifood', \App\Livewire\Admin\Settings\IfoodIntegrationSettings::class)->name('settings.ifood');
             Route::get('/settings/99food', \App\Livewire\Admin\Settings\Food99IntegrationSettings::class)->name('settings.99food');
             Route::get('/settings/keeta', \App\Livewire\Admin\Settings\KeetaIntegrationSettings::class)->name('settings.keeta');

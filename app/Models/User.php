@@ -108,6 +108,12 @@ class User extends Authenticatable
         return $this->isSuperAdmin() || $this->isCompanyAdmin($company);
     }
 
+    public function canPauseProducts(Company $company): bool
+    {
+        return in_array($this->roleForCompany($company), ['caixa', 'bar', 'cozinha'], true)
+            && $this->hasPermission('products.pause', $company);
+    }
+
     public function isBranchScoped(Company $company): bool
     {
         return in_array($this->roleForCompany($company), ['branch_manager', 'cozinha', 'caixa', 'bar', 'entrega', 'garcom']);

@@ -7,7 +7,7 @@
 
 ## Status de implementação
 
-Branch `feat/maquininha-camada-1` (sem push). Testes da suíte completa passam (3664, 2 pulados; 28/11/2026).
+Branch `feat/maquininha-camada-1` (sem push). Testes da suíte completa passam (3679, 2 pulados; 28/11/2026). Execução local com `RANDFILE=/tmp/veddi-openssl-random` para os testes que geram certificados; Pint validou os 1172 arquivos, os 6 testes JavaScript passaram e o build de produção foi concluído.
 
 | Fase | Situação | O que falta |
 |---|---|---|
@@ -23,6 +23,8 @@ Branch `feat/maquininha-camada-1` (sem push). Testes da suíte completa passam (
 Itens `[VALIDAR ConnectTEF]` e `[VALIDAR Focus]` no código marcam o que depende de confirmação do fornecedor.
 
 Teste de ponta a ponta em 28/11/2026 (banco isolado, ConnectTEF e Asaas simulados): ativação do módulo com licenças, vínculo por QR e webhook, venda aprovada, recusada, falha de envio, cancelamento, sem retorno, conciliação, estorno e fechamento de caixa. Corrigidos no teste: troca de forma após recusa recobrava a máquina; tela de espera sem saída; fechamento e Relatório PDV ignoravam pagamentos `connecttef`; descarte deixava pedido parado em "aguardando"; QR de vínculo sumia no polling; textos do Garçom no billing do módulo; checkbox de nota ignorado na venda integrada.
+
+Validação do cadastro por filial em 28/11/2026 com as skills `web-design-reviewer` e `playwright`: navegação Filiais → Configurar → Maquininhas, código de ativação, QR desenhado e preservado no polling, cancelamento, renovação após recarregar a página, confirmação simulada pelo processamento do webhook, isolamento entre filiais, limite de licenças, inativação e links para Assinatura, Pagamentos e PDV. Uma venda no navegador usou a maquininha recém-vinculada e terminou com pedido pago e NSU registrado. Layout conferido em 375, 768, 1280 e 1920 px, temas claro e escuro, sem rolagem horizontal da página; formulário acessível pelo teclado e contraste da aba ativa de 6,94:1 no tema escuro. Cobertura automatizada do cadastro em `tests/Feature/Settings/CardTerminalSettingsTest.php`, incluindo expiração, retorno atrasado de vínculo cancelado, associação de máquinas antigas e proteção contra troca de filial pelo navegador. ConnectTEF simulado, sem operação em equipamento físico.
 
 ---
 
@@ -101,7 +103,7 @@ Tabela `payment_terminals` (trait `BelongsToCompany`):
 | `print_customer_receipt`, `print_store_receipt` | bool | Preferências de comprovante |
 | `last_operation_at` | timestamp nullable | Monitoramento |
 
-Na camada 1 o lojista cadastra "minha máquina é Rede" **uma vez** e o operador não digita adquirente em toda venda. Tela em Configurações > Maquininhas, no estilo de `/admin/branches/{id}/printer`.
+Na camada 1 o lojista cadastra "minha máquina é Rede" **uma vez** e o operador não digita adquirente em toda venda. O vínculo integrado fica em **Filiais > Configurar > Maquininhas**, em `/admin/branches/{branch}/maquininhas`, com aba própria nas configurações da filial. O endereço antigo `/admin/settings/maquininhas` redireciona à lista de filiais.
 
 ### 2.2 Migration em `payments`
 
@@ -285,10 +287,10 @@ Erros mapeados para mensagens no PDV: `CAMPO_OBRIGATORIO`, `CAMPO_INVALIDO`, `DO
 3. Quem faz: suporte Veddi na implantação, com o lojista na linha. Depois, roteiro em vídeo para autoatendimento. `[A CONFIRMAR]` se a ativação pode ser toda via API.
 
 **C. Vincular a máquina no Veddi**
-1. Admin > Configurações > Maquininhas > **Adicionar maquininha integrada**. Bloqueia se `licenças em uso ≥ card_terminal_licenses` (§4.4).
-2. Veddi cria `payment_terminals` com `status=pending_identification` e `identification_reference` (UUID), chama `POST /qrcode` e exibe o QR na tela.
+1. Admin > Filiais > Configurar > **Maquininhas**. A tela liga Assinatura (ativação e licenças), código de ativação quando disponível, geração do QR, Pagamentos da filial e PDV. Bloqueia se `licenças em uso ≥ card_terminal_licenses` (§4.4); o limite é compartilhado entre todas as filiais da empresa.
+2. Veddi cria `payment_terminals` com `company_id` e `branch_id` da filial autorizada, `status=pending_identification` e `identification_reference` (UUID), chama `POST /qrcode` e exibe o QR na tela. Listagem, cancelamento, renovação do QR e inativação respeitam empresa e filial. Maquininhas antigas sem filial podem ser associadas a uma filial sem consumir outra licença.
 3. Operador abre o app ConnectTEF na Smart POS e lê o QR.
-4. Webhook `smartpos.identificado` → job casa `dados.referencia` com `identification_reference`, confere `documentoCliente` com o cliente da empresa, grava `external_terminal_id`, `serial_number`, `acquirer_name` e `acquirer_cnpj` (tabela §3.11), `status=active`. Broadcast para a tela, que mostra "Maquininha vinculada".
+4. Webhook `smartpos.identificado` → job casa `dados.referencia` com `identification_reference`, confere `documentoCliente` com o cliente da empresa, grava `external_terminal_id`, `serial_number`, `acquirer_name` e `acquirer_cnpj` (tabela §3.11), `status=active`. O polling da tela mostra "Maquininha vinculada". Cancelamento e expiração do QR liberam a licença; confirmação atrasada de vínculo cancelado é recusada.
 5. Teste guiado: cobrança de R$ 1,00 + estorno. `[A CONFIRMAR]` se máquina física aceita modo de teste.
 
 Troca de máquina: vincular a nova (novo `smartposId`) e inativar a antiga. Nunca reutilizar o identificador antigo.

@@ -96,7 +96,7 @@ class Pauses extends Component
         $user = auth()->user();
         $company = app()->bound('current.company') ? app('current.company') : null;
 
-        abort_unless($user->isSuperAdmin() || ($company && $user->hasPermission('products.pause', $company)), 403);
+        abort_unless($company && $user?->canPauseProducts($company), 403);
     }
 
     /** @return Collection<int, Branch> */
@@ -118,6 +118,8 @@ class Pauses extends Component
 
     public function render()
     {
+        $this->authorizePause();
+
         $branches = $this->branches();
         $branch = $branches->firstWhere('id', $this->branchId);
 

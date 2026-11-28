@@ -15,6 +15,9 @@
     $listLabel = $branch->company && auth()->user()?->isBranchScoped($branch->company) ? 'Minha filial' : 'Filiais';
 
     if ($showPdv) {
+        if (auth()->user()?->isCompanyAdmin($branch->company)) {
+            $items['card-terminals'] = ['Maquininhas', route('admin.branches.card-terminals', $branch), 'credit-card'];
+        }
         $items['printer'] = ['Impressoras', route('admin.branches.printer', $branch), 'printer'];
         $items['service-charges'] = ['Taxa de serviço e couvert', route('admin.branches.service-charges', $branch), 'currency-dollar'];
         $items['tables'] = ['Mesas e comandas', route('admin.branches.tables', $branch), 'table-cells'];
@@ -35,12 +38,15 @@
     {{-- No celular a barra rola: centraliza a aba atual para ela não ficar cortada na borda. --}}
     <nav
         aria-label="Configurações da filial"
-        x-data
-        x-init="$nextTick(() => {
-            const active = $el.querySelector('[aria-current=page]');
-            if (! active) return;
-            $el.scrollLeft += active.getBoundingClientRect().left - $el.getBoundingClientRect().left - ($el.clientWidth - active.clientWidth) / 2;
-        })"
+        x-data="{
+            centerActive() {
+                const active = this.$el.querySelector('[aria-current=page]');
+                if (! active) return;
+                this.$el.scrollLeft += active.getBoundingClientRect().left - this.$el.getBoundingClientRect().left - (this.$el.clientWidth - active.clientWidth) / 2;
+            }
+        }"
+        x-init="$nextTick(() => centerActive())"
+        x-on:resize.window.debounce.150ms="centerActive()"
         class="-mx-1 overflow-x-auto border-b border-neutral-200 px-1 dark:border-zinc-700"
     >
         <ul class="flex min-w-max gap-1">
@@ -51,7 +57,7 @@
                         href="{{ $href }}"
                         @if ($isCurrent) aria-current="page" @endif
                         class="-mb-px inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-500 {{ $isCurrent
-                            ? 'border-amber-500 text-amber-700 dark:text-amber-400'
+                            ? 'border-amber-500 text-amber-700 dark:border-amber-200 dark:text-amber-200'
                             : 'border-transparent text-neutral-600 hover:border-neutral-300 hover:text-neutral-900 dark:text-neutral-400 dark:hover:border-zinc-500 dark:hover:text-neutral-100' }}"
                     >
                         <flux:icon :name="$icon" class="size-4" />

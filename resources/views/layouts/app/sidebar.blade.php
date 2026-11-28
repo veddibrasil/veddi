@@ -20,6 +20,7 @@
         $isStationOnly = in_array($roleSlug, ['cozinha', 'bar'], true);
         // Caixa não precisa de notificações de pedido — opera o PDV diretamente.
         $isCashier = $roleSlug === 'caixa';
+        $canPauseProducts = $company && $user?->canPauseProducts($company);
         // Sino, toasts e alarme abrem o pedido: sem orders.view (ex.: tipo só de garçom) cada clique dava 403.
         $showOrderNotifications = $orderNotifications && !$isWaiterOnly && !$isCashier && ($user?->isSuperAdmin() || $can('orders.view')) && !request()->routeIs('admin.pdv*');
         // Botão de suporte via WhatsApp só aparece pros papéis administrativos.
@@ -122,7 +123,7 @@
                                 </flux:sidebar.item>
                             </flux:sidebar.group>
                         @endif
-                        @if($can('products.pause'))
+                        @if($canPauseProducts)
                             <flux:sidebar.group heading="Cardápio" class="grid">
                                 <flux:sidebar.item icon="pause-circle" :href="route('admin.products.pauses')" :current="request()->routeIs('admin.products.pauses')" wire:navigate>
                                     Pausar produtos
@@ -184,7 +185,7 @@
                         $showProducts   = $can('products.view');
                         $showStock      = $can('stock.view');
                         $showCoupons    = $can('coupons.view');
-                        $showPauses     = $can('products.pause');
+                        $showPauses     = $canPauseProducts;
                         $showCardapio   = $showCategories || $showProducts || $showStock || $showCoupons || $showPauses;
                     @endphp
 
@@ -259,6 +260,7 @@
                         $showUsers = $isCompanyAdmin && ($can('users.view') || $can('users.manage'));
                         $showRoles = $isCompanyAdmin && $can('roles.manage');
                         $showSettings = $isCompanyAdmin && $can('company.settings');
+                        $showCardReconciliation = $company?->card_terminal_module_enabled && ($isCompanyAdmin || $can('pdv.card_terminal_reconcile'));
                     @endphp
 
                     @if($showUsers || $showRoles)
@@ -276,17 +278,26 @@
                         </flux:sidebar.group>
                     @endif
 
-                    {{-- Assinatura e carteira são dinheiro, não configuração: grupo próprio, antes de Configurações. --}}
-                    @if($showSettings)
+                    {{-- Conciliação é financeira e tem permissão própria, independente das configurações. --}}
+                    @if($showSettings || $showCardReconciliation)
                         <flux:sidebar.group heading="Financeiro" class="grid">
-                            <flux:sidebar.item icon="credit-card" :href="route('admin.billing')" :current="request()->routeIs('admin.billing')" wire:navigate>
-                                Assinatura
-                            </flux:sidebar.item>
-                            <flux:sidebar.item icon="banknotes" :href="route('admin.wallet')" :current="request()->routeIs('admin.wallet')" wire:navigate>
-                                Carteira
-                            </flux:sidebar.item>
+                            @if($showSettings)
+                                <flux:sidebar.item icon="credit-card" :href="route('admin.billing')" :current="request()->routeIs('admin.billing')" wire:navigate>
+                                    Assinatura
+                                </flux:sidebar.item>
+                                <flux:sidebar.item icon="banknotes" :href="route('admin.wallet')" :current="request()->routeIs('admin.wallet')" wire:navigate>
+                                    Carteira
+                                </flux:sidebar.item>
+                            @endif
+                            @if($showCardReconciliation)
+                                <flux:sidebar.item icon="check-badge" :href="route('admin.pdv.card-reconcile')" :current="request()->routeIs('admin.pdv.card-reconcile')" wire:navigate>
+                                    Conciliar maquininha
+                                </flux:sidebar.item>
+                            @endif
                         </flux:sidebar.group>
+                    @endif
 
+                    @if($showSettings)
                         <flux:sidebar.group heading="Configurações" class="grid">
                             <flux:sidebar.item icon="cog-6-tooth" :href="route('admin.settings')" :current="request()->routeIs('admin.settings')" wire:navigate>
                                 Empresa
@@ -303,16 +314,6 @@
                                     WhatsApp
                                 </flux:sidebar.item>
                             @endif
-                            @endif
-                            @if ($company->card_terminal_module_enabled && $user?->isCompanyAdmin($company))
-                                <flux:sidebar.item icon="credit-card" :href="route('admin.settings.card-terminals')" :current="request()->routeIs('admin.settings.card-terminals')" wire:navigate>
-                                    Maquininhas
-                                </flux:sidebar.item>
-                            @endif
-                            @if ($company->card_terminal_module_enabled && ($user?->isCompanyAdmin($company) || $user?->hasPermission('pdv.card_terminal_reconcile', $company)))
-                                <flux:sidebar.item icon="check-badge" :href="route('admin.pdv.card-reconcile')" :current="request()->routeIs('admin.pdv.card-reconcile')" wire:navigate>
-                                    Conciliar maquininha
-                                </flux:sidebar.item>
                             @endif
                             {{-- A rota é só de company_admin (route middleware): quem tem company.settings por papel customizado levaria 403. --}}
                            

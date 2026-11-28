@@ -281,7 +281,7 @@
     </div>
 
     {{-- Maquininha Integrada (licenças = maquininhas vinculáveis ao PDV; requer PDV ativo) --}}
-    <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
+    <div id="maquininha-integrada" class="scroll-mt-6 bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
         <div class="flex items-center justify-between flex-wrap gap-4">
             <div class="space-y-1">
                 <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">
@@ -324,6 +324,10 @@
         </div>
 
         @if($cardTerminalModuleEnabled)
+            <p class="text-sm text-neutral-600 dark:text-neutral-400">
+                Módulo ativo. Em Filiais, abra Configurar &gt; Maquininhas para vincular cada máquina ao PDV da filial.
+                <a href="{{ route('admin.branches.index') }}" wire:navigate class="font-medium text-amber-700 underline underline-offset-2 dark:text-amber-200">Configurar maquininhas por filial</a>
+            </p>
             <div class="flex flex-wrap items-center gap-3 border-t border-neutral-100 pt-4 dark:border-zinc-700">
                 <p class="text-sm text-neutral-600 dark:text-neutral-400">Quantidade de maquininhas:</p>
                 <flux:select wire:model.live="cardTerminalLicenseChoice" size="sm" class="w-44" aria-label="Nova quantidade de maquininhas">
