@@ -26,6 +26,7 @@ class CashClosingReportService
             'withdrawals' => $breakdown['withdrawals'],
             'movements' => $this->movements($session->id),
             'payments' => $payments,
+            'cards' => $this->cardTotals($session->id),
             'revenue' => $orderStats['revenue'],
             'orders_count' => $orderStats['orders'],
             'cancelled_count' => $orderStats['cancelled'],
@@ -102,6 +103,73 @@ class CashClosingReportService
         }
 
         return $totals;
+    }
+
+    /**
+     * Cartões da sessão (maquininha): totais por tipo e bandeira, quantos têm NSU e a lista com o
+     * comprovante. Mesmo filtro de paymentTotals(); não entra no "esperado em dinheiro".
+     *
+     * @return array{total: float, count: int, by_type: array<string, float>, by_brand: array<string, float>, with_nsu: int, without_nsu: int, items: array<int, array<string, mixed>>}
+     */
+    private function cardTotals(int $sessionId): array
+    {
+        $rows = DB::table('orders')
+            ->join('payments', 'payments.order_id', '=', 'orders.id')
+            ->where('orders.pdv_cash_session_id', $sessionId)
+            ->where('orders.is_open_tab', false)
+            ->whereNotIn('orders.status', ['cancelled', 'refunded'])
+            ->where('payments.status', 'paid')
+            ->where('payments.payment_gateway', 'card_machine')
+            ->orderBy('payments.id')
+            ->get([
+                'orders.order_number',
+                'payments.amount',
+                'payments.card_type',
+                'payments.card_brand',
+                'payments.installments',
+                'payments.acquirer_transaction_id',
+                'payments.paid_at',
+            ]);
+
+        $brandLabels = \App\DTOs\CardPaymentDetails::BRANDS;
+        $byType = ['credit' => 0.0, 'debit' => 0.0, 'untyped' => 0.0];
+        $byBrand = [];
+        $items = [];
+        $withNsu = 0;
+
+        foreach ($rows as $row) {
+            $amount = round((float) $row->amount, 2);
+            $typeKey = $row->card_type ?: 'untyped';
+            $byType[$typeKey] = ($byType[$typeKey] ?? 0.0) + $amount;
+
+            $brand = $row->card_brand ? ($brandLabels[$row->card_brand] ?? $row->card_brand) : 'Não informada';
+            $byBrand[$brand] = ($byBrand[$brand] ?? 0.0) + $amount;
+
+            $hasNsu = filled($row->acquirer_transaction_id);
+            $withNsu += $hasNsu ? 1 : 0;
+
+            $items[] = [
+                'order_number' => $row->order_number,
+                'paid_at' => $row->paid_at,
+                'type' => $row->card_type,
+                'installments' => (int) ($row->installments ?? 1),
+                'brand' => $brand,
+                'nsu' => $row->acquirer_transaction_id,
+                'amount' => $amount,
+            ];
+        }
+
+        $count = count($items);
+
+        return [
+            'total' => round(array_sum(array_column($items, 'amount')), 2),
+            'count' => $count,
+            'by_type' => array_map(fn ($v) => round($v, 2), $byType),
+            'by_brand' => array_map(fn ($v) => round($v, 2), $byBrand),
+            'with_nsu' => $withNsu,
+            'without_nsu' => $count - $withNsu,
+            'items' => $items,
+        ];
     }
 
     private function orderStats(int $sessionId): array

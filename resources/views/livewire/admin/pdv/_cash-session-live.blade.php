@@ -53,6 +53,14 @@
             <span class="text-neutral-600 dark:text-neutral-400">Cartão</span>
             <span class="font-medium">R$ {{ number_format($livePayments['credit_card'], 2, ',', '.') }}</span>
         </div>
+        @if ($liveReport['cards']['count'] > 0)
+            <p class="text-xs text-neutral-500 dark:text-neutral-400">
+                {{ $liveReport['cards']['count'] }} cartão(ões) · Crédito R$ {{ number_format($liveReport['cards']['by_type']['credit'], 2, ',', '.') }} · Débito R$ {{ number_format($liveReport['cards']['by_type']['debit'], 2, ',', '.') }}
+                @if ($liveReport['cards']['without_nsu'] > 0)
+                    · <span class="text-amber-700 dark:text-amber-400">{{ $liveReport['cards']['without_nsu'] }} sem NSU</span>
+                @endif
+            </p>
+        @endif
     </div>
 
     <div class="rounded-xl border bg-neutral-50 p-4 text-sm space-y-2 dark:border-zinc-700 dark:bg-zinc-800">

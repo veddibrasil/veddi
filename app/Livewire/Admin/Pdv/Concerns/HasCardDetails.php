@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin\Pdv\Concerns;
 
 use App\DTOs\CardPaymentDetails;
+use App\Models\Payment;
 use Livewire\Attributes\Computed;
 
 /**
@@ -62,6 +63,31 @@ trait HasCardDetails
     private function cardPartPayload(string $method, array $card): ?array
     {
         return $method === 'credit_card' ? $card : null;
+    }
+
+    /**
+     * Aviso (não bloqueia a venda) quando o NSU digitado já foi registrado hoje nesta empresa:
+     * costuma ser venda lançada duas vezes ou comprovante reutilizado.
+     *
+     * @param  array<string, mixed>  $card
+     */
+    public function cardNsuDuplicateWarning(array $card): ?string
+    {
+        $nsu = trim((string) ($card['nsu'] ?? ''));
+        $company = app()->bound('current.company') ? app('current.company') : null;
+
+        if ($nsu === '' || ! $company) {
+            return null;
+        }
+
+        $exists = Payment::query()
+            ->where('acquirer_transaction_id', $nsu)
+            ->where('status', 'paid')
+            ->whereDate('paid_at', today())
+            ->whereHas('order', fn ($order) => $order->withoutGlobalScopes()->where('company_id', $company->id))
+            ->exists();
+
+        return $exists ? 'Este NSU já foi registrado hoje. Confira o comprovante antes de confirmar.' : null;
     }
 
     private function resetCardDetails(): void

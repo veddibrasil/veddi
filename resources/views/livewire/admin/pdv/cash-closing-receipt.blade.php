@@ -114,6 +114,37 @@
         </tr>
     </table>
 
+    @if ($report['cards']['count'] > 0)
+        <div class="divider"></div>
+        <div class="section-title">CARTÕES (MAQUININHA)</div>
+        <table class="row">
+            @if ($report['cards']['by_type']['credit'] > 0)
+                <tr><td>Crédito</td><td class="right">R$ {{ number_format($report['cards']['by_type']['credit'], 2, ',', '.') }}</td></tr>
+            @endif
+            @if ($report['cards']['by_type']['debit'] > 0)
+                <tr><td>Débito</td><td class="right">R$ {{ number_format($report['cards']['by_type']['debit'], 2, ',', '.') }}</td></tr>
+            @endif
+            @if ($report['cards']['by_type']['untyped'] > 0)
+                <tr><td>Sem tipo</td><td class="right">R$ {{ number_format($report['cards']['by_type']['untyped'], 2, ',', '.') }}</td></tr>
+            @endif
+        </table>
+        <div class="sm muted" style="margin-top: 3px;">Por bandeira</div>
+        <table class="row">
+            @foreach ($report['cards']['by_brand'] as $brand => $brandTotal)
+                <tr><td>{{ $brand }}</td><td class="right">R$ {{ number_format($brandTotal, 2, ',', '.') }}</td></tr>
+            @endforeach
+        </table>
+        <div class="sm muted">{{ $report['cards']['count'] }} venda(s) · {{ $report['cards']['with_nsu'] }} com NSU · {{ $report['cards']['without_nsu'] }} sem NSU</div>
+        <table class="row" style="margin-top: 3px;">
+            @foreach ($report['cards']['items'] as $card)
+                <tr>
+                    <td class="sm">#{{ $card['order_number'] }} {{ $card['type'] === 'debit' ? 'Déb' : 'Créd' }}{{ $card['type'] !== 'debit' && $card['installments'] > 1 ? ' '.$card['installments'].'x' : '' }} · {{ $card['brand'] }} · NSU {{ $card['nsu'] ?? '—' }}</td>
+                    <td class="right sm">R$ {{ number_format($card['amount'], 2, ',', '.') }}</td>
+                </tr>
+            @endforeach
+        </table>
+    @endif
+
     @if ($report['staff']['orders'] > 0)
         <div class="divider"></div>
         <div class="section-title">CONSUMO DE FUNCIONÁRIOS</div>

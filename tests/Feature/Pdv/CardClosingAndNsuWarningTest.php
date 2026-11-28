@@ -1,0 +1,102 @@
+<?php
+
+use App\Livewire\Admin\Pdv\Terminal;
+use App\Models\Company;
+use App\Models\Order;
+use App\Models\PdvCashSession;
+use App\Services\Pdv\CashClosingReportService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+
+uses(RefreshDatabase::class);
+
+function sellCardWithNsu(Company $company, array $ctx, string $nsu, array $extra = []): void
+{
+    $company->update(['pdv_card_details_mode' => 'full']);
+
+    Livewire::test(Terminal::class)
+        ->call('addProduct', $ctx['product']->id)
+        ->call('proceedToPayment')
+        ->set('paymentMethod', 'credit_card')
+        ->set('cardDetails.brand', $extra['brand'] ?? 'visa')
+        ->set('cardDetails.type', $extra['type'] ?? 'credit')
+        ->set('cardDetails.installments', $extra['installments'] ?? 1)
+        ->set('cardDetails.nsu', $nsu)
+        ->call('processOrder')
+        ->assertHasNoErrors();
+}
+
+test('fechamento de caixa soma cartões por tipo, bandeira e lista os NSU', function () {
+    $ctx = pdvContext();
+    $this->actingAs($ctx['admin']);
+
+    sellCardWithNsu($ctx['company'], $ctx, 'NSU-A1', ['type' => 'credit', 'brand' => 'visa', 'installments' => 3]);
+    sellCardWithNsu($ctx['company'], $ctx, 'NSU-B2', ['type' => 'debit', 'brand' => 'elo']);
+
+    $session = PdvCashSession::withoutGlobalScopes()->where('company_id', $ctx['company']->id)->firstOrFail();
+    $cards = app(CashClosingReportService::class)->build($session)['cards'];
+
+    expect($cards['count'])->toBe(2);
+    expect($cards['total'])->toBe(16.0);
+    expect($cards['by_type']['credit'])->toBe(8.0);
+    expect($cards['by_type']['debit'])->toBe(8.0);
+    expect($cards['by_brand']['Visa'])->toBe(8.0);
+    expect($cards['by_brand']['Elo'])->toBe(8.0);
+    expect($cards['with_nsu'])->toBe(2);
+    expect($cards['without_nsu'])->toBe(0);
+    expect(collect($cards['items'])->pluck('nsu')->all())->toBe(['NSU-A1', 'NSU-B2']);
+});
+
+test('cartão não entra no esperado em dinheiro do fechamento', function () {
+    $ctx = pdvContext();
+    $this->actingAs($ctx['admin']);
+
+    sellCardWithNsu($ctx['company'], $ctx, 'NSU-C3');
+
+    $session = PdvCashSession::withoutGlobalScopes()->where('company_id', $ctx['company']->id)->firstOrFail();
+    $breakdown = app(CashClosingReportService::class)->breakdown($session);
+
+    expect($breakdown['cash_sales'])->toBe(0.0);
+    expect($breakdown['expected'])->toBe(0.0);
+});
+
+test('NSU já registrado hoje nesta empresa mostra aviso mas não bloqueia a venda', function () {
+    $ctx = pdvContext();
+    $this->actingAs($ctx['admin']);
+
+    sellCardWithNsu($ctx['company'], $ctx, 'NSU-REPETIDO');
+
+    $ctx['company']->update(['pdv_card_details_mode' => 'full']);
+
+    Livewire::test(Terminal::class)
+        ->call('addProduct', $ctx['product']->id)
+        ->call('proceedToPayment')
+        ->set('paymentMethod', 'credit_card')
+        ->set('cardDetails.brand', 'visa')
+        ->set('cardDetails.nsu', 'NSU-REPETIDO')
+        ->assertSee('Este NSU já foi registrado hoje')
+        ->call('processOrder')
+        ->assertHasNoErrors()
+        ->assertSet('step', 'catalog');
+
+    expect(Order::withoutGlobalScopes()->count())->toBe(2);
+});
+
+test('aviso de NSU repetido ignora NSU de outra empresa', function () {
+    $ctx = pdvContext();
+    $this->actingAs($ctx['admin']);
+
+    sellCardWithNsu($ctx['company'], $ctx, 'NSU-DE-OUTRA');
+
+    $otherCtx = pdvContext();
+    $this->actingAs($otherCtx['admin']);
+    $otherCtx['company']->update(['pdv_card_details_mode' => 'full']);
+
+    Livewire::test(Terminal::class)
+        ->call('addProduct', $otherCtx['product']->id)
+        ->call('proceedToPayment')
+        ->set('paymentMethod', 'credit_card')
+        ->set('cardDetails.brand', 'visa')
+        ->set('cardDetails.nsu', 'NSU-DE-OUTRA')
+        ->assertDontSee('Este NSU já foi registrado hoje');
+});

@@ -35,5 +35,9 @@
             <flux:input wire:model="{{ $model }}.nsu" size="sm" placeholder="NSU" maxlength="35" aria-label="NSU" id="{{ $idPrefix }}-nsu" />
             <flux:input wire:model="{{ $model }}.auth_code" size="sm" placeholder="Autorização" maxlength="64" aria-label="Código de autorização" id="{{ $idPrefix }}-auth" />
         </div>
+        @php $nsuWarning = $this->cardNsuDuplicateWarning($card); @endphp
+        @if ($nsuWarning)
+            <p class="text-xs font-semibold text-amber-700 dark:text-amber-400" role="status">{{ $nsuWarning }}</p>
+        @endif
     @endif
 </div>
