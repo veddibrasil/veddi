@@ -106,7 +106,7 @@ test('cartão cobrado na maquininha integrada leva autorização, bandeira e cre
 
     $service = new FocusNfeService('tok', 'https://homologacao.focusnfe.com.br');
     $service->issue(nfceDtoWithPayments([
-        ['method' => 'debit_card', 'amount' => 30.00, 'card' => ['integrated' => true, 'authorization' => 'AUT998', 'brand' => 'mastercard', 'acquirer' => 'Rede']],
+        ['method' => 'debit_card', 'amount' => 30.00, 'card' => ['integrated' => true, 'authorization' => 'AUT998', 'brand' => 'mastercard', 'acquirer' => 'Rede', 'acquirer_cnpj' => '01.425.787/0001-04']],
     ]));
 
     $forma = sentNfceBody()['formas_pagamento'][0];
@@ -115,6 +115,7 @@ test('cartão cobrado na maquininha integrada leva autorização, bandeira e cre
     expect($forma['numero_autorizacao'])->toBe('AUT998');
     expect($forma['bandeira_operadora'])->toBe('02');
     expect($forma['nome_credenciadora'])->toBe('Rede');
+    expect($forma['cnpj_credenciadora'])->toBe('01425787000104');
 });
 
 test('bandeira fora da lista da Focus vai como 99 (Outros)', function () {

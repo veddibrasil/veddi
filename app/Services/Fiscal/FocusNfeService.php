@@ -448,7 +448,7 @@ class FocusNfeService implements FiscalNoteProviderInterface
      * '2' = não integrado. Só NFC-e: a NF-e segue como estava. cnpj_credenciadora não existe no schema
      * da Focus, então não é enviado.
      *
-     * @param  array{integrated?: bool, authorization?: ?string, brand?: ?string, acquirer?: ?string}|null  $card
+     * @param  array{integrated?: bool, authorization?: ?string, brand?: ?string, acquirer?: ?string, acquirer_cnpj?: ?string}|null  $card
      * @return array<string, string>
      */
     private function nfceCardFields(FiscalNoteDTO $dto, string $focusMethod, ?array $card): array
@@ -473,6 +473,11 @@ class FocusNfeService implements FiscalNoteProviderInterface
 
         if (filled($card['acquirer'] ?? null)) {
             $fields['nome_credenciadora'] = (string) $card['acquirer'];
+        }
+
+        // CNPJ da credenciadora (campo citado pela Focus, não listado no schema): sem ele a Focus escolhe o seu.
+        if (filled($card['acquirer_cnpj'] ?? null)) {
+            $fields['cnpj_credenciadora'] = preg_replace('/\D/', '', (string) $card['acquirer_cnpj']);
         }
 
         return $fields;

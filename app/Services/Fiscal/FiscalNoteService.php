@@ -119,6 +119,7 @@ class FiscalNoteService
                     'authorization' => $payment->card_auth_code,
                     'brand' => $payment->card_brand,
                     'acquirer' => $payment->terminal?->acquirer_name,
+                    'acquirer_cnpj' => $payment->terminal?->acquirer_cnpj,
                 ] : null,
             ])->all(),
             interstate: $decision->interstate,

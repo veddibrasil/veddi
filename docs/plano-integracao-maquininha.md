@@ -13,7 +13,7 @@ Branch `feat/maquininha-camada-1` (sem push). Testes da suíte completa passam (
 |---|---|---|
 | F1 Camada 1 (registro com dados de conciliação) | Feita, exceto cadastro de maquininhas manual e seleção de adquirente no registro | Adquirente livre no PDV; `payment_terminals` para o modo manual |
 | F2 Fechamento, auditoria e permissões | Bloco de cartões no fechamento e aviso de NSU repetido | Edição pós-venda com permissão `pdv.card_details_edit`; registro manual com motivo |
-| F3 Fiscal | `tipo_integracao` (1/2), `bandeira_operadora`, `numero_autorizacao`, `nome_credenciadora` na NFC-e; débito 04; bug de `connecttef` corrigido | Validação em homologação da Focus (docs não confirmam o XML final); `cnpj_credenciadora` não existe no schema da Focus |
+| F3 Fiscal | Validado em homologação (SEFAZ, cStat 100): `tipo_integracao` 1, `tBand`, `cAut` e `cnpj_credenciadora` (Focus grava no XML, `<CNPJ>` do cartão); débito 04; `connecttef` corrigido | `nome_credenciadora` é aceito mas não aparece no XML; `cnpj_credenciadora` não está no schema documentado da Focus: confirmar com a Focus |
 | F4 Módulo Maquininha Integrada | Feita: base + licenças, proporcional, cascata com PDV, override no Super Admin, MRR | Preço final (decisão P1) |
 | F5 ConnectTEF base | Cliente, provisionamento, vínculo por QR, webhook, aplicação de aprovado/recusado | Rotas de cliente (`/v1/customers`) não confirmadas na documentação; sem chave real, nada foi chamado na API |
 | F6 Pagamento integrado no PDV | Venda direta pela maquininha; comanda e split seguem no registro manual | Comanda e split integrados |
