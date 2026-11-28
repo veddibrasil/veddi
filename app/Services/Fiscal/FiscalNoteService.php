@@ -107,12 +107,19 @@ class FiscalNoteService
             payments: $order->payments()->where('status', 'paid')->get()->map(fn ($payment) => [
                 'method' => match ($payment->payment_gateway) {
                     'cash' => 'cash',
-                    // Cartão registrado com tipo (PDV): débito sai como 04; sem tipo, crédito como antes.
-                    'card_machine' => $payment->card_type === 'debit' ? 'debit_card' : 'credit_card',
+                    // Cartão registrado com tipo (PDV) ou cobrado na maquininha integrada: débito sai como 04.
+                    'card_machine', 'connecttef' => $payment->card_type === 'debit' ? 'debit_card' : 'credit_card',
                     'pix_manual' => 'pix',
                     default => $order->payment_method,
                 },
                 'amount' => (float) ($payment->original_amount ?? $payment->amount),
+                // tpIntegra da NFC-e: integrado quando a maquininha cobrou (ConnectTEF); manual nos demais.
+                'card' => in_array($payment->payment_gateway, ['card_machine', 'connecttef'], true) ? [
+                    'integrated' => $payment->integration_type === 'integrated',
+                    'authorization' => $payment->card_auth_code,
+                    'brand' => $payment->card_brand,
+                    'acquirer' => $payment->terminal?->acquirer_name,
+                ] : null,
             ])->all(),
             interstate: $decision->interstate,
             presential: $decision->presential,

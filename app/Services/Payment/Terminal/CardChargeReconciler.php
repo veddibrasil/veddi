@@ -1,0 +1,134 @@
+<?php
+
+namespace App\Services\Payment\Terminal;
+
+use App\DTOs\CardPaymentDetails;
+use App\Events\NewOrderPlaced;
+use App\Events\OrderStatusUpdated;
+use App\Exceptions\PdvPaymentException;
+use App\Models\Order;
+use App\Models\Payment;
+use App\Models\PdvAuditLog;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Conciliação manual de cobrança na maquininha que não teve retorno (ou ficou em revisão). O gerente
+ * confere o comprovante da máquina e informa NSU e autorização; ou descarta a cobrança quando a
+ * máquina não cobrou nada. Nunca recobra: a cobrança fica registrada para auditoria.
+ */
+class CardChargeReconciler
+{
+    /**
+     * @throws PdvPaymentException
+     */
+    public function reconcile(Payment $payment, int $userId, string $nsu, ?string $authorization, string $cardType): void
+    {
+        $nsu = trim($nsu);
+
+        if ($nsu === '' || mb_strlen($nsu) > 35) {
+            throw new PdvPaymentException('Informe o NSU do comprovante (até 35 caracteres).');
+        }
+
+        if (! in_array($cardType, [CardPaymentDetails::TYPE_CREDIT, CardPaymentDetails::TYPE_DEBIT], true)) {
+            throw new PdvPaymentException('Informe se o cartão é crédito ou débito.');
+        }
+
+        [$order, $paidNow] = DB::transaction(function () use ($payment, $userId, $nsu, $authorization, $cardType) {
+            $locked = Payment::query()->whereKey($payment->id)->lockForUpdate()->firstOrFail();
+            $order = Order::withoutGlobalScopes()->whereKey($locked->order_id)->lockForUpdate()->firstOrFail();
+
+            $this->assertPending($locked);
+
+            $locked->update([
+                'status' => 'paid',
+                'paid_at' => now(),
+                'card_type' => $cardType,
+                'acquirer_transaction_id' => $nsu,
+                'card_auth_code' => filled($authorization) ? trim($authorization) : null,
+                'terminal_status' => 'needs_review',
+                'terminal_message' => 'Conciliada manualmente',
+                'terminal_resolved_at' => now(),
+            ]);
+
+            $stillPending = Payment::query()
+                ->where('order_id', $order->id)
+                ->where('id', '!=', $locked->id)
+                ->where('status', 'pending')
+                ->exists();
+
+            $paidNow = $order->status === 'awaiting_payment' && ! $stillPending;
+
+            if ($paidNow) {
+                $order->update(['status' => 'paid']);
+            }
+
+            $this->audit($order, $userId, 'card_charge_reconciled', [
+                'payment_id' => $locked->id,
+                'nsu' => $nsu,
+                'card_type' => $cardType,
+                'order_closed' => $paidNow,
+            ]);
+
+            return [$order, $paidNow];
+        });
+
+        Log::channel('payments')->warning('Cobrança na maquininha conciliada manualmente', [
+            'order_id' => $order->id,
+            'payment_id' => $payment->id,
+            'order_closed' => $paidNow,
+        ]);
+
+        if ($paidNow) {
+            OrderStatusUpdated::dispatch($order->fresh());
+            NewOrderPlaced::dispatch($order->load('customer'));
+        }
+    }
+
+    /**
+     * Descarta a cobrança: só quando a máquina não cobrou (conferido na tela da máquina). O pedido segue
+     * aguardando pagamento para uma nova cobrança.
+     *
+     * @throws PdvPaymentException
+     */
+    public function discard(Payment $payment, int $userId): void
+    {
+        DB::transaction(function () use ($payment, $userId) {
+            $locked = Payment::query()->whereKey($payment->id)->lockForUpdate()->firstOrFail();
+            $order = Order::withoutGlobalScopes()->whereKey($locked->order_id)->firstOrFail();
+
+            $this->assertPending($locked);
+
+            $locked->update([
+                'status' => 'failed',
+                'terminal_status' => 'cancelled',
+                'terminal_message' => 'Descartada na conferência: a maquininha não cobrou',
+                'terminal_resolved_at' => now(),
+            ]);
+
+            $this->audit($order, $userId, 'card_charge_discarded', ['payment_id' => $locked->id]);
+        });
+    }
+
+    /** Só cobrança ainda aberta é conciliada ou descartada; o resto já tem desfecho. */
+    private function assertPending(Payment $payment): void
+    {
+        if ($payment->status !== 'pending' || $payment->payment_gateway !== 'connecttef') {
+            throw new PdvPaymentException('Esta cobrança já tem desfecho e não pode ser conciliada.');
+        }
+    }
+
+    /** @param  array<string, mixed>  $metadata */
+    private function audit(Order $order, int $userId, string $action, array $metadata): void
+    {
+        PdvAuditLog::withoutGlobalScopes()->create([
+            'company_id' => $order->company_id,
+            'branch_id' => $order->branch_id,
+            'order_id' => $order->id,
+            'user_id' => $userId,
+            'action' => $action,
+            'amount' => (float) $order->total,
+            'metadata' => $metadata,
+        ]);
+    }
+}

@@ -231,6 +231,7 @@ Route::middleware(['auth', 'verified', 'company.active'])
         Route::get('/pdv/impressao', \App\Livewire\Admin\Pdv\Terminal::class)->name('pdv.checkout');
         Route::get('/pdv/comandas', \App\Livewire\Admin\Pdv\TabTerminal::class)->name('pdv.tabs');
         Route::get('/pdv/report', \App\Livewire\Admin\Pdv\Report::class)->name('pdv.report');
+        Route::get('/pdv/conciliacao-maquininha', \App\Livewire\Admin\Pdv\CardChargeReconciliation::class)->name('pdv.card-reconcile');
         Route::get('/pdv/cash-sessions/{cashSession}/print', \App\Http\Controllers\Admin\Pdv\CashClosingReportController::class)->name('pdv.cash-session.print');
         Route::get('/pdv/print/receipt/{order}/{station?}', [\App\Http\Controllers\Admin\Pdv\PrintPayloadController::class, 'receipt'])->name('pdv.print.receipt');
         Route::get('/pdv/print/closing', [\App\Http\Controllers\Admin\Pdv\PrintPayloadController::class, 'closing'])->name('pdv.print.closing');

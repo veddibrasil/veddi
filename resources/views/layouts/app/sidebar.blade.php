@@ -309,6 +309,11 @@
                                     Maquininhas
                                 </flux:sidebar.item>
                             @endif
+                            @if ($company->card_terminal_module_enabled && ($user?->isCompanyAdmin($company) || $user?->hasPermission('pdv.card_terminal_reconcile', $company)))
+                                <flux:sidebar.item icon="check-badge" :href="route('admin.pdv.card-reconcile')" :current="request()->routeIs('admin.pdv.card-reconcile')" wire:navigate>
+                                    Conciliar maquininha
+                                </flux:sidebar.item>
+                            @endif
                             {{-- A rota é só de company_admin (route middleware): quem tem company.settings por papel customizado levaria 403. --}}
                            
                         </flux:sidebar.group>

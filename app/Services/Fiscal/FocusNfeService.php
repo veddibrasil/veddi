@@ -323,21 +323,21 @@ class FocusNfeService implements FiscalNoteProviderInterface
             'presenca_comprador' => $this->mapPresencaComprador($dto->orderType),
             'items' => $items,
             'formas_pagamento' => [
-                [
+                array_merge([
                     'forma_pagamento' => $this->mapPaymentMethod($dto->paymentMethod),
                     'valor_pagamento' => $dto->total,
-                ],
+                ], $this->nfceCardFields($dto, $this->mapPaymentMethod($dto->paymentMethod), null)),
             ],
         ];
 
         // Pagamento dividido (PDV) sai com uma forma por pagamento, na NF-e e na NFC-e. Só quando a
         // soma bate com o total; senão fica a forma do pedido.
         if ($dto->payments !== [] && round(array_sum(array_column($dto->payments, 'amount')) * 100) === round($dto->total * 100)) {
-            $payload['formas_pagamento'] = array_map(fn ($payment) => [
+            $payload['formas_pagamento'] = array_map(fn ($payment) => array_merge([
                 'forma_pagamento' => $this->mapPaymentMethod($payment['method']),
                 'valor_pagamento' => $payment['amount'],
                 'method' => $payment['method'],
-            ], $dto->payments);
+            ], $this->nfceCardFields($dto, $this->mapPaymentMethod($payment['method']), $payment['card'] ?? null)), $dto->payments);
         }
         // Forma 99 (Outros) exige a descrição do meio de pagamento (xPag) no XML.
         foreach ($payload['formas_pagamento'] as &$payment) {
@@ -440,6 +440,53 @@ class FocusNfeService implements FiscalNoteProviderInterface
         }
 
         return [$discount / 100, $otherExpenses / 100];
+    }
+
+    /**
+     * Campos de cartão da forma de pagamento na NFC-e (doc. Focus NFe, emitir NFC-e): tipo_integracao
+     * '1' = integrado (cobrado na maquininha; leva autorização, bandeira e credenciadora quando houver),
+     * '2' = não integrado. Só NFC-e: a NF-e segue como estava. cnpj_credenciadora não existe no schema
+     * da Focus, então não é enviado.
+     *
+     * @param  array{integrated?: bool, authorization?: ?string, brand?: ?string, acquirer?: ?string}|null  $card
+     * @return array<string, string>
+     */
+    private function nfceCardFields(FiscalNoteDTO $dto, string $focusMethod, ?array $card): array
+    {
+        if ($dto->model !== '65' || ! in_array($focusMethod, ['03', '04'], true)) {
+            return [];
+        }
+
+        if (! is_array($card) || empty($card['integrated'])) {
+            return ['tipo_integracao' => '2'];
+        }
+
+        $fields = ['tipo_integracao' => '1'];
+
+        if (filled($card['authorization'] ?? null)) {
+            $fields['numero_autorizacao'] = (string) $card['authorization'];
+        }
+
+        if (filled($card['brand'] ?? null)) {
+            $fields['bandeira_operadora'] = $this->focusBrandCode((string) $card['brand']);
+        }
+
+        if (filled($card['acquirer'] ?? null)) {
+            $fields['nome_credenciadora'] = (string) $card['acquirer'];
+        }
+
+        return $fields;
+    }
+
+    /** Bandeira na Focus: 01 Visa, 02 Mastercard, 03 American Express, 99 Outros (demais). */
+    private function focusBrandCode(string $brand): string
+    {
+        return match (strtolower($brand)) {
+            'visa' => '01',
+            'mastercard' => '02',
+            'amex' => '03',
+            default => '99',
+        };
     }
 
     private function mapPaymentMethod(string $method): string

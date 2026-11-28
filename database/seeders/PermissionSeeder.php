@@ -60,6 +60,7 @@ class PermissionSeeder extends Seeder
             ['name' => 'pdv.operate', 'group' => 'pdv', 'label' => 'Operar terminal PDV'],
             ['name' => 'pdv.waiter_operate', 'group' => 'pdv', 'label' => 'Operar PDV (garçom — mesas e comandas)'],
             ['name' => 'pdv.sell', 'group' => 'pdv', 'label' => 'Venda direta no PDV (sem relatórios nem fechamento)'],
+            ['name' => 'pdv.card_terminal_reconcile', 'group' => 'pdv', 'label' => 'Conciliar cobranças da maquininha integrada'],
 
             // Fiscal
             ['name' => 'fiscal.view',     'group' => 'fiscal', 'label' => 'Visualizar notas fiscais'],
@@ -82,6 +83,7 @@ class PermissionSeeder extends Seeder
             'stock.view', 'stock.adjust', 'stock.toggle',
             'coupons.view', 'coupons.create', 'coupons.update', 'coupons.delete',
             'pdv.operate',
+            'pdv.card_terminal_reconcile',
             'fiscal.view', 'fiscal.issue', 'fiscal.settings',
         ];
 

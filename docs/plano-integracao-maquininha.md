@@ -5,6 +5,25 @@
 
 ---
 
+## Status de implementação
+
+Branch `feat/maquininha-camada-1` (sem push). Testes da suíte completa passam (3652).
+
+| Fase | Situação | O que falta |
+|---|---|---|
+| F1 Camada 1 (registro com dados de conciliação) | Feita, exceto cadastro de maquininhas manual e seleção de adquirente no registro | Adquirente livre no PDV; `payment_terminals` para o modo manual |
+| F2 Fechamento, auditoria e permissões | Bloco de cartões no fechamento e aviso de NSU repetido | Edição pós-venda com permissão `pdv.card_details_edit`; registro manual com motivo |
+| F3 Fiscal | `tipo_integracao` (1/2), `bandeira_operadora`, `numero_autorizacao`, `nome_credenciadora` na NFC-e; débito 04; bug de `connecttef` corrigido | Validação em homologação da Focus (docs não confirmam o XML final); `cnpj_credenciadora` não existe no schema da Focus |
+| F4 Módulo Maquininha Integrada | Feita: base + licenças, proporcional, cascata com PDV, override no Super Admin, MRR | Preço final (decisão P1) |
+| F5 ConnectTEF base | Cliente, provisionamento, vínculo por QR, webhook, aplicação de aprovado/recusado | Rotas de cliente (`/v1/customers`) não confirmadas na documentação; sem chave real, nada foi chamado na API |
+| F6 Pagamento integrado no PDV | Venda direta pela maquininha; comanda e split seguem no registro manual | Comanda e split integrados |
+| F7 Cancelamento, sem retorno, estorno | Estorno por `/v1/refunds`; sem retorno vira revisão; conciliação manual do gerente; descarte | Cancelamento na fila (contrato não documentado); pendências na visão do Super Admin |
+| F8 Homologação e piloto | Não iniciado | Depende de chave de sandbox ConnectTEF e de piloto com lojistas |
+
+Itens `[VALIDAR ConnectTEF]` e `[VALIDAR Focus]` no código marcam o que depende de confirmação do fornecedor.
+
+---
+
 ## 0. Decisões e escopo
 
 ### 0.1 O que foi decidido em 28/11/2026

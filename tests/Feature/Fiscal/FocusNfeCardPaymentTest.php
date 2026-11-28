@@ -70,3 +70,71 @@ test('cartão de crédito continua saindo com forma 03', function () {
 
     expect(sentFormasPagamento()[0]['forma_pagamento'])->toBe('03');
 });
+
+/** @return array<string, mixed> corpo JSON enviado à Focus na emissão */
+function sentNfceBody(): array
+{
+    $body = [];
+
+    Http::assertSent(function (Request $request) use (&$body) {
+        if (str_contains($request->url(), '/v2/nfce')) {
+            $body = $request->data();
+        }
+
+        return true;
+    });
+
+    return $body;
+}
+
+test('cartão manual na NFC-e sai como não integrado (tipo_integracao 2)', function () {
+    Http::fake(['*/v2/nfce*' => Http::response(['status' => 'processando_autorizacao'], 202)]);
+
+    $service = new FocusNfeService('tok', 'https://homologacao.focusnfe.com.br');
+    $service->issue(nfceDtoWithPayments([
+        ['method' => 'credit_card', 'amount' => 30.00, 'card' => ['integrated' => false, 'authorization' => null, 'brand' => null, 'acquirer' => null]],
+    ]));
+
+    $forma = sentNfceBody()['formas_pagamento'][0];
+    expect($forma['forma_pagamento'])->toBe('03');
+    expect($forma['tipo_integracao'])->toBe('2');
+    expect($forma)->not->toHaveKeys(['numero_autorizacao', 'bandeira_operadora', 'nome_credenciadora']);
+});
+
+test('cartão cobrado na maquininha integrada leva autorização, bandeira e credenciadora', function () {
+    Http::fake(['*/v2/nfce*' => Http::response(['status' => 'processando_autorizacao'], 202)]);
+
+    $service = new FocusNfeService('tok', 'https://homologacao.focusnfe.com.br');
+    $service->issue(nfceDtoWithPayments([
+        ['method' => 'debit_card', 'amount' => 30.00, 'card' => ['integrated' => true, 'authorization' => 'AUT998', 'brand' => 'mastercard', 'acquirer' => 'Rede']],
+    ]));
+
+    $forma = sentNfceBody()['formas_pagamento'][0];
+    expect($forma['forma_pagamento'])->toBe('04');
+    expect($forma['tipo_integracao'])->toBe('1');
+    expect($forma['numero_autorizacao'])->toBe('AUT998');
+    expect($forma['bandeira_operadora'])->toBe('02');
+    expect($forma['nome_credenciadora'])->toBe('Rede');
+});
+
+test('bandeira fora da lista da Focus vai como 99 (Outros)', function () {
+    Http::fake(['*/v2/nfce*' => Http::response(['status' => 'processando_autorizacao'], 202)]);
+
+    $service = new FocusNfeService('tok', 'https://homologacao.focusnfe.com.br');
+    $service->issue(nfceDtoWithPayments([
+        ['method' => 'credit_card', 'amount' => 30.00, 'card' => ['integrated' => true, 'authorization' => 'X1', 'brand' => 'elo', 'acquirer' => null]],
+    ]));
+
+    expect(sentNfceBody()['formas_pagamento'][0]['bandeira_operadora'])->toBe('99');
+});
+
+test('dinheiro não recebe campos de cartão', function () {
+    Http::fake(['*/v2/nfce*' => Http::response(['status' => 'processando_autorizacao'], 202)]);
+
+    $service = new FocusNfeService('tok', 'https://homologacao.focusnfe.com.br');
+    $service->issue(nfceDtoWithPayments([
+        ['method' => 'cash', 'amount' => 30.00, 'card' => null],
+    ]));
+
+    expect(sentNfceBody()['formas_pagamento'][0])->not->toHaveKey('tipo_integracao');
+});
