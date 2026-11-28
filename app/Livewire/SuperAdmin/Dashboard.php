@@ -6,6 +6,7 @@ use App\Enums\Plan;
 use App\Livewire\SuperAdmin\Concerns\RequiresSuperAdmin;
 use App\Models\Company;
 use App\Models\Order;
+use App\Services\Company\AddonModulePricing;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
@@ -48,7 +49,11 @@ class Dashboard extends Component
             $activeWithWaiter = Company::where('active', true)->where('waiter_module_enabled', true)->count();
             $mrrWaiterAddon = $activeWithWaiter * (float) config('waiter.addon_monthly_price');
 
-            $mrr = $mrrPlans + $mrrFiscalAddon + $mrrPdvAddon + $mrrWaiterAddon;
+            // Maquininha: base (1 licença) por empresa + extras pelas licenças além das incluídas.
+            $cardTerminalCompanies = Company::where('active', true)->where('card_terminal_module_enabled', true)->get(['card_terminal_licenses']);
+            $mrrCardTerminalAddon = $cardTerminalCompanies->sum(fn (Company $company) => AddonModulePricing::cardTerminalAmount(max(1, (int) $company->card_terminal_licenses)));
+
+            $mrr = $mrrPlans + $mrrFiscalAddon + $mrrPdvAddon + $mrrWaiterAddon + $mrrCardTerminalAddon;
 
             $paidStatuses = ['paid', 'preparing', 'ready', 'out_for_delivery', 'delivered'];
 
