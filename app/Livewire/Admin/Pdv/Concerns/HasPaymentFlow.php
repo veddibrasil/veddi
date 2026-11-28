@@ -82,10 +82,9 @@ trait HasPaymentFlow
 
     private function doProcessOrder(): void
     {
-        // Cobrança já aberta na maquininha: não cria outro pedido, só tenta a cobrança de novo.
-        if ($this->terminalOrderId) {
-            $this->retryIntegratedCharge();
-
+        // Pedido aguardando a maquininha: mesma forma e carrinho tentam de novo no mesmo pedido; outra
+        // forma (dinheiro, PIX, manual, split) ou carrinho mudado cancelam o pedido e refazem a venda.
+        if ($this->terminalOrderId && ! $this->resumeOrAbandonTerminalOrder()) {
             return;
         }
 
@@ -211,6 +210,10 @@ trait HasPaymentFlow
                 $order->delivery_type = $this->deliveryType;
                 $order->fiscal_document_preference = $staff ? null : $this->checkoutFiscalPreference();
                 $order->fill($this->checkoutFiscalAutoAttributes($status));
+
+                if ($this->isIntegratedCardCharge()) {
+                    $order->fill($this->integratedChargeFiscalAttributes());
+                }
 
                 if ($staff) {
                     // Débito do funcionário, não venda: sem taxa da plataforma e sem nota fiscal.

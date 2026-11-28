@@ -23,6 +23,8 @@ class CardChargeReconciliation extends Component
     public function mount(): void
     {
         abort_unless($this->canReconcile(), 403);
+
+        $this->prefillForms();
     }
 
     #[Computed]
@@ -35,6 +37,64 @@ class CardChargeReconciliation extends Component
             ->with(['order:id,order_number,total,branch_id', 'terminal:id,name'])
             ->orderBy('terminal_requested_at')
             ->get();
+    }
+
+    /**
+     * Aprovadas na máquina depois de o PDV dar a cobrança por cancelada (pedido cancelado ou venda
+     * refeita): o dinheiro entrou e precisa de estorno ou acerto com o cliente.
+     */
+    #[Computed]
+    public function approvedAfterCancel(): Collection
+    {
+        return Payment::query()
+            ->where('payment_gateway', 'connecttef')
+            ->where('status', 'paid')
+            ->where('terminal_status', 'needs_review')
+            ->whereHas('order', fn ($order) => $order->withoutGlobalScopes()
+                ->where('company_id', app('current.company')->id)
+                ->whereIn('status', ['cancelled', 'refunded']))
+            ->with(['order:id,order_number,status,branch_id,cancellation_reason', 'terminal:id,name'])
+            ->orderByDesc('paid_at')
+            ->get();
+    }
+
+    /** O gerente estornou na máquina ou acertou com o cliente: sai da lista, com auditoria. */
+    public function markReviewed(int $paymentId): void
+    {
+        abort_unless($this->canReconcile(), 403);
+
+        $payment = $this->approvedAfterCancel->firstWhere('id', $paymentId);
+
+        if (! $payment) {
+            return;
+        }
+
+        $payment->update(['terminal_status' => 'reviewed']);
+
+        \App\Models\PdvAuditLog::withoutGlobalScopes()->create([
+            'company_id' => app('current.company')->id,
+            'branch_id' => $payment->order->branch_id,
+            'order_id' => $payment->order_id,
+            'user_id' => auth()->id(),
+            'action' => 'card_charge_reviewed',
+            'amount' => (float) $payment->amount,
+            'metadata' => ['payment_id' => $payment->id],
+        ]);
+
+        unset($this->approvedAfterCancel);
+        $this->flash = 'Cobrança marcada como resolvida.';
+    }
+
+    /** O tipo pedido à máquina já vem marcado; o gerente só corrige se o comprovante disser outro. */
+    private function prefillForms(): void
+    {
+        foreach ($this->charges as $charge) {
+            $this->forms[$charge->id] ??= [
+                'nsu' => '',
+                'authorization' => '',
+                'card_type' => $charge->card_type === 'debit' ? 'debit' : 'credit',
+            ];
+        }
     }
 
     public function reconcile(int $paymentId, CardChargeReconciler $reconciler): void
@@ -74,7 +134,7 @@ class CardChargeReconciliation extends Component
         }
 
         unset($this->forms[$paymentId], $this->charges);
-        $this->flash = 'Cobrança descartada. O pedido segue aguardando pagamento.';
+        $this->flash = 'Cobrança descartada e pedido cancelado. Se o cliente ainda vai pagar, refaça a venda no PDV.';
     }
 
     public function render()

@@ -218,7 +218,7 @@ class Report extends Component
             ->groupBy('payments.payment_gateway')
             ->get();
 
-        $gatewayMap = ['cash' => 'cash', 'card_machine' => 'credit_card', 'pix_manual' => 'pix'];
+        $gatewayMap = ['cash' => 'cash', 'card_machine' => 'credit_card', 'connecttef' => 'credit_card', 'pix_manual' => 'pix'];
         $paymentTotals = ['cash' => 0.0, 'pix' => 0.0, 'credit_card' => 0.0];
 
         foreach ($paymentRows as $row) {

@@ -39,8 +39,10 @@ class CardTerminalPaymentResolver
             $expectedCents = (int) round(((float) $payment->amount) * 100);
             $realCents = (int) ($dados['valorCentavos'] ?? 0);
 
-            // Cobrança cancelada no PDV e aprovada depois: o dinheiro entrou. Aceita, mas exige revisão.
-            $needsReview = in_array($payment->terminal_status, ['cancel_requested', 'cancelled'], true);
+            // Cobrança cancelada no PDV (ou pedido já cancelado, venda refeita com outra forma) e aprovada
+            // depois: o dinheiro entrou. Aceita, mas exige revisão (estorno ou acerto com o cliente).
+            $orderClosed = in_array($order->status, ['cancelled', 'refunded'], true);
+            $needsReview = $orderClosed || in_array($payment->terminal_status, ['cancel_requested', 'cancelled'], true);
 
             if ($realCents !== $expectedCents) {
                 // Divergência: grava o valor real cobrado e alerta (regra do plano, §3.7).
@@ -58,6 +60,7 @@ class CardTerminalPaymentResolver
                     'company_id' => $order->company_id,
                     'order_id' => $order->id,
                     'payment_id' => $payment->id,
+                    'order_cancelled' => $orderClosed,
                 ]);
             }
 

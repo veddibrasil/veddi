@@ -244,3 +244,210 @@ test('no modo completo a maquininha integrada não pede NSU, que ela mesma devol
         ->assertHasNoErrors()
         ->assertSet('step', 'awaiting_terminal');
 });
+
+/** Venda integrada até a tela de espera; devolve o componente e a cobrança aberta. */
+function pdvStartIntegratedSale(array $ctx): array
+{
+    $component = Livewire::test(Terminal::class)
+        ->call('addProduct', $ctx['product']->id)
+        ->call('proceedToPayment')
+        ->set('paymentMethod', 'credit_card')
+        ->call('processOrder')
+        ->assertSet('step', 'awaiting_terminal');
+
+    return [$component, Payment::query()->latest('id')->firstOrFail()];
+}
+
+function pdvDecline(Payment $payment, string $id): void
+{
+    $event = pdvWebhookEvent('pagamento.recusado', [
+        'referencia' => $payment->terminal_charge_id,
+        'documentoCliente' => PDV_CT_DOC,
+        'resultadoSmartPOS' => ['mensagemOperador' => 'NEGADA'],
+    ], $id);
+
+    ProcessCardTerminalEvent::dispatchSync($event->id);
+}
+
+test('recusa e troca para dinheiro: cancela o pedido aguardando e fecha a venda nova sem cobrar a máquina', function () {
+    Http::fake(['*/v1/payments' => Http::response(pdvAcceptedResponse(), 202)]);
+    $ctx = pdvIntegratedSetup();
+    $this->actingAs($ctx['admin']);
+
+    [$component, $payment] = pdvStartIntegratedSale($ctx);
+    pdvDecline($payment, 'evt_troca');
+
+    $component->call('checkTerminalPayment')->assertSet('step', 'payment')
+        ->set('paymentMethod', 'cash')
+        ->call('processOrder')
+        ->assertHasNoErrors()
+        ->assertSet('step', 'catalog')
+        ->assertSet('terminalOrderId', null);
+
+    // Uma cobrança só: a troca de forma nunca reenvia para a maquininha.
+    Http::assertSentCount(1);
+
+    $orders = Order::withoutGlobalScopes()->orderBy('id')->get();
+    expect($orders)->toHaveCount(2);
+    expect($orders[0]->status)->toBe('cancelled');
+    expect($orders[0]->cancellation_reason)->toContain('maquininha');
+    expect($orders[1]->status)->toBe('paid');
+    expect($orders[1]->payment_method)->toBe('cash');
+});
+
+test('recusa e nova tentativa com o mesmo carrinho cobra de novo no mesmo pedido com referência nova', function () {
+    Http::fake(['*/v1/payments' => Http::response(pdvAcceptedResponse(), 202)]);
+    $ctx = pdvIntegratedSetup();
+    $this->actingAs($ctx['admin']);
+
+    [$component, $first] = pdvStartIntegratedSale($ctx);
+    pdvDecline($first, 'evt_retry');
+
+    $component->call('checkTerminalPayment')
+        ->call('processOrder')
+        ->assertHasNoErrors()
+        ->assertSet('step', 'awaiting_terminal');
+
+    $payments = Payment::query()->orderBy('id')->get();
+    expect($payments)->toHaveCount(2);
+    expect($payments[1]->order_id)->toBe($first->order_id);
+    expect($payments[1]->terminal_charge_id)->not->toBe($first->terminal_charge_id);
+    expect(Order::withoutGlobalScopes()->count())->toBe(1);
+});
+
+test('recusa e carrinho alterado refaz a venda num pedido novo', function () {
+    Http::fake(['*/v1/payments' => Http::response(pdvAcceptedResponse(), 202)]);
+    $ctx = pdvIntegratedSetup();
+    $this->actingAs($ctx['admin']);
+
+    [$component, $first] = pdvStartIntegratedSale($ctx);
+    pdvDecline($first, 'evt_carrinho');
+
+    $component->call('checkTerminalPayment')
+        ->call('addProduct', $ctx['product']->id)
+        ->call('processOrder')
+        ->assertSet('step', 'awaiting_terminal');
+
+    $orders = Order::withoutGlobalScopes()->orderBy('id')->get();
+    expect($orders[0]->status)->toBe('cancelled');
+    expect((float) $orders[1]->total)->toBe(16.0);
+    expect(Payment::query()->latest('id')->first()->order_id)->toBe($orders[1]->id);
+});
+
+test('cancelar cobrança pede a remoção da fila e só cancela depois da conferência do operador', function () {
+    Http::fake([
+        '*/v1/payments' => Http::response(pdvAcceptedResponse(), 202),
+        '*/v1/queue-removals' => Http::response(['status' => 'remocao_solicitada'], 202),
+    ]);
+    $ctx = pdvIntegratedSetup();
+    $this->actingAs($ctx['admin']);
+
+    [$component, $payment] = pdvStartIntegratedSale($ctx);
+
+    $component->call('cancelTerminalCharge')
+        ->assertSet('terminalCancelRequested', true)
+        ->assertSet('step', 'awaiting_terminal');
+
+    expect($payment->refresh()->terminal_status)->toBe('cancel_requested');
+    expect($payment->status)->toBe('pending');
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/v1/queue-removals')
+        && $request['referenciaOperacao'] === $payment->terminal_charge_id
+        && $request['referencia'] !== $payment->terminal_charge_id);
+
+    $component->call('confirmTerminalChargeNotPaid')
+        ->assertSet('step', 'payment')
+        ->assertSet('terminalCancelRequested', false);
+
+    expect($payment->refresh()->status)->toBe('failed');
+    expect($payment->terminal_status)->toBe('cancelled');
+    // Carrinho intacto: o operador escolhe outra forma ou tenta de novo.
+    expect(Order::withoutGlobalScopes()->first()->status)->toBe('awaiting_payment');
+});
+
+test('cancelamento não vale se a máquina já aprovou a cobrança', function () {
+    Http::fake([
+        '*/v1/payments' => Http::response(pdvAcceptedResponse(), 202),
+        '*/v1/queue-removals' => Http::response(['status' => 'falha_remocao'], 202),
+    ]);
+    $ctx = pdvIntegratedSetup();
+    $this->actingAs($ctx['admin']);
+
+    [$component, $payment] = pdvStartIntegratedSale($ctx);
+    $component->call('cancelTerminalCharge');
+
+    ProcessCardTerminalEvent::dispatchSync(pdvWebhookEvent('pagamento.aprovado', [
+        'referencia' => $payment->terminal_charge_id,
+        'documentoCliente' => PDV_CT_DOC,
+        'valorCentavos' => 800,
+        'formaPagamento' => 'credito',
+        'autorizacao' => ['codigo' => 'A1', 'numeroTransacao' => 'NSU-1'],
+    ], 'evt_corrida')->id);
+
+    $component->call('confirmTerminalChargeNotPaid')->assertSet('step', 'catalog');
+
+    expect($payment->refresh()->status)->toBe('paid');
+    expect(Order::withoutGlobalScopes()->first()->status)->toBe('paid');
+});
+
+test('sem retorno a cobrança vai para a conciliação e a tela libera a próxima venda', function () {
+    Http::fake(['*/v1/payments' => Http::response(pdvAcceptedResponse(), 202)]);
+    $ctx = pdvIntegratedSetup();
+    $this->actingAs($ctx['admin']);
+
+    [$component, $payment] = pdvStartIntegratedSale($ctx);
+
+    // Antes dos 3 minutos não sai da tela de espera.
+    $component->call('leaveTerminalChargeForReview')->assertSet('step', 'awaiting_terminal');
+    expect($payment->refresh()->terminal_status)->toBe('sent');
+
+    $payment->update(['terminal_requested_at' => now()->subMinutes(4)]);
+
+    $component->call('leaveTerminalChargeForReview')
+        ->assertSet('step', 'catalog')
+        ->assertSet('cart', [])
+        ->assertSet('terminalOrderId', null);
+
+    expect($payment->refresh()->terminal_status)->toBe('needs_review');
+    expect($payment->status)->toBe('pending');
+    expect(Order::withoutGlobalScopes()->first()->status)->toBe('awaiting_payment');
+});
+
+test('aprovação que chega depois de o pedido ser refeito fica paga, em revisão, sem reabrir o pedido', function () {
+    Http::fake(['*/v1/payments' => Http::response(pdvAcceptedResponse(), 202)]);
+    $ctx = pdvIntegratedSetup();
+    $this->actingAs($ctx['admin']);
+
+    [$component, $payment] = pdvStartIntegratedSale($ctx);
+    pdvDecline($payment, 'evt_rec');
+    $component->call('checkTerminalPayment')->set('paymentMethod', 'cash')->call('processOrder');
+
+    ProcessCardTerminalEvent::dispatchSync(pdvWebhookEvent('pagamento.aprovado', [
+        'referencia' => $payment->terminal_charge_id,
+        'documentoCliente' => PDV_CT_DOC,
+        'valorCentavos' => 800,
+        'formaPagamento' => 'credito',
+    ], 'evt_tarde')->id);
+
+    expect($payment->refresh()->status)->toBe('paid');
+    expect($payment->terminal_status)->toBe('needs_review');
+    expect(Order::withoutGlobalScopes()->find($payment->order_id)->status)->toBe('cancelled');
+});
+
+test('com a NFC-e automática ligada e a nota desmarcada, a venda integrada não emite sozinha ao aprovar', function () {
+    Http::fake(['*/v1/payments' => Http::response(pdvAcceptedResponse(), 202)]);
+    $ctx = pdvIntegratedSetup(['fiscal_notes_enabled' => true]);
+    $this->actingAs($ctx['admin']);
+
+    $config = (new \App\Models\CompanyFiscalConfig)->forceFill(['enabled' => true, 'auto_issue_enabled' => true, 'auto_issue_paused_at' => null]);
+    $this->mock(\App\Services\Fiscal\FiscalConfigResolver::class, fn ($mock) => $mock->shouldReceive('forBranch')->andReturn($config));
+
+    Livewire::test(Terminal::class)
+        ->call('addProduct', $ctx['product']->id)
+        ->call('proceedToPayment')
+        ->set('issueFiscalNote', false)
+        ->set('paymentMethod', 'credit_card')
+        ->call('processOrder')
+        ->assertSet('step', 'awaiting_terminal');
+
+    expect(Order::withoutGlobalScopes()->first()->fiscal_auto_skip)->toBeTrue();
+});

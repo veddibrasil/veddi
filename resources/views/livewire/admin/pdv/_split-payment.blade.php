@@ -47,6 +47,9 @@
 
                 @php $failedCharge = $terminalOrderId ? $this->terminalCharge : null; @endphp
                 @if ($failedCharge && $failedCharge->terminal_status === 'send_failed')
+                    <p class="text-xs font-semibold text-red-600 dark:text-red-400" role="alert">
+                        {{ $failedCharge->terminal_message ?? 'A cobrança não chegou à maquininha.' }} Nada foi cobrado.
+                    </p>
                     <div class="flex flex-wrap gap-2">
                         <flux:button size="sm" variant="primary" wire:click="processOrder">Tentar na maquininha</flux:button>
                         <flux:button size="sm" wire:click="registerTerminalChargeManually">Registrar manualmente</flux:button>

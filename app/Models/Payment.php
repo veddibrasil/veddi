@@ -86,6 +86,32 @@ class Payment extends Model
         return $this->belongsTo(PaymentTerminal::class, 'payment_terminal_id');
     }
 
+    /**
+     * Resumo do cartão para conferência na tela do pedido ("Crédito 3x · Visa · NSU 123 · Integrada").
+     * Null quando o pagamento não é de cartão de maquininha.
+     */
+    public function cardSummary(): ?string
+    {
+        if (! in_array($this->payment_gateway, ['card_machine', 'connecttef'], true) || ! $this->card_type) {
+            return null;
+        }
+
+        $type = match ($this->card_type) {
+            'debit' => 'Débito',
+            'credit' => 'Crédito'.((int) $this->installments > 1 ? ' '.$this->installments.'x' : ' à vista'),
+            'pix' => 'PIX',
+            'voucher' => 'Voucher',
+            default => null,
+        };
+
+        return collect([
+            $type,
+            $this->card_brand ? (\App\DTOs\CardPaymentDetails::BRANDS[$this->card_brand] ?? $this->card_brand) : null,
+            $this->acquirer_transaction_id ? 'NSU '.$this->acquirer_transaction_id : null,
+            $this->integration_type === 'integrated' ? 'Integrada' : 'Registro manual',
+        ])->filter()->implode(' · ');
+    }
+
     public function refunds(): HasMany
     {
         return $this->hasMany(PaymentRefund::class);

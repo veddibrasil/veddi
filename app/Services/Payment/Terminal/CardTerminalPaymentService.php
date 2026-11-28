@@ -91,6 +91,75 @@ class CardTerminalPaymentService
         return $payment->refresh();
     }
 
+    /**
+     * Operador desistiu da cobrança: pede a remoção da fila (melhor esforço) e marca o pedido de
+     * cancelamento. Não dá a cobrança por cancelada: isso só depois de o operador conferir a máquina
+     * (confirmNotPaid). Falha na chamada não bloqueia, porque a conferência na máquina é que vale.
+     */
+    public function requestCancel(Payment $payment): Payment
+    {
+        if ($payment->status !== 'pending' || $payment->payment_gateway !== 'connecttef') {
+            return $payment;
+        }
+
+        $terminal = $payment->terminal;
+
+        try {
+            $this->gateway->requestQueueRemoval([
+                'referencia' => (string) Str::uuid(),
+                'documentoCliente' => $terminal?->customer?->document,
+                'referenciaOperacao' => $payment->terminal_charge_id,
+            ]);
+        } catch (ConnectTefException $e) {
+            Log::channel('payments')->warning('Remoção da fila da maquininha não aceita', [
+                'payment_id' => $payment->id,
+                'order_id' => $payment->order_id,
+                'code' => $e->codigo,
+            ]);
+        }
+
+        Payment::query()
+            ->whereKey($payment->id)
+            ->where('status', 'pending')
+            ->update(['terminal_status' => 'cancel_requested']);
+
+        return $payment->refresh();
+    }
+
+    /**
+     * O operador conferiu a maquininha: a cobrança sumiu e o cliente não pagou. A cobrança vira
+     * falha cancelada; se a aprovação chegar depois, o resolver aceita e marca para revisão.
+     *
+     * @throws PdvPaymentException
+     */
+    public function confirmNotPaid(Payment $payment): void
+    {
+        $updated = Payment::query()
+            ->whereKey($payment->id)
+            ->where('payment_gateway', 'connecttef')
+            ->where('status', 'pending')
+            ->update([
+                'status' => 'failed',
+                'terminal_status' => 'cancelled',
+                'terminal_message' => 'Cancelada no PDV: o operador conferiu que a maquininha não cobrou',
+                'terminal_resolved_at' => now(),
+            ]);
+
+        if ($updated === 0) {
+            throw new PdvPaymentException('A maquininha já respondeu esta cobrança. Confira o resultado antes de cancelar.');
+        }
+    }
+
+    /** Sem retorno da máquina: a cobrança segue aberta, mas vai para a conciliação do gerente. */
+    public function markForReview(Payment $payment): void
+    {
+        Payment::query()
+            ->whereKey($payment->id)
+            ->where('payment_gateway', 'connecttef')
+            ->where('status', 'pending')
+            ->update(['terminal_status' => 'needs_review']);
+    }
+
     /** @return array<string, mixed> */
     private function payload(Payment $payment, PaymentTerminal $terminal, CardPaymentDetails $details): array
     {

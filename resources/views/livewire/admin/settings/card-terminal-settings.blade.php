@@ -24,7 +24,10 @@
     @if ($qrCode)
         <div class="rounded-xl border bg-white p-6 space-y-4 text-center dark:border-zinc-700 dark:bg-zinc-800">
             <p class="font-semibold text-neutral-800 dark:text-neutral-100">Leia este QR no app ConnectTEF da Smart POS</p>
+            {{-- wire:ignore: o polling do vínculo re-renderiza a tela e o morph apagaria o desenho do canvas. --}}
             <div class="flex justify-center"
+                 wire:ignore
+                 wire:key="link-qr-{{ md5($qrCode) }}"
                  x-data
                  x-init="$nextTick(() => window.QRCode && QRCode.toCanvas($refs.qr, @js($qrCode), { width: 220, margin: 1 }))">
                 <canvas x-ref="qr" aria-label="QR de vínculo da maquininha"></canvas>
@@ -34,6 +37,8 @@
         </div>
     @endif
 
+    {{-- Um vínculo por vez: outro QR deixaria o terminal pendente anterior segurando uma licença. --}}
+    @unless ($qrCode)
     <div class="rounded-xl border bg-white p-6 space-y-4 dark:border-zinc-700 dark:bg-zinc-800">
         <h2 class="font-semibold text-sm uppercase tracking-wide text-neutral-700 dark:text-neutral-300">Adicionar maquininha</h2>
         <form wire:submit="startLinking" class="flex flex-wrap items-start gap-3">
@@ -45,6 +50,7 @@
             </div>
         </form>
     </div>
+    @endunless
 
     <div class="rounded-xl border bg-white p-6 dark:border-zinc-700 dark:bg-zinc-800">
         <h2 class="mb-3 font-semibold text-sm uppercase tracking-wide text-neutral-700 dark:text-neutral-300">Maquininhas</h2>

@@ -128,6 +128,13 @@
                 <tr><td>Sem tipo</td><td class="right">R$ {{ number_format($report['cards']['by_type']['untyped'], 2, ',', '.') }}</td></tr>
             @endif
         </table>
+        @if (($report['cards']['by_integration']['integrated'] ?? 0) > 0)
+            <div class="sm muted" style="margin-top: 3px;">Integrada × manual</div>
+            <table class="row">
+                <tr><td>Maquininha integrada</td><td class="right">R$ {{ number_format($report['cards']['by_integration']['integrated'], 2, ',', '.') }}</td></tr>
+                <tr><td>Registro manual</td><td class="right">R$ {{ number_format($report['cards']['by_integration']['manual'], 2, ',', '.') }}</td></tr>
+            </table>
+        @endif
         <div class="sm muted" style="margin-top: 3px;">Por bandeira</div>
         <table class="row">
             @foreach ($report['cards']['by_brand'] as $brand => $brandTotal)

@@ -54,6 +54,11 @@ class CardTerminalSettings extends Component
             return;
         }
 
+        // QR anterior ainda aberto: libera a licença dele antes de abrir outro.
+        if ($this->pendingTerminalId) {
+            $this->cancelLinking();
+        }
+
         try {
             $opened = $links->startLinking($company, trim($this->name));
         } catch (PdvPaymentException $e) {

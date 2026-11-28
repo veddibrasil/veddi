@@ -8,52 +8,53 @@ use App\Events\OrderStatusUpdated;
 use App\Exceptions\PdvPaymentException;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Services\Fiscal\FiscalConfigResolver;
+use App\Services\Order\OrderService;
+use App\Services\Order\StockService;
 use App\Services\Payment\PaymentOrchestrator;
 use App\Services\Payment\Terminal\CardTerminalPaymentService;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 
 /**
  * Venda no cartão cobrada pela maquininha integrada (camada 2). Fase A: o pedido nasce aguardando e a
  * maquininha é acionada. Fase B: o webhook aprova (ProcessCardTerminalEvent marca o pedido pago) e a
- * tela, que faz polling, fecha a venda: impressão e carrinho limpo. Recusa ou falha de envio voltam
- * ao checkout com a mensagem; o operador tenta de novo ou registra manualmente.
+ * tela, que faz polling, fecha a venda: nota, impressão e carrinho limpo. Recusa ou falha de envio
+ * voltam ao checkout com a mensagem; o operador tenta de novo, troca a forma de pagamento (o pedido
+ * aguardando é cancelado e a venda refeita) ou registra manualmente.
+ *
+ * Na tela de espera o operador pode cancelar a cobrança (pede a remoção da fila e só dá por cancelada
+ * depois de conferir a máquina) e, sem retorno há alguns minutos, deixar a cobrança para a
+ * conciliação do gerente e seguir vendendo.
  */
 trait HasTerminalCharge
 {
     /** Depois disso sem retorno, a tela avisa para conferir a maquininha (não cancela nada sozinha). */
     private const NO_RESPONSE_HINT_MINUTES = 3;
 
+    /** O operador pediu o cancelamento: a tela pede a conferência na máquina antes de dar por cancelada. */
+    public bool $terminalCancelRequested = false;
+
+    /** Carrinho e totais de quando o pedido foi aberto na maquininha; mudou, a venda é refeita. */
+    #[Locked]
+    public ?string $terminalCartSignature = null;
+
     /** Fase A: registra a cobrança na maquininha e mostra a tela de espera. */
     private function beginIntegratedCharge(Order $order): void
     {
-        $terminal = $this->selectedIntegratedTerminal();
-        $details = CardPaymentDetails::fromInput($this->cardDetails);
-
-        try {
-            $payment = app(CardTerminalPaymentService::class)->start($order, $terminal, $details, (float) $order->total);
-        } catch (PdvPaymentException $e) {
-            $this->addError('order', $e->getMessage());
-
-            return;
-        }
-
         $this->terminalOrderId = $order->id;
-        $this->terminalPaymentId = $payment->id;
-        $this->lastOrderNumber = $order->order_number;
+        $this->terminalCartSignature = $this->currentCartSignature();
 
-        $this->afterAcceptedCharge($payment);
+        $this->sendIntegratedCharge($order);
     }
 
-    /** Tenta a cobrança de novo para o mesmo pedido (nova referência, novo Payment). */
-    private function retryIntegratedCharge(): void
+    private function sendIntegratedCharge(Order $order): void
     {
-        $order = Order::query()->find($this->terminalOrderId);
+        $terminal = $this->selectedIntegratedTerminal();
 
-        if (! $order || $order->status !== 'awaiting_payment') {
-            $this->terminalOrderId = null;
-            $this->terminalPaymentId = null;
-            $this->addError('order', 'Pedido não está mais aguardando pagamento. Monte o pedido de novo.');
+        if (! $terminal) {
+            $this->addError('order', 'Nenhuma maquininha integrada ativa. Registre o cartão manualmente.');
 
             return;
         }
@@ -61,7 +62,7 @@ trait HasTerminalCharge
         try {
             $payment = app(CardTerminalPaymentService::class)->start(
                 $order,
-                $this->selectedIntegratedTerminal(),
+                $terminal,
                 CardPaymentDetails::fromInput($this->cardDetails),
                 (float) $order->total,
             );
@@ -72,12 +73,9 @@ trait HasTerminalCharge
         }
 
         $this->terminalPaymentId = $payment->id;
-        $this->afterAcceptedCharge($payment);
-    }
+        $this->terminalCancelRequested = false;
+        unset($this->terminalCharge);
 
-    /** Depois do envio: aceito vai para a tela de espera; falha volta ao checkout com a mensagem. */
-    private function afterAcceptedCharge(Payment $payment): void
-    {
         if ($payment->terminal_status === 'send_failed') {
             $this->addError('order', $payment->terminal_message ?? 'Não foi possível enviar para a maquininha.');
             $this->step = 'payment';
@@ -86,6 +84,97 @@ trait HasTerminalCharge
         }
 
         $this->step = 'awaiting_terminal';
+    }
+
+    /**
+     * Confirmar com um pedido ainda aguardando a maquininha (recusa, falha de envio ou cobrança
+     * cancelada). Mesma forma e mesmo carrinho: nova cobrança no mesmo pedido. Outra forma ou
+     * carrinho mudado: cancela o pedido aguardando e deixa a venda seguir como nova.
+     *
+     * @return bool true quando a venda deve seguir pelo fluxo normal (pedido novo)
+     */
+    private function resumeOrAbandonTerminalOrder(): bool
+    {
+        $order = Order::query()->find($this->terminalOrderId);
+
+        // Pago enquanto a tela estava no checkout (conciliação do gerente ou aprovação atrasada).
+        if ($order?->status === 'paid') {
+            $this->finishTerminalSale($order);
+
+            return false;
+        }
+
+        if (! $order || $order->status !== 'awaiting_payment') {
+            $this->clearTerminalCharge();
+
+            return true;
+        }
+
+        if ($this->hasOpenTerminalCharge($order)) {
+            $this->addError('order', 'A maquininha ainda não respondeu a cobrança deste pedido. Aguarde o retorno ou cancele a cobrança.');
+            $this->step = 'awaiting_terminal';
+
+            return false;
+        }
+
+        if ($this->isIntegratedCardCharge() && $this->terminalCartSignature === $this->currentCartSignature()) {
+            $this->sendIntegratedCharge($order);
+
+            return false;
+        }
+
+        try {
+            $this->abandonTerminalOrder($order);
+        } catch (PdvPaymentException $e) {
+            $this->addError('order', $e->getMessage());
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Cancela o pedido que aguardava a maquininha (nenhuma cobrança aberta) e devolve o estoque: a
+     * venda vai ser refeita com o carrinho e a forma de pagamento atuais.
+     *
+     * @throws PdvPaymentException
+     */
+    private function abandonTerminalOrder(Order $order): void
+    {
+        $reason = 'Cobrança na maquininha não concluída; venda refeita no PDV';
+
+        DB::transaction(function () use ($order, $reason) {
+            $locked = Order::query()->whereKey($order->id)->lockForUpdate()->first();
+
+            if (! $locked || $locked->status !== 'awaiting_payment') {
+                return;
+            }
+
+            if ($this->hasOpenTerminalCharge($locked)) {
+                throw new PdvPaymentException('A maquininha ainda não respondeu a cobrança deste pedido. Aguarde o retorno ou cancele a cobrança.');
+            }
+
+            $locked->update([
+                'status' => 'cancelled',
+                'cancellation_reason' => $reason,
+                'cancelled_by' => auth()->id(),
+                'cancelled_at' => now(),
+            ]);
+            app(StockService::class)->restoreForOrder($locked);
+            app(OrderService::class)->recordStatusHistory($locked, auth()->id(), 'awaiting_payment', 'cancelled', $reason, [
+                'source' => 'pdv_terminal_abandon',
+            ]);
+
+            $this->audit('order_cancelled', [
+                'order_id' => $locked->id,
+                'amount' => (float) $locked->total,
+                'reason' => $reason,
+                'metadata' => ['order_number' => $locked->order_number],
+            ]);
+        });
+
+        $this->clearTerminalCharge();
     }
 
     /** Polling da tela de espera: fecha a venda quando aprovada, volta ao checkout quando recusada. */
@@ -107,7 +196,106 @@ trait HasTerminalCharge
             $this->addError('order', $payment->terminal_message ?? 'Pagamento não aprovado na maquininha.');
             $this->step = 'payment';
             $this->terminalPaymentId = null;
+            $this->terminalCancelRequested = false;
         }
+    }
+
+    /** Primeiro passo do cancelamento: pede a remoção da fila e mostra a conferência na máquina. */
+    public function cancelTerminalCharge(): void
+    {
+        abort_unless(! $this->isWaiter, 403);
+
+        $payment = $this->terminalCharge;
+
+        if (! $payment || $payment->status !== 'pending') {
+            $this->checkTerminalPayment();
+
+            return;
+        }
+
+        app(CardTerminalPaymentService::class)->requestCancel($payment);
+        unset($this->terminalCharge);
+        $this->terminalCancelRequested = true;
+
+        $this->audit('terminal_charge_cancel_requested', [
+            'order_id' => $payment->order_id,
+            'amount' => (float) $payment->amount,
+            'metadata' => ['payment_id' => $payment->id],
+        ]);
+    }
+
+    public function keepWaitingTerminal(): void
+    {
+        $this->terminalCancelRequested = false;
+    }
+
+    /**
+     * O operador conferiu a máquina: a cobrança sumiu e o cliente não pagou. Volta ao checkout com o
+     * carrinho intacto; se a aprovação chegar depois, o pedido fica pago e marcado para revisão.
+     */
+    public function confirmTerminalChargeNotPaid(): void
+    {
+        abort_unless(! $this->isWaiter, 403);
+
+        $payment = $this->terminalCharge;
+
+        if (! $payment) {
+            return;
+        }
+
+        try {
+            app(CardTerminalPaymentService::class)->confirmNotPaid($payment);
+        } catch (PdvPaymentException $e) {
+            $this->terminalCancelRequested = false;
+            unset($this->terminalCharge);
+            $this->checkTerminalPayment();
+            $this->addError('order', $e->getMessage());
+
+            return;
+        }
+
+        $this->audit('terminal_charge_cancelled', [
+            'order_id' => $payment->order_id,
+            'amount' => (float) $payment->amount,
+            'metadata' => ['payment_id' => $payment->id],
+        ]);
+
+        $this->terminalCancelRequested = false;
+        $this->terminalPaymentId = null;
+        unset($this->terminalCharge);
+        $this->step = 'payment';
+        $this->dispatch('pdv-toast', message: 'Cobrança cancelada. Tente a maquininha de novo ou escolha outra forma de pagamento.');
+    }
+
+    /**
+     * Sem retorno há alguns minutos: a cobrança segue aberta, vai para Conciliar maquininha (o gerente
+     * confere o comprovante) e o caixa libera a tela para a próxima venda. Nada é recobrado.
+     */
+    public function leaveTerminalChargeForReview(): void
+    {
+        abort_unless(! $this->isWaiter, 403);
+
+        $payment = $this->terminalCharge;
+
+        if (! $payment || $payment->status !== 'pending' || ! $this->terminalWaitedLongEnough()) {
+            return;
+        }
+
+        app(CardTerminalPaymentService::class)->markForReview($payment);
+
+        $this->audit('terminal_charge_left_for_review', [
+            'order_id' => $payment->order_id,
+            'amount' => (float) $payment->amount,
+            'metadata' => ['payment_id' => $payment->id],
+        ]);
+
+        $this->dispatch('pdv-toast',
+            message: "Pedido {$payment->order->order_number} ficou em Conciliar maquininha para o gerente conferir.",
+            duration: 6000,
+        );
+
+        $this->clearTerminalCharge();
+        $this->resetCartForNextOrder();
     }
 
     /**
@@ -127,7 +315,7 @@ trait HasTerminalCharge
             return;
         }
 
-        if ($payment && $payment->terminal_status !== 'send_failed') {
+        if (($payment && $payment->terminal_status !== 'send_failed') || $this->hasOpenTerminalCharge($order)) {
             $this->addError('order', 'Aguarde o retorno da maquininha antes de registrar manualmente.');
 
             return;
@@ -145,18 +333,16 @@ trait HasTerminalCharge
             ]);
         });
 
-        $this->terminalOrderId = null;
-        $this->terminalPaymentId = null;
+        $this->clearTerminalCharge();
         $this->afterCommit('order_status_updated', $order, fn () => OrderStatusUpdated::dispatch($order));
         $this->afterCommit('new_order_broadcast', $order, fn () => NewOrderPlaced::dispatch($order->load('customer')));
         $this->finishSaleUi($order);
     }
 
-    /** Fase B: aprovada pela maquininha. A tela só cuida do que é dela (impressão e carrinho). */
+    /** Fase B: aprovada pela maquininha. A tela só cuida do que é dela (nota pedida, impressão e carrinho). */
     private function finishTerminalSale(Order $order): void
     {
-        $this->terminalOrderId = null;
-        $this->terminalPaymentId = null;
+        $this->clearTerminalCharge();
 
         $this->audit('order_paid_terminal', [
             'order_id' => $order->id,
@@ -168,13 +354,79 @@ trait HasTerminalCharge
 
     private function finishSaleUi(Order $order): void
     {
+        $order->refresh();
+        $printFiscalNote = $this->terminalSaleFiscalNote($order);
+
         $this->lastOrderTotal = (float) $order->total;
         $this->lastOrderNumber = $order->order_number;
         $this->lastOrderId = $order->id;
 
-        $this->afterCommit('auto_print', $order, fn () => $this->dispatchAutoPrintPayload($order));
+        $this->afterCommit('auto_print', $order, fn () => $this->dispatchAutoPrintPayload($order, printFiscalNote: $printFiscalNote));
 
         $this->resetCartForNextOrder();
+    }
+
+    /**
+     * Nota da venda integrada, pela escolha do caixa no checkout. Com a NFC-e automática da filial, a
+     * nota sai pelo observer quando o pedido fica pago (inclusive com a tela fechada); sem ela, o PDV
+     * emite aqui, como na venda paga na hora.
+     */
+    private function terminalSaleFiscalNote(Order $order): bool
+    {
+        if (! $this->issueFiscalNote || ! $this->canUseFiscalNotes || $order->status !== 'paid') {
+            return false;
+        }
+
+        return $this->branchFiscalAutoIssueOn($order->branch_id) || $this->issueFiscalNoteIfRequested($order);
+    }
+
+    /**
+     * Atributos fiscais do pedido que nasce aguardando a maquininha: com a automática ligada e a nota
+     * desmarcada pelo caixa, a automática não emite quando a máquina aprovar.
+     *
+     * @return array<string, mixed>
+     */
+    private function integratedChargeFiscalAttributes(): array
+    {
+        if (! $this->canUseFiscalNotes || $this->issueFiscalNote) {
+            return [];
+        }
+
+        return $this->branchFiscalAutoIssueOn($this->selectedBranchId) ? ['fiscal_auto_skip' => true] : [];
+    }
+
+    private function branchFiscalAutoIssueOn(?int $branchId): bool
+    {
+        return (bool) app(FiscalConfigResolver::class)->forBranch(app('current.company'), $branchId)?->autoIssueActive();
+    }
+
+    private function hasOpenTerminalCharge(Order $order): bool
+    {
+        return Payment::query()
+            ->where('order_id', $order->id)
+            ->where('payment_gateway', 'connecttef')
+            ->where('status', 'pending')
+            ->exists();
+    }
+
+    /** O que define o pedido gravado: mudou depois da fase A, a cobrança antiga não vale mais. */
+    private function currentCartSignature(): string
+    {
+        return hash('sha256', json_encode([
+            $this->cart,
+            $this->deliveryType,
+            $this->customerId,
+            round((float) $this->cartTotalAfterDiscount(), 2),
+        ]));
+    }
+
+    private function clearTerminalCharge(): void
+    {
+        $this->terminalOrderId = null;
+        $this->terminalPaymentId = null;
+        $this->terminalCartSignature = null;
+        $this->terminalCancelRequested = false;
+        unset($this->terminalCharge);
     }
 
     /** Cobrança da fase A (na tela de espera e no checkout após falha). */

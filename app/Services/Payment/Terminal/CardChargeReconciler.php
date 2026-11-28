@@ -9,6 +9,8 @@ use App\Exceptions\PdvPaymentException;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PdvAuditLog;
+use App\Services\Order\OrderService;
+use App\Services\Order\StockService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -86,8 +88,9 @@ class CardChargeReconciler
     }
 
     /**
-     * Descarta a cobrança: só quando a máquina não cobrou (conferido na tela da máquina). O pedido segue
-     * aguardando pagamento para uma nova cobrança.
+     * Descarta a cobrança: só quando a máquina não cobrou (conferido na tela da máquina). Sem outra
+     * parte paga ou em aberto, o pedido é cancelado e o estoque volta: a venda não aconteceu e, se o
+     * cliente ainda vai pagar, o caixa refaz no PDV. Pedido parado em "aguardando" inflaria o caixa.
      *
      * @throws PdvPaymentException
      */
@@ -95,7 +98,7 @@ class CardChargeReconciler
     {
         DB::transaction(function () use ($payment, $userId) {
             $locked = Payment::query()->whereKey($payment->id)->lockForUpdate()->firstOrFail();
-            $order = Order::withoutGlobalScopes()->whereKey($locked->order_id)->firstOrFail();
+            $order = Order::withoutGlobalScopes()->whereKey($locked->order_id)->lockForUpdate()->firstOrFail();
 
             $this->assertPending($locked);
 
@@ -106,7 +109,32 @@ class CardChargeReconciler
                 'terminal_resolved_at' => now(),
             ]);
 
-            $this->audit($order, $userId, 'card_charge_discarded', ['payment_id' => $locked->id]);
+            $otherParts = Payment::query()
+                ->where('order_id', $order->id)
+                ->where('id', '!=', $locked->id)
+                ->whereIn('status', ['paid', 'pending'])
+                ->exists();
+
+            $cancelOrder = $order->status === 'awaiting_payment' && ! $otherParts;
+
+            if ($cancelOrder) {
+                $reason = 'Cobrança na maquininha descartada na conciliação: a máquina não cobrou';
+                $order->update([
+                    'status' => 'cancelled',
+                    'cancellation_reason' => $reason,
+                    'cancelled_by' => $userId,
+                    'cancelled_at' => now(),
+                ]);
+                app(StockService::class)->restoreForOrder($order);
+                app(OrderService::class)->recordStatusHistory($order, $userId, 'awaiting_payment', 'cancelled', $reason, [
+                    'source' => 'card_charge_discard',
+                ]);
+            }
+
+            $this->audit($order, $userId, 'card_charge_discarded', [
+                'payment_id' => $locked->id,
+                'order_cancelled' => $cancelOrder,
+            ]);
         });
     }
 

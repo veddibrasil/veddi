@@ -29,4 +29,13 @@ interface CardTerminalGatewayInterface
      * @return array<string, mixed>
      */
     public function requestPayment(array $payload): array;
+
+    /**
+     * Pede para tirar da fila da maquininha uma cobrança ainda não paga. O aceite não prova que o
+     * cliente não pagou: o operador confere a máquina antes de dar a cobrança por cancelada.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public function requestQueueRemoval(array $payload): array;
 }

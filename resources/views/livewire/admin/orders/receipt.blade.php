@@ -194,7 +194,7 @@
                 <tr>
                     <td class="sm">
                         @if ($partPayment->payment_gateway === 'cash') Dinheiro
-                        @elseif ($partPayment->payment_gateway === 'card_machine') Cartao
+                        @elseif (in_array($partPayment->payment_gateway, ['card_machine', 'connecttef'], true)) Cartao
                         @elseif ($partPayment->payment_gateway === 'pix_manual') PIX
                         @else {{ $partPayment->payment_gateway }}
                         @endif

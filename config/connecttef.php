@@ -7,6 +7,8 @@ return [
     // Um webhook por parceiro, com token Bearer. Sem token configurado, o endpoint recusa tudo.
     'webhook_token' => env('CONNECTTEF_WEBHOOK_TOKEN'),
     'timeout' => (int) env('CONNECTTEF_TIMEOUT', 10),
+    // Crédito parcelado: quem financia as parcelas (estabelecimento | administradora). Decisão P4.
+    'default_installment_mode' => env('CONNECTTEF_INSTALLMENT_MODE', 'estabelecimento'),
     // Cobrança sem resultado depois disso vira pendência (needs_review), sem cancelamento automático.
     'stale_after_minutes' => (int) env('CONNECTTEF_STALE_AFTER_MINUTES', 10),
 ];

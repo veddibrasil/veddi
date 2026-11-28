@@ -821,6 +821,7 @@
                         @if ($order->payment_on_delivery) {{ $order->paymentOnDeliveryLabel() }}
                         @elseif ($order->payment_method === 'pix') PIX
                         @elseif ($order->payment_method === 'card') Cartão de Crédito
+                        @elseif ($order->payment_method === 'credit_card') Cartão
                         @elseif ($order->payment_method === 'cash') Dinheiro
                         @elseif ($order->payment_method === 'split') Dividido
                         @elseif ($order->payment_method === 'ifood') iFood
@@ -844,6 +845,10 @@
                         @endif
                         <div class="text-neutral-500 dark:text-neutral-400">Valor</div>
                         <div class="font-bold text-neutral-800 dark:text-neutral-100">R$ {{ number_format($singlePayment->amount, 2, ',', '.') }}</div>
+                        @if ($cardSummary = $singlePayment->cardSummary())
+                            <div class="text-neutral-500 dark:text-neutral-400">Cartão</div>
+                            <div class="text-neutral-700 dark:text-neutral-300">{{ $cardSummary }}</div>
+                        @endif
                     @endif
                 </div>
 
@@ -854,15 +859,19 @@
                                 <span class="text-neutral-600 dark:text-neutral-300">
                                     @if ($partPayment->payment_gateway === 'cash') Dinheiro
                                     @elseif ($partPayment->payment_gateway === 'card_machine') Cartão
+                                    @elseif ($partPayment->payment_gateway === 'connecttef') Maquininha integrada
                                     @elseif ($partPayment->payment_gateway === 'pix_manual') PIX
                                     @elseif (\App\Enums\OrderChannel::isMarketplaceValue($partPayment->payment_gateway)) {{ \App\Enums\OrderChannel::from($partPayment->payment_gateway)->label() }} {{ $partPayment->status === 'paid' ? '(online)' : '(na entrega)' }}
                                     @else {{ $partPayment->payment_gateway }}
+                                    @endif
+                                    @if ($partCard = $partPayment->cardSummary())
+                                        <span class="block text-xs text-neutral-500 dark:text-neutral-400">{{ $partCard }}</span>
                                     @endif
                                 </span>
                                 <span class="flex items-center gap-2">
                                     <span class="px-2 py-0.5 rounded-full text-xs
                                         {{ $partPayment->status == 'paid' ? 'bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-400' : 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/50 dark:text-yellow-400' }}">
-                                        {{ $partPayment->status == 'paid' ? 'Pago' : ($partPayment->status == 'pending' ? 'Pendente' : ucfirst($partPayment->status)) }}
+                                        {{ match ($partPayment->status) { 'paid' => 'Pago', 'pending' => 'Pendente', 'failed' => 'Não aprovado', 'refunded' => 'Estornado', default => ucfirst($partPayment->status) } }}
                                     </span>
                                     <span class="font-bold text-neutral-800 dark:text-neutral-100">R$ {{ number_format($partPayment->amount, 2, ',', '.') }}</span>
                                 </span>
@@ -1203,8 +1212,13 @@
                     <label class="flex items-start gap-3 p-3 border rounded-lg cursor-pointer {{ $manualRefundType === 'gateway' ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : 'dark:border-zinc-600' }}">
                         <input type="radio" wire:model.live="manualRefundType" value="gateway" class="mt-0.5">
                         <div>
-                            <p class="font-medium text-sm text-neutral-800 dark:text-neutral-100">Via gateway</p>
-                            <p class="text-xs text-neutral-500 dark:text-neutral-400">Solicita o estorno diretamente ao gateway de pagamento (Asaas/Vindi).</p>
+                            @if ($order->payments->contains('payment_gateway', 'connecttef'))
+                                <p class="font-medium text-sm text-neutral-800 dark:text-neutral-100">Na maquininha</p>
+                                <p class="text-xs text-neutral-500 dark:text-neutral-400">Envia o estorno para a mesma maquininha da venda. A máquina pode pedir a senha do lojista; o resultado chega sozinho.</p>
+                            @else
+                                <p class="font-medium text-sm text-neutral-800 dark:text-neutral-100">Via gateway</p>
+                                <p class="text-xs text-neutral-500 dark:text-neutral-400">Solicita o estorno diretamente ao gateway de pagamento (Asaas/Vindi).</p>
+                            @endif
                         </div>
                     </label>
                     <label class="flex items-start gap-3 p-3 border rounded-lg cursor-pointer {{ $manualRefundType === 'offline' ? 'border-amber-500 bg-amber-50 dark:bg-amber-900/20' : 'dark:border-zinc-600' }}">

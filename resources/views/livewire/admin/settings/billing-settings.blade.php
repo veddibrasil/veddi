@@ -285,7 +285,7 @@
         <div class="flex items-center justify-between flex-wrap gap-4">
             <div class="space-y-1">
                 <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">
-                    💳 Maquininha Integrada
+                    💳 Módulo Maquininha Integrada
                 </h2>
                 <p class="text-sm text-neutral-500 dark:text-neutral-400">
                     Venda no cartão direto na maquininha, sem digitar o valor. Cada licença é uma maquininha que pode ser vinculada ao PDV. A base inclui 1 maquininha; cada extra soma R$ {{ number_format(config('card_terminal.extra_terminal_price'), 2, ',', '.') }}/mês. Requer PDV ativo.
@@ -1618,7 +1618,7 @@
              x-init="$watch(() => $wire.confirmingCardTerminalActivation, val => { if (val) termsAccepted = false; })">
             <div class="flex items-start gap-4">
                 <div class="w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center shrink-0">
-                    <span class="text-xl">🙋</span>
+                    <span class="text-xl">💳</span>
                 </div>
                 <div>
                     <flux:heading size="lg">Ativar módulo Maquininha Integrada?</flux:heading>
@@ -1666,7 +1666,7 @@
                 <div>
                     <flux:heading size="lg">Cancelar o módulo Maquininha Integrada?</flux:heading>
                     <flux:subheading class="mt-1">
-                        O acesso de garçom às mesas/comandas será removido e o valor será debitado da sua assinatura a partir do próximo vencimento.
+                        O PDV deixa de cobrar direto nas maquininhas: a venda no cartão volta ao registro manual. O valor sai da sua assinatura a partir do próximo vencimento.
                     </flux:subheading>
                 </div>
             </div>

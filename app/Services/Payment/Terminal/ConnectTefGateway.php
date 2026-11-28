@@ -53,6 +53,12 @@ class ConnectTefGateway implements CardTerminalGatewayInterface
         return $this->client->post('/v1/payments', $payload);
     }
 
+    public function requestQueueRemoval(array $payload): array
+    {
+        // [VALIDAR ConnectTEF] rota e campos de POST /v1/queue-removals conforme o plano (seção 3.2).
+        return $this->client->post('/v1/queue-removals', $payload);
+    }
+
     /** @param  array<string, mixed>  $payload */
     public function refund(array $payload): array
     {

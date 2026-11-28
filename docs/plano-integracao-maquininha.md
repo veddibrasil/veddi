@@ -7,7 +7,7 @@
 
 ## Status de implementação
 
-Branch `feat/maquininha-camada-1` (sem push). Testes da suíte completa passam (3652).
+Branch `feat/maquininha-camada-1` (sem push). Testes da suíte completa passam (3664, 2 pulados; 28/11/2026).
 
 | Fase | Situação | O que falta |
 |---|---|---|
@@ -16,11 +16,13 @@ Branch `feat/maquininha-camada-1` (sem push). Testes da suíte completa passam (
 | F3 Fiscal | Validado em homologação (SEFAZ, cStat 100): `tipo_integracao` 1, `tBand`, `cAut` e `cnpj_credenciadora` (Focus grava no XML, `<CNPJ>` do cartão); débito 04; `connecttef` corrigido | `nome_credenciadora` é aceito mas não aparece no XML; `cnpj_credenciadora` não está no schema documentado da Focus: confirmar com a Focus |
 | F4 Módulo Maquininha Integrada | Feita: base + licenças, proporcional, cascata com PDV, override no Super Admin, MRR | Preço final (decisão P1) |
 | F5 ConnectTEF base | Cliente, provisionamento, vínculo por QR, webhook, aplicação de aprovado/recusado | Rotas de cliente (`/v1/customers`) não confirmadas na documentação; sem chave real, nada foi chamado na API |
-| F6 Pagamento integrado no PDV | Venda direta pela maquininha; comanda e split seguem no registro manual | Comanda e split integrados |
-| F7 Cancelamento, sem retorno, estorno | Estorno por `/v1/refunds`; sem retorno vira revisão; conciliação manual do gerente; descarte | Cancelamento na fila (contrato não documentado); pendências na visão do Super Admin |
+| F6 Pagamento integrado no PDV | Venda direta pela maquininha. Recusa/falha: mesma forma e carrinho tentam de novo no mesmo pedido; outra forma ou carrinho mudado cancelam o pedido aguardando e refazem a venda (nunca recobra a máquina). Nota do PDV respeitada (automática ou emissão na aprovação) | Comanda e split integrados; maquininha padrão na abertura do caixa; Pix/voucher pela máquina (P5) |
+| F7 Cancelamento, sem retorno, estorno | Estorno por `/v1/refunds`; "Cancelar cobrança" na tela de espera (`/v1/queue-removals` + conferência do operador); "Deixar para conciliação" após 3 min; conciliação/descarte do gerente (descarte cancela o pedido); aprovadas depois do cancelamento listadas em Conciliar | Rota de remoção da fila a validar no sandbox; pendências e uso mensal no Super Admin; `SetCardTerminalCustomerActive` no cancelamento do módulo |
 | F8 Homologação e piloto | Não iniciado | Depende de chave de sandbox ConnectTEF e de piloto com lojistas |
 
 Itens `[VALIDAR ConnectTEF]` e `[VALIDAR Focus]` no código marcam o que depende de confirmação do fornecedor.
+
+Teste de ponta a ponta em 28/11/2026 (banco isolado, ConnectTEF e Asaas simulados): ativação do módulo com licenças, vínculo por QR e webhook, venda aprovada, recusada, falha de envio, cancelamento, sem retorno, conciliação, estorno e fechamento de caixa. Corrigidos no teste: troca de forma após recusa recobrava a máquina; tela de espera sem saída; fechamento e Relatório PDV ignoravam pagamentos `connecttef`; descarte deixava pedido parado em "aguardando"; QR de vínculo sumia no polling; textos do Garçom no billing do módulo; checkbox de nota ignorado na venda integrada.
 
 ---
 

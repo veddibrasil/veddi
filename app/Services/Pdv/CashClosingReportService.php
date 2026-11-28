@@ -93,7 +93,7 @@ class CashClosingReportService
             ->get();
 
         $totals = ['cash' => 0.0, 'pix' => 0.0, 'credit_card' => 0.0];
-        $gatewayMap = ['cash' => 'cash', 'card_machine' => 'credit_card', 'pix_manual' => 'pix'];
+        $gatewayMap = ['cash' => 'cash', 'card_machine' => 'credit_card', 'connecttef' => 'credit_card', 'pix_manual' => 'pix'];
 
         foreach ($rows as $row) {
             $key = $gatewayMap[$row->payment_gateway] ?? null;
@@ -109,7 +109,7 @@ class CashClosingReportService
      * Cartões da sessão (maquininha): totais por tipo e bandeira, quantos têm NSU e a lista com o
      * comprovante. Mesmo filtro de paymentTotals(); não entra no "esperado em dinheiro".
      *
-     * @return array{total: float, count: int, by_type: array<string, float>, by_brand: array<string, float>, with_nsu: int, without_nsu: int, items: array<int, array<string, mixed>>}
+     * @return array{total: float, count: int, by_type: array<string, float>, by_brand: array<string, float>, by_integration: array<string, float>, with_nsu: int, without_nsu: int, items: array<int, array<string, mixed>>}
      */
     private function cardTotals(int $sessionId): array
     {
@@ -119,7 +119,7 @@ class CashClosingReportService
             ->where('orders.is_open_tab', false)
             ->whereNotIn('orders.status', ['cancelled', 'refunded'])
             ->where('payments.status', 'paid')
-            ->where('payments.payment_gateway', 'card_machine')
+            ->whereIn('payments.payment_gateway', ['card_machine', 'connecttef'])
             ->orderBy('payments.id')
             ->get([
                 'orders.order_number',
@@ -128,12 +128,14 @@ class CashClosingReportService
                 'payments.card_brand',
                 'payments.installments',
                 'payments.acquirer_transaction_id',
+                'payments.integration_type',
                 'payments.paid_at',
             ]);
 
         $brandLabels = \App\DTOs\CardPaymentDetails::BRANDS;
         $byType = ['credit' => 0.0, 'debit' => 0.0, 'untyped' => 0.0];
         $byBrand = [];
+        $byIntegration = ['integrated' => 0.0, 'manual' => 0.0];
         $items = [];
         $withNsu = 0;
 
@@ -145,6 +147,9 @@ class CashClosingReportService
             $brand = $row->card_brand ? ($brandLabels[$row->card_brand] ?? $row->card_brand) : 'Não informada';
             $byBrand[$brand] = ($byBrand[$brand] ?? 0.0) + $amount;
 
+            $integration = $row->integration_type === 'integrated' ? 'integrated' : 'manual';
+            $byIntegration[$integration] += $amount;
+
             $hasNsu = filled($row->acquirer_transaction_id);
             $withNsu += $hasNsu ? 1 : 0;
 
@@ -155,6 +160,7 @@ class CashClosingReportService
                 'installments' => (int) ($row->installments ?? 1),
                 'brand' => $brand,
                 'nsu' => $row->acquirer_transaction_id,
+                'integrated' => $integration === 'integrated',
                 'amount' => $amount,
             ];
         }
@@ -166,6 +172,7 @@ class CashClosingReportService
             'count' => $count,
             'by_type' => array_map(fn ($v) => round($v, 2), $byType),
             'by_brand' => array_map(fn ($v) => round($v, 2), $byBrand),
+            'by_integration' => array_map(fn ($v) => round($v, 2), $byIntegration),
             'with_nsu' => $withNsu,
             'without_nsu' => $count - $withNsu,
             'items' => $items,

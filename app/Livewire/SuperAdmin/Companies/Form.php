@@ -186,6 +186,7 @@ class Form extends Component
         if ($this->isEditing) {
             $planChanged = $this->plan !== $this->originalPlan;
             $pdvModuleChanged = $this->pdv_module_enabled !== (bool) $this->company->pdv_module_enabled;
+            $cardTerminalTurnedOn = $this->card_terminal_module_enabled && ! $this->company->card_terminal_module_enabled;
 
             if ($planChanged) {
                 $this->handlePlanChange($companyData);
@@ -198,6 +199,11 @@ class Form extends Component
                 $this->pdv_module_enabled
                     ? UserPermissionService::grantPdvPermissions($this->company->fresh())
                     : UserPermissionService::revokePdvPermissions($this->company->fresh());
+            }
+
+            if ($cardTerminalTurnedOn) {
+                // Override sem cobrança também cadastra o CNPJ no ConnectTEF (o QR de vínculo depende dele).
+                \App\Jobs\ProvisionCardTerminalCustomer::dispatch($this->company->id);
             }
 
             session()->flash('status', 'Empresa atualizada.');

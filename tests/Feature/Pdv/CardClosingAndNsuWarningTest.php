@@ -100,3 +100,27 @@ test('aviso de NSU repetido ignora NSU de outra empresa', function () {
         ->set('cardDetails.nsu', 'NSU-DE-OUTRA')
         ->assertDontSee('Este NSU já foi registrado hoje');
 });
+
+test('fechamento soma a maquininha integrada no cartão e separa integrada de manual', function () {
+    $ctx = pdvContext();
+    $this->actingAs($ctx['admin']);
+
+    sellCardWithNsu($ctx['company'], $ctx, 'NSU-MAN');
+
+    $session = PdvCashSession::withoutGlobalScopes()->where('company_id', $ctx['company']->id)->firstOrFail();
+    $integrated = Order::withoutGlobalScopes()->create([
+        'company_id' => $ctx['company']->id, 'branch_id' => $ctx['branch']->id, 'pdv_cash_session_id' => $session->id,
+        'subtotal' => 20, 'total' => 20, 'status' => 'paid', 'payment_method' => 'credit_card', 'order_type' => 'pdv', 'fee' => 0,
+    ]);
+    \App\Models\Payment::create([
+        'order_id' => $integrated->id, 'payment_gateway' => 'connecttef', 'amount' => 20, 'status' => 'paid',
+        'payment_token' => \Illuminate\Support\Str::random(20), 'integration_type' => 'integrated',
+        'card_type' => 'credit', 'card_brand' => 'mastercard', 'acquirer_transaction_id' => 'NSU-INT', 'paid_at' => now(),
+    ]);
+
+    $report = app(CashClosingReportService::class)->build($session);
+
+    expect($report['payments']['credit_card'])->toBe(28.0);
+    expect($report['cards']['total'])->toBe(28.0);
+    expect($report['cards']['by_integration'])->toBe(['integrated' => 20.0, 'manual' => 8.0]);
+});

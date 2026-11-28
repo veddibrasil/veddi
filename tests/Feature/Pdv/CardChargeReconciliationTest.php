@@ -88,7 +88,7 @@ test('conciliação sem NSU mostra erro e não altera a cobrança', function () 
     expect($sale['order']->refresh()->status)->toBe('awaiting_payment');
 });
 
-test('descartar cobrança não cobrada mantém o pedido aguardando pagamento', function () {
+test('descartar cobrança não cobrada cancela o pedido parado aguardando pagamento', function () {
     $sale = reconcileCharge('desc');
     app()->instance('current.company', $sale['company']);
 
@@ -98,7 +98,53 @@ test('descartar cobrança não cobrada mantém o pedido aguardando pagamento', f
 
     expect($sale['payment']->refresh()->status)->toBe('failed');
     expect($sale['payment']->terminal_status)->toBe('cancelled');
+
+    $order = $sale['order']->refresh();
+    expect($order->status)->toBe('cancelled');
+    expect($order->cancellation_reason)->toContain('descartada');
+    expect(PdvAuditLog::withoutGlobalScopes()->where('action', 'card_charge_discarded')->first()->metadata['order_cancelled'])->toBeTrue();
+});
+
+test('descartar uma parte não cancela o pedido que tem outra parte paga', function () {
+    $sale = reconcileCharge('descparte');
+    app()->instance('current.company', $sale['company']);
+    Payment::create([
+        'order_id' => $sale['order']->id, 'payment_gateway' => 'cash', 'amount' => 10, 'status' => 'paid',
+        'payment_token' => Str::random(20),
+    ]);
+
+    Livewire::actingAs(reconcileAdmin($sale['company']))
+        ->test(CardChargeReconciliation::class)
+        ->call('discard', $sale['payment']->id);
+
     expect($sale['order']->refresh()->status)->toBe('awaiting_payment');
+});
+
+test('tipo do cartão já vem marcado com o que foi pedido à maquininha', function () {
+    $sale = reconcileCharge('tipo');
+    $sale['payment']->update(['card_type' => 'debit']);
+    app()->instance('current.company', $sale['company']);
+
+    Livewire::actingAs(reconcileAdmin($sale['company']))
+        ->test(CardChargeReconciliation::class)
+        ->assertSet('forms.'.$sale['payment']->id.'.card_type', 'debit');
+});
+
+test('aprovada depois do cancelamento aparece para o gerente e sai da lista ao resolver', function () {
+    $sale = reconcileCharge('aprovcanc');
+    $sale['order']->update(['status' => 'cancelled']);
+    $sale['payment']->update(['status' => 'paid', 'paid_at' => now(), 'terminal_status' => 'needs_review']);
+    app()->instance('current.company', $sale['company']);
+
+    $component = Livewire::actingAs(reconcileAdmin($sale['company']))
+        ->test(CardChargeReconciliation::class)
+        ->assertSee('Aprovadas depois do cancelamento')
+        ->assertSee($sale['order']->order_number);
+
+    $component->call('markReviewed', $sale['payment']->id)->assertDontSee('Aprovadas depois do cancelamento');
+
+    expect($sale['payment']->refresh()->terminal_status)->toBe('reviewed');
+    expect(PdvAuditLog::withoutGlobalScopes()->where('action', 'card_charge_reviewed')->count())->toBe(1);
 });
 
 test('usuário sem permissão de conciliação não abre a tela', function () {

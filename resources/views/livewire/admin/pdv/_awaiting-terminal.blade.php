@@ -1,24 +1,63 @@
 {{-- Fase A/B da maquininha integrada: o pedido aguarda o resultado. Polling leve; quando o webhook aprova,
-     checkTerminalPayment fecha a venda e esta tela sai sozinha. Incluída por terminal.blade.php. --}}
-@php $charge = $this->terminalCharge; @endphp
+     checkTerminalPayment fecha a venda e esta tela sai sozinha. Cancelar só vale depois de o operador
+     conferir a máquina; sem retorno, a cobrança pode ir para a conciliação do gerente. Incluída por terminal.blade.php. --}}
+@php
+    $charge = $this->terminalCharge;
+    $chargeLabel = match ($charge?->card_type) {
+        'debit' => 'Débito',
+        'credit' => 'Crédito'.((int) $charge->installments > 1 ? ' em '.$charge->installments.'x' : ' à vista'),
+        default => null,
+    };
+@endphp
 <div class="fixed inset-0 z-30 flex items-center justify-center bg-amber-950/70 p-3" wire:poll.3s="checkTerminalPayment">
     <div class="w-full max-w-md rounded-xl border border-neutral-200 bg-white p-6 text-center shadow-2xl dark:border-zinc-800 dark:bg-zinc-900" role="status" aria-live="polite">
         <p class="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Aguardando maquininha</p>
         <p class="mt-2 text-3xl font-black text-neutral-900 dark:text-neutral-100">
             R$ {{ number_format((float) ($charge?->amount ?? 0), 2, ',', '.') }}
         </p>
-        @if ($charge?->terminal)
-            <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">{{ $charge->terminal->name }}</p>
-        @endif
-        <p class="mt-4 text-sm text-neutral-700 dark:text-neutral-300">
-            Conclua o pagamento na maquininha. A venda fecha sozinha quando ela aprovar.
+        <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
+            {{ collect([$chargeLabel, $charge?->terminal?->name])->filter()->implode(' · ') }}
         </p>
 
-        @if ($this->terminalWaitedLongEnough())
-            <div class="mt-4 rounded-lg bg-amber-50 p-3 text-left text-sm text-amber-800 dark:bg-amber-400/10 dark:text-amber-300">
-                Sem retorno da maquininha há alguns minutos. Confira a tela e o comprovante da máquina antes de qualquer ação.
-                O sistema continua aguardando o retorno do ConnectTEF e não cobra de novo sozinho.
+        @if ($terminalCancelRequested)
+            <div class="mt-5 rounded-lg border border-red-200 bg-red-50 p-4 text-left dark:border-red-900/50 dark:bg-red-950/30">
+                <p class="text-sm font-semibold text-red-800 dark:text-red-300">Confira a maquininha antes de cancelar</p>
+                <p class="mt-1 text-sm text-red-700 dark:text-red-300/90">
+                    Pedimos para tirar a cobrança da máquina, mas isso não garante que o cliente não pagou.
+                    Só confirme se a cobrança sumiu da tela e nenhum comprovante foi impresso.
+                </p>
+                <div class="mt-3 flex flex-col gap-2 sm:flex-row">
+                    <flux:button size="sm" variant="danger" class="flex-1" wire:click="confirmTerminalChargeNotPaid">
+                        Cliente não pagou: cancelar
+                    </flux:button>
+                    <flux:button size="sm" class="flex-1" wire:click="keepWaitingTerminal">Voltar a aguardar</flux:button>
+                </div>
             </div>
+        @else
+            <p class="mt-4 text-sm text-neutral-700 dark:text-neutral-300">
+                Conclua o pagamento na maquininha. A venda fecha sozinha quando ela aprovar.
+            </p>
+            <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+                Se a máquina pedir, envie ou descarte o comprovante na tela final para o resultado chegar.
+            </p>
+
+            @if ($this->terminalWaitedLongEnough())
+                <div class="mt-4 rounded-lg bg-amber-50 p-3 text-left text-sm text-amber-800 dark:bg-amber-400/10 dark:text-amber-300">
+                    <p>
+                        Sem retorno da maquininha há alguns minutos. Confira a tela e o comprovante da máquina.
+                        O sistema não cobra de novo sozinho.
+                    </p>
+                    <p class="mt-1">Aprovada na máquina? Deixe para o gerente conciliar e siga vendendo.</p>
+                    <flux:button size="sm" class="mt-3 w-full" wire:click="leaveTerminalChargeForReview">
+                        Deixar para conciliação e seguir
+                    </flux:button>
+                </div>
+            @endif
+
+            <button type="button" wire:click="cancelTerminalCharge"
+                    class="mt-5 text-sm font-medium text-neutral-600 underline-offset-2 hover:text-red-600 hover:underline dark:text-neutral-400 dark:hover:text-red-400">
+                Cancelar cobrança
+            </button>
         @endif
     </div>
 </div>
