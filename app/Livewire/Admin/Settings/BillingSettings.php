@@ -642,6 +642,7 @@ class BillingSettings extends Component
 
             $this->cardTerminalModuleEnabled = true;
             $this->cardTerminalLicenses = $licenses;
+            \App\Jobs\ProvisionCardTerminalCustomer::dispatch($company->id);
             $this->asaasSubscriptionId = $result['subscription_id'];
             $this->amount = $result['monthly_total'];
             $this->nextDueDate = $result['next_due_date']->format('d/m/Y');

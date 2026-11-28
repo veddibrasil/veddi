@@ -1,0 +1,222 @@
+<?php
+
+namespace App\Services\Payment\Terminal;
+
+use App\Exceptions\CardTerminalEventRejected;
+use App\Models\CardTerminalCustomer;
+use App\Models\Order;
+use App\Models\Payment;
+use App\Models\PaymentTerminal;
+use App\Services\Fiscal\FiscalRecipient;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Aplica o resultado de uma cobrança na maquininha (pagamento.aprovado / pagamento.recusado) ao
+ * Payment da referência. Idempotente: webhook repetido não altera nada. Devolve o pedido que acabou
+ * de ficar pago, para o job disparar OrderStatusUpdated depois do commit.
+ */
+class CardTerminalPaymentResolver
+{
+    /**
+     * @param  array<string, mixed>  $dados
+     *
+     * @throws CardTerminalEventRejected
+     */
+    public function approved(array $dados): ?Order
+    {
+        return DB::transaction(function () use ($dados) {
+            $payment = $this->lockPayment($dados);
+            $order = Order::withoutGlobalScopes()->whereKey($payment->order_id)->lockForUpdate()->firstOrFail();
+
+            $this->assertDocument($order->company_id, $dados);
+
+            // Já aplicado: nada a fazer (webhook reenviado ou duplicado).
+            if ($payment->status === 'paid') {
+                return null;
+            }
+
+            $expectedCents = (int) round(((float) $payment->amount) * 100);
+            $realCents = (int) ($dados['valorCentavos'] ?? 0);
+
+            // Cobrança cancelada no PDV e aprovada depois: o dinheiro entrou. Aceita, mas exige revisão.
+            $needsReview = in_array($payment->terminal_status, ['cancel_requested', 'cancelled'], true);
+
+            if ($realCents !== $expectedCents) {
+                // Divergência: grava o valor real cobrado e alerta (regra do plano, §3.7).
+                Log::channel('payments')->critical('Valor aprovado na maquininha diferente do cobrado', [
+                    'company_id' => $order->company_id,
+                    'order_id' => $order->id,
+                    'payment_id' => $payment->id,
+                    'expected_cents' => $expectedCents,
+                    'real_cents' => $realCents,
+                ]);
+            }
+
+            if ($needsReview) {
+                Log::channel('payments')->critical('Pagamento aprovado depois de cancelamento na maquininha', [
+                    'company_id' => $order->company_id,
+                    'order_id' => $order->id,
+                    'payment_id' => $payment->id,
+                ]);
+            }
+
+            $parcelas = max(1, (int) ($dados['parcelas'] ?? 1));
+            $type = $this->cardType((string) ($dados['formaPagamento'] ?? ''));
+            $authorization = is_array($dados['autorizacao'] ?? null) ? $dados['autorizacao'] : [];
+
+            $payment->fill([
+                'amount' => $realCents / 100,
+                'status' => 'paid',
+                'paid_at' => now(),
+                'card_type' => $type,
+                'installments' => $type === 'debit' ? 1 : $parcelas,
+                'card_brand' => $this->brandCode($dados['bandeiraCartao'] ?? null),
+                'card_auth_code' => filled($authorization['codigo'] ?? null) ? (string) $authorization['codigo'] : null,
+                'acquirer_transaction_id' => filled($authorization['numeroTransacao'] ?? null) ? (string) $authorization['numeroTransacao'] : null,
+                'integration_type' => 'integrated',
+                'terminal_status' => $needsReview ? 'needs_review' : 'approved',
+                'terminal_message' => $this->operatorMessage($dados),
+                'terminal_authorization' => $authorization ?: null,
+                'terminal_resolved_at' => now(),
+                'webhook_payload' => $dados,
+            ]);
+            $payment->save();
+
+            $this->touchTerminal($payment);
+
+            // Só fecha o pedido quando nenhuma outra parte do pagamento está pendente.
+            $stillPending = Payment::query()
+                ->where('order_id', $order->id)
+                ->where('id', '!=', $payment->id)
+                ->where('status', 'pending')
+                ->exists();
+
+            if ($order->status !== 'awaiting_payment' || $stillPending) {
+                return null;
+            }
+
+            $order->update(['status' => 'paid']);
+
+            return $order;
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $dados
+     *
+     * @throws CardTerminalEventRejected
+     */
+    public function declined(array $dados): void
+    {
+        DB::transaction(function () use ($dados) {
+            $payment = $this->lockPayment($dados);
+            $order = Order::withoutGlobalScopes()->whereKey($payment->order_id)->firstOrFail();
+
+            $this->assertDocument($order->company_id, $dados);
+
+            // Recusa depois de aprovado (ou repetida) não desfaz nada.
+            if ($payment->status !== 'pending') {
+                return;
+            }
+
+            $payment->update([
+                'status' => 'failed',
+                'terminal_status' => 'declined',
+                'terminal_message' => $this->operatorMessage($dados),
+                'terminal_resolved_at' => now(),
+                'webhook_payload' => $dados,
+            ]);
+
+            $this->touchTerminal($payment);
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $dados
+     *
+     * @throws CardTerminalEventRejected
+     */
+    private function lockPayment(array $dados): Payment
+    {
+        $reference = (string) ($dados['referencia'] ?? '');
+
+        $payment = $reference === ''
+            ? null
+            : Payment::query()->where('terminal_charge_id', $reference)->lockForUpdate()->first();
+
+        if (! $payment) {
+            throw new CardTerminalEventRejected('Cobrança da maquininha não encontrada para a referência.');
+        }
+
+        return $payment;
+    }
+
+    /**
+     * O documento do evento precisa ser o cliente ConnectTEF da própria empresa da cobrança.
+     *
+     * @param  array<string, mixed>  $dados
+     *
+     * @throws CardTerminalEventRejected
+     */
+    private function assertDocument(int $companyId, array $dados): void
+    {
+        $customer = CardTerminalCustomer::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->where('provider', 'connecttef')
+            ->first();
+
+        $document = FiscalRecipient::normalizeDocument((string) ($dados['documentoCliente'] ?? ''));
+
+        if (! $customer || $customer->document !== $document) {
+            Log::channel('payments')->warning('Evento da maquininha com documento de outra empresa', [
+                'company_id' => $companyId,
+            ]);
+
+            throw new CardTerminalEventRejected('Documento do evento não confere com a empresa da cobrança.');
+        }
+    }
+
+    private function touchTerminal(Payment $payment): void
+    {
+        if ($payment->payment_terminal_id) {
+            PaymentTerminal::withoutGlobalScopes()
+                ->whereKey($payment->payment_terminal_id)
+                ->update(['last_operation_at' => now()]);
+        }
+    }
+
+    private function cardType(string $forma): ?string
+    {
+        return match (mb_strtolower($forma)) {
+            'credito' => 'credit',
+            'debito' => 'debit',
+            default => null,
+        };
+    }
+
+    private function brandCode(mixed $raw): ?string
+    {
+        $raw = mb_strtoupper(trim((string) $raw));
+
+        if ($raw === '') {
+            return null;
+        }
+
+        foreach (['VISA' => 'visa', 'MASTER' => 'mastercard', 'ELO' => 'elo', 'HIPER' => 'hipercard', 'AMEX' => 'amex', 'AMERICAN' => 'amex', 'DINERS' => 'diners', 'CABAL' => 'cabal', 'SOROCRED' => 'sorocred'] as $needle => $code) {
+            if (str_contains($raw, $needle)) {
+                return $code;
+            }
+        }
+
+        return 'outra';
+    }
+
+    /** @param  array<string, mixed>  $dados */
+    private function operatorMessage(array $dados): ?string
+    {
+        $message = $dados['resultadoSmartPOS']['mensagemOperador'] ?? null;
+
+        return filled($message) ? mb_substr((string) $message, 0, 500) : null;
+    }
+}

@@ -1,0 +1,156 @@
+<?php
+
+namespace App\Services\Payment\Terminal;
+
+use App\Contracts\CardTerminalGatewayInterface;
+use App\Exceptions\CardTerminalEventRejected;
+use App\Exceptions\ConnectTefException;
+use App\Exceptions\PdvPaymentException;
+use App\Models\CardTerminalCustomer;
+use App\Models\Company;
+use App\Models\PaymentTerminal;
+use App\Services\Fiscal\FiscalRecipient;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+
+/**
+ * Cliente ConnectTEF da empresa e vínculo de cada maquininha: a Smart POS lê o QR, o ConnectTEF avisa
+ * por webhook (smartpos.identificado) e o terminal fica ativo com o smartposId.
+ */
+class CardTerminalLinkService
+{
+    public function __construct(private readonly CardTerminalGatewayInterface $gateway) {}
+
+    /** Documento (CNPJ ou CPF) dono das máquinas: o da própria empresa. */
+    public function documentFor(Company $company): string
+    {
+        $document = FiscalRecipient::normalizeDocument($company->owner_cpf_cnpj);
+
+        if ($document === '' || ! ctype_digit($document)) {
+            throw new PdvPaymentException('Cadastre o CNPJ da empresa em Dados fiscais antes de vincular maquininhas.');
+        }
+
+        return $document;
+    }
+
+    public function ensureCustomer(Company $company): CardTerminalCustomer
+    {
+        return CardTerminalCustomer::withoutGlobalScopes()->firstOrCreate(
+            ['company_id' => $company->id, 'provider' => 'connecttef', 'document' => $this->documentFor($company)],
+            ['request_identifier' => "veddi-company-{$company->id}", 'active' => true],
+        );
+    }
+
+    /**
+     * Abre o vínculo de uma maquininha: reserva a licença, cria o terminal pendente e pede o QR.
+     *
+     * @return array{terminal: PaymentTerminal, qr_code: string, expires_at: ?int}
+     *
+     * @throws PdvPaymentException
+     */
+    public function startLinking(Company $company, string $name, ?int $branchId = null): array
+    {
+        $customer = $this->ensureCustomer($company);
+
+        $terminal = DB::transaction(function () use ($company, $name, $branchId, $customer) {
+            // Trava a empresa para duas aberturas simultâneas não passarem da licença juntas.
+            Company::whereKey($company->id)->lockForUpdate()->first();
+
+            $licenses = max(1, (int) $company->card_terminal_licenses);
+            $used = PaymentTerminal::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->licensed()
+                ->count();
+
+            if ($used >= $licenses) {
+                throw new PdvPaymentException('Todas as licenças da Maquininha Integrada estão em uso. Inative uma maquininha ou aumente as licenças.');
+            }
+
+            return PaymentTerminal::withoutGlobalScopes()->create([
+                'company_id' => $company->id,
+                'branch_id' => $branchId,
+                'card_terminal_customer_id' => $customer->id,
+                'name' => $name,
+                'mode' => PaymentTerminal::MODE_CONNECTTEF,
+                'status' => PaymentTerminal::STATUS_PENDING,
+                'identification_reference' => (string) Str::uuid(),
+            ]);
+        });
+
+        try {
+            $qr = $this->gateway->requestIdentificationQr($customer->document, $terminal->identification_reference);
+        } catch (ConnectTefException $e) {
+            // Sem QR a maquininha não pode ser vinculada: libera a licença e avisa o operador.
+            $terminal->update(['status' => PaymentTerminal::STATUS_INACTIVE]);
+            Log::channel('payments')->warning('Falha ao gerar QR de vínculo da maquininha', [
+                'company_id' => $company->id,
+                'terminal_id' => $terminal->id,
+                'code' => $e->codigo,
+            ]);
+
+            throw new PdvPaymentException('Não foi possível gerar o QR de vínculo agora. Tente novamente em instantes.');
+        }
+
+        return ['terminal' => $terminal, 'qr_code' => $qr['qr_code'], 'expires_at' => $qr['expires_at']];
+    }
+
+    /**
+     * Aplica o evento smartpos.identificado: o terminal com essa referência passa a ser a maquininha
+     * ativa do PDV. Documento diferente do cliente da empresa dona do terminal é recusado.
+     *
+     * @param  array<string, mixed>  $dados
+     *
+     * @throws CardTerminalEventRejected
+     */
+    public function completeIdentification(array $dados): PaymentTerminal
+    {
+        $reference = (string) ($dados['referencia'] ?? '');
+        $smartposId = trim((string) ($dados['smartposId'] ?? ''));
+
+        if ($reference === '' || $smartposId === '') {
+            throw new CardTerminalEventRejected('Evento de identificação sem referência ou smartposId.');
+        }
+
+        $terminal = PaymentTerminal::withoutGlobalScopes()->where('identification_reference', $reference)->first();
+
+        if (! $terminal) {
+            throw new CardTerminalEventRejected('Maquininha não encontrada para a referência do QR.');
+        }
+
+        $customer = CardTerminalCustomer::withoutGlobalScopes()
+            ->where('company_id', $terminal->company_id)
+            ->find($terminal->card_terminal_customer_id);
+
+        if (! $customer || $customer->document !== FiscalRecipient::normalizeDocument((string) ($dados['documentoCliente'] ?? ''))) {
+            throw new CardTerminalEventRejected('Documento do cliente não confere com a empresa da maquininha.');
+        }
+
+        $acquirerKey = strtoupper(trim((string) ($dados['adquirente'] ?? '')));
+        $acquirer = $acquirerKey !== '' ? config("acquirers.{$acquirerKey}") : null;
+
+        if ($acquirerKey !== '' && $acquirer === null) {
+            // Maquininha ativa mesmo assim: a NFC-e sai sem CNPJ da credenciadora até o cadastro.
+            Log::channel('payments')->warning('Adquirente sem CNPJ cadastrado na maquininha', [
+                'company_id' => $terminal->company_id,
+                'terminal_id' => $terminal->id,
+                'acquirer' => $acquirerKey,
+            ]);
+        }
+
+        $terminal->update([
+            'status' => PaymentTerminal::STATUS_ACTIVE,
+            'external_terminal_id' => $smartposId,
+            'serial_number' => isset($dados['numeroSerieTerminal']) ? (string) $dados['numeroSerieTerminal'] : null,
+            'acquirer_name' => $acquirer['name'] ?? ($acquirerKey !== '' ? $acquirerKey : null),
+            'acquirer_cnpj' => $acquirer['cnpj'] ?? null,
+        ]);
+
+        Log::channel('payments')->info('Maquininha vinculada ao PDV', [
+            'company_id' => $terminal->company_id,
+            'terminal_id' => $terminal->id,
+        ]);
+
+        return $terminal;
+    }
+}

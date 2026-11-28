@@ -35,6 +35,13 @@ class Payment extends Model
         'card_auth_code',
         'acquirer_transaction_id',
         'integration_type',
+        'payment_terminal_id',
+        'terminal_charge_id',
+        'terminal_status',
+        'terminal_message',
+        'terminal_authorization',
+        'terminal_requested_at',
+        'terminal_resolved_at',
         'anticipation_days',
         'status',
         'paid_at',
@@ -57,6 +64,9 @@ class Payment extends Model
         'company_net_amount' => 'decimal:2',
         'vindi_transaction_id' => 'integer',
         'installments' => 'integer',
+        'terminal_authorization' => 'array',
+        'terminal_requested_at' => 'datetime',
+        'terminal_resolved_at' => 'datetime',
         'anticipation_days' => 'integer',
     ];
 

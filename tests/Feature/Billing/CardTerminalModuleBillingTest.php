@@ -151,6 +151,8 @@ test('desligar o PDV desliga a maquininha junto e zera as licenças', function (
 
 test('tela de assinatura ativa a maquininha com 2 licenças pelo cartão', function () {
     $this->travelTo(now()->setDate(2026, 11, 9)->setTime(10, 0));
+    // Provisionamento do cliente ConnectTEF vai para a fila: não chama a API real no teste.
+    \Illuminate\Support\Facades\Bus::fake();
     $company = cardTerminalCompany(['card_terminal_licenses' => 0]);
     app()->instance('current.company', $company);
 
@@ -192,6 +194,7 @@ test('tela de assinatura ativa a maquininha com 2 licenças pelo cartão', funct
     $company->refresh();
     expect($company->card_terminal_module_enabled)->toBeTrue();
     expect($company->card_terminal_licenses)->toBe(2);
+    \Illuminate\Support\Facades\Bus::assertDispatched(\App\Jobs\ProvisionCardTerminalCustomer::class);
 });
 
 test('aumentar maquininhas sem cartão salvo é recusado sem cobrar', function () {

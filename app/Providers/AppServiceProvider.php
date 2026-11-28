@@ -92,6 +92,7 @@ class AppServiceProvider extends ServiceProvider
         });
 
         $this->app->bind(AsaasServiceInterface::class, AsaasService::class);
+        $this->app->bind(\App\Contracts\CardTerminalGatewayInterface::class, fn () => \App\Services\Payment\Terminal\ConnectTefGateway::make());
         $this->app->bind(OrderServiceInterface::class, OrderService::class);
         $this->app->bind(CnpjLookupInterface::class, \App\Services\Fiscal\BrasilApiCnpjLookup::class);
         $this->app->bind(FiscalNoteProviderInterface::class, function () {

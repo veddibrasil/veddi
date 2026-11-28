@@ -68,6 +68,11 @@ Route::post('/webhooks/99food', Food99WebhookController::class)
     ->middleware('throttle:600,1')
     ->name('webhook.99food');
 
+// --- Webhook ConnectTEF (Maquininha Integrada; sem auth, sem CSRF — coberto por webhooks/*) ---
+Route::post('/webhooks/connecttef', \App\Http\Controllers\ConnectTefWebhookController::class)
+    ->middleware('throttle:600,1')
+    ->name('webhook.connecttef');
+
 // --- Webhooks Keeta (sem auth, sem CSRF — coberto por webhooks/* em bootstrap/app.php) ---
 // Hub único: eventos de pedido de todas as lojas (X-App-MerchantId) e autorizações 1301/1302.
 Route::post('/webhooks/keeta/orders', KeetaWebhookController::class)
