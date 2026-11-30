@@ -291,7 +291,8 @@ class Index extends Component
             ->when($this->channelFilter === 'pdv', fn ($q) => $q->where('order_type', 'pdv'))
             ->when($this->channelFilter === 'chat', fn ($q) => $q
                 ->whereIn('order_type', ['delivery', 'pickup'])
-                ->where(fn ($c) => $c->whereNull('channel')->orWhereNotIn('channel', OrderChannel::marketplaceValues())))
+                ->where(fn ($c) => $c->whereNull('channel')->orWhereNotIn('channel', [...OrderChannel::marketplaceValues(), OrderChannel::Totem->value])))
+            ->when($this->channelFilter === 'totem', fn ($q) => $q->where('channel', OrderChannel::Totem->value))
             ->when($this->channelFilter === 'delivery', fn ($q) => $q->deliveryOnly())
             ->when(OrderChannel::isMarketplaceValue($this->channelFilter), fn ($q) => $q->where('channel', $this->channelFilter));
     }

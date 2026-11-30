@@ -7,7 +7,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
 /**
- * Preço mensal dos módulos adicionais (PDV, Fiscal e Garçom) cobrados na
+ * Preço mensal dos módulos adicionais (PDV, Fiscal, Garçom e Totem) cobrados na
  * mesma fatura da assinatura do plano. Fonte única para a tela de assinatura e para o
  * CreateAsaasSubscription — o valor sempre vem do config, nunca do cliente.
  */
@@ -18,6 +18,8 @@ class AddonModulePricing
         'pdv' => ['column' => 'pdv_module_enabled', 'config' => 'pdv.addon_monthly_price', 'default' => 99.00, 'label' => 'Módulo PDV'],
         'fiscal' => ['column' => 'fiscal_notes_enabled', 'config' => 'fiscal.addon_monthly_price', 'default' => 149.00, 'label' => 'Módulo Fiscal'],
         'waiter' => ['column' => 'waiter_module_enabled', 'config' => 'waiter.addon_monthly_price', 'default' => 99.00, 'label' => 'Módulo Garçom'],
+        // Preço por empresa (não por aparelho); o limite de totens fica em kiosk.max_per_company.
+        'kiosk' => ['column' => 'kiosk_module_enabled', 'config' => 'kiosk.addon_monthly_price', 'default' => 199.00, 'label' => 'Módulo Totem'],
     ];
 
     public static function price(string $module): float

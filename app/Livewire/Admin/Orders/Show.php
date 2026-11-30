@@ -55,6 +55,9 @@ class Show extends Component
 
     public bool $showConfirmPaymentModal = false;
 
+    /** Pedido do totem pago no caixa: como o operador recebeu (cash | credit_card | pix). */
+    public string $receivedAs = 'cash';
+
     // ── Cancelar pedido (motivo obrigatório, registra o operador) ───────────
 
     public bool $showCancelModal = false;
@@ -716,11 +719,38 @@ class Show extends Component
             return;
         }
 
-        app(PaymentOrchestrator::class)->confirmDeliveryPayment($this->order);
+        $isKiosk = $this->order->channel === OrderChannel::Totem->value;
+
+        if ($isKiosk) {
+            if (! in_array($this->receivedAs, ['cash', 'credit_card', 'pix'], true)) {
+                $this->addError('status', 'Escolha como o pagamento foi recebido.');
+
+                return;
+            }
+
+            // O recebimento entra no fechamento do caixa de quem recebeu: sem caixa aberto não há onde lançar.
+            $hasOpenCashSession = \App\Models\PdvCashSession::withoutGlobalScopes()
+                ->where('company_id', $this->order->company_id)
+                ->where('branch_id', $this->order->branch_id)
+                ->where('user_id', auth()->id())
+                ->whereNull('closed_at')
+                ->exists();
+
+            if (! $hasOpenCashSession) {
+                $this->addError('status', 'Abra o seu caixa no PDV para receber pedidos do totem.');
+
+                return;
+            }
+        }
+
+        app(PaymentOrchestrator::class)->confirmDeliveryPayment($this->order, $isKiosk ? $this->receivedAs : null);
 
         $this->order->refresh();
 
         OrderStatusUpdated::dispatch($this->order);
+
+        // Totem: o recebimento no caixa é o que libera cozinha e impressão.
+        app(\App\Services\Kiosk\KioskPaidHandler::class)->handle($this->order);
 
         Log::channel('orders')->info('Pagamento na entrega confirmado pelo admin', [
             'order_id' => $this->order->id,

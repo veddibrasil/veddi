@@ -95,7 +95,7 @@ class OrderService implements OrderServiceInterface
             $optionPricing = app(CartOptionPricing::class);
             // Pedido do cliente no chat público: o servidor não confia que a UI travou item sem escolha
             // obrigatória ou sem preço. PDV (atendente) e iFood têm o próprio fluxo e ficam fora.
-            $enforceSelfServiceRules = $orderType !== 'pdv' && $channel === OrderChannel::Chat->value;
+            $enforceSelfServiceRules = $orderType !== 'pdv' && in_array($channel, [OrderChannel::Chat->value, OrderChannel::Totem->value], true);
             foreach ($cart as $cartKey => $item) {
                 if (self::isUnlinkedMarketplaceItem($item, $channel)) {
                     $subtotal += self::unlinkedItemLine($item, $channel)['subtotal'];

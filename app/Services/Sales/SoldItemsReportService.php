@@ -53,6 +53,10 @@ class SoldItemsReportService
             return $channel;
         }
 
+        if ($channel === OrderChannel::Totem->value) {
+            return $channel;
+        }
+
         return $orderType === 'pdv' ? 'pdv' : 'chat';
     }
 
@@ -130,11 +134,11 @@ class SoldItemsReportService
         $marketplaces = OrderChannel::marketplaceValues();
 
         match ($channel) {
-            'ifood', '99food', 'keeta' => $query->where('o.channel', $channel),
+            'ifood', '99food', 'keeta', 'totem' => $query->where('o.channel', $channel),
             'pdv' => $query->where('o.order_type', 'pdv')
-                ->where(fn ($q) => $q->whereNull('o.channel')->orWhereNotIn('o.channel', $marketplaces)),
+                ->where(fn ($q) => $q->whereNull('o.channel')->orWhereNotIn('o.channel', [...$marketplaces, OrderChannel::Totem->value])),
             default => $query
-                ->where(fn ($q) => $q->whereNull('o.channel')->orWhereNotIn('o.channel', $marketplaces))
+                ->where(fn ($q) => $q->whereNull('o.channel')->orWhereNotIn('o.channel', [...$marketplaces, OrderChannel::Totem->value]))
                 ->where(fn ($q) => $q->whereNull('o.order_type')->orWhere('o.order_type', '<>', 'pdv')),
         };
     }

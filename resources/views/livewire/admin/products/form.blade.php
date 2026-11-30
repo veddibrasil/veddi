@@ -186,6 +186,14 @@
                             <flux:checkbox wire:model="available_in_99food" label="Disponível na 99Food"
                                 description="A 99Food aceita nome com até 180 caracteres e foto JPG ou PNG." />
                         @endif
+                        @if ($this->totemEnabled)
+                            <flux:checkbox wire:model.live="available_in_totem" label="Disponível no Totem"
+                                description="Libere só produtos com foto boa e nome curto: o cliente escolhe sozinho, sem atendente." />
+                            @if ($available_in_totem)
+                                <flux:checkbox wire:model="suggest_in_totem" label="Sugerir no Totem antes de finalizar"
+                                    description="Aparece em &quot;Que tal completar seu pedido?&quot; (bebida, sobremesa)." />
+                            @endif
+                        @endif
                         @if ($this->keetaEnabled)
                             <flux:checkbox wire:model="available_in_keeta" label="Disponível na Keeta"
                                 description="Entra no cardápio publicado da Keeta. Foto só com endereço HTTPS público." />

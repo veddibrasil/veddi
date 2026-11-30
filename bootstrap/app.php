@@ -49,6 +49,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'company.role' => \App\Http\Middleware\CheckCompanyRole::class,
             'super.admin' => \App\Http\Middleware\RequireSuperAdmin::class,
             'company.active' => \App\Http\Middleware\EnsureCompanyIsActive::class,
+            'kiosk.device' => \App\Http\Middleware\EnsureKioskDevice::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

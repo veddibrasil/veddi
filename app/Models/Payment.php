@@ -36,6 +36,7 @@ class Payment extends Model
         'acquirer_transaction_id',
         'integration_type',
         'payment_terminal_id',
+        'origin',
         'terminal_charge_id',
         'terminal_status',
         'terminal_message',

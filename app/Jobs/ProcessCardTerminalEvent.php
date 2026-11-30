@@ -2,10 +2,12 @@
 
 namespace App\Jobs;
 
+use App\Enums\OrderChannel;
 use App\Events\NewOrderPlaced;
 use App\Events\OrderStatusUpdated;
 use App\Exceptions\CardTerminalEventRejected;
 use App\Models\CardTerminalEvent;
+use App\Services\Kiosk\KioskPaidHandler;
 use App\Services\Payment\Terminal\CardTerminalLinkService;
 use App\Services\Payment\Terminal\CardTerminalPaymentResolver;
 use App\Services\Payment\Terminal\CardTerminalRefundResolver;
@@ -58,7 +60,10 @@ class ProcessCardTerminalEvent implements ShouldQueue
             if ($paidOrder) {
                 // Cozinha e status só depois da aprovação: mesmo se a tela do PDV já foi fechada.
                 $this->afterCommit(fn () => OrderStatusUpdated::dispatch($paidOrder));
-                $this->afterCommit(fn () => NewOrderPlaced::dispatch($paidOrder->load('customer')));
+                // Pedido do totem vai à produção só pelo ponto único (idempotente, uma vez só).
+                $this->afterCommit(fn () => $paidOrder->channel === OrderChannel::Totem->value
+                    ? app(KioskPaidHandler::class)->handle($paidOrder)
+                    : NewOrderPlaced::dispatch($paidOrder->load('customer')));
             }
 
             $event->update(['processed_at' => now(), 'error' => null]);

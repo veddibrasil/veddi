@@ -18,6 +18,7 @@ Tambem ha integracoes de pagamento e webhook:
 - carteira (historico e saldo interno por empresa) e conciliacao; saque e antecipacao sao feitos no portal Vindi. O split do pagamento e calculado uma vez em `PaymentSplitCalculator`, gravado no `Payment` (`platform_fee`, `company_net_amount`) e reusado pela carteira e pelas transacoes;
 - WhatsApp Cloud API (Meta) para avisar o cliente a cada etapa do pedido, com numero proprio de cada empresa (detalhes na secao "Notificacoes por WhatsApp");
 - marketplaces iFood, 99Food e Keeta recebendo pedidos no painel (detalhes nas secoes "Integracao 99Food" e "Integracao Keeta");
+- totem de autoatendimento (pedido e pagamento sem atendente, detalhes na secao "Totem de autoatendimento");
 - e-mail marketing da plataforma para os usuarios das empresas, com provedor atras de Contract (detalhes na secao "E-mail marketing").
 
 ## Stack principal
@@ -71,6 +72,7 @@ Principais modulos:
 - whatsapp (conexao do numero e notificacoes de pedido)
 - integracoes (iFood, 99Food e Keeta, por filial)
 - usuarios e papeis
+- totens (`/admin/kiosks`, modulo pago)
 
 ### Painel super admin
 
@@ -253,6 +255,22 @@ Regras que nao podem quebrar:
 - dados `ENC_` nunca vao para campo de cliente; `batchDecrypt` so na entrega propria;
 - ids da Keeta sao int64: colunas string, `JSON_BIGINT_AS_STRING`; valores do pedido vem em reais, metadata de reembolso em centavos;
 - token, `client_secret`, `menu_api_key` e corpo das chamadas nunca vao pro log; consultas fora de request usam `withoutGlobalScopes()` com `company_id` explicito.
+
+### Totem de autoatendimento
+
+O cliente pede e paga sozinho num aparelho preso a uma filial (`OrderChannel::Totem`, `order_type=pickup`), com senha de retirada por filial e dia. Guia, implantação e pendências: `docs/totem.md`; plano completo e decisoes de produto: `docs/plano-totem-autoatendimento.md`.
+
+Onde esta cada coisa: `app/Services/Kiosk` (`KioskOrderService`, `KioskPaidHandler`, `KioskPairingService`, `KioskCatalog`, `KioskTheme`, `PickupCodeGenerator`, `KioskConfigPayload`, `KioskOrderStatus`), `app/Models/Kiosk*`, `app/Livewire/Kiosk/KioskApp` (tela do cliente) e `app/Livewire/Admin/Kiosks/Index` (painel, `/admin/kiosks`), `EnsureKioskDevice` (middleware persistente do Livewire), `ExpireKioskOrdersJob`, `kiosk:report-offline`, `config/kiosk.php`. Rotas `/totem/*` (slug `totem` reservado). Modulo pago em `AddonModulePricing::MODULES['kiosk']`.
+
+Regras que nao podem quebrar:
+
+- preco e total so no servidor; o aparelho nunca escolhe maquininha, filial nem canal (estado da tela e `#[Locked]`, o carrinho vai ao `OrderService` sem preco);
+- `OrderChannel::isMarketplace()` nunca inclui o totem; chat, marketplaces e relatorios tem filtro proprio "Totem";
+- pedido do totem so vai a cozinha/impressao/NFC-e depois de pago e uma vez so (`KioskPaidHandler`, `orders.kiosk_released_at`); cartao, Pix (webhook e polling) e recebimento no caixa chamam o mesmo ponto;
+- desistencia no cartao nunca vira "nao pagou" sozinha (`cancel_requested`/`needs_review`); cobranca de cartao aberta nunca e cancelada por job; uma cobranca aberta por totem; sem parcelamento;
+- Pix exige CPF; QR vencido cancela o pedido (estoque volta) e abre outro com a mesma senha; pagamento tardio cai no estorno automatico de pedido encerrado;
+- maquininha dedicada a um unico totem (unique) e fora do PDV; produto novo nasce `available_in_totem=false`;
+- token do aparelho (so o sha256 no banco), PIN, codigo de pareamento, CPF e telefone nunca vao para log; consultas fora de request usam `withoutGlobalScopes()` com `company_id` explicito.
 
 ### E-mail marketing
 

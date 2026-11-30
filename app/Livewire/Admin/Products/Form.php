@@ -83,6 +83,11 @@ class Form extends Component
 
     public bool $available_in_keeta = true;
 
+    /** Totem exige foto e nome curto bons: nasce desligado, a liberação é manual. */
+    public bool $available_in_totem = false;
+
+    public bool $suggest_in_totem = false;
+
     public bool $keeta_schedule_enabled = false;
 
     public array $keeta_available_days = [0, 1, 2, 3, 4, 5, 6];
@@ -161,6 +166,8 @@ class Form extends Component
             'available_in_ifood' => ['boolean'],
             'available_in_99food' => ['boolean'],
             'available_in_keeta' => ['boolean'],
+            'available_in_totem' => ['boolean'],
+            'suggest_in_totem' => ['boolean'],
             'keeta_schedule_enabled' => ['boolean'],
             'keeta_available_days' => ['exclude_unless:keeta_schedule_enabled,true', 'required', 'array', 'min:1', 'max:7'],
             'keeta_available_days.*' => ['integer', 'between:0,6', 'distinct'],
@@ -244,6 +251,16 @@ class Form extends Component
 
         return config('food99.enabled') && $companyId && $this->ifoodEnabled
             && Food99Integration::withoutGlobalScopes()->where('company_id', $companyId)->whereNotNull('shop_id')->exists();
+    }
+
+    /** Canal Totem só aparece com o módulo contratado (super admin edita qualquer empresa). */
+    public function getTotemEnabledProperty(): bool
+    {
+        if ($this->isSuperAdmin) {
+            return (bool) \App\Models\Company::find($this->company_id)?->canUseKiosk();
+        }
+
+        return app()->bound('current.company') && app('current.company')->canUseKiosk();
     }
 
     /** Canal Keeta só aparece com a integração ligada na plataforma e conectada em alguma filial da empresa. */
@@ -352,6 +369,8 @@ class Form extends Component
             $this->available_in_ifood = (bool) ($product->available_in_ifood ?? true);
             $this->available_in_99food = (bool) ($product->available_in_99food ?? true);
             $this->available_in_keeta = (bool) ($product->available_in_keeta ?? true);
+            $this->available_in_totem = (bool) $product->available_in_totem;
+            $this->suggest_in_totem = (bool) $product->suggest_in_totem;
             if ($product->keeta_availability) {
                 $this->keeta_schedule_enabled = true;
                 $this->keeta_available_days = $product->keeta_availability['days'];
@@ -941,6 +960,8 @@ class Form extends Component
             'available_in_ifood' => $validated['available_in_ifood'],
             'available_in_99food' => $validated['available_in_99food'],
             'available_in_keeta' => $validated['available_in_keeta'],
+            'available_in_totem' => $this->totemEnabled ? $validated['available_in_totem'] : false,
+            'suggest_in_totem' => $this->totemEnabled ? $validated['suggest_in_totem'] : false,
             'keeta_availability' => $validated['keeta_schedule_enabled'] ? [
                 'days' => array_map('intval', $validated['keeta_available_days']),
                 'start' => $validated['keeta_available_start'],

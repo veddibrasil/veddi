@@ -22,9 +22,9 @@ class SalesInsightsService
 
     private const WEEKDAYS_SHORT = [1 => 'seg', 2 => 'ter', 3 => 'qua', 4 => 'qui', 5 => 'sex', 6 => 'sab', 7 => 'dom'];
 
-    private const CHANNEL_FLAGS = ['chat' => 'available_in_delivery', 'pdv' => 'available_in_pdv', 'ifood' => 'available_in_ifood', '99food' => 'available_in_99food'];
+    private const CHANNEL_FLAGS = ['chat' => 'available_in_delivery', 'pdv' => 'available_in_pdv', 'totem' => 'available_in_totem', 'ifood' => 'available_in_ifood', '99food' => 'available_in_99food'];
 
-    private const CHANNEL_LABELS = ['chat' => 'no chat', 'pdv' => 'no PDV', 'ifood' => 'no iFood', '99food' => 'na 99Food'];
+    private const CHANNEL_LABELS = ['chat' => 'no chat', 'pdv' => 'no PDV', 'totem' => 'no totem', 'ifood' => 'no iFood', '99food' => 'na 99Food'];
 
     public function __construct(private SoldItemsReportService $reports) {}
 

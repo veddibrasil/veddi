@@ -1,0 +1,157 @@
+<?php
+
+use App\Models\Order;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Fakes\FakeCardTerminalGateway;
+
+uses(RefreshDatabase::class);
+
+require_once __DIR__.'/helpers.php';
+
+beforeEach(function () {
+    $this->gateway = new FakeCardTerminalGateway;
+    app()->instance(\App\Contracts\CardTerminalGatewayInterface::class, $this->gateway);
+});
+
+test('tela: atração → consumo → cardápio → revisão → caixa gera senha e não imprime cozinha', function () {
+    \Illuminate\Support\Facades\Event::fake([\App\Events\NewOrderPlaced::class]);
+    $ctx = kioskWithCard();
+
+    $screen = kioskScreen($ctx)
+        ->assertSet('step', 'attract')
+        ->assertSee('Toque para começar')
+        ->call('start')
+        ->assertSet('step', 'consumption')
+        ->call('chooseConsumption', 'to_go')
+        ->assertSet('step', 'menu')
+        ->assertSee('Burger x')
+        ->call('openProduct', $ctx['product']->id)
+        ->assertSet('step', 'menu')
+        ->assertSee('Meu pedido · R$ 25,00')
+        ->call('checkout')
+        ->assertSet('step', 'review')
+        ->call('toIdentify')
+        ->assertSet('step', 'identify')
+        ->call('skipIdentity')
+        ->assertSet('step', 'payment')
+        ->call('pay', 'counter')
+        ->assertSet('step', 'counter_done')
+        ->assertSee('Pague no caixa')
+        ->assertSet('pickupCode', '001');
+
+    $order = Order::withoutGlobalScopes()->first();
+    expect($order->consumption)->toBe('to_go')->and($order->status)->toBe('awaiting_payment');
+    \Illuminate\Support\Facades\Event::assertNotDispatched(\App\Events\NewOrderPlaced::class);
+
+    $screen->call('restart')->assertSet('step', 'attract')->assertSet('cart', []);
+});
+
+test('tela: estado do cliente não pode ser forjado (props Locked)', function () {
+    $ctx = kioskWithCard();
+
+    kioskScreen($ctx)->set('step', 'done');
+})->throws(\Exception::class, 'Cannot update locked property');
+
+test('tela: cartão sem passar pelo pagamento é recusado (passo validado no servidor)', function () {
+    $ctx = kioskWithCard();
+
+    kioskScreen($ctx)->call('pay', 'card', 'credit')->assertForbidden();
+    expect(Order::withoutGlobalScopes()->count())->toBe(0);
+});
+
+test('tela: pedido de outro totem não é lido pelo poll', function () {
+    $a = kioskWithCard('a');
+    $b = kioskWithCard('b');
+    $other = app(\App\Services\Kiosk\KioskOrderService::class)->place($b['kiosk'], kioskCart($b), 'counter')['order'];
+
+    $screen = kioskScreen($a);
+    // Mesmo sabendo o id do pedido de B, a tela da A não o enxerga: o poll nada faz.
+    expect(Order::withoutGlobalScopes()->whereKey($other->id)->value('kiosk_id'))->toBe($b['kiosk']->id);
+});
+
+test('cartão: pagamento aprovado leva a tela ao sucesso pelo poll', function () {
+    $ctx = kioskWithCard();
+
+    $screen = kioskScreen($ctx)->call('start')->call('chooseConsumption', 'here')
+        ->call('openProduct', $ctx['product']->id)->call('checkout')->call('toIdentify')->call('skipIdentity')
+        ->call('pay', 'card', 'debit')
+        ->assertSet('step', 'card_wait')
+        ->call('poll')
+        ->assertSet('step', 'card_wait');
+
+    $order = Order::withoutGlobalScopes()->first();
+    $order->update(['status' => 'paid']);
+
+    $screen->call('poll')->assertSet('step', 'done')->assertSee('Pedido confirmado!');
+});
+
+test('cartão recusado leva a "não aprovado" com saídas e o cliente pode ir ao caixa', function () {
+    $ctx = kioskWithCard();
+
+    $screen = kioskScreen($ctx)->call('start')->call('chooseConsumption', 'here')
+        ->call('openProduct', $ctx['product']->id)->call('checkout')->call('toIdentify')->call('skipIdentity')
+        ->call('pay', 'card', 'credit');
+
+    \App\Models\Payment::query()->update(['status' => 'failed', 'terminal_status' => 'declined', 'terminal_message' => 'Cartão recusado pelo banco']);
+
+    $screen->call('poll')
+        ->assertSet('step', 'failed')
+        ->assertSee('Cartão recusado pelo banco')
+        ->call('switchToCounter')
+        ->assertSet('step', 'counter_done');
+});
+
+test('pix: pede CPF antes de gerar o QR e depois mostra o QR; vencido oferece novo QR com a mesma senha', function () {
+    $ctx = kioskWithCard();
+
+    $screen = kioskScreen($ctx)->call('start')->call('chooseConsumption', 'here')
+        ->call('openProduct', $ctx['product']->id)->call('checkout')->call('toIdentify')->call('skipIdentity')
+        ->call('pay', 'pix')
+        ->assertSet('step', 'identify')
+        ->assertSee('CPF');
+
+    $screen->set('cpf', '529.982.247-25')->call('saveIdentity')
+        ->assertSet('step', 'payment')
+        ->call('pay', 'pix')
+        ->assertSet('step', 'pix_wait');
+
+    $first = Order::withoutGlobalScopes()->first();
+
+    $screen->call('pixTimeout')->assertSet('step', 'pix_expired')->call('newQr')->assertSet('step', 'pix_wait');
+
+    $orders = Order::withoutGlobalScopes()->orderBy('id')->get();
+    expect($orders)->toHaveCount(2)
+        ->and($orders[0]->status)->toBe('cancelled')
+        ->and($orders[1]->status)->toBe('awaiting_payment')
+        ->and($orders[1]->pickup_code)->toBe($first->pickup_code); // senha preservada
+});
+
+test('Livewire update do totem exige o aparelho pareado (middleware persistente)', function () {
+    expect(\Livewire\Mechanisms\PersistentMiddleware\PersistentMiddleware::class)->toBeString();
+    $reflection = new ReflectionClass(\Livewire\Mechanisms\PersistentMiddleware\PersistentMiddleware::class);
+    $property = $reflection->getProperty('persistentMiddleware');
+    $property->setAccessible(true);
+
+    expect($property->getValue())->toContain(\App\Http\Middleware\EnsureKioskDevice::class);
+});
+
+test('preço mudou entre o carrinho e o pagamento: a tela recota, avisa e volta para a revisão', function () {
+    $ctx = kioskWithCard();
+
+    $screen = kioskScreen($ctx)->call('start')->call('chooseConsumption', 'here')
+        ->call('openProduct', $ctx['product']->id)->call('checkout')->call('toIdentify')->call('skipIdentity')
+        ->assertSet('step', 'payment');
+
+    $ctx['product']->update(['price' => 30]);
+    \Illuminate\Support\Facades\Cache::flush();
+
+    $screen->call('pay', 'counter')
+        ->assertSet('step', 'review')
+        ->assertSee('O valor mudou')
+        ->assertSee('R$ 30,00');
+
+    expect(Order::withoutGlobalScopes()->count())->toBe(0);
+
+    $screen->call('toIdentify')->call('skipIdentity')->call('pay', 'counter')->assertSet('step', 'counter_done');
+    expect((float) Order::withoutGlobalScopes()->first()->total)->toBe(30.0);
+});

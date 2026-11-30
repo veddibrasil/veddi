@@ -2,6 +2,7 @@
 
 namespace App\Events;
 
+use App\Enums\OrderChannel;
 use App\Models\Order;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
@@ -23,7 +24,12 @@ class NewOrderPlaced implements ShouldBroadcast
 
     public function __construct(public Order $order)
     {
-        $this->printOnArrival = $order->order_type !== 'pdv' && ! $order->waitsForAcceptance() && ! $order->isClosed();
+        $this->printOnArrival = $order->order_type !== 'pdv'
+            && ! $order->waitsForAcceptance()
+            && ! $order->isClosed()
+            // Totem nasce awaiting_payment e só vai à cozinha depois de pago: nunca imprime não pago.
+            // (Marketplace entra como 'pending' já confirmado, por isso a regra é só do totem.)
+            && ! ($order->channel === OrderChannel::Totem->value && in_array($order->status, ['pending', 'awaiting_payment'], true));
     }
 
     public function broadcastOn(): array

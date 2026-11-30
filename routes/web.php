@@ -130,6 +130,18 @@ Route::view('/termos-de-uso', 'legal.terms')->name('legal.terms');
 Route::view('/politica-de-privacidade', 'legal.privacy')->name('legal.privacy');
 
 // --- Chat Público ---
+// --- Totem de autoatendimento (aparelho pareado; tenant vem do token, nunca da URL) ---
+// Antes de /{company}: 'totem' é slug reservado (ReservedSlug).
+Route::prefix('totem')->name('kiosk.')->group(function () {
+    Route::get('/parear', [\App\Http\Controllers\Kiosk\PairKioskController::class, 'show'])->name('pair');
+    Route::post('/parear', [\App\Http\Controllers\Kiosk\PairKioskController::class, 'store'])->middleware('throttle:30,1')->name('pair.store');
+
+    Route::middleware(['kiosk.device', 'throttle:60,1'])->group(function () {
+        Route::get('/', \App\Livewire\Kiosk\KioskApp::class)->name('app');
+        Route::post('/api/heartbeat', \App\Http\Controllers\Kiosk\HeartbeatController::class)->name('heartbeat');
+    });
+});
+
 Route::get('/{company}/acompanhar', \App\Livewire\Chat\OrderChat::class)->name('chat.tracking');
 Route::get('/{company}', \App\Livewire\Chat\OrderChat::class)->name('chat.company');
 
@@ -196,6 +208,7 @@ Route::middleware(['auth', 'verified', 'company.active'])
         Route::middleware('company.role:company_admin')->group(function () {
             Route::get('/settings', \App\Livewire\Admin\Settings\CompanySettings::class)->name('settings');
             Route::get('/settings/whatsapp', \App\Livewire\Admin\Settings\WhatsAppSettings::class)->name('settings.whatsapp');
+            Route::get('/kiosks', \App\Livewire\Admin\Kiosks\Index::class)->name('kiosks.index');
             // Links antigos e Assinatura levam à escolha da filial; o vínculo sempre pertence a ela.
             Route::get('/settings/maquininhas', fn () => redirect()->route('admin.branches.index'))->name('settings.card-terminals');
             Route::get('/branches/{branch}/maquininhas', \App\Livewire\Admin\Settings\CardTerminalSettings::class)->name('branches.card-terminals');

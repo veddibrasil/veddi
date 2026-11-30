@@ -308,6 +308,11 @@
                                     Integrações
                                 </flux:sidebar.item>
                             @endif
+                            @if($company?->canUseKiosk() && $user?->isCompanyAdmin($company))
+                                <flux:sidebar.item icon="computer-desktop" :href="route('admin.kiosks.index')" :current="request()->routeIs('admin.kiosks.*')" wire:navigate>
+                                    Totens
+                                </flux:sidebar.item>
+                            @endif
                             @if (!app()->environment('production'))
                                  @if($user?->isCompanyAdmin($company))
                                 <flux:sidebar.item icon="chat-bubble-left-ellipsis" :href="route('admin.settings.whatsapp')" :current="request()->routeIs('admin.settings.whatsapp')" wire:navigate>

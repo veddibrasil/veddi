@@ -389,6 +389,7 @@ class IssueControl extends Component
     {
         return match (true) {
             $order->isMarketplaceOrder() => OrderChannel::from($order->channel)->label(),
+            $order->channel === OrderChannel::Totem->value => OrderChannel::Totem->label(),
             $order->order_type === 'pdv' && $order->table_label !== null => 'Comanda · '.$order->table_label,
             $order->order_type === 'pdv' => 'Balcão',
             default => 'Chat',
@@ -486,7 +487,8 @@ class IssueControl extends Component
         match ($this->channelFilter) {
             'balcao' => $query->where('order_type', 'pdv')->whereNull('table_label'),
             'comanda' => $query->where('order_type', 'pdv')->whereNotNull('table_label'),
-            'chat' => $query->where('order_type', '!=', 'pdv')->whereNotIn('channel', OrderChannel::marketplaceValues()),
+            'chat' => $query->where('order_type', '!=', 'pdv')->whereNotIn('channel', [...OrderChannel::marketplaceValues(), OrderChannel::Totem->value]),
+            'totem' => $query->where('channel', OrderChannel::Totem->value),
             'ifood', '99food', 'keeta' => $query->where('channel', $this->channelFilter),
             default => null,
         };

@@ -1,0 +1,366 @@
+<?php
+
+namespace App\Services\Kiosk;
+
+use App\DTOs\CardPaymentDetails;
+use App\Enums\OrderChannel;
+use App\Exceptions\KioskOrderException;
+use App\Exceptions\PdvPaymentException;
+use App\Helpers\Validation;
+use App\Models\Branch;
+use App\Models\Kiosk;
+use App\Models\Order;
+use App\Models\Payment;
+use App\Models\PaymentTerminal;
+use App\Services\Order\OrderService;
+use App\Services\Payment\PaymentOrchestrator;
+use App\Services\Payment\Terminal\CardTerminalPaymentService;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Cria e conduz o pedido do totem. O servidor decide filial, canal, maquininha e preço: o aparelho só
+ * manda carrinho, forma de pagamento e dados opcionais. O pedido nasce awaiting_payment e só vai à
+ * produção depois de pago (KioskPaidHandler).
+ */
+class KioskOrderService
+{
+    /** Estados de cobrança de cartão que ainda podem virar dinheiro: bloqueiam nova cobrança e o cancelamento. */
+    public const OPEN_CHARGE_STATES = ['sending', 'sent', 'queued', 'cancel_requested', 'needs_review'];
+
+    public function __construct(
+        private readonly OrderService $orders,
+        private readonly CardTerminalPaymentService $card,
+        private readonly PaymentOrchestrator $payments,
+        private readonly PickupCodeGenerator $pickup,
+        private readonly KioskConfigPayload $config,
+    ) {}
+
+    /**
+     * @param  array<int|string, array<string, mixed>>  $cart
+     * @param  array{name?: ?string, cpf?: ?string, phone?: ?string}  $buyer
+     * @param  array{code: int, date: string}|null  $reusePickup  Novo QR Pix: mantém a senha do pedido cancelado.
+     * @return array{order: Order, payment: ?Payment, pix: ?array<string, mixed>}
+     *
+     * @throws KioskOrderException
+     */
+    public function place(
+        Kiosk $kiosk,
+        array $cart,
+        string $method,
+        ?string $cardType = null,
+        array $buyer = [],
+        ?string $consumption = null,
+        ?float $expectedTotal = null,
+        ?array $reusePickup = null,
+    ): array {
+        $branch = $this->assertCanSell($kiosk, $method, $cart);
+        $cpf = $this->normalizeCpf($buyer['cpf'] ?? null);
+
+        if ($method === Kiosk::METHOD_PIX && $cpf === null) {
+            // O chat exige CPF em todo pagamento online; o Pix do totem segue a mesma regra.
+            throw new KioskOrderException('Informe o CPF para pagar com Pix.');
+        }
+
+        if ($method === Kiosk::METHOD_CARD && ! in_array($cardType, [CardPaymentDetails::TYPE_CREDIT, CardPaymentDetails::TYPE_DEBIT], true)) {
+            throw new KioskOrderException('Escolha crédito ou débito.');
+        }
+
+        $result = DB::transaction(function () use ($kiosk, $branch, $cart, $method, $cardType, $buyer, $cpf, $consumption, $expectedTotal, $reusePickup) {
+            // Uma venda por vez por totem: o lock serializa carrinho, senha e cobrança.
+            $locked = Kiosk::withoutGlobalScopes()->whereKey($kiosk->id)->lockForUpdate()->firstOrFail();
+
+            if ($method === Kiosk::METHOD_CARD && $this->hasOpenCharge($locked)) {
+                throw new KioskOrderException('Já existe uma cobrança aberta neste totem. Procure um atendente.');
+            }
+
+            if ($method === Kiosk::METHOD_COUNTER && $this->openCounterOrders($locked) >= (int) $locked->max_open_counter_orders) {
+                throw new KioskOrderException('Muitos pedidos aguardando pagamento no caixa. Faça o pagamento de um deles ou use outra forma.');
+            }
+
+            $pickup = $reusePickup ?? $this->pickup->next($branch->id);
+            $code = PickupCodeGenerator::format($pickup['code']);
+
+            $order = $this->orders->createOrder(
+                customerId: null,
+                branchId: $branch->id,
+                cart: $cart,
+                notes: '',
+                paymentMethod: match ($method) {
+                    Kiosk::METHOD_CARD => 'CARD',
+                    Kiosk::METHOD_PIX => 'PIX',
+                    default => 'CASH',
+                },
+                orderType: 'pickup',
+                status: 'awaiting_payment',
+                channel: OrderChannel::Totem->value,
+                buyerData: [
+                    'name' => filled($buyer['name'] ?? null) ? mb_substr(trim((string) $buyer['name']), 0, 60) : 'Totem '.$code,
+                    'phone' => $this->digits($buyer['phone'] ?? null),
+                    'tax_id' => $cpf,
+                ],
+                fiscalRecipient: $cpf ? ['document' => $cpf] : null,
+                paymentOnDelivery: $method === Kiosk::METHOD_COUNTER,
+                expectedTotal: $expectedTotal,
+            );
+
+            if ($locked->max_order_total !== null && (float) $order->total > (float) $locked->max_order_total) {
+                throw new KioskOrderException('O valor do pedido passa do limite deste totem. Faça o pedido no caixa.');
+            }
+
+            $order->update([
+                'kiosk_id' => $locked->id,
+                'consumption' => in_array($consumption, ['here', 'to_go'], true) ? $consumption : null,
+                'pickup_code' => $pickup['code'],
+                'pickup_date' => $pickup['date'],
+            ]);
+
+            $payment = null;
+
+            if ($method === Kiosk::METHOD_CARD) {
+                $payment = $this->startCardCharge($locked, $order, $cardType);
+            }
+
+            return ['order' => $order->refresh(), 'payment' => $payment];
+        });
+
+        $pix = null;
+
+        if ($method === Kiosk::METHOD_PIX) {
+            $pix = $this->startPix($result['order']);
+        }
+
+        Log::channel('orders')->info('Totem: pedido criado', [
+            'order_id' => $result['order']->id,
+            'kiosk_id' => $kiosk->id,
+            'method' => $method,
+        ]);
+
+        return $result + ['pix' => $pix];
+    }
+
+    /** Nova tentativa de cartão no mesmo pedido (recusa ou falha de envio). */
+    public function retryCard(Order $order, string $cardType): Payment
+    {
+        $kiosk = $this->kioskOf($order);
+
+        if (! in_array($cardType, [CardPaymentDetails::TYPE_CREDIT, CardPaymentDetails::TYPE_DEBIT], true)) {
+            throw new KioskOrderException('Escolha crédito ou débito.');
+        }
+
+        return DB::transaction(function () use ($order, $kiosk, $cardType) {
+            $locked = Kiosk::withoutGlobalScopes()->whereKey($kiosk->id)->lockForUpdate()->firstOrFail();
+            $fresh = Order::withoutGlobalScopes()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            if ($fresh->status !== 'awaiting_payment' || $fresh->payment_on_delivery) {
+                throw new KioskOrderException('Este pedido não está aguardando pagamento.');
+            }
+
+            $attempts = Payment::where('order_id', $fresh->id)->where('payment_gateway', 'connecttef')->count();
+            if ($attempts >= (int) config('kiosk.card.max_attempts', 3)) {
+                throw new KioskOrderException('Limite de tentativas no cartão. Pague com Pix ou no caixa.');
+            }
+
+            $this->assertMethodAvailable($locked, Kiosk::METHOD_CARD);
+
+            if ($this->hasOpenCharge($locked)) {
+                throw new KioskOrderException('Já existe uma cobrança aberta neste totem. Procure um atendente.');
+            }
+
+            return $this->startCardCharge($locked, $fresh, $cardType);
+        });
+    }
+
+    /** Cliente desistiu do cartão: pede a remoção da fila. Quem decide "não pagou" é a conciliação. */
+    public function requestCardCancel(Order $order): void
+    {
+        $this->kioskOf($order);
+
+        Payment::where('order_id', $order->id)
+            ->where('payment_gateway', 'connecttef')
+            ->where('status', 'pending')
+            ->get()
+            ->each(fn (Payment $payment) => $this->card->requestCancel($payment));
+    }
+
+    /** Sem resposta da máquina no prazo da tela: vai direto para a conciliação do gerente. */
+    public function markCardNoResponse(Order $order): void
+    {
+        $this->kioskOf($order);
+
+        Payment::where('order_id', $order->id)
+            ->where('payment_gateway', 'connecttef')
+            ->where('status', 'pending')
+            ->get()
+            ->each(fn (Payment $payment) => $this->card->markForReview($payment));
+    }
+
+    /** Cartão não deu: o mesmo pedido vira "pagar no caixa" (só se a forma estiver ativa e sem cobrança aberta). */
+    public function switchToCounter(Order $order): Order
+    {
+        $kiosk = $this->kioskOf($order);
+
+        return DB::transaction(function () use ($order, $kiosk) {
+            $locked = Kiosk::withoutGlobalScopes()->whereKey($kiosk->id)->lockForUpdate()->firstOrFail();
+            $fresh = Order::withoutGlobalScopes()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            $this->assertMethodAvailable($locked, Kiosk::METHOD_COUNTER);
+
+            if ($fresh->status !== 'awaiting_payment' || $fresh->payments()->where('status', 'paid')->exists()) {
+                throw new KioskOrderException('Este pedido não está aguardando pagamento.');
+            }
+
+            if ($this->hasOpenChargeFor($fresh)) {
+                throw new KioskOrderException('Há uma cobrança em andamento na maquininha. Procure um atendente.');
+            }
+
+            if ($this->openCounterOrders($locked) >= (int) $locked->max_open_counter_orders) {
+                throw new KioskOrderException('Muitos pedidos aguardando pagamento no caixa.');
+            }
+
+            $fresh->update(['payment_on_delivery' => true, 'payment_method' => 'cash']);
+
+            return $fresh->refresh();
+        });
+    }
+
+    /** Pedidos aguardando pagamento no caixa, com cobrança de cartão aberta ou não. */
+    public function openCounterOrders(Kiosk $kiosk): int
+    {
+        return Order::withoutGlobalScopes()
+            ->where('kiosk_id', $kiosk->id)
+            ->where('status', 'awaiting_payment')
+            ->where('payment_on_delivery', true)
+            ->count();
+    }
+
+    /** Cobrança de cartão aberta em qualquer pedido do totem (a maquininha é dedicada). */
+    public function hasOpenCharge(Kiosk $kiosk): bool
+    {
+        return Payment::query()
+            ->where('payment_gateway', 'connecttef')
+            ->where('status', 'pending')
+            ->whereIn('terminal_status', self::OPEN_CHARGE_STATES)
+            ->whereIn('order_id', Order::withoutGlobalScopes()->where('kiosk_id', $kiosk->id)->where('status', 'awaiting_payment')->select('id'))
+            ->exists();
+    }
+
+    public function hasOpenChargeFor(Order $order): bool
+    {
+        return Payment::query()
+            ->where('order_id', $order->id)
+            ->where('payment_gateway', 'connecttef')
+            ->where('status', 'pending')
+            ->whereIn('terminal_status', self::OPEN_CHARGE_STATES)
+            ->exists();
+    }
+
+    private function startCardCharge(Kiosk $kiosk, Order $order, ?string $cardType): Payment
+    {
+        $terminal = PaymentTerminal::withoutGlobalScopes()
+            ->where('company_id', $kiosk->company_id)
+            ->find($kiosk->payment_terminal_id);
+
+        if (! $terminal) {
+            throw new KioskOrderException('A maquininha deste totem não está disponível.');
+        }
+
+        try {
+            // Totem sem parcelamento (decisão de produto): sempre 1x, forma fixa (nunca omitida).
+            return $this->card->start(
+                $order,
+                $terminal,
+                new CardPaymentDetails(type: (string) $cardType, installments: 1),
+                (float) $order->total,
+                'totem',
+            );
+        } catch (PdvPaymentException $e) {
+            throw new KioskOrderException('A maquininha está indisponível. Pague com Pix ou no caixa.', previous: $e);
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function startPix(Order $order): array
+    {
+        try {
+            $pix = $this->payments->processPix($order, $order->customer, $order->company);
+        } catch (\Throwable $e) {
+            // Sem QR não há venda: cancela o pedido para o estoque voltar e a senha não ficar presa.
+            $this->orders->cancelBySystem($order, 'Totem: falha ao gerar o Pix', 'kiosk_pix_failed');
+
+            Log::channel('orders')->warning('Totem: falha ao gerar Pix', ['order_id' => $order->id, 'exception' => $e::class]);
+
+            throw new KioskOrderException('Pix indisponível no momento. Escolha outra forma de pagamento.', previous: $e);
+        }
+
+        return $pix;
+    }
+
+    /**
+     * @param  array<int|string, mixed>  $cart
+     *
+     * @throws KioskOrderException
+     */
+    private function assertCanSell(Kiosk $kiosk, string $method, array $cart): Branch
+    {
+        if (! $kiosk->isActive()) {
+            throw new KioskOrderException('Totem indisponível.');
+        }
+
+        if ($cart === []) {
+            throw new KioskOrderException('Seu pedido está vazio.');
+        }
+
+        $branch = Branch::withoutGlobalScopes()->where('company_id', $kiosk->company_id)->find($kiosk->branch_id);
+
+        if (! $branch || ! $branch->active || ! $branch->isOpen()) {
+            throw new KioskOrderException('Estamos fechados no momento.');
+        }
+
+        $this->assertMethodAvailable($kiosk, $method, $branch);
+
+        return $branch;
+    }
+
+    private function assertMethodAvailable(Kiosk $kiosk, string $method, ?Branch $branch = null): void
+    {
+        $branch ??= Branch::withoutGlobalScopes()->where('company_id', $kiosk->company_id)->find($kiosk->branch_id);
+
+        if (! in_array($method, $this->config->availableMethods($kiosk, $branch), true)) {
+            throw new KioskOrderException('Esta forma de pagamento está indisponível no momento.');
+        }
+    }
+
+    private function kioskOf(Order $order): Kiosk
+    {
+        $kiosk = $order->kiosk_id ? Kiosk::withoutGlobalScopes()->find($order->kiosk_id) : null;
+
+        if (! $kiosk || $order->channel !== OrderChannel::Totem->value) {
+            throw new KioskOrderException('Pedido não encontrado.');
+        }
+
+        return $kiosk;
+    }
+
+    private function normalizeCpf(?string $cpf): ?string
+    {
+        $digits = $this->digits($cpf);
+
+        if ($digits === null) {
+            return null;
+        }
+
+        if (! Validation::isValidCpf($digits)) {
+            throw new KioskOrderException('Confira o CPF: precisa ter 11 números.');
+        }
+
+        return $digits;
+    }
+
+    private function digits(?string $value): ?string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $value);
+
+        return $digits === '' ? null : $digits;
+    }
+}

@@ -8,6 +8,7 @@ enum OrderChannel: string
     case Ifood = 'ifood';
     case Food99 = '99food';
     case Keeta = 'keeta';
+    case Totem = 'totem';
 
     public function label(): string
     {
@@ -16,6 +17,7 @@ enum OrderChannel: string
             self::Ifood => 'iFood',
             self::Food99 => '99Food',
             self::Keeta => 'Keeta',
+            self::Totem => 'Totem',
         };
     }
 
@@ -25,7 +27,7 @@ enum OrderChannel: string
      */
     public function isMarketplace(): bool
     {
-        return $this !== self::Chat;
+        return in_array($this, [self::Ifood, self::Food99, self::Keeta], true);
     }
 
     /** Coluna de products que liga/desliga a venda do produto no marketplace. */
@@ -35,6 +37,7 @@ enum OrderChannel: string
             self::Ifood => 'available_in_ifood',
             self::Food99 => 'available_in_99food',
             self::Keeta => 'available_in_keeta',
+            self::Totem => 'available_in_totem',
             default => null,
         };
     }
@@ -48,6 +51,12 @@ enum OrderChannel: string
             self::Keeta => 'keeta',
             default => 'orders',
         };
+    }
+
+    /** Autoatendimento: pedido do cliente no totem (não é marketplace nem chat). */
+    public function isKiosk(): bool
+    {
+        return $this === self::Totem;
     }
 
     public static function isMarketplaceValue(?string $channel): bool

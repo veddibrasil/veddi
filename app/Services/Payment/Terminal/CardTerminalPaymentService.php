@@ -28,13 +28,13 @@ class CardTerminalPaymentService
      *
      * @throws PdvPaymentException
      */
-    public function start(Order $order, PaymentTerminal $terminal, CardPaymentDetails $details, float $amount): Payment
+    public function start(Order $order, PaymentTerminal $terminal, CardPaymentDetails $details, float $amount, ?string $origin = null): Payment
     {
         if (! $terminal->external_terminal_id || $terminal->status !== PaymentTerminal::STATUS_ACTIVE) {
             throw new PdvPaymentException('A maquininha selecionada não está ativa. Vincule uma maquininha em Configurações.');
         }
 
-        $payment = DB::transaction(function () use ($order, $terminal, $details, $amount) {
+        $payment = DB::transaction(function () use ($order, $terminal, $details, $amount, $origin) {
             return Payment::query()->create([
                 'order_id' => $order->id,
                 'payment_gateway' => 'connecttef',
@@ -47,6 +47,8 @@ class CardTerminalPaymentService
                 'terminal_charge_id' => (string) Str::uuid(),
                 'terminal_status' => 'sending',
                 'terminal_requested_at' => now(),
+                // pdv | totem: só relatório e log; null mantém o comportamento antigo do PDV.
+                'origin' => $origin,
             ] + $details->toPaymentAttributes());
         });
 

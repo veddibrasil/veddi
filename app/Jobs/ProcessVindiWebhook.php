@@ -233,6 +233,11 @@ class ProcessVindiWebhook implements ShouldBeUnique, ShouldQueue
                 }
 
                 OrderStatusUpdated::dispatch($order->fresh());
+
+                // Totem: só o pagamento libera cozinha/impressão (ponto único e idempotente).
+                if ($order->channel === \App\Enums\OrderChannel::Totem->value) {
+                    DB::afterCommit(fn () => app(\App\Services\Kiosk\KioskPaidHandler::class)->handle($order->fresh()));
+                }
             });
         } catch (\Illuminate\Database\UniqueConstraintViolationException) {
             Log::channel('webhook')->info('Vindi webhook: duplicado ignorado via idempotency_key', [

@@ -1,0 +1,745 @@
+<?php
+
+namespace App\Livewire\Kiosk;
+
+use App\Enums\OrderChannel;
+use App\Exceptions\CheckoutPriceChanged;
+use App\Exceptions\InsufficientStockException;
+use App\Exceptions\KioskOrderException;
+use App\Exceptions\OrderPlacementException;
+use App\Helpers\Validation;
+use App\Models\Kiosk;
+use App\Models\Order;
+use App\Services\Kiosk\KioskCatalog;
+use App\Services\Kiosk\KioskConfigPayload;
+use App\Services\Kiosk\KioskOrderService;
+use App\Services\Kiosk\KioskOrderStatus;
+use App\Services\Kiosk\KioskSessionStore;
+use App\Services\Kiosk\KioskTheme;
+use App\Services\Order\OrderService;
+use Illuminate\Contracts\View\View;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
+use Livewire\Component;
+
+/**
+ * Tela do totem. Todo estado que decide dinheiro (passo, carrinho, pedido, forma) é #[Locked]: o aparelho
+ * só pede ações; preço, estoque, senha e cobrança são decididos aqui no servidor.
+ */
+#[Layout('layouts.kiosk')]
+class KioskApp extends Component
+{
+    public const STEPS = ['attract', 'consumption', 'menu', 'suggestions', 'review', 'identify', 'payment', 'card_wait', 'pix_wait', 'pix_expired', 'failed', 'no_reply', 'counter_done', 'done', 'closed'];
+
+    #[Locked]
+    public string $step = 'attract';
+
+    /** @var array<string, array<string, mixed>> */
+    #[Locked]
+    public array $cart = [];
+
+    #[Locked]
+    public ?string $consumption = null;
+
+    #[Locked]
+    public ?int $orderId = null;
+
+    #[Locked]
+    public ?string $pickupCode = null;
+
+    #[Locked]
+    public ?string $lastKey = null;
+
+    #[Locked]
+    public bool $suggestionsShown = false;
+
+    /** @var array<string, mixed> */
+    #[Locked]
+    public array $pix = [];
+
+    /** @var array<string, mixed> */
+    #[Locked]
+    public array $identity = ['name' => '', 'cpf' => ''];
+
+    #[Locked]
+    public ?string $paidVia = null;
+
+    public ?int $categoryId = null;
+
+    public ?int $sheetProductId = null;
+
+    /** @var array<int|string, array<int|string, int>> */
+    public array $selections = [];
+
+    public int $sheetQty = 1;
+
+    public string $name = '';
+
+    public string $cpf = '';
+
+    public ?string $error = null;
+
+    public ?string $notice = null;
+
+    public function mount(KioskSessionStore $store): void
+    {
+        $state = $store->load($this->kiosk());
+
+        foreach (['step', 'cart', 'consumption', 'orderId', 'pickupCode', 'suggestionsShown', 'pix', 'identity', 'paidVia', 'categoryId'] as $key) {
+            if (array_key_exists($key, $state)) {
+                $this->{$key} = $state[$key];
+            }
+        }
+
+        if (! in_array($this->step, self::STEPS, true) || in_array($this->step, ['done', 'counter_done', 'closed', 'no_reply'], true)) {
+            $this->resetSession();
+        }
+
+        $this->name = (string) ($this->identity['name'] ?? '');
+        $this->cpf = (string) ($this->identity['cpf'] ?? '');
+    }
+
+    // ── Atração e abertura ────────────────────────────────────────────────────
+
+    public function start(KioskConfigPayload $config): void
+    {
+        $payload = $config->for($this->kiosk());
+
+        if (! $payload['open'] || ! $payload['online']) {
+            $this->step = 'closed';
+            $this->persist();
+
+            return;
+        }
+
+        $this->step = $this->kiosk()->ask_consumption ? 'consumption' : 'menu';
+        $this->consumption = $this->kiosk()->ask_consumption ? null : 'here';
+        $this->persist();
+    }
+
+    public function chooseConsumption(string $value): void
+    {
+        abort_unless($this->step === 'consumption', 403);
+
+        $this->consumption = $value === 'to_go' ? 'to_go' : 'here';
+        $this->step = 'menu';
+        $this->persist();
+    }
+
+    public function restart(): void
+    {
+        $this->resetSession();
+    }
+
+    // ── Cardápio e carrinho ───────────────────────────────────────────────────
+
+    public function selectCategory(int $id): void
+    {
+        $this->categoryId = $id;
+        $this->persist();
+    }
+
+    /** Produto sem opção entra direto; com opção abre a folha. */
+    public function openProduct(int $productId, KioskCatalog $catalog): void
+    {
+        abort_unless(in_array($this->step, ['menu', 'suggestions'], true), 403);
+        $this->error = null;
+
+        $sheet = $catalog->sheet($this->kiosk(), $productId);
+
+        if (! $sheet) {
+            $this->error = 'Este produto não está disponível agora.';
+
+            return;
+        }
+
+        if ($sheet['groups'] === []) {
+            $this->addLine($productId, 1, []);
+
+            return;
+        }
+
+        $this->sheetProductId = $productId;
+        $this->sheetQty = 1;
+        $this->selections = [];
+
+        foreach ($sheet['groups'] as $group) {
+            foreach ($group['options'] as $option) {
+                if ($group['fixed'] && $option['default'] > 0) {
+                    $this->selections[$group['id']][$option['id']] = $option['default'];
+                }
+            }
+        }
+    }
+
+    public function closeSheet(): void
+    {
+        $this->sheetProductId = null;
+        $this->selections = [];
+        $this->error = null;
+    }
+
+    /** +/- de uma opção na folha; respeita o máximo do grupo e da opção (o servidor valida de novo ao adicionar). */
+    public function adjustOption(int $groupId, int $optionId, int $delta, KioskCatalog $catalog): void
+    {
+        $sheet = $this->sheetProductId ? $catalog->sheet($this->kiosk(), $this->sheetProductId) : null;
+        $group = collect($sheet['groups'] ?? [])->firstWhere('id', $groupId);
+        $option = collect($group['options'] ?? [])->firstWhere('id', $optionId);
+
+        if (! $group || ! $option || $group['fixed']) {
+            return;
+        }
+
+        $current = (int) ($this->selections[$groupId][$optionId] ?? 0);
+
+        // Grupo de escolha única: tocar numa opção troca a anterior.
+        if ($group['max'] === 1) {
+            $this->selections[$groupId] = $delta > 0 ? [$optionId => 1] : [];
+
+            return;
+        }
+
+        $groupTotal = array_sum($this->selections[$groupId] ?? []);
+        $next = max(0, $current + $delta);
+
+        if ($delta > 0 && ($groupTotal >= $group['max'] || ($option['max'] !== null && $next > $option['max']))) {
+            return;
+        }
+
+        $next > 0 ? $this->selections[$groupId][$optionId] = $next : $this->selections[$groupId] = array_diff_key($this->selections[$groupId] ?? [], [$optionId => 1]);
+    }
+
+    public function adjustSheetQty(int $delta): void
+    {
+        $this->sheetQty = max(1, min(99, $this->sheetQty + $delta));
+    }
+
+    public function confirmSheet(): void
+    {
+        if ($this->sheetProductId === null) {
+            return;
+        }
+
+        $this->addLine($this->sheetProductId, $this->sheetQty, $this->selections);
+    }
+
+    public function changeQty(string $key, int $delta): void
+    {
+        abort_unless(isset($this->cart[$key]), 404);
+
+        $line = $this->cart[$key];
+        $qty = (int) $line['qty'] + $delta;
+
+        if ($qty < 1) {
+            $this->removeLine($key);
+
+            return;
+        }
+
+        $this->cart[$key] = array_merge($line, [
+            'qty' => min(99, $qty),
+            'subtotal' => round((float) $line['unit'] * min(99, $qty), 2),
+        ]);
+        $this->persist();
+    }
+
+    public function removeLine(string $key): void
+    {
+        unset($this->cart[$key]);
+        $this->lastKey = null;
+
+        if ($this->cart === [] && $this->step === 'review') {
+            $this->step = 'menu';
+        }
+
+        $this->persist();
+    }
+
+    public function undoLast(): void
+    {
+        if ($this->lastKey && isset($this->cart[$this->lastKey])) {
+            $this->changeQty($this->lastKey, -1);
+        }
+    }
+
+    public function checkout(): void
+    {
+        abort_unless($this->step === 'menu' && $this->cart !== [], 403);
+
+        if ($this->kiosk()->show_suggestions && ! $this->suggestionsShown && $this->suggestions() !== []) {
+            $this->suggestionsShown = true;
+            $this->step = 'suggestions';
+        } else {
+            $this->step = 'review';
+        }
+
+        $this->persist();
+    }
+
+    public function skipSuggestions(): void
+    {
+        abort_unless($this->step === 'suggestions', 403);
+        $this->step = 'review';
+        $this->persist();
+    }
+
+    public function backToMenu(): void
+    {
+        abort_unless(in_array($this->step, ['review', 'suggestions', 'identify', 'payment'], true), 403);
+        $this->step = 'menu';
+        $this->error = null;
+        $this->persist();
+    }
+
+    public function toIdentify(): void
+    {
+        abort_unless($this->step === 'review' && $this->cart !== [], 403);
+
+        $this->step = ($this->kiosk()->ask_name || $this->kiosk()->ask_cpf) ? 'identify' : 'payment';
+        $this->persist();
+    }
+
+    public function saveIdentity(): void
+    {
+        abort_unless($this->step === 'identify', 403);
+
+        $cpf = preg_replace('/\D+/', '', $this->cpf) ?? '';
+
+        if ($cpf !== '' && ! Validation::isValidCpf($cpf)) {
+            $this->error = 'Confira o CPF: precisa ter 11 números.';
+
+            return;
+        }
+
+        $this->identity = ['name' => mb_substr(trim($this->name), 0, 60), 'cpf' => $cpf];
+        $this->error = null;
+        $this->step = 'payment';
+        $this->persist();
+    }
+
+    public function skipIdentity(): void
+    {
+        abort_unless($this->step === 'identify', 403);
+        $this->identity = ['name' => '', 'cpf' => ''];
+        $this->name = '';
+        $this->cpf = '';
+        $this->step = 'payment';
+        $this->persist();
+    }
+
+    // ── Pagamento ─────────────────────────────────────────────────────────────
+
+    public function pay(string $method, ?string $cardType = null): void
+    {
+        abort_unless(in_array($this->step, ['payment', 'failed'], true) && $this->cart !== [], 403);
+        $service = app(KioskOrderService::class);
+        $this->error = null;
+
+        if ($method === 'pix' && ($this->identity['cpf'] ?? '') === '') {
+            // Pix online exige CPF (mesma regra do chat): volta para a identificação.
+            $this->error = 'Informe o CPF para pagar com Pix.';
+            $this->step = 'identify';
+            $this->persist();
+
+            return;
+        }
+
+        try {
+            $result = $service->place(
+                $this->kiosk(),
+                $this->orderCart(),
+                $method,
+                $cardType,
+                ['name' => $this->identity['name'] ?? null, 'cpf' => $this->identity['cpf'] ?? null],
+                $this->consumption,
+                $this->cartTotal(),
+            );
+        } catch (KioskOrderException|OrderPlacementException|InsufficientStockException $e) {
+            $this->error = $e->getMessage();
+            $this->step = 'payment';
+            $this->persist();
+
+            return;
+        } catch (CheckoutPriceChanged) {
+            $this->repriceCart();
+            $this->error = 'O valor mudou. Confira o novo total.';
+            $this->step = 'review';
+            $this->persist();
+
+            return;
+        }
+
+        $this->orderId = $result['order']->id;
+        $this->pickupCode = $this->formatCode($result['order']);
+        $this->paidVia = $method;
+
+        if ($method === 'pix') {
+            $this->pix = ['copy_paste' => $result['pix']['copy_paste'] ?? null, 'expires_in' => (int) $this->kiosk()->pix_wait_seconds];
+        }
+
+        $this->step = match ($method) {
+            'card' => 'card_wait',
+            'pix' => 'pix_wait',
+            default => 'counter_done',
+        };
+        $this->persist();
+    }
+
+    /** Poll de 2 s nas esperas: decide o próximo passo pelo estado real do pedido. */
+    public function poll(KioskOrderStatus $statuses): void
+    {
+        $order = $this->order();
+
+        if (! $order || ! in_array($this->step, ['card_wait', 'pix_wait', 'pix_expired', 'failed'], true)) {
+            return;
+        }
+
+        $status = $statuses->for($order);
+
+        if ($status['state'] === KioskOrderStatus::PAID) {
+            $this->step = 'done';
+        } elseif ($status['state'] === KioskOrderStatus::DECLINED && $this->step === 'card_wait') {
+            $this->error = $status['message'];
+            $this->step = 'failed';
+        } elseif ($status['state'] === KioskOrderStatus::REVIEW && $this->step === 'card_wait') {
+            $this->step = 'no_reply';
+        } elseif ($status['state'] === KioskOrderStatus::CANCELLED && in_array($this->step, ['pix_wait', 'pix_expired'], true)) {
+            $this->notice = $status['message'];
+            $this->step = 'pix_expired';
+        }
+
+        $this->persist();
+    }
+
+    public function retryCard(string $cardType, KioskOrderService $service): void
+    {
+        abort_unless($this->step === 'failed', 403);
+
+        try {
+            $service->retryCard($this->requireOrder(), $cardType);
+            $this->error = null;
+            $this->step = 'card_wait';
+        } catch (KioskOrderException $e) {
+            $this->error = $e->getMessage();
+        }
+
+        $this->persist();
+    }
+
+    public function switchToCounter(KioskOrderService $service): void
+    {
+        abort_unless($this->step === 'failed', 403);
+
+        try {
+            $service->switchToCounter($this->requireOrder());
+            $this->paidVia = 'counter';
+            $this->error = null;
+            $this->step = 'counter_done';
+        } catch (KioskOrderException $e) {
+            $this->error = $e->getMessage();
+        }
+
+        $this->persist();
+    }
+
+    /** Cartão não deu e o cliente prefere Pix: cancela o pedido antigo (estoque volta) e abre Pix em pedido novo. */
+    public function payPixInstead(OrderService $orders, KioskOrderService $service): void
+    {
+        abort_unless(in_array($this->step, ['failed', 'pix_expired'], true), 403);
+
+        $this->releaseOrderForNewPayment($orders, $service);
+        $this->step = 'payment';
+        $this->pay('pix');
+    }
+
+    /** QR vencido: cancela o pedido antigo e gera outro com o mesmo carrinho e a mesma senha. */
+    public function newQr(OrderService $orders, KioskOrderService $service): void
+    {
+        abort_unless($this->step === 'pix_expired', 403);
+
+        $old = $this->order();
+
+        if ($old && ! in_array($old->status, Order::CONFIRMED_STATUSES, true)) {
+            $orders->cancelBySystem($old, 'Totem: QR Pix vencido', 'kiosk_pix_expired');
+        }
+
+        $this->step = 'payment';
+        $this->orderId = null;
+
+        try {
+            $result = $service->place(
+                $this->kiosk(), $this->orderCart(), 'pix', null,
+                ['name' => $this->identity['name'] ?? null, 'cpf' => $this->identity['cpf'] ?? null],
+                $this->consumption, $this->cartTotal(),
+                ['code' => (int) $old?->pickup_code, 'date' => $old?->pickup_date?->toDateString()],
+            );
+        } catch (KioskOrderException|OrderPlacementException|InsufficientStockException $e) {
+            $this->error = $e->getMessage();
+            $this->persist();
+
+            return;
+        }
+
+        $this->orderId = $result['order']->id;
+        $this->pix = ['copy_paste' => $result['pix']['copy_paste'] ?? null, 'expires_in' => (int) $this->kiosk()->pix_wait_seconds];
+        $this->notice = null;
+        $this->step = 'pix_wait';
+        $this->persist();
+    }
+
+    /** O tempo do QR na tela acabou: antes de oferecer novo QR, confere se já não foi pago. */
+    public function pixTimeout(KioskOrderStatus $statuses): void
+    {
+        abort_unless($this->step === 'pix_wait', 403);
+
+        $order = $this->order();
+
+        if ($order && $statuses->for($order)['state'] === KioskOrderStatus::PAID) {
+            $this->step = 'done';
+        } else {
+            $this->step = 'pix_expired';
+        }
+
+        $this->persist();
+    }
+
+    /** Desistência: cartão vai para a conciliação (nunca "não pagou" sozinho); Pix cancela o pedido. */
+    public function cancelPayment(OrderService $orders, KioskOrderService $service): void
+    {
+        abort_unless(in_array($this->step, ['card_wait', 'pix_wait', 'pix_expired', 'failed'], true), 403);
+
+        $order = $this->order();
+
+        if ($order) {
+            $this->step === 'card_wait'
+                ? $service->requestCardCancel($order)
+                : $this->releaseOrderForNewPayment($orders, $service);
+        }
+
+        $this->resetSession();
+    }
+
+    /** Sem resposta da maquininha no prazo da tela: conciliação e "procure um atendente". */
+    public function cardNoReply(KioskOrderService $service): void
+    {
+        abort_unless($this->step === 'card_wait', 403);
+
+        $order = $this->order();
+
+        if ($order) {
+            $service->markCardNoResponse($order);
+        }
+
+        $this->step = 'no_reply';
+        $this->persist();
+    }
+
+    public function resetSession(): void
+    {
+        $this->reset(['cart', 'consumption', 'orderId', 'pickupCode', 'lastKey', 'suggestionsShown', 'pix', 'paidVia', 'categoryId', 'sheetProductId', 'selections', 'name', 'cpf', 'error', 'notice']);
+        $this->identity = ['name' => '', 'cpf' => ''];
+        $this->sheetQty = 1;
+        $this->step = 'attract';
+
+        app(KioskSessionStore::class)->clear($this->kiosk());
+    }
+
+    // ── Leitura para a tela ───────────────────────────────────────────────────
+
+    #[Computed]
+    public function categories(): array
+    {
+        return app(KioskCatalog::class)->categories($this->kiosk());
+    }
+
+    #[Computed]
+    public function sheet(): ?array
+    {
+        return $this->sheetProductId ? app(KioskCatalog::class)->sheet($this->kiosk(), $this->sheetProductId) : null;
+    }
+
+    /** @return array<int, array<string, mixed>> até 3 produtos sugeridos que ainda não estão no carrinho */
+    #[Computed]
+    public function suggestionList(): array
+    {
+        return $this->suggestions();
+    }
+
+    #[Computed]
+    public function total(): float
+    {
+        return $this->cartTotal();
+    }
+
+    #[Computed]
+    public function itemCount(): int
+    {
+        return (int) array_sum(array_column($this->cart, 'qty'));
+    }
+
+    #[Computed]
+    public function config(): array
+    {
+        return app(KioskConfigPayload::class)->for($this->kiosk());
+    }
+
+    #[Computed]
+    public function themeVariables(): array
+    {
+        return app(KioskTheme::class)->variables($this->company(), $this->kiosk());
+    }
+
+    public function render(): View
+    {
+        return view('livewire.kiosk.kiosk-app', [
+            'kiosk' => $this->kiosk(),
+            'company' => $this->company(),
+        ]);
+    }
+
+    // ── Internos ──────────────────────────────────────────────────────────────
+
+    private function addLine(int $productId, int $qty, array $selections): void
+    {
+        try {
+            $line = app(KioskCatalog::class)->line($this->kiosk(), $productId, $qty, $selections);
+        } catch (OrderPlacementException $e) {
+            $this->error = $e->getMessage();
+
+            return;
+        }
+
+        $key = md5($line['product_id'].'|'.json_encode($line['options']));
+
+        if (isset($this->cart[$key])) {
+            $merged = min(99, (int) $this->cart[$key]['qty'] + $line['qty']);
+            $line['qty'] = $merged;
+            $line['subtotal'] = round($line['unit'] * $merged, 2);
+        }
+
+        $this->cart[$key] = $line;
+        $this->lastKey = $key;
+        $this->notice = $line['name'].' adicionado ao pedido';
+        $this->closeSheet();
+        $this->persist();
+        $this->dispatch('kiosk-added');
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function suggestions(): array
+    {
+        $inCart = array_column($this->cart, 'product_id');
+
+        return collect($this->categories())
+            ->flatMap(fn ($category) => $category['products'])
+            ->filter(fn ($product) => $product['suggest'] && ! in_array($product['id'], $inCart, true))
+            ->take(3)
+            ->values()
+            ->all();
+    }
+
+    /** Preço mudou entre o carrinho e o pagamento: recota cada linha no servidor e tira o que saiu de venda. */
+    private function repriceCart(): void
+    {
+        $catalog = app(KioskCatalog::class);
+        $fresh = [];
+
+        foreach ($this->cart as $key => $line) {
+            $selections = [];
+
+            foreach ($line['options'] as $groupId => $group) {
+                foreach ($group['selections'] ?? [] as $optionId => $selection) {
+                    $selections[$groupId][$optionId] = (int) ($selection['qty'] ?? 0);
+                }
+            }
+
+            try {
+                $fresh[$key] = $catalog->line($this->kiosk(), (int) $line['product_id'], (int) $line['qty'], $selections);
+            } catch (OrderPlacementException) {
+                // Saiu de venda ou mudou a regra de opções: a linha cai e o cliente vê o carrinho atualizado.
+            }
+        }
+
+        $this->cart = $fresh;
+    }
+
+    /** O carrinho que vai ao OrderService: só product_id, qty e opções — preço nunca vai. */
+    private function orderCart(): array
+    {
+        $cart = [];
+
+        foreach ($this->cart as $key => $line) {
+            $cart[$key] = ['product_id' => $line['product_id'], 'qty' => $line['qty'], 'options' => $line['options']];
+        }
+
+        return $cart;
+    }
+
+    private function cartTotal(): float
+    {
+        return round((float) array_sum(array_column($this->cart, 'subtotal')), 2);
+    }
+
+    private function order(): ?Order
+    {
+        if (! $this->orderId) {
+            return null;
+        }
+
+        // O pedido é do totem e recente: id forjado de outro totem/empresa não resolve (404 lógico).
+        return Order::withoutGlobalScopes()
+            ->where('company_id', $this->kiosk()->company_id)
+            ->where('kiosk_id', $this->kiosk()->id)
+            ->where('channel', OrderChannel::Totem->value)
+            ->where('created_at', '>=', now()->subMinutes((int) config('kiosk.expiration.order_view_minutes', 30)))
+            ->find($this->orderId);
+    }
+
+    private function requireOrder(): Order
+    {
+        return $this->order() ?? throw new KioskOrderException('Pedido não encontrado.');
+    }
+
+    private function releaseOrderForNewPayment(OrderService $orders, KioskOrderService $service): void
+    {
+        $order = $this->order();
+
+        if ($order && ! $service->hasOpenChargeFor($order)) {
+            $orders->cancelBySystem($order, 'Totem: cliente trocou a forma de pagamento', 'kiosk_switched');
+        }
+
+        $this->orderId = null;
+    }
+
+    private function formatCode(Order $order): string
+    {
+        return \App\Services\Kiosk\PickupCodeGenerator::format((int) $order->pickup_code);
+    }
+
+    private function kiosk(): Kiosk
+    {
+        return app('current.kiosk');
+    }
+
+    private function company(): \App\Models\Company
+    {
+        return app('current.company');
+    }
+
+    private function persist(): void
+    {
+        app(KioskSessionStore::class)->save($this->kiosk(), [
+            'step' => $this->step,
+            'cart' => $this->cart,
+            'consumption' => $this->consumption,
+            'orderId' => $this->orderId,
+            'pickupCode' => $this->pickupCode,
+            'suggestionsShown' => $this->suggestionsShown,
+            'pix' => $this->pix,
+            'identity' => $this->identity,
+            'paidVia' => $this->paidVia,
+            'categoryId' => $this->categoryId,
+        ]);
+    }
+}

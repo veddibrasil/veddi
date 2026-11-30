@@ -35,6 +35,11 @@ class MenuCache
                 Cache::forget(self::menuKey($branchId, (int) $companyId));
             }
 
+            // Cardápio do totem (só produtos liberados para ele): mesmo gatilho de invalidação do chat.
+            if ($companyId !== null) {
+                Cache::forget(\App\Services\Kiosk\KioskCatalog::cacheKey($branchId, (int) $companyId));
+            }
+
             Cache::forget("pdv:products:branch:{$branchId}");
             Cache::forget("pdv:categories:branch:{$branchId}");
         });

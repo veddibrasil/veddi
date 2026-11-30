@@ -71,6 +71,9 @@
                 <option value="chat">Chat VEDDI</option>
                 <option value="balcao">PDV balcão</option>
                 <option value="comanda">Comanda / mesa</option>
+                @if (app('current.company')->canUseKiosk() || $channelFilter === 'totem')
+                    <option value="totem">Totem</option>
+                @endif
             </optgroup>
             <optgroup label="Integrações">
                 <option value="ifood">iFood</option>

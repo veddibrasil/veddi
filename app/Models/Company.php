@@ -80,6 +80,8 @@ class Company extends Model
         'pdv_manual_discount_enabled',
         'pdv_card_details_mode',
         'waiter_module_enabled',
+        'kiosk_module_enabled',
+        'kiosk_max_units',
         'card_terminal_provisioned_at',
         'vindi_affiliate_token',
         'vindi_partner_id',
@@ -99,6 +101,8 @@ class Company extends Model
         'pdv_module_enabled' => 'boolean',
         'pdv_manual_discount_enabled' => 'boolean',
         'waiter_module_enabled' => 'boolean',
+        'kiosk_module_enabled' => 'boolean',
+        'kiosk_max_units' => 'integer',
         'card_terminal_provisioned_at' => 'datetime',
         'schedule_min_advance_minutes' => 'integer',
         'chat_acceptance_timeout_minutes' => 'integer',
@@ -357,6 +361,18 @@ class Company extends Model
     public function isBlocked(): bool
     {
         return $this->status === 'BLOCKED';
+    }
+
+    /** Módulo Totem de autoatendimento contratado (cartão ainda exige o módulo PDV: maquininha). */
+    public function canUseKiosk(): bool
+    {
+        return (bool) $this->kiosk_module_enabled;
+    }
+
+    /** Limite de totens da empresa: sobrescrita do Super Admin ou o padrão de config('kiosk.max_per_company'). */
+    public function kioskLimit(): int
+    {
+        return (int) ($this->kiosk_max_units ?? config('kiosk.max_per_company', 3));
     }
 
     public function canUseFiscalNotes(): bool

@@ -83,7 +83,9 @@ class CardChargeReconciler
 
         if ($paidNow) {
             OrderStatusUpdated::dispatch($order->fresh());
-            NewOrderPlaced::dispatch($order->load('customer'));
+            $order->channel === \App\Enums\OrderChannel::Totem->value
+                ? app(\App\Services\Kiosk\KioskPaidHandler::class)->handle($order)
+                : NewOrderPlaced::dispatch($order->load('customer'));
         }
     }
 

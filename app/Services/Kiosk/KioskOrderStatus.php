@@ -1,0 +1,68 @@
+<?php
+
+namespace App\Services\Kiosk;
+
+use App\Models\Order;
+use App\Models\Payment;
+
+/**
+ * Estado do pedido para a tela do totem (poll de 2 s). Nunca expõe dados pessoais nem ids de
+ * gateway: só o que a tela precisa para decidir o próximo passo.
+ */
+class KioskOrderStatus
+{
+    public const PAID = 'paid';
+
+    public const WAITING = 'waiting';
+
+    public const DECLINED = 'declined';
+
+    public const REVIEW = 'review';
+
+    public const CANCELLED = 'cancelled';
+
+    public const COUNTER = 'counter';
+
+    /** @return array{state: string, message: ?string, pickup_code: ?string} */
+    public function for(Order $order): array
+    {
+        $base = ['message' => null, 'pickup_code' => $order->pickup_code ? PickupCodeGenerator::format((int) $order->pickup_code) : null];
+
+        if (in_array($order->status, Order::CONFIRMED_STATUSES, true)) {
+            return ['state' => self::PAID] + $base;
+        }
+
+        if (in_array($order->status, ['cancelled', 'refunded'], true)) {
+            $refunded = $order->payments()->where('status', 'paid')->exists() || $order->status === 'refunded';
+
+            return ['state' => self::CANCELLED, 'message' => $refunded
+                ? 'Recebemos seu pagamento fora do prazo. O valor foi devolvido. Gere um novo QR.'
+                : null] + $base;
+        }
+
+        if ($order->payment_on_delivery) {
+            return ['state' => self::COUNTER] + $base;
+        }
+
+        /** @var Payment|null $payment */
+        $payment = $order->payments()->latest('id')->first();
+
+        if (! $payment) {
+            return ['state' => self::WAITING] + $base;
+        }
+
+        if ($payment->payment_gateway === 'connecttef') {
+            return match ($payment->terminal_status) {
+                'needs_review' => ['state' => self::REVIEW] + $base,
+                // Texto do terminal é para o operador (cita Configurações/ConnectTEF): ao cliente vai mensagem própria.
+                'send_failed' => ['state' => self::DECLINED, 'message' => 'A maquininha está indisponível. Pague com Pix ou no caixa.'] + $base,
+                'declined', 'cancelled' => ['state' => self::DECLINED, 'message' => $payment->terminal_message ?: 'Pagamento não aprovado.'] + $base,
+                default => $payment->status === 'failed'
+                    ? ['state' => self::DECLINED, 'message' => 'Pagamento não aprovado.'] + $base
+                    : ['state' => self::WAITING] + $base,
+            };
+        }
+
+        return ['state' => self::WAITING] + $base;
+    }
+}

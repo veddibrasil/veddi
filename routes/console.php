@@ -89,6 +89,19 @@ Schedule::job(new \App\Jobs\ExpireUnacceptedChatOrders)
     ->withoutOverlapping(expiresAt: 5)
     ->onOneServer();
 
+// Totem: cancela pedido não pago (caixa sem receber, cartão abandonado) e devolve o estoque. Cobrança de cartão aberta nunca é cancelada.
+Schedule::job(new \App\Jobs\ExpireKioskOrdersJob)
+    ->name('expire-kiosk-orders')
+    ->everyTwoMinutes()
+    ->withoutOverlapping(expiresAt: 5)
+    ->onOneServer();
+
+// Totem ativo e sem heartbeat em horário de funcionamento: alerta no Discord (a cada 30 min por totem).
+Schedule::command('kiosk:report-offline')
+    ->everyFiveMinutes()
+    ->withoutOverlapping(expiresAt: 5)
+    ->onOneServer();
+
 // Resolve pagamentos Vindi presos em pending após expiração (webhook perdido)
 Schedule::job(new ResolveExpiredVindiPaymentsJob)
     ->name('resolve-expired-vindi-payments')

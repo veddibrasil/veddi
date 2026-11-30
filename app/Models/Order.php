@@ -37,6 +37,12 @@ class Order extends Model
         'cash_received', 'cash_change',
         'manual_discount', 'service_fee', 'couvert_fee',
         'pdv_cash_session_id',
+        'kiosk_id',
+        'consumption',
+        'pickup_code',
+        'pickup_date',
+        'kiosk_released_at',
+        'kiosk_ticket_status',
         'attendant_id',
         'staff_user_id',
         'staff_settled_at',
@@ -65,6 +71,8 @@ class Order extends Model
         'cancelled_at' => 'datetime',
         'staff_settled_at' => 'datetime',
         'buyer_data' => 'array',
+        'pickup_date' => 'date',
+        'kiosk_released_at' => 'datetime',
     ];
 
     protected static function booted(): void
@@ -349,6 +357,12 @@ class Order extends Model
             return false;
         }
 
+        // Totem: cobrança de cartão recusada/falha não conta como pagamento registrado (o cliente
+        // pode seguir para o caixa). Consulta direta: `payments_exists` não distingue o status.
+        if ($this->channel === OrderChannel::Totem->value) {
+            return ! $this->payments()->where('status', '!=', 'failed')->exists();
+        }
+
         $hasPayment = match (true) {
             array_key_exists('payments_exists', $this->getAttributes()) => (bool) $this->payments_exists,
             $this->relationLoaded('payments') => $this->payments->isNotEmpty(),
@@ -583,6 +597,11 @@ class Order extends Model
     {
         if ($this->isMarketplaceOrder()) {
             return OrderChannel::from($this->channel)->label();
+        }
+
+        if ($this->channel === OrderChannel::Totem->value) {
+            // A senha é o que o operador procura no caixa: sai junto do canal.
+            return OrderChannel::Totem->label().($this->pickup_code ? ' · Senha '.str_pad((string) $this->pickup_code, 3, '0', STR_PAD_LEFT) : '');
         }
 
         if ($this->order_type === 'pdv') {

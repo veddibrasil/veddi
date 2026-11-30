@@ -587,8 +587,13 @@ class PaymentOrchestrator
      * O pedido nasceu 'awaiting_payment' sem Payment; aqui cria o Payment e marca 'paid'
      * (ou mantém o status, se o pedido já avançou no preparo antes do pagamento).
      */
-    public function confirmDeliveryPayment(Order $order): array
+    public function confirmDeliveryPayment(Order $order, ?string $receivedAs = null): array
     {
+        // Pedido do totem no caixa: quem recebe escolhe a forma real (dinheiro, cartão do PDV ou Pix manual).
+        if ($receivedAs !== null && in_array($receivedAs, ['cash', 'credit_card', 'pix'], true)) {
+            $order->update(['payment_method' => $receivedAs]);
+        }
+
         $gateway = match ($order->payment_method) {
             'cash' => 'cash',
             // 'card': cliente do chat que escolheu pagar na maquininha.

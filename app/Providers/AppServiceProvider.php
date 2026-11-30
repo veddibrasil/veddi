@@ -136,6 +136,9 @@ class AppServiceProvider extends ServiceProvider
             \App\Http\Middleware\CheckCompanyRole::class,
             \App\Http\Middleware\RequireSuperAdmin::class,
             \App\Http\Middleware\EnsureCompanyIsActive::class,
+            // Totem: a cada ação Livewire o aparelho é autenticado de novo (token revogado, totem
+            // desativado ou módulo cancelado derrubam a tela na hora) e o tenant vem do token.
+            \App\Http\Middleware\EnsureKioskDevice::class,
         ]);
 
         $this->configureDefaults();

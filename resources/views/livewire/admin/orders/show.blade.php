@@ -1119,9 +1119,20 @@
                     </div>
                     <div>
                         <h3 class="text-lg font-semibold text-neutral-800 dark:text-neutral-100">Confirmar pagamento</h3>
-                        <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Confirmar que o pagamento foi recebido na entrega?</p>
+                        @if ($order->channel === 'totem')
+                            <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Senha <strong>{{ str_pad((string) $order->pickup_code, 3, '0', STR_PAD_LEFT) }}</strong> · {{ 'R$ '.number_format((float) $order->total, 2, ',', '.') }}. Como você recebeu?</p>
+                        @else
+                            <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Confirmar que o pagamento foi recebido na entrega?</p>
+                        @endif
                     </div>
                 </div>
+                @if ($order->channel === 'totem')
+                    <flux:radio.group wire:model="receivedAs" label="Forma de recebimento">
+                        <flux:radio value="cash" label="Dinheiro" />
+                        <flux:radio value="credit_card" label="Cartão (maquininha do PDV)" />
+                        <flux:radio value="pix" label="Pix direto para a loja" />
+                    </flux:radio.group>
+                @endif
 
                 <div class="flex justify-end gap-3 pt-1">
                     <button wire:click="closeConfirmPaymentModal"

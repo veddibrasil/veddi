@@ -1,0 +1,341 @@
+<?php
+
+use App\Events\NewOrderPlaced;
+use App\Exceptions\KioskOrderException;
+use App\Jobs\ProcessCardTerminalEvent;
+use App\Models\CardTerminalEvent;
+use App\Models\Kiosk;
+use App\Models\Order;
+use App\Models\Payment;
+use App\Services\Kiosk\KioskOrderService;
+use App\Services\Kiosk\KioskPaidHandler;
+use App\Services\Kiosk\PickupCodeGenerator;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Tests\Fakes\FakeCardTerminalGateway;
+
+uses(RefreshDatabase::class);
+
+require_once __DIR__.'/helpers.php';
+
+beforeEach(function () {
+    $this->gateway = new FakeCardTerminalGateway;
+    app()->instance(\App\Contracts\CardTerminalGatewayInterface::class, $this->gateway);
+});
+
+// ─── Senha ────────────────────────────────────────────────────────────────────
+
+test('senha é sequencial por filial e dia, sem repetir, e passa de 999 sem reiniciar', function () {
+    $a = kioskFixture('a');
+    $b = kioskFixture('b');
+    $generator = app(PickupCodeGenerator::class);
+
+    expect($generator->next($a['branch']->id)['code'])->toBe(1)
+        ->and($generator->next($a['branch']->id)['code'])->toBe(2)
+        ->and($generator->next($b['branch']->id)['code'])->toBe(1);
+
+    DB::table('pickup_code_sequences')->where('branch_id', $a['branch']->id)->update(['last' => 999]);
+
+    expect($generator->next($a['branch']->id)['code'])->toBe(1000)
+        ->and(PickupCodeGenerator::format(7))->toBe('007');
+});
+
+test('senha reinicia no dia seguinte (dia local)', function () {
+    $a = kioskFixture('a');
+    $generator = app(PickupCodeGenerator::class);
+    $generator->next($a['branch']->id);
+    $generator->next($a['branch']->id);
+
+    $this->travel(1)->day();
+
+    expect($generator->next($a['branch']->id)['code'])->toBe(1);
+});
+
+// ─── Pagar no caixa ───────────────────────────────────────────────────────────
+
+test('pagar no caixa: pedido aguardando, com senha, sem cozinha até o operador receber', function () {
+    Event::fake([NewOrderPlaced::class]);
+    $ctx = kioskWithCard();
+
+    $result = app(KioskOrderService::class)->place($ctx['kiosk'], kioskCart($ctx, 2), 'counter', consumption: 'here', buyer: ['name' => 'Maria']);
+    $order = $result['order'];
+
+    expect($order->status)->toBe('awaiting_payment')
+        ->and($order->payment_on_delivery)->toBeTrue()
+        ->and($order->channel)->toBe('totem')
+        ->and($order->kiosk_id)->toBe($ctx['kiosk']->id)
+        ->and($order->pickup_code)->toBe(1)
+        ->and($order->consumption)->toBe('here')
+        ->and($order->customer->name)->toBe('Maria')
+        ->and((float) $order->total)->toBe(50.0)
+        ->and($order->needsPdvPaymentConfirmation())->toBeTrue();
+
+    Event::assertNotDispatched(NewOrderPlaced::class);
+});
+
+test('KioskPaidHandler libera a cozinha uma única vez e nunca antes de pago', function () {
+    Event::fake([NewOrderPlaced::class]);
+    $ctx = kioskWithCard();
+    $order = app(KioskOrderService::class)->place($ctx['kiosk'], kioskCart($ctx), 'counter')['order'];
+    $handler = app(KioskPaidHandler::class);
+
+    expect($handler->handle($order))->toBeFalse(); // ainda awaiting_payment
+    Event::assertNotDispatched(NewOrderPlaced::class);
+
+    $order->update(['status' => 'paid']);
+
+    expect($handler->handle($order->fresh()))->toBeTrue()
+        ->and($handler->handle($order->fresh()))->toBeFalse() // idempotente
+        ->and($order->fresh()->kiosk_released_at)->not->toBeNull();
+
+    Event::assertDispatchedTimes(NewOrderPlaced::class, 1);
+    Event::assertDispatched(NewOrderPlaced::class, fn ($e) => $e->printOnArrival === true);
+});
+
+test('limite de pedidos abertos no caixa por totem', function () {
+    $ctx = kioskWithCard();
+    $ctx['kiosk']->update(['max_open_counter_orders' => 2]);
+    $service = app(KioskOrderService::class);
+
+    $service->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'counter');
+    $service->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'counter');
+
+    expect(fn () => $service->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'counter'))
+        ->toThrow(KioskOrderException::class, 'Muitos pedidos');
+});
+
+// ─── Regras de venda ──────────────────────────────────────────────────────────
+
+test('fechado, carrinho vazio, forma desligada e limite de valor são recusados sem criar pedido', function () {
+    $ctx = kioskWithCard();
+    $service = app(KioskOrderService::class);
+
+    expect(fn () => $service->place($ctx['kiosk'], [], 'counter'))->toThrow(KioskOrderException::class, 'vazio');
+
+    $ctx['kiosk']->update(['payment_methods' => ['counter']]);
+    expect(fn () => $service->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'pix', buyer: ['cpf' => '52998224725']))
+        ->toThrow(KioskOrderException::class, 'indisponível');
+
+    $ctx['kiosk']->update(['max_order_total' => 40]);
+    expect(fn () => $service->place($ctx['kiosk']->fresh(), kioskCart($ctx, 2), 'counter'))
+        ->toThrow(KioskOrderException::class, 'limite');
+
+    $ctx['branch']->update(['opens_at' => '03:00:00', 'closes_at' => '03:01:00']);
+    $this->travelTo(now()->setTime(12, 0));
+    expect(fn () => $service->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'counter'))->toThrow(KioskOrderException::class, 'fechados');
+
+    expect(Order::withoutGlobalScopes()->count())->toBe(0)
+        ->and(DB::table('pickup_code_sequences')->sum('last'))->toBe(0); // rollback devolve a senha
+});
+
+test('totem desativado não vende', function () {
+    $ctx = kioskWithCard();
+    $ctx['kiosk']->update(['status' => Kiosk::STATUS_DISABLED]);
+
+    expect(fn () => app(KioskOrderService::class)->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'counter'))
+        ->toThrow(KioskOrderException::class, 'indisponível');
+});
+
+test('estoque baixa na criação do pedido do totem', function () {
+    $ctx = kioskWithCard();
+    DB::table('branch_product')->where('product_id', $ctx['product']->id)->update(['track_stock' => 1, 'quantity' => 3]);
+
+    app(KioskOrderService::class)->place($ctx['kiosk'], kioskCart($ctx, 2), 'counter');
+
+    expect((int) DB::table('branch_product')->where('product_id', $ctx['product']->id)->value('quantity'))->toBe(1);
+
+    expect(fn () => app(KioskOrderService::class)->place($ctx['kiosk']->fresh(), kioskCart($ctx, 2), 'counter'))
+        ->toThrow(\App\Exceptions\InsufficientStockException::class);
+});
+
+// ─── Cartão ───────────────────────────────────────────────────────────────────
+
+test('cartão: pedido awaiting_payment, cobrança com forma fixa 1x e origin totem, sem cozinha', function () {
+    Event::fake([NewOrderPlaced::class]);
+    $ctx = kioskWithCard();
+
+    $result = app(KioskOrderService::class)->place($ctx['kiosk'], kioskCart($ctx), 'card', cardType: 'credit');
+
+    $payload = $this->gateway->payments[0];
+    expect($result['order']->status)->toBe('awaiting_payment')
+        ->and($result['payment']->origin)->toBe('totem')
+        ->and($result['payment']->payment_terminal_id)->toBe($ctx['terminal']->id)
+        ->and($payload['formaPagamento'])->toBe('credito')
+        ->and($payload['parcelas'])->toBe(1)
+        ->and($payload)->not->toHaveKey('parcelamento')
+        ->and($payload['valorCentavos'])->toBe(2500)
+        ->and($payload['smartposId'])->toBe('SP-x');
+
+    Event::assertNotDispatched(NewOrderPlaced::class);
+});
+
+test('cartão: uma cobrança aberta por totem; segunda é recusada e o pedido não nasce', function () {
+    $ctx = kioskWithCard();
+    $service = app(KioskOrderService::class);
+
+    $service->place($ctx['kiosk'], kioskCart($ctx), 'card', cardType: 'debit');
+
+    expect(fn () => $service->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'card', cardType: 'debit'))
+        ->toThrow(KioskOrderException::class, 'cobrança aberta')
+        ->and(Order::withoutGlobalScopes()->count())->toBe(1)
+        ->and($this->gateway->payments)->toHaveCount(1);
+});
+
+test('cartão: maquininha indisponível vira mensagem amigável e o pedido segue para outra forma', function () {
+    $ctx = kioskWithCard();
+    $this->gateway->failWith = 'SMARTPOS_INDISPONIVEL';
+
+    $result = app(KioskOrderService::class)->place($ctx['kiosk'], kioskCart($ctx), 'card', cardType: 'credit');
+
+    expect($result['payment']->status)->toBe('failed')
+        ->and($result['order']->status)->toBe('awaiting_payment');
+
+    // Cobrança falha não bloqueia a próxima tentativa, e o pedido pode virar "pagar no caixa".
+    $this->gateway->failWith = null;
+    $retry = app(KioskOrderService::class)->retryCard($result['order'], 'debit');
+    expect($retry->terminal_status)->toBe('sent');
+});
+
+test('cartão: limite de tentativas por pedido e saída para o caixa', function () {
+    $ctx = kioskWithCard();
+    $service = app(KioskOrderService::class);
+    $order = $service->place($ctx['kiosk'], kioskCart($ctx), 'card', cardType: 'credit')['order'];
+
+    foreach ([1, 2] as $i) {
+        Payment::where('order_id', $order->id)->where('status', 'pending')->update(['status' => 'failed', 'terminal_status' => 'declined']);
+        $service->retryCard($order->fresh(), 'credit');
+    }
+    Payment::where('order_id', $order->id)->where('status', 'pending')->update(['status' => 'failed', 'terminal_status' => 'declined']);
+
+    expect(fn () => $service->retryCard($order->fresh(), 'credit'))->toThrow(KioskOrderException::class, 'tentativas');
+
+    $switched = $service->switchToCounter($order->fresh());
+    expect($switched->payment_on_delivery)->toBeTrue()->and($switched->needsPdvPaymentConfirmation())->toBeTrue();
+});
+
+test('cartão: com cobrança em andamento não vira caixa nem recebe nova cobrança', function () {
+    $ctx = kioskWithCard();
+    $service = app(KioskOrderService::class);
+    $order = $service->place($ctx['kiosk'], kioskCart($ctx), 'card', cardType: 'credit')['order'];
+
+    expect(fn () => $service->switchToCounter($order->fresh()))->toThrow(KioskOrderException::class, 'cobrança em andamento')
+        ->and(fn () => $service->retryCard($order->fresh(), 'debit'))->toThrow(KioskOrderException::class, 'cobrança aberta');
+});
+
+test('cartão: desistência pede remoção da fila e deixa a cobrança em cancel_requested (nunca "não pagou")', function () {
+    $ctx = kioskWithCard();
+    $service = app(KioskOrderService::class);
+    $order = $service->place($ctx['kiosk'], kioskCart($ctx), 'card', cardType: 'credit')['order'];
+
+    $service->requestCardCancel($order->fresh());
+
+    $payment = Payment::where('order_id', $order->id)->first();
+    expect($payment->terminal_status)->toBe('cancel_requested')
+        ->and($payment->status)->toBe('pending')
+        ->and($order->fresh()->status)->toBe('awaiting_payment')
+        ->and($this->gateway->queueRemovals)->toBe(1);
+
+    // Cobrança aberta continua bloqueando nova venda no cartão.
+    expect(fn () => $service->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'card', cardType: 'credit'))
+        ->toThrow(KioskOrderException::class);
+});
+
+test('cartão: sem resposta vai para a conciliação', function () {
+    $ctx = kioskWithCard();
+    $service = app(KioskOrderService::class);
+    $order = $service->place($ctx['kiosk'], kioskCart($ctx), 'card', cardType: 'credit')['order'];
+
+    $service->markCardNoResponse($order->fresh());
+
+    expect(Payment::where('order_id', $order->id)->value('terminal_status'))->toBe('needs_review');
+});
+
+test('cartão aprovado pelo webhook paga o pedido e libera a cozinha uma única vez', function () {
+    Event::fake([NewOrderPlaced::class, \App\Events\OrderStatusUpdated::class]);
+    $ctx = kioskWithCard();
+    $result = app(KioskOrderService::class)->place($ctx['kiosk'], kioskCart($ctx), 'card', cardType: 'credit');
+    $reference = $result['payment']->terminal_charge_id;
+
+    $dados = ['referencia' => $reference, 'documentoCliente' => $ctx['document'], 'status' => 'aprovado', 'valorCentavos' => 2500,
+        'formaPagamento' => 'credito', 'parcelas' => 1, 'smartposId' => 'SP-x'];
+
+    foreach ([1, 2] as $i) {
+        $event = CardTerminalEvent::create([
+            'provider' => 'connecttef', 'event_id' => 'evt_'.$i, 'type' => 'pagamento.aprovado', 'reference' => $reference,
+            'payload' => ['dados' => $dados], 'received_at' => now(),
+        ]);
+        (new ProcessCardTerminalEvent($event->id))->handle(
+            app(\App\Services\Payment\Terminal\CardTerminalLinkService::class),
+            app(\App\Services\Payment\Terminal\CardTerminalPaymentResolver::class),
+            app(\App\Services\Payment\Terminal\CardTerminalRefundResolver::class),
+        );
+    }
+
+    expect($result['order']->fresh()->status)->toBe('paid')
+        ->and($result['order']->fresh()->kiosk_released_at)->not->toBeNull();
+    Event::assertDispatchedTimes(NewOrderPlaced::class, 1);
+});
+
+// ─── Pix ──────────────────────────────────────────────────────────────────────
+
+test('pix exige CPF válido e gera a cobrança; sem CPF o pedido não nasce', function () {
+    $ctx = kioskWithCard();
+    $service = app(KioskOrderService::class);
+
+    expect(fn () => $service->place($ctx['kiosk'], kioskCart($ctx), 'pix'))->toThrow(KioskOrderException::class, 'CPF')
+        ->and(fn () => $service->place($ctx['kiosk'], kioskCart($ctx), 'pix', buyer: ['cpf' => '111.111.111-11']))->toThrow(KioskOrderException::class, 'Confira o CPF')
+        ->and(Order::withoutGlobalScopes()->count())->toBe(0);
+
+    $result = $service->place($ctx['kiosk'], kioskCart($ctx), 'pix', buyer: ['cpf' => '529.982.247-25']);
+
+    expect($result['pix']['status'])->toBe('pending')
+        ->and($result['pix']['copy_paste'])->not->toBeEmpty()
+        ->and($result['order']->customer->tax_id)->toBe('52998224725')
+        ->and($result['order']->fiscal_recipient['document'])->toBe('52998224725')
+        ->and(Payment::where('order_id', $result['order']->id)->value('payment_gateway'))->toBe('vindi');
+});
+
+// ─── Expiração ────────────────────────────────────────────────────────────────
+
+test('expiração: caixa cancela em 20 min e devolve o estoque; antes disso não mexe', function () {
+    $ctx = kioskWithCard();
+    DB::table('branch_product')->where('product_id', $ctx['product']->id)->update(['track_stock' => 1, 'quantity' => 5]);
+    $order = app(KioskOrderService::class)->place($ctx['kiosk'], kioskCart($ctx, 2), 'counter')['order'];
+    expect((int) DB::table('branch_product')->where('product_id', $ctx['product']->id)->value('quantity'))->toBe(3);
+
+    $this->travel(15)->minutes();
+    (new \App\Jobs\ExpireKioskOrdersJob)->handle(app(\App\Services\Order\OrderService::class));
+    expect($order->fresh()->status)->toBe('awaiting_payment');
+
+    $this->travel(6)->minutes();
+    (new \App\Jobs\ExpireKioskOrdersJob)->handle(app(\App\Services\Order\OrderService::class));
+
+    expect($order->fresh()->status)->toBe('cancelled')
+        ->and((int) DB::table('branch_product')->where('product_id', $ctx['product']->id)->value('quantity'))->toBe(5);
+});
+
+test('expiração: cobrança de cartão aberta nunca é cancelada; recusada cancela', function () {
+    $ctx = kioskWithCard();
+    $service = app(KioskOrderService::class);
+    $order = $service->place($ctx['kiosk'], kioskCart($ctx), 'card', cardType: 'credit')['order'];
+
+    $this->travel(30)->minutes();
+    (new \App\Jobs\ExpireKioskOrdersJob)->handle(app(\App\Services\Order\OrderService::class));
+    expect($order->fresh()->status)->toBe('awaiting_payment'); // cobrança "sent": dinheiro pode entrar
+
+    Payment::where('order_id', $order->id)->update(['status' => 'failed', 'terminal_status' => 'declined']);
+    (new \App\Jobs\ExpireKioskOrdersJob)->handle(app(\App\Services\Order\OrderService::class));
+    expect($order->fresh()->status)->toBe('cancelled');
+});
+
+test('expiração: pedido pago ou de outro canal nunca é tocado', function () {
+    $ctx = kioskWithCard();
+    $paid = app(KioskOrderService::class)->place($ctx['kiosk'], kioskCart($ctx), 'counter')['order'];
+    $paid->update(['status' => 'paid']);
+
+    $this->travel(2)->hours();
+    (new \App\Jobs\ExpireKioskOrdersJob)->handle(app(\App\Services\Order\OrderService::class));
+
+    expect($paid->fresh()->status)->toBe('paid');
+});

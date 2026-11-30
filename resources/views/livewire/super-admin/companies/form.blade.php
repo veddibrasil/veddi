@@ -140,6 +140,23 @@
             </div>
         </div>
 
+        <div class="flex items-start gap-4 rounded-lg border border-neutral-100 dark:border-zinc-700 bg-neutral-50 dark:bg-zinc-700/40 px-4 py-3">
+            <div class="pt-0.5">
+                <flux:checkbox wire:model="kiosk_module_enabled" id="kiosk_module_enabled" />
+            </div>
+            <div class="flex-1">
+                <label for="kiosk_module_enabled" class="text-sm font-medium text-neutral-800 dark:text-neutral-100 cursor-pointer">
+                    Módulo Totem
+                </label>
+                <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                    Libera os totens de autoatendimento (R$ 199/mês por empresa). Ativação manual aqui não gera cobrança. Cartão no totem ainda exige o módulo PDV (maquininha).
+                </p>
+                <div class="mt-2 max-w-48">
+                    <flux:input wire:model="kiosk_max_units" type="number" min="1" max="50" size="sm" placeholder="Limite padrão ({{ config('kiosk.max_per_company') }})" label="Limite de totens" />
+                </div>
+            </div>
+        </div>
+
     </div>
 
     {{-- Cores --}}
