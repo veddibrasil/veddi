@@ -23,7 +23,7 @@ function reconcileCharge(string $slug, float $amount = 40.0): array
 {
     $company = Company::create([
         'name' => "Empresa {$slug}", 'slug' => $slug.'-'.uniqid(), 'order_prefix' => strtoupper(substr($slug, 0, 3)),
-        'active' => true, 'status' => 'ACTIVE', 'plan' => 'essencial', 'card_terminal_module_enabled' => true,
+        'active' => true, 'status' => 'ACTIVE', 'plan' => 'essencial', 'pdv_module_enabled' => true,
     ]);
     $branch = Branch::withoutGlobalScopes()->create(['company_id' => $company->id, 'name' => 'Matriz', 'active' => true]);
     $customer = Customer::withoutGlobalScopes()->create(['company_id' => $company->id, 'name' => 'Cliente', 'phone' => '11999999999']);

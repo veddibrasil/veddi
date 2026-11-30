@@ -11,18 +11,18 @@
             <div class="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800 dark:border-green-700/50 dark:bg-green-900/20 dark:text-green-400" role="status">{{ $flash }}</div>
         @endif
 
-        @if (! app('current.company')->pdv_module_enabled || ! app('current.company')->card_terminal_module_enabled)
-            <x-admin.form-card title="1. Ative os módulos">
-                <p class="text-sm text-neutral-600 dark:text-neutral-400">Para vincular uma maquininha, ative o PDV e o módulo Maquininha Integrada na assinatura da empresa.</p>
-                <flux:button variant="primary" :href="route('admin.billing') . '#maquininha-integrada'">Ir para assinatura</flux:button>
+        @if (! app('current.company')->pdv_module_enabled)
+            <x-admin.form-card title="1. Ative o PDV">
+                <p class="text-sm text-neutral-600 dark:text-neutral-400">A integração com maquininhas é gratuita e fica disponível assim que o módulo PDV estiver ativo.</p>
+                <flux:button variant="primary" :href="route('admin.billing')">Ativar PDV</flux:button>
             </x-admin.form-card>
         @else
             <div class="flex flex-col gap-3 rounded-xl border border-neutral-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-700 dark:bg-zinc-800">
                 <div>
-                    <p class="text-sm font-medium text-neutral-800 dark:text-neutral-100">{{ $this->licensesInUse }} de {{ max(1, app('current.company')->card_terminal_licenses) }} licenças em uso</p>
-                    <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">As licenças são compartilhadas entre todas as filiais da empresa.</p>
+                    <p class="text-sm font-medium text-neutral-800 dark:text-neutral-100">{{ $this->linkedTerminalsCount }} {{ $this->linkedTerminalsCount === 1 ? 'maquininha vinculada' : 'maquininhas vinculadas' }}</p>
+                    <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">Uso gratuito, sem limite de maquininhas e disponível em todas as filiais.</p>
                 </div>
-                <flux:button :href="route('admin.billing') . '#maquininha-integrada'" size="sm">Gerenciar licenças</flux:button>
+                <span class="w-fit rounded-full bg-green-100 px-3 py-1 text-sm font-semibold text-green-700 dark:bg-green-900/40 dark:text-green-400">Grátis</span>
             </div>
 
             <x-admin.form-card title="1. Prepare a maquininha">
@@ -60,21 +60,18 @@
                         <div class="min-w-0 flex-1">
                             <flux:input wire:model="name" label="Nome no PDV" placeholder="Ex.: Caixa 1" maxlength="60" required />
                         </div>
-                        <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="startLinking" :disabled="$this->licensesInUse >= max(1, app('current.company')->card_terminal_licenses)">
+                        <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="startLinking">
                             <span wire:loading.remove wire:target="startLinking">Gerar QR de vínculo</span>
                             <span wire:loading wire:target="startLinking">Gerando QR…</span>
                         </flux:button>
                     </form>
-                    @if ($this->licensesInUse >= max(1, app('current.company')->card_terminal_licenses))
-                        <p class="text-sm text-amber-800 dark:text-amber-300" role="status">Todas as licenças estão em uso. Inative uma maquininha ou aumente as licenças em Gerenciar licenças.</p>
-                    @endif
                 </x-admin.form-card>
             @endif
         @endif
 
         @if ($this->unassignedTerminals->isNotEmpty())
             <x-admin.form-card title="Maquininhas sem filial">
-                <p class="text-sm text-neutral-600 dark:text-neutral-400">Estas maquininhas já foram cadastradas. Escolha quais serão usadas nesta filial, sem ocupar uma nova licença.</p>
+                <p class="text-sm text-neutral-600 dark:text-neutral-400">Estas maquininhas já foram cadastradas. Escolha quais serão usadas nesta filial.</p>
                 <ul class="space-y-3">
                     @foreach ($this->unassignedTerminals as $terminal)
                         <li class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" wire:key="unassigned-terminal-{{ $terminal->id }}">
@@ -104,10 +101,10 @@
                                 <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $terminal->status === 'active' ? 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-400' : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300' }}">
                                     {{ $terminal->status === 'active' ? 'Ativa' : 'Aguardando vínculo' }}
                                 </span>
-                                @if ($terminal->status === 'pending_identification' && ! $pendingTerminalId && app('current.company')->pdv_module_enabled && app('current.company')->card_terminal_module_enabled)
+                                @if ($terminal->status === 'pending_identification' && ! $pendingTerminalId && app('current.company')->pdv_module_enabled)
                                     <flux:button size="sm" wire:click="restartLinking({{ $terminal->id }})" wire:loading.attr="disabled">Gerar novo QR</flux:button>
                                 @endif
-                                <flux:button size="sm" wire:click="deactivate({{ $terminal->id }})" wire:loading.attr="disabled" wire:confirm="Inativar esta maquininha? Ela sai do PDV desta filial e a licença fica livre.">Inativar</flux:button>
+                                <flux:button size="sm" wire:click="deactivate({{ $terminal->id }})" wire:loading.attr="disabled" wire:confirm="Inativar esta maquininha? Ela sairá do PDV desta filial.">Inativar</flux:button>
                             </div>
                         </li>
                     @endforeach

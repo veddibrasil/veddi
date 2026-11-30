@@ -32,13 +32,13 @@ trait HasCardDetails
     #[Locked]
     public ?int $terminalPaymentId = null;
 
-    /** Maquininhas integradas ativas que a filial pode usar. Vazio = módulo sem maquininha vinculada. */
+    /** Maquininhas integradas ativas que a filial pode usar. */
     #[Computed]
     public function integratedTerminals(): \Illuminate\Support\Collection
     {
         $company = app()->bound('current.company') ? app('current.company') : null;
 
-        if (! $company || ! $company->card_terminal_module_enabled) {
+        if (! $company || ! $company->pdv_module_enabled) {
             return collect();
         }
 

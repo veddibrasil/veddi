@@ -140,22 +140,6 @@
             </div>
         </div>
 
-        <div class="flex items-start gap-4 rounded-lg border border-neutral-100 dark:border-zinc-700 bg-neutral-50 dark:bg-zinc-700/40 px-4 py-3">
-            <div class="pt-0.5">
-                <flux:checkbox wire:model="card_terminal_module_enabled" id="card_terminal_module_enabled" />
-            </div>
-            <div class="flex-1 space-y-2">
-                <label for="card_terminal_module_enabled" class="text-sm font-medium text-neutral-800 dark:text-neutral-100 cursor-pointer">
-                    Maquininha Integrada
-                </label>
-                <p class="text-xs text-neutral-500 dark:text-neutral-400">
-                    Override sem cobrança, como o PDV. Exige PDV ativo. Licenças = maquininhas que a empresa pode vincular.
-                </p>
-                @if($card_terminal_module_enabled)
-                    <flux:input wire:model="card_terminal_licenses" type="number" min="1" max="20" label="Licenças (maquininhas)" class="max-w-xs" />
-                @endif
-            </div>
-        </div>
     </div>
 
     {{-- Cores --}}

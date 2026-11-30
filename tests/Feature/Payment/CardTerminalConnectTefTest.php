@@ -38,8 +38,6 @@ function ctfCompany(array $attributes = []): Company
         'plan' => 'essencial',
         'owner_cpf_cnpj' => CTF_DOC,
         'pdv_module_enabled' => true,
-        'card_terminal_module_enabled' => true,
-        'card_terminal_licenses' => 2,
     ], $attributes))->fresh();
 }
 
@@ -342,23 +340,47 @@ test('evento de estorno fica pendente sem ser marcado como processado', function
     expect($event->error)->toContain('Estorno');
 });
 
-// ─── Licenças e vínculo ───────────────────────────────────────────────────────
+// ─── Vínculo gratuito ─────────────────────────────────────────────────────────
 
-test('abrir vínculo além das licenças é recusado', function () {
+test('abrir vários vínculos não exige licenças', function () {
     Http::fake(['*/qrcode' => Http::response(['qrCode' => 'QR', 'referencia' => 'x', 'expiresAt' => 1], 201)]);
-    $company = ctfCompany(['card_terminal_licenses' => 1]);
+    $company = ctfCompany();
     ctfCustomer($company);
     $service = app(CardTerminalLinkService::class);
 
     $service->startLinking($company, 'Caixa 1');
 
-    expect(fn () => $service->startLinking($company, 'Caixa 2'))
-        ->toThrow(PdvPaymentException::class, 'licenças');
+    $service->startLinking($company, 'Caixa 2');
+
+    expect(PaymentTerminal::withoutGlobalScopes()->where('company_id', $company->id)->licensed()->count())->toBe(2);
 });
 
-test('falha ao gerar o QR libera a licença do terminal pendente', function () {
+test('vínculo provisiona cliente sem assinatura própria da maquininha', function () {
+    $company = ctfCompany();
+    $this->mock(\App\Contracts\CardTerminalGatewayInterface::class, function ($mock) {
+        $mock->shouldReceive('createCustomer')->once()->andReturn(['activation_code' => 'ATIVA123', 'repeated' => false, 'active' => true]);
+        $mock->shouldReceive('requestIdentificationQr')->once()->andReturn(['qr_code' => 'QR', 'expires_at' => null]);
+    });
+
+    $result = app(CardTerminalLinkService::class)->startLinking($company, 'Caixa 1');
+
+    expect($result['qr_code'])->toBe('QR')
+        ->and($result['terminal']->status)->toBe(PaymentTerminal::STATUS_PENDING)
+        ->and(CardTerminalCustomer::withoutGlobalScopes()->where('company_id', $company->id)->first()->activation_code)->toBe('ATIVA123');
+});
+
+test('vínculo exige PDV ativo mesmo quando chamado fora da tela', function () {
+    $company = ctfCompany(['pdv_module_enabled' => false]);
+    $this->mock(\App\Contracts\CardTerminalGatewayInterface::class)->shouldNotReceive('createCustomer', 'requestIdentificationQr');
+
+    expect(fn () => app(CardTerminalLinkService::class)->startLinking($company, 'Caixa 1'))
+        ->toThrow(PdvPaymentException::class, 'Ative o módulo PDV');
+    expect(PaymentTerminal::withoutGlobalScopes()->where('company_id', $company->id)->count())->toBe(0);
+});
+
+test('falha ao gerar o QR encerra o terminal pendente', function () {
     Http::fake(['*/qrcode' => Http::response(['erro' => ['codigo' => 'SMARTPOS_INDISPONIVEL']], 404)]);
-    $company = ctfCompany(['card_terminal_licenses' => 1]);
+    $company = ctfCompany();
     ctfCustomer($company);
 
     expect(fn () => app(CardTerminalLinkService::class)->startLinking($company, 'Caixa 1'))

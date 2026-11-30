@@ -1,5 +1,7 @@
 # Plano: maquininha integrada no PDV Veddi
 
+> **Decisão atual (30/11/2026):** a integração com maquininhas é gratuita para empresas com o PDV ativo, sem assinatura própria e sem limite de licenças. As referências abaixo a contratação, módulo próprio, licenças, limites e preços são históricas e não representam mais o produto.
+
 > Versão 2, 28/11/2026. Base: código da `main` de `veddibrasil/veddi` (índice do projeto), documentação pública da API Smart POS do ConnectTEF (lida no navegador em 28/11/2026) e pesquisas registradas nos anexos.
 > Itens `[A CONFIRMAR]` dependem de um arquivo que não li ou de resposta do fornecedor. Lista consolidada em §9.
 
@@ -14,7 +16,7 @@ Branch `feat/maquininha-camada-1` (sem push). Testes da suíte completa passam (
 | F1 Camada 1 (registro com dados de conciliação) | Feita, exceto cadastro de maquininhas manual e seleção de adquirente no registro | Adquirente livre no PDV; `payment_terminals` para o modo manual |
 | F2 Fechamento, auditoria e permissões | Bloco de cartões no fechamento e aviso de NSU repetido | Edição pós-venda com permissão `pdv.card_details_edit`; registro manual com motivo |
 | F3 Fiscal | Validado em homologação (SEFAZ, cStat 100): `tipo_integracao` 1, `tBand`, `cAut` e `cnpj_credenciadora` (Focus grava no XML, `<CNPJ>` do cartão); débito 04; `connecttef` corrigido | `nome_credenciadora` é aceito mas não aparece no XML; `cnpj_credenciadora` não está no schema documentado da Focus: confirmar com a Focus |
-| F4 Módulo Maquininha Integrada | Feita: base + licenças, proporcional, cascata com PDV, override no Super Admin, MRR | Preço final (decisão P1) |
+| F4 Maquininha Integrada | Gratuita com PDV ativo; sem licença, assinatura ou MRR próprios | Reconciliar cobranças antigas no Asaas após implantação |
 | F5 ConnectTEF base | Cliente, provisionamento, vínculo por QR, webhook, aplicação de aprovado/recusado | Rotas de cliente (`/v1/customers`) não confirmadas na documentação; sem chave real, nada foi chamado na API |
 | F6 Pagamento integrado no PDV | Venda direta pela maquininha. Recusa/falha: mesma forma e carrinho tentam de novo no mesmo pedido; outra forma ou carrinho mudado cancelam o pedido aguardando e refazem a venda (nunca recobra a máquina). Nota do PDV respeitada (automática ou emissão na aprovação) | Comanda e split integrados; maquininha padrão na abertura do caixa; Pix/voucher pela máquina (P5) |
 | F7 Cancelamento, sem retorno, estorno | Estorno por `/v1/refunds`; "Cancelar cobrança" na tela de espera (`/v1/queue-removals` + conferência do operador); "Deixar para conciliação" após 3 min; conciliação/descarte do gerente (descarte cancela o pedido); aprovadas depois do cancelamento listadas em Conciliar | Rota de remoção da fila a validar no sandbox; pendências e uso mensal no Super Admin; `SetCardTerminalCustomerActive` no cancelamento do módulo |
@@ -37,14 +39,14 @@ Validação do cadastro por filial em 28/11/2026 com as skills `web-design-revie
 | D1 | **Requisito:** ao informar o valor no PDV, a cobrança vai sozinha para a maquininha, independentemente da marca. |
 | D2 | **Camada 1 entra no escopo e é obrigatória:** registro da venda de cartão com dados de conciliação. Atende quem tem POS comum, é a contingência quando a integração falha, e corrige a NFC-e. |
 | D3 | **Integração automática por um único agregador: ConnectTEF.** Nada de integração por adquirente nem TEF com PinPad nesta fase. |
-| D4 | **Novo módulo pago: "Maquininha Integrada"**, no mesmo padrão dos módulos PDV, Fiscal e Garçom, com preço base + licença por maquininha (§4). |
+| D4 | **Substituída em 30/11/2026:** a integração é gratuita para empresas com PDV ativo, sem licença por maquininha. |
 
 ### 0.2 Como as camadas convivem
 
 | Camada | O que é | Para quem | Instala algo? |
 |---|---|---|---|
 | **1. Registro com dados de conciliação** | Operador digita o valor na maquininha e registra no PDV tipo, parcelas, bandeira, NSU e adquirente | Todos os lojistas; obrigatória como contingência | Não |
-| **2. Integração ConnectTEF** | PDV envia o valor; o app ConnectTEF na Smart POS cobra; o resultado volta por webhook | Lojistas com o módulo ativo e Smart POS homologada | Só o app ConnectTEF na Smart POS |
+| **2. Integração ConnectTEF** | PDV envia o valor; o app ConnectTEF na Smart POS cobra; o resultado volta por webhook | Lojistas com PDV ativo e Smart POS homologada | Só o app ConnectTEF na Smart POS |
 
 ### 0.3 Regras que valem para tudo
 
@@ -463,7 +465,9 @@ Adquirente desconhecida: terminal ativa, mas alerta à operação; NFC-e sai sem
 
 ---
 
-## 4. Módulo "Maquininha Integrada"
+## 4. Histórico da proposta de cobrança (substituída em 30/11/2026)
+
+As regras abaixo não se aplicam mais. O cadastro e o vínculo de maquininhas são gratuitos com o PDV ativo. Para assinaturas anteriores, executar `php artisan billing:reconcile-free-card-terminals --apply` após a migração, conferindo antes a lista com o mesmo comando sem `--apply`.
 
 ### 4.1 Modelo de precificação escolhido: base + licenças por maquininha
 

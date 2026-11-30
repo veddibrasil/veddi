@@ -61,10 +61,6 @@ class Form extends Component
 
     public bool $pdv_module_enabled = false;
 
-    public bool $card_terminal_module_enabled = false;
-
-    public int $card_terminal_licenses = 0;
-
     public string $plan = 'free';
 
     public string $status = 'ACTIVE';
@@ -110,8 +106,6 @@ class Form extends Component
             'active' => ['boolean'],
             'fiscal_notes_enabled' => ['boolean'],
             'pdv_module_enabled' => ['boolean'],
-            'card_terminal_module_enabled' => ['boolean'],
-            'card_terminal_licenses' => ['integer', 'min:0', 'max:'.config('card_terminal.max_licenses', 20)],
             'plan' => ['required', 'in:free,essencial,pro'],
             'status' => ['required', 'in:ACTIVE,PENDING_PAYMENT,BLOCKED'],
             'logo' => ['nullable', 'image', 'max:2048'],
@@ -143,8 +137,6 @@ class Form extends Component
             $this->status = $company->status ?? 'ACTIVE';
             $this->fiscal_notes_enabled = (bool) $company->fiscal_notes_enabled;
             $this->pdv_module_enabled = (bool) $company->pdv_module_enabled;
-            $this->card_terminal_module_enabled = (bool) $company->card_terminal_module_enabled;
-            $this->card_terminal_licenses = (int) $company->card_terminal_licenses;
             $this->vindi_affiliate_token = $company->vindi_affiliate_token;
             $this->email = $company->email;
             $this->vindi_partner_id = $company->vindi_partner_id;
@@ -166,9 +158,6 @@ class Form extends Component
 
     public function save(): void
     {
-        // Override sem cobrança: ligado = pelo menos 1 licença; desligado = sem licenças.
-        $this->card_terminal_licenses = $this->card_terminal_module_enabled ? max(1, $this->card_terminal_licenses) : 0;
-
         $validated = $this->validate($this->rules());
 
         $companyData = collect($validated)
@@ -186,7 +175,6 @@ class Form extends Component
         if ($this->isEditing) {
             $planChanged = $this->plan !== $this->originalPlan;
             $pdvModuleChanged = $this->pdv_module_enabled !== (bool) $this->company->pdv_module_enabled;
-            $cardTerminalTurnedOn = $this->card_terminal_module_enabled && ! $this->company->card_terminal_module_enabled;
 
             if ($planChanged) {
                 $this->handlePlanChange($companyData);
@@ -199,11 +187,6 @@ class Form extends Component
                 $this->pdv_module_enabled
                     ? UserPermissionService::grantPdvPermissions($this->company->fresh())
                     : UserPermissionService::revokePdvPermissions($this->company->fresh());
-            }
-
-            if ($cardTerminalTurnedOn) {
-                // Override sem cobrança também cadastra o CNPJ no ConnectTEF (o QR de vínculo depende dele).
-                \App\Jobs\ProvisionCardTerminalCustomer::dispatch($this->company->id);
             }
 
             session()->flash('status', 'Empresa atualizada.');

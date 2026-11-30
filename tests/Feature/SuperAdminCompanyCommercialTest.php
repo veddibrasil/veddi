@@ -120,11 +120,10 @@ test('modulos respeitam contratacao dependencia do PDV e precos configurados', f
     $insights = app(CompanyCommercialInsights::class)->forCompany($company);
 
     expect($insights['monthlyTotal'])->toBe(367.0)
-        ->and($insights['opportunities'])->toHaveCount(2)
+        ->and($insights['opportunities'])->toHaveCount(1)
         ->and($insights['opportunities'][0]['title'])->toBe('Apresentar Módulo Garçom')
         ->and($insights['opportunities'][0]['priority'])->toBe('Alta')
-        ->and($insights['opportunities'][0]['monthlyIncrease'])->toBe(135.0)
-        ->and($insights['opportunities'][1]['title'])->toBe('Apresentar Módulo Maquininha Integrada');
+        ->and($insights['opportunities'][0]['monthlyIncrease'])->toBe(135.0);
 
     $company->update(['pdv_module_enabled' => false]);
     $insights = app(CompanyCommercialInsights::class)->forCompany($company);

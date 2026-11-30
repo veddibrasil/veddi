@@ -18,7 +18,6 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
-use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -164,32 +163,6 @@ class BillingSettings extends Component
 
     public bool $waiterSuccess = false;
 
-    // Maquininha Integrada: módulo com licenças (uma por maquininha vinculável). Exige PDV ativo.
-    #[Locked]
-    public bool $cardTerminalModuleEnabled = false;
-
-    #[Locked]
-    public int $cardTerminalLicenses = 0;
-
-    // Quantidade escolhida na ativação ou na mudança de licenças.
-    public int $cardTerminalLicenseChoice = 1;
-
-    public bool $confirmingCardTerminalActivation = false;
-
-    public bool $confirmingCardTerminalCancellation = false;
-
-    public bool $cardTerminalAcceptedTerms = false;
-
-    public bool $cardTerminalProcessing = false;
-
-    public ?string $cardTerminalError = null;
-
-    public bool $cardTerminalSuccess = false;
-
-    public bool $cardTerminalLicenseProcessing = false;
-
-    public ?string $cardTerminalLicenseError = null;
-
     // Cartão da assinatura: a troca paga as faturas vencidas com o cartão novo e deixa as
     // próximas mensalidades no automático (ver SubscriptionBillingService::updateCard).
     #[Locked]
@@ -216,7 +189,6 @@ class BillingSettings extends Component
         'pdv' => 'Módulo PDV cancelado (o módulo Garçom, que depende dele, também foi cancelado). O valor foi debitado da sua assinatura a partir do próximo vencimento.',
         'fiscal' => 'Módulo Fiscal cancelado. O valor foi debitado da sua assinatura a partir do próximo vencimento.',
         'waiter' => 'Módulo Garçom cancelado. O valor foi debitado da sua assinatura a partir do próximo vencimento.',
-        'card_terminal' => 'Módulo Maquininha Integrada cancelado. As maquininhas foram desvinculadas do PDV e o valor sai da assinatura a partir do próximo vencimento.',
     ];
 
     public function mount(AsaasServiceInterface $asaasService): void
@@ -233,9 +205,6 @@ class BillingSettings extends Component
         $this->fiscalAddonAmount = AddonModulePricing::price('fiscal');
         $this->waiterModuleEnabled = (bool) $company->waiter_module_enabled;
         $this->waiterAddonAmount = AddonModulePricing::price('waiter');
-        $this->cardTerminalModuleEnabled = (bool) $company->card_terminal_module_enabled;
-        $this->cardTerminalLicenses = (int) $company->card_terminal_licenses;
-        $this->cardTerminalLicenseChoice = max(1, $this->cardTerminalLicenses);
         $this->savedCardLabel = $company->savedAsaasCardLabel();
         $this->subscriptionOnCard = $company->asaas_subscription_id !== null
             && $company->subscription_payment_method === 'CREDIT_CARD';
@@ -556,202 +525,6 @@ class BillingSettings extends Component
         }
     }
 
-    /** Preço do módulo para a quantidade escolhida (mostrado nos modais de ativação). */
-    #[Computed]
-    public function cardTerminalPreviewAmount(): float
-    {
-        return AddonModulePricing::moduleAmount(AddonModulePricing::CARD_TERMINAL, $this->cardTerminalLicenseChoice);
-    }
-
-    public function confirmCardTerminalActivation(): void
-    {
-        $company = app('current.company');
-
-        if (! $company->pdv_module_enabled) {
-            $this->cardTerminalError = 'Ative o módulo PDV antes de ativar a Maquininha Integrada.';
-
-            return;
-        }
-
-        try {
-            $quote = app(SubscriptionBillingService::class)->quoteModuleActivation($company, AddonModulePricing::CARD_TERMINAL, $this->cardTerminalLicenseChoice);
-
-            $this->activationChargeNow = $quote['charge_now'];
-            $this->activationProrated = $quote['prorated'];
-            $this->activationMonthlyTotal = $quote['monthly_total'];
-            $this->activationNextDueDate = $quote['next_due_date']->format('d/m/Y');
-        } catch (SubscriptionBillingException $e) {
-            session()->flash('error', $e->getMessage());
-
-            return;
-        } catch (\Throwable $e) {
-            $this->activationChargeNow = null;
-            $this->activationProrated = false;
-            $this->activationMonthlyTotal = ($company->plan?->monthlyPrice() ?? 0.0)
-                + AddonModulePricing::extraFor($company, [AddonModulePricing::CARD_TERMINAL => $this->cardTerminalLicenseChoice])['amount'];
-            $this->activationNextDueDate = null;
-        }
-
-        $this->cardTerminalError = null;
-        $this->cardTerminalSuccess = false;
-        $this->cardTerminalAcceptedTerms = false;
-        $this->confirmingCardTerminalActivation = true;
-    }
-
-    public function cancelCardTerminalActivation(): void
-    {
-        $this->confirmingCardTerminalActivation = false;
-        $this->cardTerminalAcceptedTerms = false;
-    }
-
-    public function proceedToCardTerminalCardModal(): void
-    {
-        if (! $this->cardTerminalAcceptedTerms) {
-            session()->flash('error', 'Você precisa aceitar os Termos de Responsabilidade para continuar.');
-
-            return;
-        }
-
-        $this->useSavedCard = app('current.company')->hasSavedAsaasCard();
-        $this->confirmingCardTerminalActivation = false;
-        $this->dispatch('open-card-terminal-card-modal');
-    }
-
-    public function activateCardTerminalModule(SubscriptionBillingService $billing): void
-    {
-        $company = app('current.company');
-        $licenses = $this->cardTerminalLicenseChoice;
-
-        $useSavedCard = $this->useSavedCard && $company->hasSavedAsaasCard();
-
-        if (! $useSavedCard) {
-            $this->validateCard();
-        }
-
-        $this->cardTerminalProcessing = true;
-        $this->cardTerminalError = null;
-
-        try {
-            [$creditCard, $holderInfo, $creditCardToken] = $this->cardPayload($company, $useSavedCard);
-
-            $result = $billing->activateModule($company, AddonModulePricing::CARD_TERMINAL, $creditCard, $holderInfo, $creditCardToken, $licenses);
-
-            $this->persistTermsAcceptance($company);
-
-            Cache::forget("asaas_payments_{$result['subscription_id']}");
-
-            $this->cardTerminalModuleEnabled = true;
-            $this->cardTerminalLicenses = $licenses;
-            \App\Jobs\ProvisionCardTerminalCustomer::dispatch($company->id);
-            $this->asaasSubscriptionId = $result['subscription_id'];
-            $this->amount = $result['monthly_total'];
-            $this->nextDueDate = $result['next_due_date']->format('d/m/Y');
-            $this->combinedMonthlyAmount = $result['monthly_total'];
-            $this->cardTerminalSuccess = true;
-        } catch (CardPaymentDeclinedException $e) {
-            $this->cardTerminalError = $this->declineMessage($e);
-        } catch (SubscriptionBillingException $e) {
-            $this->cardTerminalError = $e->getMessage();
-        } catch (\Throwable $e) {
-            $this->logBillingFailure('ativação do módulo card_terminal', $company, $e);
-            $this->cardTerminalError = 'Não foi possível ativar a maquininha agora. Tente novamente em alguns minutos ou fale com o suporte.';
-        } finally {
-            $this->cardTerminalProcessing = false;
-            $this->clearCardData();
-        }
-    }
-
-    public function confirmCardTerminalCancellation(): void
-    {
-        $this->cardTerminalError = null;
-        $this->confirmingCardTerminalCancellation = true;
-    }
-
-    public function cancelCardTerminalCancellation(): void
-    {
-        $this->confirmingCardTerminalCancellation = false;
-    }
-
-    public function cancelCardTerminalModule(SubscriptionBillingService $billing): void
-    {
-        $company = app('current.company');
-
-        try {
-            $result = $billing->cancelModule($company, AddonModulePricing::CARD_TERMINAL);
-        } catch (SubscriptionBillingException $e) {
-            $this->cardTerminalError = $e->getMessage();
-
-            return;
-        } catch (\Throwable $e) {
-            $this->logBillingFailure('cancelamento do módulo card_terminal', $company, $e);
-            $this->cardTerminalError = 'Erro ao cancelar a maquininha no Asaas. Tente novamente em alguns instantes.';
-
-            return;
-        }
-
-        $previousSubscriptionId = $this->asaasSubscriptionId;
-        $this->asaasSubscriptionId = $result['subscription_id'];
-        $this->amount = $result['subscription_id'] ? $result['monthly_total'] : null;
-
-        if ($previousSubscriptionId) {
-            Cache::forget("asaas_payments_{$previousSubscriptionId}");
-        }
-
-        $this->cardTerminalModuleEnabled = false;
-        $this->cardTerminalLicenses = 0;
-        $this->cardTerminalLicenseChoice = 1;
-        $this->combinedMonthlyAmount = $result['monthly_total'];
-        $this->confirmingCardTerminalCancellation = false;
-
-        session()->flash('status', self::CANCELLATION_MESSAGES['card_terminal']);
-    }
-
-    /**
-     * Muda a quantidade de maquininhas com o módulo ativo. Aumentar cobra o proporcional no cartão
-     * salvo (exige cartão cadastrado); reduzir vale no próximo vencimento.
-     */
-    public function updateCardTerminalLicenses(SubscriptionBillingService $billing): void
-    {
-        $company = app('current.company');
-        $licenses = $this->cardTerminalLicenseChoice;
-        $this->cardTerminalLicenseError = null;
-
-        if ($licenses === $this->cardTerminalLicenses) {
-            return;
-        }
-
-        $increasing = $licenses > $this->cardTerminalLicenses;
-        $hasCard = $company->hasSavedAsaasCard();
-
-        if ($increasing && ! $hasCard) {
-            $this->cardTerminalLicenseError = 'Cadastre um cartão em Faturamento para cobrar as maquininhas extras.';
-
-            return;
-        }
-
-        $this->cardTerminalLicenseProcessing = true;
-
-        try {
-            $token = $increasing ? $company->asaas_credit_card_token : null;
-            $result = $billing->changeCardTerminalLicenses($company, $licenses, null, null, $token);
-
-            $this->cardTerminalLicenses = $licenses;
-            $this->combinedMonthlyAmount = $result['monthly_total'];
-            session()->flash('status', $increasing
-                ? 'Maquininhas adicionadas. O proporcional foi cobrado no cartão salvo.'
-                : 'Maquininhas reduzidas. O novo valor vale a partir do próximo vencimento.');
-        } catch (CardPaymentDeclinedException $e) {
-            $this->cardTerminalLicenseError = $this->declineMessage($e);
-        } catch (SubscriptionBillingException $e) {
-            $this->cardTerminalLicenseError = $e->getMessage();
-        } catch (\Throwable $e) {
-            $this->logBillingFailure('mudança de licenças da maquininha', $company, $e);
-            $this->cardTerminalLicenseError = 'Não foi possível alterar as maquininhas agora. Tente novamente ou fale com o suporte.';
-        } finally {
-            $this->cardTerminalLicenseProcessing = false;
-        }
-    }
-
     public function render(): View
     {
         return view('livewire.admin.settings.billing-settings')
@@ -787,9 +560,9 @@ class BillingSettings extends Component
             'asaas_subscription_id' => null,
         ]);
 
-        // Módulos PDV, Fiscal, Garçom e Maquininha são plano-independentes: se algum estava ativo, recria a
+        // Módulos PDV, Fiscal e Garçom são plano-independentes: se algum estava ativo, recria a
         // cobrança (agora só dos módulos, já que o plano gratuito não tem mensalidade).
-        if ($company->pdv_module_enabled || $company->fiscal_notes_enabled || $company->waiter_module_enabled || $company->card_terminal_module_enabled) {
+        if ($company->pdv_module_enabled || $company->fiscal_notes_enabled || $company->waiter_module_enabled) {
             CreateAsaasSubscription::dispatch($company->fresh());
         }
 
@@ -1035,8 +808,6 @@ class BillingSettings extends Component
 
         if ($module === 'pdv') {
             UserPermissionService::revokePdvPermissions($company->fresh());
-            $this->cardTerminalModuleEnabled = false;
-            $this->cardTerminalLicenses = 0;
         }
 
         $this->combinedMonthlyAmount = $result['monthly_total'];

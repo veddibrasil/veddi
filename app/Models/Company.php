@@ -80,8 +80,6 @@ class Company extends Model
         'pdv_manual_discount_enabled',
         'pdv_card_details_mode',
         'waiter_module_enabled',
-        'card_terminal_module_enabled',
-        'card_terminal_licenses',
         'card_terminal_provisioned_at',
         'vindi_affiliate_token',
         'vindi_partner_id',
@@ -101,8 +99,6 @@ class Company extends Model
         'pdv_module_enabled' => 'boolean',
         'pdv_manual_discount_enabled' => 'boolean',
         'waiter_module_enabled' => 'boolean',
-        'card_terminal_module_enabled' => 'boolean',
-        'card_terminal_licenses' => 'integer',
         'card_terminal_provisioned_at' => 'datetime',
         'schedule_min_advance_minutes' => 'integer',
         'chat_acceptance_timeout_minutes' => 'integer',
@@ -173,6 +169,11 @@ class Company extends Model
     public function subscriptions(): HasMany
     {
         return $this->hasMany(Subscription::class);
+    }
+
+    public function cardTerminalCustomer(): HasOne
+    {
+        return $this->hasOne(CardTerminalCustomer::class);
     }
 
     public function walletEntries(): HasMany

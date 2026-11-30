@@ -98,12 +98,9 @@ class SubscriptionBillingService
      *
      * @return array{charge_now: float, prorated: bool, monthly_total: float, next_due_date: CarbonImmutable}
      */
-    /**
-     * @param  int  $licenses  só vale para a Maquininha Integrada (licenças contratadas)
-     */
-    public function quoteModuleActivation(Company $company, string $module, int $licenses = 1): array
+    public function quoteModuleActivation(Company $company, string $module): array
     {
-        $overrides = [$module => AddonModulePricing::override($module, $licenses)];
+        $overrides = [$module => AddonModulePricing::override($module)];
         $monthlyTotal = $this->monthlyTotal($company, AddonModulePricing::extraFor($company, $overrides));
 
         if (! $company->asaas_subscription_id) {
@@ -118,7 +115,7 @@ class SubscriptionBillingService
         $nextChargeDate = $this->nextChargeDate($company->asaas_subscription_id);
 
         return [
-            'charge_now' => $this->proratedCharge(AddonModulePricing::moduleAmount($module, $licenses), $nextChargeDate),
+            'charge_now' => $this->proratedCharge(AddonModulePricing::moduleAmount($module), $nextChargeDate),
             'prorated' => true,
             'monthly_total' => $monthlyTotal,
             'next_due_date' => $nextChargeDate,
@@ -140,9 +137,8 @@ class SubscriptionBillingService
         ?CreditCardDTO $creditCard,
         ?CreditCardHolderDTO $holderInfo,
         ?string $creditCardToken = null,
-        int $licenses = 1,
     ): array {
-        return $this->withCompanyLock($company, function () use ($company, $module, $creditCard, $holderInfo, $creditCardToken, $licenses) {
+        return $this->withCompanyLock($company, function () use ($company, $module, $creditCard, $holderInfo, $creditCardToken) {
             $company->refresh();
 
             if ($company->{AddonModulePricing::MODULES[$module]['column']}) {
@@ -153,17 +149,13 @@ class SubscriptionBillingService
                 throw new SubscriptionBillingException('Ative o módulo PDV antes de ativar o módulo Garçom.');
             }
 
-            if ($module === AddonModulePricing::CARD_TERMINAL) {
-                $this->assertCardTerminalLicenses($company, $licenses);
-            }
-
             if (! $company->asaas_customer_id) {
                 throw new SubscriptionBillingException('Esta empresa não possui cadastro no Asaas. Entre em contato com o suporte.');
             }
 
             $result = $company->asaas_subscription_id
-                ? $this->addModuleToSubscription($company, $module, $creditCard, $holderInfo, $creditCardToken, $licenses)
-                : $this->subscribeWithModule($company, $module, $creditCard, $holderInfo, $creditCardToken, $licenses);
+                ? $this->addModuleToSubscription($company, $module, $creditCard, $holderInfo, $creditCardToken)
+                : $this->subscribeWithModule($company, $module, $creditCard, $holderInfo, $creditCardToken);
 
             if ($module === 'pdv') {
                 UserPermissionService::grantPdvPermissions($company->fresh());
@@ -172,7 +164,6 @@ class SubscriptionBillingService
             Log::channel('payments')->info('Módulo ativado na assinatura', [
                 'company_id' => $company->id,
                 'module' => $module,
-                'licenses' => $module === AddonModulePricing::CARD_TERMINAL ? $licenses : null,
                 'charged' => $result['charged'],
                 'monthly_total' => $result['monthly_total'],
                 'subscription_id' => $result['subscription_id'],
@@ -185,8 +176,7 @@ class SubscriptionBillingService
     /**
      * Desativa um módulo. A assinatura passa a cobrar só o plano e os módulos que sobram; sem
      * nada a cobrar, é cancelada. Cartão com fatura paga: o Asaas não muda o valor, então a
-     * assinatura é recriada sem o módulo com o cartão salvo. Desativar o PDV desativa o Garçom e
-     * a Maquininha Integrada.
+     * assinatura é recriada sem o módulo com o cartão salvo. Desativar o PDV desativa o Garçom.
      *
      * @return array{monthly_total: float, subscription_id: ?string}
      *
@@ -201,9 +191,7 @@ class SubscriptionBillingService
                 throw new SubscriptionBillingException('Este módulo não está ativo.');
             }
 
-            $disabled = $module === 'pdv'
-                ? ['pdv' => false, 'waiter' => false, AddonModulePricing::CARD_TERMINAL => false]
-                : [$module => false];
+            $disabled = $module === 'pdv' ? ['pdv' => false, 'waiter' => false] : [$module => false];
             $columns = $this->moduleColumns($disabled);
 
             $extra = AddonModulePricing::extraFor($company, $disabled);
@@ -239,84 +227,60 @@ class SubscriptionBillingService
     }
 
     /**
-     * Muda as licenças da Maquininha Integrada com o módulo ativo. Aumentar cobra o proporcional
-     * das licenças novas até o próximo vencimento (exige cartão); reduzir só vale a partir do
-     * próximo vencimento, sem cobrança.
+     * Retira a cobrança legada de maquininhas de uma assinatura ainda ativa.
+     * Só reduz o valor remoto; nunca aumenta uma assinatura que já esteja mais barata.
      *
-     * @return array{charged: float, monthly_total: float, subscription_id: ?string}
-     *
-     * @throws CardPaymentDeclinedException|SubscriptionBillingException
+     * @return 'updated'|'already_free'|'inactive'
      */
-    public function changeCardTerminalLicenses(
-        Company $company,
-        int $licenses,
-        ?CreditCardDTO $creditCard = null,
-        ?CreditCardHolderDTO $holderInfo = null,
-        ?string $creditCardToken = null,
-    ): array {
-        return $this->withCompanyLock($company, function () use ($company, $licenses, $creditCard, $holderInfo, $creditCardToken) {
+    public function reconcileFreeCardTerminals(Company $company): string
+    {
+        return $this->withCompanyLock($company, function () use ($company) {
             $company->refresh();
-            $module = AddonModulePricing::CARD_TERMINAL;
+            $subscriptionId = $company->asaas_subscription_id;
 
-            if (! $company->card_terminal_module_enabled) {
-                throw new SubscriptionBillingException('Este módulo não está ativo.');
+            if (! $subscriptionId) {
+                return 'inactive';
             }
 
-            $this->assertCardTerminalLicenses($company, $licenses);
+            $remote = $this->asaas->getSubscription($subscriptionId);
 
-            $current = AddonModulePricing::licensesFor($company);
-
-            if ($licenses === $current) {
-                throw new SubscriptionBillingException('A quantidade de maquininhas já é essa.');
+            if (($remote['deleted'] ?? false) || ($remote['status'] ?? '') !== 'ACTIVE') {
+                return 'inactive';
             }
 
-            if (! $company->asaas_subscription_id) {
-                throw new SubscriptionBillingException('Assinatura não encontrada. Fale com o suporte.');
+            $extra = AddonModulePricing::extraFor($company);
+            $monthly = $this->monthlyTotal($company, $extra);
+
+            if (round((float) $remote['value'], 2) <= round($monthly, 2)) {
+                Subscription::where('company_id', $company->id)
+                    ->where('asaas_subscription_id', $subscriptionId)
+                    ->whereIn('status', ['active', 'pending'])
+                    ->update(['amount' => round((float) $remote['value'], 2)]);
+
+                return 'already_free';
             }
 
-            $before = AddonModulePricing::extraFor($company);
-            $after = AddonModulePricing::extraFor($company, [$module => $licenses]);
-            $columns = ['card_terminal_licenses' => $licenses];
+            if ($monthly <= 0) {
+                $this->asaas->cancelSubscription($subscriptionId);
 
-            if ($licenses > $current) {
-                $result = $this->applyExtraToSubscription(
-                    company: $company,
-                    before: $before,
-                    after: $after,
-                    chargeLabel: AddonModulePricing::MODULES[$module]['label'].' (+'.($licenses - $current).')',
-                    externalReference: "card_terminal_licenses_{$company->id}_".now()->timestamp,
-                    creditCard: $creditCard,
-                    holderInfo: $holderInfo,
-                    creditCardToken: $creditCardToken,
-                    columns: $columns,
-                );
-
-                Log::channel('payments')->info('Licenças da maquininha aumentadas', [
-                    'company_id' => $company->id,
-                    'from' => $current,
-                    'to' => $licenses,
-                    'charged' => $result['charged'],
-                ]);
-
-                return ['charged' => $result['charged'], 'monthly_total' => $result['monthly_total'], 'subscription_id' => $result['subscription_id']];
+                DB::transaction(function () use ($company, $subscriptionId) {
+                    $company->update(['asaas_subscription_id' => null]);
+                    Subscription::where('company_id', $company->id)
+                        ->where('asaas_subscription_id', $subscriptionId)
+                        ->whereIn('status', ['active', 'pending'])
+                        ->update(['status' => 'cancelled']);
+                });
+            } else {
+                $this->updateSubscriptionAmount($company, $subscriptionId, $extra, $monthly, [], 'maquininhas gratuitas');
             }
 
-            $result = $this->updateSubscriptionAmount(
-                $company,
-                $company->asaas_subscription_id,
-                $after,
-                $this->monthlyTotal($company, $after),
-                $columns,
-                'licenças da maquininha reduzidas',
-            );
-
-            Log::channel('payments')->info('Licenças da maquininha reduzidas', [
+            Log::channel('payments')->info('Cobrança legada de maquininhas removida da assinatura', [
                 'company_id' => $company->id,
-                'from' => $current,
-                'to' => $licenses,
+                'previous_subscription_id' => $subscriptionId,
+                'monthly_total' => $monthly,
             ]);
 
-            return ['charged' => 0.0, 'monthly_total' => $result['monthly_total'], 'subscription_id' => $result['subscription_id']];
+            return 'updated';
         });
     }
 
@@ -470,18 +434,17 @@ class SubscriptionBillingService
         ?CreditCardDTO $creditCard,
         ?CreditCardHolderDTO $holderInfo,
         ?string $creditCardToken,
-        int $licenses = 1,
     ): array {
         return $this->applyExtraToSubscription(
             company: $company,
             before: AddonModulePricing::extraFor($company),
-            after: AddonModulePricing::extraFor($company, [$module => AddonModulePricing::override($module, $licenses)]),
+            after: AddonModulePricing::extraFor($company, [$module => AddonModulePricing::override($module)]),
             chargeLabel: AddonModulePricing::MODULES[$module]['label'],
             externalReference: "{$module}_module_activation_{$company->id}",
             creditCard: $creditCard,
             holderInfo: $holderInfo,
             creditCardToken: $creditCardToken,
-            columns: $this->moduleColumns([$module => true], $module === AddonModulePricing::CARD_TERMINAL ? $licenses : null),
+            columns: $this->moduleColumns([$module => true]),
         );
     }
 
@@ -686,12 +649,11 @@ class SubscriptionBillingService
         ?CreditCardDTO $creditCard,
         ?CreditCardHolderDTO $holderInfo,
         ?string $creditCardToken,
-        int $licenses = 1,
     ): array {
         $plan = $company->plan;
-        $after = AddonModulePricing::extraFor($company, [$module => AddonModulePricing::override($module, $licenses)]);
+        $after = AddonModulePricing::extraFor($company, [$module => AddonModulePricing::override($module)]);
         $monthlyAfter = $this->monthlyTotal($company, $after);
-        $columns = $this->moduleColumns([$module => true], $module === AddonModulePricing::CARD_TERMINAL ? $licenses : null);
+        $columns = $this->moduleColumns([$module => true]);
 
         ['subscription' => $subscription, 'charge' => $charge] = $this->subscribeThenCharge(
             company: $company,
@@ -733,13 +695,10 @@ class SubscriptionBillingService
     }
 
     /**
-     * Colunas de companies para ligar/desligar módulos. A maquininha também grava as licenças
-     * (zeradas ao desligar).
-     *
      * @param  array<string, bool>  $modules  módulo => ligado
-     * @return array<string, bool|int>
+     * @return array<string, bool>
      */
-    private function moduleColumns(array $modules, ?int $cardTerminalLicenses = null): array
+    private function moduleColumns(array $modules): array
     {
         $columns = [];
 
@@ -747,27 +706,7 @@ class SubscriptionBillingService
             $columns[AddonModulePricing::MODULES[$module]['column']] = $enabled;
         }
 
-        if (array_key_exists(AddonModulePricing::CARD_TERMINAL, $modules)) {
-            $columns['card_terminal_licenses'] = $modules[AddonModulePricing::CARD_TERMINAL] ? (int) $cardTerminalLicenses : 0;
-        }
-
         return $columns;
-    }
-
-    /**
-     * @throws SubscriptionBillingException
-     */
-    private function assertCardTerminalLicenses(Company $company, int $licenses): void
-    {
-        if (! $company->pdv_module_enabled) {
-            throw new SubscriptionBillingException('Ative o módulo PDV antes de ativar a Maquininha Integrada.');
-        }
-
-        $max = (int) config('card_terminal.max_licenses', 20);
-
-        if ($licenses < 1 || $licenses > $max) {
-            throw new SubscriptionBillingException("Escolha entre 1 e {$max} maquininhas.");
-        }
     }
 
     /**

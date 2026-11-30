@@ -25,7 +25,7 @@ function settingsTerminalCompany(array $attributes = []): Company
     $company = Company::create(array_merge([
         'name' => 'Empresa Vínculo', 'slug' => 'vinc-'.uniqid(), 'order_prefix' => 'VNC', 'active' => true,
         'status' => 'ACTIVE', 'plan' => 'essencial', 'owner_cpf_cnpj' => '12345678000199',
-        'pdv_module_enabled' => true, 'card_terminal_module_enabled' => true, 'card_terminal_licenses' => 1,
+        'pdv_module_enabled' => true, 'card_terminal_provisioned_at' => now(),
     ], $attributes))->fresh();
 
     CardTerminalCustomer::withoutGlobalScopes()->create([
@@ -82,9 +82,9 @@ test('nome obrigatório para abrir o vínculo', function () {
     Http::assertNothingSent();
 });
 
-test('vínculo além das licenças mostra erro e não pede QR', function () {
+test('empresa pode vincular várias maquininhas gratuitamente', function () {
     Http::fake(['*/qrcode' => Http::response(['qrCode' => 'QR', 'referencia' => 'x', 'expiresAt' => now()->addMinutes(5)->timestamp], 201)]);
-    $company = settingsTerminalCompany(['card_terminal_licenses' => 1]);
+    $company = settingsTerminalCompany();
     app()->instance('current.company', $company);
     $admin = settingsTerminalAdmin($company);
 
@@ -94,12 +94,12 @@ test('vínculo além das licenças mostra erro e não pede QR', function () {
         ->test(CardTerminalSettings::class, ['branch' => settingsTerminalBranch($company)])
         ->set('name', 'Caixa 2')
         ->call('startLinking')
-        ->assertHasErrors(['name']);
+        ->assertHasNoErrors();
 
-    expect(PaymentTerminal::withoutGlobalScopes()->where('company_id', $company->id)->count())->toBe(1);
+    expect(PaymentTerminal::withoutGlobalScopes()->where('company_id', $company->id)->count())->toBe(2);
 });
 
-test('inativar maquininha libera a licença', function () {
+test('inativar maquininha a remove do PDV', function () {
     $company = settingsTerminalCompany();
     app()->instance('current.company', $company);
     $customerId = CardTerminalCustomer::withoutGlobalScopes()->where('company_id', $company->id)->value('id');
@@ -170,8 +170,8 @@ test('lista e inativação ficam isoladas por filial da mesma empresa', function
     expect($terminal->refresh()->status)->toBe('active');
 });
 
-test('licenças ocupadas por outra filial impedem novo vínculo', function () {
-    Http::fake();
+test('maquininhas de outra filial não limitam novos vínculos', function () {
+    Http::fake(['*/qrcode' => Http::response(['qrCode' => 'QR-LIVRE', 'expiresAt' => now()->addMinutes(5)->timestamp], 201)]);
     $company = settingsTerminalCompany();
     app()->instance('current.company', $company);
     PaymentTerminal::create([
@@ -181,29 +181,32 @@ test('licenças ocupadas por outra filial impedem novo vínculo', function () {
 
     Livewire::actingAs(settingsTerminalAdmin($company))
         ->test(CardTerminalSettings::class, ['branch' => settingsTerminalBranch($company)])
-        ->assertSee('1 de 1 licenças em uso')
+        ->assertSee('1 maquininha vinculada')
+        ->assertSee('Uso gratuito, sem limite de maquininhas')
         ->set('name', 'Novo caixa')
         ->call('startLinking')
-        ->assertHasErrors('name');
-    Http::assertNothingSent();
+        ->assertHasNoErrors()
+        ->assertSet('qrCode', 'QR-LIVRE');
+
+    expect(PaymentTerminal::query()->licensed()->count())->toBe(2);
 });
 
-test('módulo desligado oferece assinatura e bloqueia geração de QR', function () {
-    Http::fake();
-    $company = settingsTerminalCompany(['card_terminal_module_enabled' => false]);
+test('maquininhas não exigem contratação na assinatura', function () {
+    Http::fake(['*/qrcode' => Http::response(['qrCode' => 'QR-GRATIS', 'expiresAt' => now()->addMinutes(5)->timestamp], 201)]);
+    $company = settingsTerminalCompany();
     app()->instance('current.company', $company);
 
     Livewire::actingAs(settingsTerminalAdmin($company))
         ->test(CardTerminalSettings::class, ['branch' => settingsTerminalBranch($company)])
-        ->assertSee('Ir para assinatura')
-        ->assertDontSee('Gerar QR de vínculo')
+        ->assertSee('Grátis')
+        ->assertDontSee('Gerenciar licenças')
         ->set('name', 'Caixa 1')
         ->call('startLinking')
-        ->assertHasErrors('name');
-    Http::assertNothingSent();
+        ->assertHasNoErrors()
+        ->assertSet('qrCode', 'QR-GRATIS');
 });
 
-test('cancelamento e expiração do QR liberam a licença e não aceitam identificação atrasada', function (bool $expire) {
+test('cancelamento e expiração do QR encerram a tentativa e não aceitam identificação atrasada', function (bool $expire) {
     Http::fake(['*/qrcode' => Http::response(['qrCode' => 'QR', 'expiresAt' => now()->addMinutes(5)->timestamp], 201)]);
     $company = settingsTerminalCompany();
     app()->instance('current.company', $company);
@@ -227,7 +230,7 @@ test('cancelamento e expiração do QR liberam a licença e não aceitam identif
     expect($terminal->refresh()->status)->toBe('inactive');
 })->with([false, true]);
 
-test('visita posterior permite substituir o QR pendente sem ocupar outra licença', function () {
+test('visita posterior permite substituir o QR pendente', function () {
     Http::fake(['*/qrcode' => Http::response(['qrCode' => 'NOVO-QR', 'expiresAt' => now()->addMinutes(5)->timestamp], 201)]);
     $company = settingsTerminalCompany();
     app()->instance('current.company', $company);
@@ -261,7 +264,7 @@ test('filial de outra empresa não pode ser aberta nem usada pelo serviço de v�
     Http::assertNothingSent();
 });
 
-test('maquininha antiga sem filial pode ser atribuída uma única vez sem nova licença', function () {
+test('maquininha antiga sem filial pode ser atribuída uma única vez', function () {
     $company = settingsTerminalCompany();
     app()->instance('current.company', $company);
     $own = settingsTerminalBranch($company);
@@ -309,7 +312,7 @@ test('gerente não vê link de maquininhas nem acessa a rota diretamente', funct
     $this->get(route('admin.branches.card-terminals', $branch))->assertForbidden();
 });
 
-test('falha do provedor mostra erro recuperável e libera a licença da filial', function () {
+test('falha do provedor mostra erro recuperável e encerra a tentativa da filial', function () {
     Http::fake(['*/qrcode' => Http::response(['erro' => ['codigo' => 'SMARTPOS_INDISPONIVEL']], 404)]);
     $company = settingsTerminalCompany();
     app()->instance('current.company', $company);
@@ -338,7 +341,6 @@ test('navegador não pode trocar a filial nem o vínculo pendente', function (st
 test('maquininha criada na filial aparece somente no PDV daquela filial', function () {
     $ctx = pdvContext();
     $company = $ctx['company'];
-    $company->update(['card_terminal_module_enabled' => true]);
     app()->instance('current.company', $company);
     $other = settingsTerminalBranch($company, 'Outra filial');
     $terminal = PaymentTerminal::create([

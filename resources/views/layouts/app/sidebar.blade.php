@@ -260,7 +260,7 @@
                         $showUsers = $isCompanyAdmin && ($can('users.view') || $can('users.manage'));
                         $showRoles = $isCompanyAdmin && $can('roles.manage');
                         $showSettings = $isCompanyAdmin && $can('company.settings');
-                        $showCardReconciliation = $company?->card_terminal_module_enabled && ($isCompanyAdmin || $can('pdv.card_terminal_reconcile'));
+                        $showCardReconciliation = $company?->pdv_module_enabled && ($isCompanyAdmin || $can('pdv.card_terminal_reconcile'));
                     @endphp
 
                     @if($showUsers || $showRoles)

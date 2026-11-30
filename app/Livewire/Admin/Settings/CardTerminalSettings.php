@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin\Settings;
 
 use App\Exceptions\PdvPaymentException;
+use App\Jobs\ProvisionCardTerminalCustomer;
 use App\Models\Branch;
 use App\Models\CardTerminalCustomer;
 use App\Models\PaymentTerminal;
@@ -42,6 +43,11 @@ class CardTerminalSettings extends Component
     {
         $this->branch = $branch;
         $this->authorizeCompanyAdmin();
+
+        $company = app('current.company');
+        if ($company->pdv_module_enabled && ! $company->cardTerminalCustomer()->exists()) {
+            ProvisionCardTerminalCustomer::dispatch($company->id);
+        }
     }
 
     #[Computed]
@@ -57,7 +63,7 @@ class CardTerminalSettings extends Component
     }
 
     #[Computed]
-    public function licensesInUse(): int
+    public function linkedTerminalsCount(): int
     {
         return PaymentTerminal::query()->where('company_id', $this->branch->company_id)->licensed()->count();
     }
@@ -108,13 +114,13 @@ class CardTerminalSettings extends Component
         $this->validate();
         $company = app('current.company');
 
-        if (! $company->pdv_module_enabled || ! $company->card_terminal_module_enabled) {
-            $this->addError('name', 'Ative o módulo Maquininha Integrada em Assinatura antes de vincular.');
+        if (! $company->pdv_module_enabled) {
+            $this->addError('name', 'Ative o módulo PDV antes de vincular uma maquininha.');
 
             return;
         }
 
-        // QR anterior ainda aberto: libera a licença dele antes de abrir outro.
+        // QR anterior ainda aberto: encerra a tentativa antes de abrir outra.
         if ($this->pendingTerminalId) {
             $this->cancelLinking();
         }
@@ -132,7 +138,7 @@ class CardTerminalSettings extends Component
         $this->qrExpiresAt = $opened['expires_at'];
         $this->name = '';
         $this->flash = null;
-        unset($this->terminals, $this->licensesInUse);
+        unset($this->terminals, $this->linkedTerminalsCount);
     }
 
     /** Polling enquanto o QR está aberto: sai sozinho quando o ConnectTEF confirma o vínculo. */
@@ -153,7 +159,7 @@ class CardTerminalSettings extends Component
             $this->qrCode = null;
             $this->pendingTerminalId = null;
             $this->qrExpiresAt = null;
-            unset($this->terminals, $this->licensesInUse);
+            unset($this->terminals, $this->linkedTerminalsCount);
 
             return;
         }
@@ -179,7 +185,7 @@ class CardTerminalSettings extends Component
         $this->pendingTerminalId = null;
         $this->qrExpiresAt = null;
         $this->resetErrorBag();
-        unset($this->terminals, $this->licensesInUse);
+        unset($this->terminals, $this->linkedTerminalsCount);
     }
 
     /** Um QR novo substitui o vínculo pendente que ficou aberto em outra visita à tela. */
@@ -192,7 +198,7 @@ class CardTerminalSettings extends Component
         $this->startLinking($links);
     }
 
-    /** Inativa a maquininha: libera a licença e sai do PDV. O vínculo no ConnectTEF não é apagado aqui. */
+    /** Inativa a maquininha e a remove do PDV. O vínculo no ConnectTEF não é apagado aqui. */
     public function deactivate(int $terminalId): void
     {
         $this->authorizeCompanyAdmin();
@@ -203,8 +209,8 @@ class CardTerminalSettings extends Component
             $this->cancelLinking();
         }
 
-        $this->flash = 'Maquininha inativada. A licença ficou livre.';
-        unset($this->terminals, $this->licensesInUse);
+        $this->flash = 'Maquininha inativada e removida do PDV.';
+        unset($this->terminals, $this->linkedTerminalsCount);
     }
 
     public function render()

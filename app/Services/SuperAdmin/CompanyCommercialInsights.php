@@ -87,14 +87,13 @@ class CompanyCommercialInsights
             }
 
             foreach ($modules as $key => $module) {
-                if ($module['enabled'] || (in_array($key, ['waiter', 'card_terminal'], true) && ! $company->pdv_module_enabled)) {
+                if ($module['enabled'] || ($key === 'waiter' && ! $company->pdv_module_enabled)) {
                     continue;
                 }
 
                 [$reason, $benefit, $priority] = match ($key) {
                     'pdv' => ['PDV não contratado. Confirmar se também há vendas no balcão ou atendimento presencial.', 'centralizar vendas de balcão, caixa e comandas', 'Explorar'],
                     'fiscal' => ["{$usage['recent_orders']} pedidos confirmados nos últimos 30 dias e módulo Fiscal não contratado. Confirmar como a emissão é feita hoje.", 'emitir documentos fiscais na rotina de vendas', 'Explorar'],
-                    'card_terminal' => ["PDV ativo e {$usage['pdv_orders']} pedido(s) de PDV nos últimos 30 dias. Confirmar como os cartões do balcão são cobrados hoje.", 'registrar as vendas no cartão com a maquininha integrada, sem digitação', $usage['pdv_orders'] > 0 ? 'Alta' : 'Explorar'],
                     'waiter' => ["PDV ativo, {$usage['tables']} mesa(s) ativa(s) e {$usage['pdv_orders']} pedido(s) de PDV nos últimos 30 dias. Confirmar a rotina do salão.", 'registrar pedidos pelo garçom e organizar o atendimento das mesas', $usage['tables'] > 0 ? 'Alta' : 'Explorar'],
                 };
                 $add('Apresentar '.$module['label'], $priority, $reason, "Como vocês fazem para {$benefit} hoje? O {$module['label']} custa ".$this->money($module['price']).'/mês adicional. Posso apresentar como funciona e avaliar com vocês?', $module['price']);

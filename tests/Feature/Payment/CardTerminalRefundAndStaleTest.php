@@ -28,7 +28,7 @@ function refundPaidSale(array $authorization = []): array
     $company = Company::create([
         'name' => 'Empresa Estorno', 'slug' => 'est-'.uniqid(), 'order_prefix' => 'EST', 'active' => true,
         'status' => 'ACTIVE', 'plan' => 'essencial', 'owner_cpf_cnpj' => REFUND_DOC,
-        'card_terminal_module_enabled' => true, 'card_terminal_licenses' => 1,
+        'pdv_module_enabled' => true,
     ]);
     $branch = Branch::withoutGlobalScopes()->create(['company_id' => $company->id, 'name' => 'Matriz', 'active' => true]);
     $customer = Customer::withoutGlobalScopes()->create(['company_id' => $company->id, 'name' => 'Cliente', 'phone' => '11999999999']);

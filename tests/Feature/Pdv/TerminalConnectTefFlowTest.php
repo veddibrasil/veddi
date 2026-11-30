@@ -15,15 +15,13 @@ uses(RefreshDatabase::class);
 
 const PDV_CT_DOC = '12345678000199';
 
-/** PDV com maquininha integrada: módulo ligado, uma maquininha ativa no ConnectTEF. */
+/** PDV com uma maquininha ativa no ConnectTEF. */
 function pdvIntegratedSetup(array $companyAttributes = []): array
 {
     $ctx = pdvContext();
     $company = $ctx['company'];
     $company->update(array_merge([
         'owner_cpf_cnpj' => PDV_CT_DOC,
-        'card_terminal_module_enabled' => true,
-        'card_terminal_licenses' => 1,
     ], $companyAttributes));
 
     $customer = CardTerminalCustomer::withoutGlobalScopes()->create([

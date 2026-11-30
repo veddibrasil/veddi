@@ -43,8 +43,46 @@ class CardTerminalLinkService
         );
     }
 
+    /** Cadastra gratuitamente a empresa no provedor, de forma idempotente. */
+    public function provisionCustomer(Company $company): CardTerminalCustomer
+    {
+        if (! $company->pdv_module_enabled) {
+            throw new PdvPaymentException('Ative o módulo PDV antes de vincular uma maquininha.');
+        }
+
+        $customer = $this->ensureCustomer($company);
+
+        if (filled($customer->activation_code) || ($company->card_terminal_provisioned_at && ! $customer->wasRecentlyCreated)) {
+            return $customer;
+        }
+
+        try {
+            $result = $this->gateway->createCustomer($customer->document, $customer->request_identifier, $company->name, $company->email);
+        } catch (ConnectTefException $e) {
+            Log::channel('payments')->warning('Falha ao provisionar cliente da maquininha', [
+                'company_id' => $company->id,
+                'code' => $e->codigo,
+            ]);
+
+            throw new PdvPaymentException('Não foi possível preparar a maquininha agora. Tente novamente em instantes.', previous: $e);
+        }
+
+        if ($result['activation_code'] !== null) {
+            $customer->update(['activation_code' => $result['activation_code'], 'active' => $result['active']]);
+        }
+
+        $company->update(['card_terminal_provisioned_at' => now()]);
+
+        Log::channel('payments')->info('Cliente da maquininha provisionado no ConnectTEF', [
+            'company_id' => $company->id,
+            'repeated' => $result['repeated'],
+        ]);
+
+        return $customer->refresh();
+    }
+
     /**
-     * Abre o vínculo de uma maquininha: reserva a licença, cria o terminal pendente e pede o QR.
+     * Abre o vínculo gratuito de uma maquininha, cria o terminal pendente e pede o QR.
      *
      * @return array{terminal: PaymentTerminal, qr_code: string, expires_at: ?int}
      *
@@ -56,22 +94,9 @@ class CardTerminalLinkService
             throw new PdvPaymentException('A filial informada não pertence a esta empresa.');
         }
 
-        $customer = $this->ensureCustomer($company);
+        $customer = $this->provisionCustomer($company);
 
         $terminal = DB::transaction(function () use ($company, $name, $branchId, $customer) {
-            // Trava a empresa para duas aberturas simultâneas não passarem da licença juntas.
-            Company::whereKey($company->id)->lockForUpdate()->first();
-
-            $licenses = max(1, (int) $company->card_terminal_licenses);
-            $used = PaymentTerminal::withoutGlobalScopes()
-                ->where('company_id', $company->id)
-                ->licensed()
-                ->count();
-
-            if ($used >= $licenses) {
-                throw new PdvPaymentException('Todas as licenças da Maquininha Integrada estão em uso. Inative uma maquininha ou aumente as licenças.');
-            }
-
             return PaymentTerminal::withoutGlobalScopes()->create([
                 'company_id' => $company->id,
                 'branch_id' => $branchId,
@@ -86,7 +111,7 @@ class CardTerminalLinkService
         try {
             $qr = $this->gateway->requestIdentificationQr($customer->document, $terminal->identification_reference);
         } catch (ConnectTefException $e) {
-            // Sem QR a maquininha não pode ser vinculada: libera a licença e avisa o operador.
+            // Sem QR a maquininha não pode ser vinculada: encerra a tentativa e avisa o operador.
             $terminal->update(['status' => PaymentTerminal::STATUS_INACTIVE]);
             Log::channel('payments')->warning('Falha ao gerar QR de vínculo da maquininha', [
                 'company_id' => $company->id,
