@@ -1,0 +1,95 @@
+<?php
+
+namespace App\Jobs;
+
+use App\Contracts\CardTerminalGatewayInterface;
+use App\Enums\OrderChannel;
+use App\Exceptions\ConnectTefException;
+use App\Models\Kiosk;
+use App\Models\Order;
+use App\Models\PaymentTerminal;
+use App\Services\Kiosk\KioskTicketText;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+
+/**
+ * Imprime a senha na Smart POS do totem (printer_mode=smartpos). Falha de impressão nunca altera nada
+ * financeiro nem bloqueia a venda: só marca orders.kiosk_ticket_status e deixa log com ids.
+ * A referência leva o id do pedido (kt-{id}-{uuid}) para o webhook impressao.* achar o pedido.
+ */
+class PrintKioskTicketJob implements ShouldQueue
+{
+    use Queueable;
+
+    public int $tries = 3;
+
+    /** @var array<int, int> */
+    public array $backoff = [10, 60];
+
+    public function __construct(public readonly int $orderId)
+    {
+        $this->onQueue('default');
+    }
+
+    public function handle(CardTerminalGatewayInterface $gateway, KioskTicketText $text): void
+    {
+        $order = Order::withoutGlobalScopes()->with(['items', 'company'])->find($this->orderId);
+
+        // Só imprime depois do pedido pago e liberado (KioskPaidHandler).
+        if (! $order || $order->channel !== OrderChannel::Totem->value || $order->kiosk_released_at === null) {
+            return;
+        }
+
+        $kiosk = Kiosk::withoutGlobalScopes()->where('company_id', $order->company_id)->find($order->kiosk_id);
+        $terminal = $kiosk?->payment_terminal_id
+            ? PaymentTerminal::withoutGlobalScopes()->with('customer')->where('company_id', $order->company_id)->find($kiosk->payment_terminal_id)
+            : null;
+
+        if (! $kiosk || $kiosk->printer_mode !== 'smartpos' || ! $terminal || ! $terminal->external_terminal_id) {
+            return;
+        }
+
+        try {
+            $gateway->requestPrint([
+                'referencia' => 'kt-'.$order->id.'-'.Str::uuid(),
+                'documentoCliente' => $terminal->customer?->document,
+                'smartposId' => $terminal->external_terminal_id,
+                'conteudo' => ['tipo' => 'base64', 'base64' => base64_encode($text->build($order))],
+            ]);
+        } catch (ConnectTefException $e) {
+            if ($e->codigo === 'REFERENCIA_DUPLICADA') {
+                $order->update(['kiosk_ticket_status' => 'sent']);
+
+                return;
+            }
+
+            if ($e->retryable && $this->attempts() < $this->tries) {
+                throw $e;
+            }
+
+            $this->markFailed($order, $e->codigo);
+
+            return;
+        }
+
+        $order->update(['kiosk_ticket_status' => 'sent']);
+    }
+
+    public function failed(\Throwable $e): void
+    {
+        $order = Order::withoutGlobalScopes()->find($this->orderId);
+
+        if ($order) {
+            $this->markFailed($order, $e::class);
+        }
+    }
+
+    private function markFailed(Order $order, string $code): void
+    {
+        $order->update(['kiosk_ticket_status' => 'failed']);
+
+        Log::channel('orders')->warning('Totem: falha ao imprimir a senha', ['order_id' => $order->id, 'kiosk_id' => $order->kiosk_id, 'code' => $code]);
+    }
+}

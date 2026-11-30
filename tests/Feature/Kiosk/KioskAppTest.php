@@ -155,3 +155,34 @@ test('preço mudou entre o carrinho e o pagamento: a tela recota, avisa e volta 
     $screen->call('toIdentify')->call('skipIdentity')->call('pay', 'counter')->assertSet('step', 'counter_done');
     expect((float) Order::withoutGlobalScopes()->first()->total)->toBe(30.0);
 });
+
+test('menu administrativo: PIN correto entra; errado conta tentativas e bloqueia; sem PIN não entra', function () {
+    $ctx = kioskWithCard();
+    $ctx['kiosk']->forceFill(['admin_pin_hash' => \Illuminate\Support\Facades\Hash::make('123456')])->save();
+    // Só abre pela atração.
+    kioskScreen($ctx)->call('start')->call('openAdmin')->assertForbidden();
+    \App\Models\KioskSession::query()->delete();
+
+    $screen = kioskScreen($ctx)->call('openAdmin')->assertSet('step', 'admin_pin');
+    $screen->set('pin', '000000')->call('verifyPin')->assertSet('step', 'admin_pin')->assertSee('PIN incorreto');
+    expect($ctx['kiosk']->fresh()->pin_failed_attempts)->toBe(1);
+
+    $screen->set('pin', '123456')->call('verifyPin')->assertSet('step', 'admin')->assertSee('Recarregar cardápio');
+    expect($ctx['kiosk']->fresh()->pin_failed_attempts)->toBe(0);
+
+    for ($i = 0; $i < 5; $i++) {
+        \App\Models\KioskSession::query()->delete();
+        kioskScreen($ctx)->call('openAdmin')->set('pin', '999999')->call('verifyPin');
+    }
+    \App\Models\KioskSession::query()->delete();
+    expect($ctx['kiosk']->fresh()->pin_locked_until)->not->toBeNull();
+
+    // Bloqueado: nem o PIN certo entra.
+    kioskScreen($ctx)->call('openAdmin')->set('pin', '123456')->call('verifyPin')->assertSet('step', 'admin_pin')->assertSee('bloqueado');
+});
+
+test('menu administrativo: totem sem PIN configurado não abre', function () {
+    $ctx = kioskWithCard();
+
+    kioskScreen($ctx)->call('openAdmin')->set('pin', '123456')->call('verifyPin')->assertSet('step', 'admin_pin')->assertSee('não configurado');
+});

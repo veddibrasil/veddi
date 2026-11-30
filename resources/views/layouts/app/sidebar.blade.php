@@ -144,6 +144,11 @@
                                 <flux:sidebar.item icon="list-bullet" :href="route('admin.orders.index')" :current="request()->routeIs('admin.orders.index') || request()->routeIs('admin.orders.show')" wire:navigate>
                                     Pedidos
                                 </flux:sidebar.item>
+                                @if($company?->canUseKiosk())
+                                    <flux:sidebar.item icon="computer-desktop" :href="route('admin.kiosks.counter')" :current="request()->routeIs('admin.kiosks.counter')" wire:navigate>
+                                        Totem — caixa
+                                    </flux:sidebar.item>
+                                @endif
                             @endif
     
                         </flux:sidebar.group>

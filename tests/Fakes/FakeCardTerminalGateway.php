@@ -36,6 +36,20 @@ class FakeCardTerminalGateway implements CardTerminalGatewayInterface
         return ['targets' => [['status' => 'enviado']]];
     }
 
+    /** @var array<int, array<string, mixed>> */
+    public array $prints = [];
+
+    public function requestPrint(array $payload): array
+    {
+        if ($this->failWith !== null) {
+            throw new ConnectTefException($this->failWith, 'falha simulada', 404, false);
+        }
+
+        $this->prints[] = $payload;
+
+        return [];
+    }
+
     public function requestQueueRemoval(array $payload): array
     {
         $this->queueRemovals++;

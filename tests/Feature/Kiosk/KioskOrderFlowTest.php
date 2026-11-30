@@ -339,3 +339,88 @@ test('expiração: pedido pago ou de outro canal nunca é tocado', function () {
 
     expect($paid->fresh()->status)->toBe('paid');
 });
+
+// ─── Defesa fiscal do resolver ────────────────────────────────────────────────
+
+function kioskApprove($test, array $ctx, array $overrides, string $eventId): void
+{
+    $result = app(KioskOrderService::class)->place($ctx['kiosk'], kioskCart($ctx), 'card', cardType: 'credit');
+    $dados = array_merge(['referencia' => $result['payment']->terminal_charge_id, 'documentoCliente' => $ctx['document'], 'status' => 'aprovado',
+        'valorCentavos' => 2500, 'formaPagamento' => 'credito', 'parcelas' => 1, 'smartposId' => 'SP-x'], $overrides);
+    $event = CardTerminalEvent::create(['provider' => 'connecttef', 'event_id' => $eventId, 'type' => 'pagamento.aprovado', 'reference' => $dados['referencia'],
+        'payload' => ['dados' => $dados], 'received_at' => now()]);
+    (new ProcessCardTerminalEvent($event->id))->handle(
+        app(\App\Services\Payment\Terminal\CardTerminalLinkService::class),
+        app(\App\Services\Payment\Terminal\CardTerminalPaymentResolver::class),
+        app(\App\Services\Payment\Terminal\CardTerminalRefundResolver::class),
+    );
+    $test->order = $result['order']->fresh();
+    $test->payment = $result['payment']->fresh();
+}
+
+test('cartão normal aprovado não trava a nota automática', function () {
+    $ctx = kioskWithCard();
+    kioskApprove($this, $ctx, [], 'ok1');
+
+    expect($this->order->status)->toBe('paid')->and($this->order->fiscal_auto_skip)->toBeFalse()->and($this->payment->terminal_status)->toBe('approved');
+});
+
+test('Pix/voucher vindo da máquina e parcelas no totem: pedido paga, vai para revisão e trava a nota automática', function () {
+    $ctx = kioskWithCard();
+    kioskApprove($this, $ctx, ['formaPagamento' => 'pix'], 'pix1');
+    expect($this->order->status)->toBe('paid')->and($this->order->fiscal_auto_skip)->toBeTrue()->and($this->payment->terminal_status)->toBe('needs_review');
+
+    $ctx2 = kioskWithCard('y');
+    kioskApprove($this, $ctx2, ['parcelas' => 3], 'parc1');
+    expect($this->order->status)->toBe('paid')->and($this->order->fiscal_auto_skip)->toBeTrue()->and($this->payment->terminal_status)->toBe('needs_review');
+});
+
+// ─── Impressão da senha (smartpos) ────────────────────────────────────────────
+
+test('senha vai para a Smart POS só depois de pago, em texto ASCII sem dados do cliente', function () {
+    \Illuminate\Support\Facades\Queue::fake([\App\Jobs\PrintKioskTicketJob::class]);
+    \Illuminate\Support\Facades\Event::fake([NewOrderPlaced::class]);
+    $ctx = kioskWithCard();
+    $ctx['kiosk']->update(['printer_mode' => 'smartpos']);
+    $order = app(KioskOrderService::class)->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'counter', buyer: ['name' => 'Maria Secreta', 'cpf' => '52998224725'])['order'];
+
+    \Illuminate\Support\Facades\Queue::assertNothingPushed();
+
+    $order->update(['status' => 'paid']);
+    app(KioskPaidHandler::class)->handle($order->fresh());
+    app(KioskPaidHandler::class)->handle($order->fresh());
+
+    \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\PrintKioskTicketJob::class, 1);
+
+    (new \App\Jobs\PrintKioskTicketJob($order->id))->handle($this->gateway, new \App\Services\Kiosk\KioskTicketText);
+
+    $print = $this->gateway->prints[0];
+    $text = base64_decode($print['conteudo']['base64']);
+    expect($print['referencia'])->toStartWith('kt-'.$order->id.'-')
+        ->and($print['smartposId'])->toBe('SP-x')
+        ->and($text)->toContain('001')->toContain('RETIRE NO BALCAO')->toContain('Burger x')
+        ->and($text)->not->toContain('Maria')->not->toContain('52998224725')
+        ->and(mb_check_encoding($text, 'ASCII'))->toBeTrue()
+        ->and($order->fresh()->kiosk_ticket_status)->toBe('sent');
+});
+
+test('falha de impressão só marca o pedido; webhook de impressão atualiza o status sem tocar o financeiro', function () {
+    $ctx = kioskWithCard();
+    $ctx['kiosk']->update(['printer_mode' => 'smartpos']);
+    $order = app(KioskOrderService::class)->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'counter')['order'];
+    $order->update(['status' => 'paid', 'kiosk_released_at' => now()]);
+
+    $this->gateway->failWith = 'SMARTPOS_INDISPONIVEL';
+    (new \App\Jobs\PrintKioskTicketJob($order->id))->handle($this->gateway, new \App\Services\Kiosk\KioskTicketText);
+    expect($order->fresh()->kiosk_ticket_status)->toBe('failed')->and($order->fresh()->status)->toBe('paid');
+
+    $event = CardTerminalEvent::create(['provider' => 'connecttef', 'event_id' => 'imp1', 'type' => 'impressao.concluida', 'reference' => 'kt-'.$order->id.'-x',
+        'payload' => ['dados' => ['referencia' => 'kt-'.$order->id.'-x']], 'received_at' => now()]);
+    (new ProcessCardTerminalEvent($event->id))->handle(
+        app(\App\Services\Payment\Terminal\CardTerminalLinkService::class),
+        app(\App\Services\Payment\Terminal\CardTerminalPaymentResolver::class),
+        app(\App\Services\Payment\Terminal\CardTerminalRefundResolver::class),
+    );
+
+    expect($order->fresh()->kiosk_ticket_status)->toBe('printed')->and($event->fresh()->processed_at)->not->toBeNull();
+});

@@ -54,6 +54,9 @@ class ProcessCardTerminalEvent implements ShouldQueue
                 'pagamento.recusado' => $payments->declined($dados),
                 'estorno.aprovado' => $refunds->approved($dados),
                 'estorno.falhou' => $refunds->failed($dados),
+                // Impressão da senha do totem: só status da impressão, nunca efeito financeiro.
+                'impressao.concluida' => $this->markTicket($dados, 'printed'),
+                'impressao.falhou' => $this->markTicket($dados, 'failed'),
                 default => Log::channel('payments')->info('Evento ConnectTEF sem tratamento', ['type' => $event->type]),
             };
 
@@ -75,6 +78,17 @@ class ProcessCardTerminalEvent implements ShouldQueue
             if (! in_array($event->type, ['estorno.aprovado', 'estorno.falhou'], true)) {
                 $event->update(['processed_at' => now()]);
             }
+        }
+    }
+
+    /** @param  array<string, mixed>  $dados */
+    private function markTicket(array $dados, string $status): void
+    {
+        // Leitura defensiva: o payload de impressao.falhou não é documentado, só a referência importa.
+        if (preg_match('/^kt-(\d+)-/', (string) ($dados['referencia'] ?? ''), $m)) {
+            \App\Models\Order::withoutGlobalScopes()->whereKey((int) $m[1])
+                ->where('channel', OrderChannel::Totem->value)
+                ->update(['kiosk_ticket_status' => $status]);
         }
     }
 

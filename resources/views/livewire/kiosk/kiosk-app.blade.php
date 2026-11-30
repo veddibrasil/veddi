@@ -41,14 +41,54 @@
             {{-- T0 Atração --}}
             @case('attract')
                 <div class="k-center">
+                    <div x-data="kioskLongPress()" @pointerdown="down()" @pointerup="up()" @pointerleave="up()" @pointercancel="up()" style="touch-action:none">
                     @if ($company->logo_url)
-                        <img class="k-hero" src="{{ $company->logo_url }}" alt="">
+                        <img class="k-hero" src="{{ $company->logo_url }}" alt="" draggable="false">
                     @else
                         <span class="k-logo-fallback" aria-hidden="true">{{ $initial }}</span>
                     @endif
+                    </div>
                     <h1 class="k-title">{{ $kiosk->welcome_message ?: 'Peça aqui, sem fila' }}</h1>
                     @if ($company->tagline)<p class="k-sub" style="color:#dfe5ee">{{ $company->tagline }}</p>@endif
                     <button type="button" class="k-btn primary big" wire:click="start">Toque para começar</button>
+                </div>
+                @break
+
+            {{-- Menu administrativo --}}
+            @case('admin_pin')
+                <div class="k-center" wire:key="admin-pin" x-data="kioskKeyboard('pin', 'pin', '')">
+                    <h1 class="k-title">PIN do administrador</h1>
+                    <div class="k-field" style="width:min(100%,calc(var(--u)*50))">
+                        <input type="password" readonly inputmode="none" autocomplete="off" aria-label="PIN" x-bind:value="'●'.repeat(value.length)">
+                    </div>
+                    @if ($error)<div class="k-error" role="alert">{{ $error }}</div>@endif
+                    <div class="k-kbd" role="group" aria-label="Teclado numérico" style="max-width:calc(var(--u)*45)">
+                        <template x-for="(row, i) in rows.pin" :key="i">
+                            <div class="r"><template x-for="k in row" :key="k"><button type="button" class="key" x-text="k" @click="press(k)"></button></template>
+                                <template x-if="i === 3"><button type="button" class="key" aria-label="Apagar" @click="back()">⌫</button></template></div>
+                        </template>
+                    </div>
+                    <div class="k-row">
+                        <button type="button" class="k-btn" wire:click="restart">Voltar</button>
+                        <button type="button" class="k-btn primary" wire:click="verifyPin">Entrar</button>
+                    </div>
+                </div>
+                @break
+
+            @case('admin')
+                <div class="k-center" wire:key="admin">
+                    <h1 class="k-title">{{ $kiosk->name }}</h1>
+                    <ul class="k-steps-list" style="list-style:none;padding:0;margin:0">
+                        <li>Filial aberta: <b style="width:auto;padding:0 12px">{{ $this->config['open'] ? 'sim' : 'não' }}</b></li>
+                        <li>Formas ativas: <strong>{{ implode(', ', $this->config['methods']) ?: 'nenhuma' }}</strong></li>
+                        <li>Impressão: <strong>{{ $kiosk->printer_mode }}</strong></li>
+                        <li>Versão do app: <strong>{{ $kiosk->app_version ?: '—' }}</strong></li>
+                    </ul>
+                    @if ($notice)<p class="k-sub" role="status">✓ {{ $notice }}</p>@endif
+                    <div class="k-row">
+                        <button type="button" class="k-btn" wire:click="adminReloadMenu">Recarregar cardápio</button>
+                        <button type="button" class="k-btn primary" wire:click="restart">Sair</button>
+                    </div>
                 </div>
                 @break
 

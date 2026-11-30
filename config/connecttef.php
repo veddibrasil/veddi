@@ -10,5 +10,7 @@ return [
     // Crédito parcelado: quem financia as parcelas (estabelecimento | administradora). Decisão P4.
     'default_installment_mode' => env('CONNECTTEF_INSTALLMENT_MODE', 'estabelecimento'),
     // Cobrança sem resultado depois disso vira pendência (needs_review), sem cancelamento automático.
+    // Largura (colunas) do texto enviado a /v1/print-jobs. Formato do base64 ainda a confirmar com o ConnectTEF.
+    'print_width' => (int) env('CONNECTTEF_PRINT_WIDTH', 32),
     'stale_after_minutes' => (int) env('CONNECTTEF_STALE_AFTER_MINUTES', 10),
 ];

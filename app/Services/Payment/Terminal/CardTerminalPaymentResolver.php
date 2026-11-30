@@ -66,6 +66,25 @@ class CardTerminalPaymentResolver
 
             $parcelas = max(1, (int) ($dados['parcelas'] ?? 1));
             $type = $this->cardType((string) ($dados['formaPagamento'] ?? ''));
+
+            // A cobrança sempre pede crédito ou débito. Pix/voucher vindo da máquina sairia como crédito na
+            // NFC-e (FiscalNoteService), e parcelas > 1 no totem (sem parcelamento) é fora do combinado:
+            // o dinheiro entrou, então aceita, mas vai para revisão e a nota automática do pedido é travada.
+            $forma = mb_strtolower((string) ($dados['formaPagamento'] ?? ''));
+            $anomalousForm = $forma !== '' && $type === null;
+            $unexpectedInstallments = $payment->origin === 'totem' && $parcelas > 1;
+
+            if ($anomalousForm || $unexpectedInstallments) {
+                $needsReview = true;
+                $order->forceFill(['fiscal_auto_skip' => true])->save();
+
+                Log::channel('payments')->critical('Pagamento aprovado na maquininha fora do combinado', [
+                    'company_id' => $order->company_id,
+                    'order_id' => $order->id,
+                    'payment_id' => $payment->id,
+                    'anomaly' => $anomalousForm ? 'forma_'.$forma : 'parcelas_'.$parcelas,
+                ]);
+            }
             $authorization = is_array($dados['autorizacao'] ?? null) ? $dados['autorizacao'] : [];
 
             $payment->fill([

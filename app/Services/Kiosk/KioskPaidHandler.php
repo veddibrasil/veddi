@@ -4,6 +4,8 @@ namespace App\Services\Kiosk;
 
 use App\Enums\OrderChannel;
 use App\Events\NewOrderPlaced;
+use App\Jobs\PrintKioskTicketJob;
+use App\Models\Kiosk;
 use App\Models\Order;
 use Illuminate\Support\Facades\Log;
 
@@ -45,6 +47,10 @@ class KioskPaidHandler
                 'order_id' => $order->id,
                 'exception' => $e::class,
             ]);
+        }
+
+        if (Kiosk::withoutGlobalScopes()->whereKey($order->kiosk_id)->where('printer_mode', 'smartpos')->exists()) {
+            PrintKioskTicketJob::dispatch($order->id);
         }
 
         Log::channel('orders')->info('Totem: pedido pago liberado para a produção', ['order_id' => $order->id]);

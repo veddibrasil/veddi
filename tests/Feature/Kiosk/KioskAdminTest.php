@@ -130,3 +130,19 @@ test('alerta de totem sem sinal: janela de 30 min e totem online não alertam', 
     $this->artisan('kiosk:report-offline')->expectsOutput('Totens sem sinal alertados: 1')->assertSuccessful();
     $this->artisan('kiosk:report-offline')->expectsOutput('Totens sem sinal alertados: 0')->assertSuccessful();
 });
+
+test('fila do caixa lista só pedidos do totem aguardando no caixa, com senha, da própria empresa', function () {
+    $a = kioskWithCard('qa');
+    $b = kioskWithCard('qb');
+    $admin = kioskAdmin($a);
+    app()->instance('current.company', $a['company']);
+    $mine = app(KioskOrderService::class)->place($a['kiosk'], kioskCart($a), 'counter')['order'];
+    app(KioskOrderService::class)->place($a['kiosk']->fresh(), kioskCart($a), 'card', cardType: 'credit'); // cartão: não entra
+    app()->instance('current.company', $b['company']);
+    app(KioskOrderService::class)->place($b['kiosk'], kioskCart($b), 'counter');
+    app()->instance('current.company', $a['company']);
+
+    $orders = Livewire::actingAs($admin)->test(\App\Livewire\Admin\Kiosks\CounterQueue::class)->assertSee('001')->instance()->orders;
+
+    expect($orders->pluck('id')->all())->toBe([$mine->id]);
+});

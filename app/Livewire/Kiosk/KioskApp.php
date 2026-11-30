@@ -30,7 +30,7 @@ use Livewire\Component;
 #[Layout('layouts.kiosk')]
 class KioskApp extends Component
 {
-    public const STEPS = ['attract', 'consumption', 'menu', 'suggestions', 'review', 'identify', 'payment', 'card_wait', 'pix_wait', 'pix_expired', 'failed', 'no_reply', 'counter_done', 'done', 'closed'];
+    public const STEPS = ['attract', 'consumption', 'menu', 'suggestions', 'review', 'identify', 'payment', 'card_wait', 'pix_wait', 'pix_expired', 'failed', 'no_reply', 'counter_done', 'done', 'closed', 'admin_pin', 'admin'];
 
     #[Locked]
     public string $step = 'attract';
@@ -76,6 +76,8 @@ class KioskApp extends Component
 
     public string $name = '';
 
+    public string $pin = '';
+
     public string $cpf = '';
 
     public ?string $error = null;
@@ -92,7 +94,7 @@ class KioskApp extends Component
             }
         }
 
-        if (! in_array($this->step, self::STEPS, true) || in_array($this->step, ['done', 'counter_done', 'closed', 'no_reply'], true)) {
+        if (! in_array($this->step, self::STEPS, true) || in_array($this->step, ['done', 'counter_done', 'closed', 'no_reply', 'admin_pin', 'admin'], true)) {
             $this->resetSession();
         }
 
@@ -130,6 +132,62 @@ class KioskApp extends Component
     public function restart(): void
     {
         $this->resetSession();
+    }
+
+    // ── Menu administrativo (toque longo no logo + PIN validado no servidor) ───
+
+    public function openAdmin(): void
+    {
+        abort_unless($this->step === 'attract', 403);
+
+        $this->pin = '';
+        $this->error = null;
+        $this->step = 'admin_pin';
+    }
+
+    public function verifyPin(): void
+    {
+        abort_unless($this->step === 'admin_pin', 403);
+
+        $kiosk = Kiosk::withoutGlobalScopes()->findOrFail($this->kiosk()->id);
+        $max = (int) config('kiosk.pin.max_attempts', 5);
+
+        if ($kiosk->pin_locked_until?->isFuture()) {
+            $this->error = 'PIN bloqueado. Tente de novo em alguns minutos.';
+            $this->pin = '';
+
+            return;
+        }
+
+        if (! $kiosk->admin_pin_hash || ! \Illuminate\Support\Facades\Hash::check($this->pin, $kiosk->admin_pin_hash)) {
+            $attempts = (int) $kiosk->pin_failed_attempts + 1;
+            $kiosk->forceFill($attempts >= $max
+                ? ['pin_failed_attempts' => 0, 'pin_locked_until' => now()->addMinutes((int) config('kiosk.pin.lock_minutes', 15))]
+                : ['pin_failed_attempts' => $attempts])->save();
+
+            if ($attempts >= $max) {
+                // Só ids no log: nunca o PIN digitado.
+                \Illuminate\Support\Facades\Log::channel('discord')->critical('Totem: PIN administrativo bloqueado por tentativas', ['type' => 'kiosk', 'kiosk_id' => $kiosk->id, 'company_id' => $kiosk->company_id]);
+            }
+
+            $this->error = $kiosk->admin_pin_hash ? 'PIN incorreto.' : 'PIN não configurado para este totem.';
+            $this->pin = '';
+
+            return;
+        }
+
+        $kiosk->forceFill(['pin_failed_attempts' => 0, 'pin_locked_until' => null])->save();
+        $this->pin = '';
+        $this->error = null;
+        $this->step = 'admin';
+    }
+
+    public function adminReloadMenu(): void
+    {
+        abort_unless($this->step === 'admin', 403);
+
+        app(\App\Services\Order\MenuCache::class)->forgetBranch($this->kiosk()->branch_id, $this->kiosk()->company_id);
+        $this->notice = 'Cardápio recarregado.';
     }
 
     // ── Cardápio e carrinho ───────────────────────────────────────────────────

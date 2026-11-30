@@ -38,4 +38,13 @@ interface CardTerminalGatewayInterface
      * @return array<string, mixed>
      */
     public function requestQueueRemoval(array $payload): array;
+
+    /**
+     * Pede impressão na Smart POS (POST /v1/print-jobs). 202 = aceito; o resultado vem por webhook
+     * (impressao.concluida/impressao.falhou) e nunca tem efeito financeiro.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public function requestPrint(array $payload): array;
 }

@@ -48,11 +48,17 @@ Maquininha dedicada: some do seletor do PDV, só pode estar em **um** totem e pr
 - token do aparelho (sha256 no banco), PIN, código de pareamento, CPF e telefone nunca vão para log;
 - consultas fora de request usam `withoutGlobalScopes()` com `company_id` explícito.
 
+## Operação extra
+
+- **Fila do caixa:** `Pedidos › Totem — caixa` (`/admin/kiosks/caixa`) lista pedidos aguardando pagamento no balcão, com a senha em destaque; o recebimento é no pedido (Confirmar pagamento, forma escolhida, caixa aberto).
+- **Impressão da senha** (`printer_mode=smartpos`): `PrintKioskTicketJob` envia texto ASCII de largura fixa (`CONNECTTEF_PRINT_WIDTH`, padrão 32) ao `/v1/print-jobs` depois do pedido pago. O formato do `base64` ainda é **A CONFIRMAR** com o ConnectTEF (teste de bancada). Falha só marca `orders.kiosk_ticket_status` (`sent|printed|failed`); `impressao.*` nunca toca o financeiro.
+- **Defesa fiscal:** cartão aprovado com forma fora de crédito/débito (Pix/voucher da máquina) ou com parcelas no totem vira `needs_review`, alerta `critical` e trava a NFC-e automática do pedido (`fiscal_auto_skip`).
+- **Menu administrativo no aparelho:** toque longo (3 s) no logo da atração → PIN (validado no servidor; 5 erros bloqueiam 15 min e alertam). Mostra status e recarrega o cardápio.
+
 ## Pendências (não implementado)
 
 - **K0 (hardware/fornecedor):** formato do `print-jobs` do ConnectTEF, tempo máximo da operação na máquina, `comprovante.visualizar=false` na L400, Pix `17` na NFC-e (Focus), validade real do QR Pix (Vindi).
-- **Impressão da senha** (`printer_mode=smartpos|device`): configuração existe, o envio não. Hoje a senha só aparece na tela ("Anote sua senha").
-- **NFC-e do totem:** o observer/`FiscalAutoIssuePolicy` já aceitam o canal e a rede de segurança `fiscal:auto-issue` inclui o totem; falta a defesa do resolver para `formaPagamento` Pix/voucher vindo da máquina (plano §4.2) e o teste ponta a ponta com a Focus.
-- **Cobrança self-service do módulo:** o módulo está em `AddonModulePricing` (fatura, proporcional e cancelamento do serviço já o reconhecem), mas a tela Assinatura ainda não tem os botões/modais de ativar e cancelar o Totem; hoje a ativação é pelo Super Admin.
-- **Menu administrativo no aparelho** (toque longo no logo + PIN), cobrança de teste, app Android (K7), painel de senhas (K8), cupom e observação por produto no totem.
-- **Fila "Pedidos do totem aguardando caixa":** hoje o operador filtra `Pedidos › Canal › Totem` (a senha aparece no rótulo); tela dedicada no PDV fica para depois.
+- **Impressão `device`** (impressora do aparelho, SDK Gertec/Elgin) e app Android (K7); painel de senhas (K8).
+- **Cobrança self-service do módulo:** o módulo está em `AddonModulePricing` (fatura, proporcional e cancelamento do serviço já o reconhecem), mas a tela Assinatura ainda não tem os botões/modais de ativar e cancelar o Totem; hoje a ativação é pelo Super Admin. Precisa de teste de cobrança real antes (lição da cobrança dupla da empresa 5).
+- **NFC-e de Pix no totem:** testar a forma `17` na homologação da Focus antes de prometer.
+- Protótipo revisado com lojista e leigos (K1.5), teste de usabilidade (K6), cupom e observação por produto no totem, idiomas EN/ES, cobrança de teste R$ 0,01 no menu administrativo.

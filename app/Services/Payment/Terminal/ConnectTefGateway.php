@@ -59,6 +59,12 @@ class ConnectTefGateway implements CardTerminalGatewayInterface
         return $this->client->post('/v1/queue-removals', $payload);
     }
 
+    public function requestPrint(array $payload): array
+    {
+        // [A CONFIRMAR ConnectTEF] formato do base64 (texto/ESC-POS/imagem), largura e tamanho máximo.
+        return $this->client->post('/v1/print-jobs', $payload);
+    }
+
     /** @param  array<string, mixed>  $payload */
     public function refund(array $payload): array
     {

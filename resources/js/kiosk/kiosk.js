@@ -8,7 +8,7 @@ window.QRCode = QRCode;
  */
 const registerKiosk = () => {
     // Passos em que a inatividade zera a sessão (espera de cartão/Pix tem relógio próprio).
-    const IDLE_STEPS = ['consumption', 'menu', 'suggestions', 'review', 'identify', 'payment', 'failed', 'pix_expired'];
+    const IDLE_STEPS = ['consumption', 'menu', 'suggestions', 'review', 'identify', 'payment', 'failed', 'pix_expired', 'admin_pin', 'admin'];
 
     window.Alpine.data('kioskShell', (idleSeconds = 60) => ({
         idle: 0,
@@ -30,6 +30,13 @@ const registerKiosk = () => {
         remaining() { return Math.max(0, idleSeconds - this.idle); },
         keepGoing() { this.idle = 0; this.warning = false; },
         destroy() { clearInterval(this.timer); },
+    }));
+
+    // Toque longo (3 s) no logo da atração abre o menu administrativo (PIN validado no servidor).
+    window.Alpine.data('kioskLongPress', (ms = 3000) => ({
+        timer: null,
+        down() { this.timer = setTimeout(() => this.$wire.openAdmin(), ms); },
+        up() { clearTimeout(this.timer); },
     }));
 
     window.Alpine.data('kioskCountdown', (seconds, onEnd) => ({
@@ -68,10 +75,11 @@ const registerKiosk = () => {
         rows: {
             alpha: [['q','w','e','r','t','y','u','i','o','p'], ['a','s','d','f','g','h','j','k','l'], ['z','x','c','v','b','n','m']],
             numeric: [['1','2','3'], ['4','5','6'], ['7','8','9'], ['0']],
+            pin: [['1','2','3'], ['4','5','6'], ['7','8','9'], ['0']],
         },
 
         press(key) {
-            const max = this.mode === 'numeric' ? 11 : 40;
+            const max = this.mode === 'pin' ? 6 : (this.mode === 'numeric' ? 11 : 40);
             const raw = this.mode === 'numeric' ? this.value.replace(/\D/g, '') : this.value;
             if (raw.length >= max) return;
             this.value = this.format(raw + key);
@@ -86,6 +94,7 @@ const registerKiosk = () => {
         },
 
         format(raw) {
+            if (this.mode === 'pin') return raw.replace(/\D/g, '');
             if (this.mode !== 'numeric') {
                 // Primeira letra de cada palavra em maiúscula.
                 return raw.replace(/(^|\s)(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
