@@ -51,6 +51,10 @@ class KioskApp extends Component
     #[Locked]
     public ?string $lastKey = null;
 
+    /** Quantas unidades a última adição somou (o "Desfazer" tira só isso). */
+    #[Locked]
+    public int $lastQty = 1;
+
     #[Locked]
     public bool $suggestionsShown = false;
 
@@ -64,6 +68,18 @@ class KioskApp extends Component
 
     #[Locked]
     public ?string $paidVia = null;
+
+    /** Último item adicionado pela folha (diálogo "Adicionado ao pedido", quando after_add = confirm). */
+    #[Locked]
+    public ?array $added = null;
+
+    /** Itens no carrinho quando as sugestões abriram (o botão vira "Seguir para o pedido" se o cliente adicionou algo). */
+    #[Locked]
+    public int $suggestionBaseQty = 0;
+
+    /** Pix exige CPF: a identificação some o "Pular" e marca o campo como obrigatório. */
+    #[Locked]
+    public bool $needCpf = false;
 
     public ?int $categoryId = null;
 
@@ -319,16 +335,50 @@ class KioskApp extends Component
     public function undoLast(): void
     {
         if ($this->lastKey && isset($this->cart[$this->lastKey])) {
-            $this->changeQty($this->lastKey, -1);
+            $remove = max(1, $this->lastQty);
+            $line = $this->cart[$this->lastKey];
+
+            if ((int) $line['qty'] <= $remove) {
+                $this->removeLine($this->lastKey);
+            } else {
+                $this->changeQty($this->lastKey, -$remove);
+            }
         }
+
+        $this->added = null;
+        $this->notice = null;
+        $this->lastKey = null;
+        $this->persist();
+    }
+
+    /** "Continuar comprando" no diálogo ou fim do aviso rápido: volta ao cardápio, mesma categoria e rolagem. */
+    public function dismissAdded(): void
+    {
+        $this->added = null;
+        $this->notice = null;
+    }
+
+    /** "Ver meu pedido": vai direto à revisão (sem passar pelas sugestões, que ficam no "Finalizar pedido"). */
+    public function viewOrder(): void
+    {
+        abort_unless($this->step === 'menu' && $this->cart !== [], 403);
+
+        $this->added = null;
+        $this->notice = null;
+        $this->step = 'review';
+        $this->persist();
     }
 
     public function checkout(): void
     {
         abort_unless($this->step === 'menu' && $this->cart !== [], 403);
 
+        $this->added = null;
+        $this->notice = null;
+
         if ($this->kiosk()->show_suggestions && ! $this->suggestionsShown && $this->suggestions() !== []) {
             $this->suggestionsShown = true;
+            $this->suggestionBaseQty = (int) array_sum(array_column($this->cart, 'qty'));
             $this->step = 'suggestions';
         } else {
             $this->step = 'review';
@@ -349,6 +399,7 @@ class KioskApp extends Component
         abort_unless(in_array($this->step, ['review', 'suggestions', 'identify', 'payment'], true), 403);
         $this->step = 'menu';
         $this->error = null;
+        $this->notice = null;
         $this->persist();
     }
 
@@ -367,11 +418,18 @@ class KioskApp extends Component
         $cpf = preg_replace('/\D+/', '', $this->cpf) ?? '';
 
         if ($cpf !== '' && ! Validation::isValidCpf($cpf)) {
-            $this->error = 'Confira o CPF: precisa ter 11 números.';
+            $this->error = 'Confira o CPF: precisa ter 11 números válidos.';
 
             return;
         }
 
+        if ($this->needCpf && $cpf === '') {
+            $this->error = 'Informe o CPF para pagar com Pix.';
+
+            return;
+        }
+
+        $this->needCpf = false;
         $this->identity = ['name' => mb_substr(trim($this->name), 0, 60), 'cpf' => $cpf];
         $this->error = null;
         $this->step = 'payment';
@@ -380,7 +438,7 @@ class KioskApp extends Component
 
     public function skipIdentity(): void
     {
-        abort_unless($this->step === 'identify', 403);
+        abort_unless($this->step === 'identify' && ! $this->needCpf, 403);
         $this->identity = ['name' => '', 'cpf' => ''];
         $this->name = '';
         $this->cpf = '';
@@ -398,7 +456,8 @@ class KioskApp extends Component
 
         if ($method === 'pix' && ($this->identity['cpf'] ?? '') === '') {
             // Pix online exige CPF (mesma regra do chat): volta para a identificação.
-            $this->error = 'Informe o CPF para pagar com Pix.';
+            $this->error = null;
+            $this->needCpf = true;
             $this->step = 'identify';
             $this->persist();
 
@@ -513,6 +572,19 @@ class KioskApp extends Component
         $this->pay('pix');
     }
 
+    /** Desistiu do Pix ou do cartão que falhou: libera o pedido e volta à escolha da forma de pagamento. */
+    public function chooseAnotherMethod(OrderService $orders, KioskOrderService $service): void
+    {
+        abort_unless(in_array($this->step, ['pix_wait', 'pix_expired', 'failed'], true), 403);
+
+        $this->releaseOrderForNewPayment($orders, $service);
+        $this->pix = [];
+        $this->error = null;
+        $this->notice = null;
+        $this->step = 'payment';
+        $this->persist();
+    }
+
     /** QR vencido: cancela o pedido antigo e gera outro com o mesmo carrinho e a mesma senha. */
     public function newQr(OrderService $orders, KioskOrderService $service): void
     {
@@ -597,7 +669,7 @@ class KioskApp extends Component
 
     public function resetSession(): void
     {
-        $this->reset(['cart', 'consumption', 'orderId', 'pickupCode', 'lastKey', 'suggestionsShown', 'pix', 'paidVia', 'categoryId', 'sheetProductId', 'selections', 'name', 'cpf', 'error', 'notice']);
+        $this->reset(['cart', 'consumption', 'orderId', 'pickupCode', 'lastKey', 'suggestionsShown', 'pix', 'paidVia', 'categoryId', 'sheetProductId', 'selections', 'name', 'cpf', 'error', 'notice', 'added', 'needCpf', 'lastQty', 'suggestionBaseQty']);
         $this->identity = ['name' => '', 'cpf' => ''];
         $this->sheetQty = 1;
         $this->step = 'attract';
@@ -644,6 +716,33 @@ class KioskApp extends Component
         return app(KioskConfigPayload::class)->for($this->kiosk());
     }
 
+    /** "11h às 23h" (horário de hoje) para a atração; null quando a filial não tem horário. */
+    #[Computed]
+    public function hours(): ?string
+    {
+        $branch = \App\Models\Branch::withoutGlobalScopes()
+            ->where('company_id', $this->kiosk()->company_id)
+            ->find($this->kiosk()->branch_id);
+
+        $day = $branch?->hoursForDay((int) now(config('app.timezone'))->format('w'));
+
+        if (! $day || ! $day['opens_at'] || ! $day['closes_at']) {
+            return null;
+        }
+
+        $fmt = function (string $time): string {
+            $t = \Illuminate\Support\Carbon::parse($time);
+
+            return $t->format('i') === '00' ? $t->format('G').'h' : $t->format('G\\hi');
+        };
+
+        if (str_starts_with((string) $day['opens_at'], '00:00') && str_starts_with((string) $day['closes_at'], '23:59')) {
+            return 'aberto 24 horas';
+        }
+
+        return $fmt((string) $day['opens_at']).' às '.$fmt((string) $day['closes_at']);
+    }
+
     #[Computed]
     public function themeVariables(): array
     {
@@ -680,7 +779,20 @@ class KioskApp extends Component
 
         $this->cart[$key] = $line;
         $this->lastKey = $key;
-        $this->notice = $line['name'].' adicionado ao pedido';
+        $this->lastQty = (int) $qty;
+
+        // Produto com opções (veio da folha) + after_add=confirm: diálogo com os caminhos claros.
+        // Produto sem opções, sugestão ou after_add=snack: só a faixa com "Desfazer".
+        $fromSheet = $this->sheetProductId === $productId;
+
+        if ($fromSheet && $this->kiosk()->after_add !== 'snack' && $this->step === 'menu') {
+            $this->added = ['name' => $line['name'], 'qty' => (int) $qty, 'summary' => (string) ($line['summary'] ?? '')];
+            $this->notice = null;
+        } else {
+            $this->added = null;
+            $this->notice = $line['name'].' adicionado ao pedido';
+        }
+
         $this->closeSheet();
         $this->persist();
         $this->dispatch('kiosk-added');

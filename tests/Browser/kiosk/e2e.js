@@ -43,25 +43,26 @@ const lastCharge = () => {
   await shot('01-atracao');
 
   // helpers de fluxo
-  const keyboardType = async (str) => { for (const ch of str) await page.locator('.k-kbd .key', { hasText: new RegExp(`^${ch}$`, 'i') }).first().click(); };
+  const keyboardType = async (str) => { for (const ch of str) await page.locator('.k-kb:visible .k-key', { hasText: new RegExp(`^${ch}$`, 'i') }).first().click(); };
   const addBurger = async () => {
     await page.locator('.k-card', { hasText: 'X-Burger' }).first().click();
     await page.getByRole('button', { name: 'Ao ponto' }).click();
     await page.locator('.k-opt', { hasText: 'Bacon' }).getByRole('button', { name: /Pôr Bacon/ }).click();
-    await btn('Adicionar ao pedido').click();
-    await waitText('adicionado ao pedido');
+    await page.getByRole('button', { name: /^Adicionar · / }).click();
+    await page.getByRole('dialog', { name: 'Item adicionado' }).waitFor();
+    await btn('Continuar comprando').click(); // volta ao cardápio, mesma categoria
   };
   const toPayment = async ({ name = null, cpf = null } = {}) => {
     await btn('Finalizar pedido').click();
     await waitText('Que tal completar seu pedido?');
     await page.locator('.k-card', { hasText: 'Refrigerante' }).first().click();
     await waitText('Refrigerante lata adicionado');
-    await btn('Não, obrigado').click();
+    await page.getByRole('button', { name: /Não, obrigado|Seguir para o pedido/ }).click();
     await waitText('Seguir para seus dados');
     await btn('Seguir para seus dados').click();
     await waitText('Quer informar seus dados?');
     if (name) await keyboardType(name);
-    if (cpf) { await btn('CPF ›').click(); await keyboardType(cpf); }
+    if (cpf) { await page.locator('#k-cpf').click(); await keyboardType(cpf); }
     await btn(name || cpf ? 'Ir para o pagamento' : 'Pular').click();
     await waitText('Como você quer pagar?');
   };
@@ -76,11 +77,11 @@ const lastCharge = () => {
   await startOrder('Para levar');
   await shot('02-cardapio');
   await page.locator('.k-card', { hasText: 'X-Burger' }).first().click();
-  const addBtn = btn('Adicionar ao pedido');
+  const addBtn = page.getByRole('button', { name: /^Adicionar · / });
   check('botão adicionar bloqueado sem escolha obrigatória', await addBtn.isDisabled());
   check('motivo escrito', await page.getByText('Falta escolher: Ponto da carne').isVisible());
   await shot('03-folha-produto');
-  await page.getByRole('button', { name: 'Voltar' }).click();
+  await page.getByRole('button', { name: 'Voltar', exact: true }).click();
   await addBurger();
   await shot('04-adicionado');
   check('cartão mostra "1 no pedido"', await page.getByText('1 no pedido').isVisible());
@@ -91,7 +92,7 @@ const lastCharge = () => {
   // ── 3. Pagar no caixa ──
   await btn('Pagar no caixa').click();
   await waitText('Pague no caixa');
-  const code1 = await page.locator('.k-code').innerText();
+  const code1 = await page.locator('.senha').innerText();
   check('senha 001 no caixa', code1.trim() === '001', code1);
   await shot('06-caixa-senha');
   await btn('Novo pedido').click();
@@ -116,7 +117,7 @@ const lastCharge = () => {
   check('webhook aceito', w.status() < 300, String(w.status()));
   await post('pagamento.aprovado', dados, 'evt-ok-1'); // duplicado
   await waitText('Pedido confirmado!', 15000);
-  const code2 = (await page.locator('.k-code').innerText()).trim();
+  const code2 = (await page.locator('.senha').innerText()).trim();
   check('cartão aprovado leva ao sucesso com senha 002', code2 === '002', code2);
   await shot('08-sucesso');
   await btn('Novo pedido').click();
@@ -135,7 +136,7 @@ const lastCharge = () => {
   check('mensagem da recusa aparece', await page.getByText('Cartão recusado pelo banco').isVisible());
   await btn('Pagar no caixa').click();
   await waitText('Pague no caixa');
-  check('recusado → caixa gera senha 003', (await page.locator('.k-code').innerText()).trim() === '003');
+  check('recusado → caixa gera senha 003', (await page.locator('.senha').innerText()).trim() === '003');
   await btn('Novo pedido').click();
 
   // ── 6. Pix com CPF ──
@@ -144,39 +145,39 @@ const lastCharge = () => {
   await toPayment();
   await btn('Pix').click();
   await waitText('Quer informar seus dados?');
-  check('Pix sem CPF volta pedindo CPF', await page.getByText('Informe o CPF para pagar com Pix').isVisible());
-  await btn('CPF ›').click();
+  check('Pix sem CPF volta pedindo CPF (obrigatório, sem Pular)', await page.getByText('Obrigatório para pagar com Pix').isVisible() && (await page.getByRole('button', { name: 'Pular', exact: true }).count()) === 0);
+  await page.locator('#k-cpf').click();
   await keyboardType('52998224725');
   check('máscara de CPF', (await page.locator('#k-cpf').inputValue()) === '529.982.247-25');
   await btn('Ir para o pagamento').click();
   await waitText('Como você quer pagar?');
   await btn('Pix').click();
   await waitText('Pague com Pix');
-  await page.locator('.k-qr canvas').waitFor();
-  check('QR renderizado', (await page.locator('.k-qr canvas').evaluate((c) => c.width)) > 100);
+  await page.locator('.qr canvas').waitFor();
+  check('QR renderizado', (await page.locator('.qr canvas').evaluate((c) => c.width)) > 100);
   await shot('10-pix');
   const pixOrder = artisan("echo 'ID=' . \\App\\Models\\Order::withoutGlobalScopes()->where('kiosk_id',1)->latest('id')->first()->id;");
   const pixId = parseInt(pixOrder.match(/ID=(\d+)/)[1], 10);
   // Pagamento confirmado (webhook Vindi equivalente): marca pago e libera pelo ponto único.
   artisan(`$o=\\App\\Models\\Order::withoutGlobalScopes()->find(${pixId}); $o->payments()->update(['status'=>'paid','paid_at'=>now()]); $o->update(['status'=>'paid']); app(\\App\\Services\\Kiosk\\KioskPaidHandler::class)->handle($o->fresh()); echo 'ok';`);
   await waitText('Pedido confirmado!', 15000);
-  check('Pix pago leva ao sucesso (senha 004)', (await page.locator('.k-code').innerText()).trim() === '004');
+  check('Pix pago leva ao sucesso (senha 004)', (await page.locator('.senha').innerText()).trim() === '004');
   await btn('Novo pedido').click();
 
   // ── 7. Menu admin com PIN ──
   await page.waitForFunction(() => window.Alpine && document.querySelector('.kiosk')?._x_dataStack); // Alpine iniciado
-  const logo = page.locator('.k-attract .k-hero, .k-attract .k-logo-fallback').first();
+  const logo = page.locator('.attract .foot .k-logo').first();
   const box = await logo.boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.waitForTimeout(3300);
   await page.mouse.up();
-  await waitText('PIN do administrador');
-  for (const d of '000000') await page.locator('.k-kbd .key', { hasText: new RegExp(`^${d}$`) }).first().click();
-  await btn('Entrar').click();
+  await waitText('Digite o PIN');
+  for (const d of '000000') await page.locator('.k-kb .k-key', { hasText: new RegExp(`^${d}$`) }).first().click();
+  await page.locator('.k-key.act').click();
   await waitText('PIN incorreto');
-  for (const d of '123456') await page.locator('.k-kbd .key', { hasText: new RegExp(`^${d}$`) }).first().click();
-  await btn('Entrar').click();
+  for (const d of '123456') await page.locator('.k-kb .k-key', { hasText: new RegExp(`^${d}$`) }).first().click();
+  await page.locator('.k-key.act').click();
   await waitText('Recarregar cardápio');
   await shot('11-admin-aparelho');
   check('menu admin com PIN', true);
@@ -208,8 +209,9 @@ const lastCharge = () => {
     await page.locator('.k-card', { hasText: 'X-Burger' }).first().click();
     await shot(`vp-${vp.w}x${vp.h}-folha`);
     await audit(`folha ${vp.w}x${vp.h}`);
-    await page.getByRole('button', { name: 'Voltar' }).click();
+    await page.getByRole('button', { name: 'Voltar', exact: true }).click();
     await btn('Recomeçar').click();
+    await waitText('Toque para começar'); // espera o servidor limpar a sessão antes de recarregar
   }
   await page.setViewportSize({ width: 1280, height: 800 });
 

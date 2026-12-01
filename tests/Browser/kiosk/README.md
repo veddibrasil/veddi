@@ -18,4 +18,4 @@ php -S 127.0.0.1:8124 tests/Browser/kiosk/connecttef-stub.php &               # 
 cd ~/.claude/skills/playwright && node run.js /caminho/do/repo/tests/Browser/kiosk/e2e.js
 ```
 
-Notas: o stub grava `stub.log` na pasta dele (copie o stub para `$SC` ou ajuste `SC` no `e2e.js`); o pareamento limita 5 tentativas erradas por IP em 10 min (`php artisan cache:clear` entre execuções); o script bloqueia o WebSocket do Vite em `:5174` para o HMR do dev server não recarregar a página.
+Notas: o stub grava `stub.log` na pasta dele (copie o stub para `$SC` ou ajuste `SC` no `e2e.js`); o pareamento limita 5 tentativas erradas por IP em 10 min (`php artisan cache:clear` entre execuções); o código de pareamento é de uso único, então a cada execução recrie o sqlite (migrate + seed) para gerar outro; o script bloqueia o WebSocket do Vite em `:5174` para o HMR do dev server não recarregar a página.

@@ -24,7 +24,7 @@ class KioskTheme
         $secondary = $this->color($company->secondary_color, self::FALLBACK['secondary']);
         $accent = $this->color($company->accent_color, self::FALLBACK['accent']);
 
-        $bg = $this->mix($accent, '#ffffff', 0.78);
+        $bg = $this->mix($accent, '#ffffff', 0.9);
 
         return [
             '--k-primary' => $primary,
@@ -34,16 +34,35 @@ class KioskTheme
             '--k-hi' => $secondary,
             '--k-hi-on' => $this->readableOn($secondary),
             '--k-bg' => $bg,
-            '--k-rail' => $this->mix($accent, '#ffffff', 0.55),
-            '--k-line' => $this->mix($accent, '#000000', 0.08),
+            '--k-rail' => $this->mix($accent, '#ffffff', 0.45),
+            '--k-line' => $this->mix($accent, '#000000', 0.12),
             '--k-edge' => $this->ensureContrast($dark, $bg, 3.3),
-            '--k-radius' => match ($kiosk->corner_style) {
-                'sharp' => '6px',
+            // Raio dos cartões (--k-r) e dos botões (--k-rb) por estilo de canto.
+            '--k-r' => match ($kiosk->corner_style) {
+                'sharp' => '8px',
                 'round' => '36px',
+                default => '22px',
+            },
+            '--k-rb' => match ($kiosk->corner_style) {
+                'sharp' => '8px',
+                'round' => '44px',
                 default => '20px',
             },
             '--k-scale' => (string) max(0.8, min(1.4, (float) $kiosk->ui_scale)),
+            // Grade de produtos: colunas fixas (2 a 5) ou automática; com 2 colunas a foto fica mais baixa (16:9).
+            '--k-cols' => $this->columns($kiosk) === null
+                ? 'repeat(auto-fill, minmax(300px, 1fr))'
+                : 'repeat('.$this->columns($kiosk).', minmax(0, 1fr))',
+            '--k-par' => $this->columns($kiosk) === 2 ? '16 / 9' : '4 / 3',
         ];
+    }
+
+    /** Colunas fixas da grade (2 a 5) ou null para automático. */
+    private function columns(Kiosk $kiosk): ?int
+    {
+        $columns = (int) $kiosk->columns;
+
+        return $columns >= 2 && $columns <= 5 ? $columns : null;
     }
 
     /** Pares exibidos no painel ao salvar o tema: [rótulo, contraste, mínimo]. */

@@ -62,6 +62,19 @@ class Index extends Component
 
     public string $terminalHint = '';
 
+    // Aparência do totem (layout): categorias, colunas, cantos, escala, aviso ao adicionar, modo baixo.
+    public string $menuLayout = 'rail';
+
+    public string $columns = 'auto';
+
+    public string $cornerStyle = 'soft';
+
+    public string $uiScale = '1.00';
+
+    public string $afterAdd = 'confirm';
+
+    public bool $lowMode = false;
+
     public string $pin = '';
 
     /** Código em claro: mostrado uma vez e descartado ao fechar. */
@@ -198,6 +211,12 @@ class Index extends Component
         $this->welcomeMessage = (string) $kiosk->welcome_message;
         $this->successMessage = (string) $kiosk->success_message;
         $this->terminalHint = (string) $kiosk->terminal_hint;
+        $this->menuLayout = $kiosk->menu_layout ?: 'rail';
+        $this->columns = $kiosk->columns ? (string) $kiosk->columns : 'auto';
+        $this->cornerStyle = $kiosk->corner_style ?: 'soft';
+        $this->uiScale = number_format((float) ($kiosk->ui_scale ?: 1), 2, '.', '');
+        $this->afterAdd = $kiosk->after_add ?: 'confirm';
+        $this->lowMode = (bool) $kiosk->low_mode;
         $this->pin = '';
         $this->showForm = true;
         $this->scrollToForm();
@@ -222,6 +241,11 @@ class Index extends Component
             'welcomeMessage' => ['nullable', 'string', 'max:120'],
             'successMessage' => ['nullable', 'string', 'max:120'],
             'terminalHint' => ['nullable', 'string', 'max:60'],
+            'menuLayout' => ['required', 'in:rail,tabs'],
+            'columns' => ['required', 'in:auto,2,3,4,5'],
+            'cornerStyle' => ['required', 'in:soft,sharp,round'],
+            'uiScale' => ['required', 'in:0.80,1.00,1.20,1.40'],
+            'afterAdd' => ['required', 'in:confirm,snack'],
             'pin' => ['nullable', 'regex:/^\d{'.config('kiosk.pin.length').'}$/'],
         ], [
             'methods.required' => 'Escolha ao menos uma forma de pagamento.',
@@ -285,6 +309,12 @@ class Index extends Component
             'welcome_message' => filled($data['welcomeMessage']) ? trim($data['welcomeMessage']) : null,
             'success_message' => filled($data['successMessage']) ? trim($data['successMessage']) : null,
             'terminal_hint' => filled($data['terminalHint']) ? trim($data['terminalHint']) : null,
+            'menu_layout' => $data['menuLayout'],
+            'columns' => $data['columns'] === 'auto' ? null : (int) $data['columns'],
+            'corner_style' => $data['cornerStyle'],
+            'ui_scale' => (float) $data['uiScale'],
+            'after_add' => $data['afterAdd'],
+            'low_mode' => $this->lowMode,
         ];
 
         $kiosk = $this->editingId ? Kiosk::findOrFail($this->editingId) : new Kiosk;
@@ -424,6 +454,12 @@ class Index extends Component
     private function resetForm(): void
     {
         $this->reset(['editingId', 'name', 'terminalId', 'maxOrderTotal', 'welcomeMessage', 'successMessage', 'terminalHint', 'pin']);
+        $this->menuLayout = 'rail';
+        $this->columns = 'auto';
+        $this->cornerStyle = 'soft';
+        $this->uiScale = '1.00';
+        $this->afterAdd = 'confirm';
+        $this->lowMode = false;
         $this->branchId = $this->branches->first()?->id;
         $this->methods = [Kiosk::METHOD_COUNTER];
         $this->printerMode = 'none';

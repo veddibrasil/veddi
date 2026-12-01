@@ -211,6 +211,36 @@
                     <flux:input wire:model="terminalHint" label="Onde fica a maquininha" placeholder="à direita da tela" />
                 </div>
 
+                <fieldset class="space-y-3 rounded-lg border border-neutral-200 p-3 dark:border-zinc-700">
+                    <legend class="px-1 text-sm font-medium">Aparência do totem</legend>
+                    <div class="grid gap-4 sm:grid-cols-3">
+                        <flux:select wire:model="menuLayout" label="Categorias">
+                            <flux:select.option value="rail">Coluna lateral</flux:select.option>
+                            <flux:select.option value="tabs">Abas no topo</flux:select.option>
+                        </flux:select>
+                        <flux:select wire:model="columns" label="Colunas de produtos">
+                            <flux:select.option value="auto">Automático</flux:select.option>
+                            @foreach ([2, 3, 4, 5] as $n)<flux:select.option value="{{ $n }}">{{ $n }}</flux:select.option>@endforeach
+                        </flux:select>
+                        <flux:select wire:model="cornerStyle" label="Cantos">
+                            <flux:select.option value="soft">Suaves</flux:select.option>
+                            <flux:select.option value="sharp">Retos</flux:select.option>
+                            <flux:select.option value="round">Bem redondos</flux:select.option>
+                        </flux:select>
+                        <flux:select wire:model="uiScale" label="Tamanho da interface" description="Acima de 1,2× só em tela de 15 polegadas ou mais.">
+                            <flux:select.option value="0.80">0,8×</flux:select.option>
+                            <flux:select.option value="1.00">1,0× (padrão)</flux:select.option>
+                            <flux:select.option value="1.20">1,2×</flux:select.option>
+                            <flux:select.option value="1.40">1,4×</flux:select.option>
+                        </flux:select>
+                        <flux:select wire:model="afterAdd" label="Depois de adicionar um produto com opções">
+                            <flux:select.option value="confirm">Perguntar: continuar ou ver pedido</flux:select.option>
+                            <flux:select.option value="snack">Aviso rápido com "Desfazer"</flux:select.option>
+                        </flux:select>
+                    </div>
+                    <flux:checkbox wire:model="lowMode" label="Modo baixo (tela vertical alta): conteúdo na metade de baixo, ao alcance de quem está sentado" />
+                </fieldset>
+
                 <flux:input wire:model="pin" type="password" inputmode="numeric" maxlength="{{ config('kiosk.pin.length') }}" label="PIN do menu administrativo (opcional)" description="{{ config('kiosk.pin.length') }} números. Deixe em branco para manter o atual." autocomplete="new-password" />
 
                 <div class="rounded-lg bg-neutral-50 p-3 text-sm dark:bg-zinc-900">

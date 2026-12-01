@@ -16,6 +16,18 @@
     <title>{{ isset($currentCompany) ? $currentCompany->name.' · Totem' : 'Totem' }}</title>
     <link rel="preconnect" href="https://fonts.bunny.net" crossorigin>
     <link href="https://fonts.bunny.net/css?family=nunito-sans:600,700&display=swap" rel="stylesheet">
+    {{-- Formato da tela antes da primeira pintura (retrato/grande/compacto); kiosk.js refaz com a escala da interface. --}}
+    <script>
+        (function () {
+            var w = window.innerWidth, h = window.innerHeight, c = document.documentElement.classList;
+            if (h > w) c.add('k-portrait');
+            if (Math.max(w, h) >= 1700) c.add('k-xl');
+            if (h > w && h >= 1700) c.add('k-tall');
+            if (w < 1400) c.add('k-compact');
+            if (h < 790 && w >= h) c.add('k-short');
+            if (w < 700) c.add('k-narrow');
+        })();
+    </script>
     @vite(['resources/css/kiosk.css', 'resources/js/kiosk/kiosk.js'])
     @livewireStyles
 </head>

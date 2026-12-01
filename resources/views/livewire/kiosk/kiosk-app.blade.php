@@ -1,196 +1,217 @@
 @php
     $money = fn ($value) => 'R$ '.number_format((float) $value, 2, ',', '.');
     $vars = collect($this->themeVariables)->map(fn ($value, $name) => "{$name}:{$value}")->implode(';');
-    $buying = in_array($step, ['menu', 'suggestions', 'review', 'identify', 'payment'], true);
-    $stepNumber = match ($step) { 'menu', 'suggestions' => 1, 'review' => 2, 'identify' => 3, 'payment' => 4, default => 0 };
     $initial = mb_strtoupper(mb_substr($company->name, 0, 1));
+
+    // Etapa do progresso (1 a 5). Telas de espera/falha do pagamento contam como "Pagamento".
+    $stepNumber = match ($step) {
+        'menu', 'suggestions' => 1,
+        'review' => 2,
+        'identify' => 3,
+        'payment', 'card_wait', 'pix_wait', 'pix_expired', 'failed', 'no_reply' => 4,
+        default => 0,
+    };
+    $stepLabels = ['Pedido', 'Revisão', 'Seus dados', 'Pagamento', 'Senha'];
+    $withTopbar = ! in_array($step, ['attract', 'done', 'counter_done', 'closed', 'admin_pin', 'admin'], true);
+    $withRestart = ! in_array($step, ['card_wait', 'pix_wait', 'pix_expired', 'failed', 'no_reply'], true);
+    $screenKey = in_array($step, ['menu', 'suggestions'], true) ? 'menu' : $step;
+
+    // Foto do produto: imagem real ou, sem foto, a inicial sobre a cor da marca.
+    $photo = function (?string $url, string $name) {
+        $inner = $url ? '<img src="'.e($url).'" alt="" loading="lazy">' : '<b>'.e(mb_strtoupper(mb_substr($name, 0, 1))).'</b>';
+
+        return new \Illuminate\Support\HtmlString('<div class="k-photo" aria-hidden="true">'.$inner.'</div>');
+    };
+
+    $svg = fn (string $inner, string $extra = '') => new \Illuminate\Support\HtmlString('<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" '.$extra.'>'.$inner.'</svg>');
+    $icon = [
+        'eat' => $svg('<path d="M18 8v18a6 6 0 0 0 12 0V8M24 8v48M46 8c-8 4-10 14-10 22h10v26"/>'),
+        'bag' => $svg('<path d="M12 20h40l-3 38H15z"/><path d="M22 20v-4a10 10 0 0 1 20 0v4"/>'),
+        'card' => $svg('<rect x="6" y="14" width="52" height="36" rx="6"/><path d="M6 26h52M14 40h14"/>'),
+        'pix' => $svg('<rect x="8" y="8" width="18" height="18" rx="3"/><rect x="38" y="8" width="18" height="18" rx="3"/><rect x="8" y="38" width="18" height="18" rx="3"/><path d="M38 38h6v6h-6zM50 44v12M38 52h8"/>'),
+        'cash' => $svg('<path d="M14 6h36v52l-6-4-6 4-6-4-6 4-6-4-6 4z"/><path d="M22 20h20M22 30h20M22 40h12"/>'),
+    ];
+
+    $logoMark = fn () => new \Illuminate\Support\HtmlString(
+        $company->logo_url
+            ? '<img src="'.e($company->logo_url).'" alt="">'
+            : '<i aria-hidden="true">'.e($initial).'</i>'
+    );
+
+    $skipIdentity = ! $needCpf;
 @endphp
 
-<div class="kiosk {{ $step === 'attract' ? 'k-attract' : '' }} {{ $step === 'done' ? 'k-done' : '' }}"
+<div class="kiosk {{ $kiosk->menu_layout === 'tabs' ? 'tabs' : '' }} {{ $kiosk->low_mode ? 'low' : '' }}"
      style="{{ $vars }}"
      x-data="kioskShell({{ max(30, (int) $kiosk->idle_reset_seconds) }})"
      data-step="{{ $step }}">
 
-    {{-- Barra superior --}}
-    @unless (in_array($step, ['attract', 'done', 'counter_done']))
-        <header class="k-top">
-            <div class="k-brand">
-                @if ($company->logo_url)
-                    <img src="{{ $company->logo_url }}" alt="" width="60" height="60">
-                @else
-                    <span class="k-logo-fallback" aria-hidden="true">{{ $initial }}</span>
-                @endif
-                <span>{{ $company->name }}</span>
+    <div class="k-lowtop" aria-hidden="true"><span>Modo acessível<br>Tudo o que você toca fica ao alcance da mão</span></div>
+
+    @switch($step)
+
+        {{-- T0 Atração --}}
+        @case('attract')
+            <div class="k-screen attract" wire:key="screen-attract">
+                <div class="blob" aria-hidden="true" style="width:520px;height:520px;right:-140px;top:-160px;background:var(--k-primary)"></div>
+                <div class="blob" aria-hidden="true" style="width:380px;height:380px;left:-100px;bottom:-140px;background:var(--k-hi)"></div>
+                <h1 class="k-title">{{ $kiosk->welcome_message ?: 'Peça aqui, sem fila' }}</h1>
+                @if ($company->tagline)<p>{{ $company->tagline }}</p>@endif
+                <button type="button" class="k-btn pri go" wire:click="start">Toque para começar</button>
+                <div class="foot">
+                    <span>{{ $this->hours ? 'Hoje: '.$this->hours : '' }}</span>
+                    {{-- Toque longo (3 s) no logo abre o menu administrativo (PIN validado no servidor). --}}
+                    <button type="button" class="k-logo" x-data="kioskLongPress()" @pointerdown="down()" @pointerup="up()" @pointerleave="up()" @pointercancel="up()" aria-label="Logo da loja">{{ $logoMark() }}<span>{{ $company->name }}</span></button>
+                </div>
             </div>
-            @if ($buying)
-                <div class="k-steps" aria-label="Passo {{ $stepNumber }} de 5">
-                    @foreach (['Pedido', 'Revisão', 'Seus dados', 'Pagamento', 'Senha'] as $i => $label)
-                        <span @if ($i + 1 === $stepNumber) aria-current="step" @endif>@if ($i + 1 === $stepNumber)<b>{{ $label }}</b>@else{{ $label }}@endif{{ $i < 4 ? ' ›' : '' }}</span>
-                    @endforeach
+            @break
+
+        @case('closed')
+            <div class="k-screen attract" wire:key="screen-closed">
+                <div class="blob" aria-hidden="true" style="width:520px;height:520px;right:-140px;top:-160px;background:var(--k-primary)"></div>
+                <h1 class="k-title">Fora do ar no momento</h1>
+                <p>Estamos fechados ou sem forma de pagamento disponível. Faça seu pedido no caixa.</p>
+                <button type="button" class="k-btn pri go" wire:click="restart">Voltar</button>
+            </div>
+            @break
+
+        {{-- Menu administrativo --}}
+        @case('admin_pin')
+            <div class="k-screen k-admin" wire:key="screen-admin-pin" x-data="kioskKeyboard('pin', 'pin', '')" @kiosk-pin-reset.window="value = ''">
+                <div class="k-center" style="gap:20px">
+                    <h1 class="k-title" style="font-size:44px">Digite o PIN</h1>
+                    <div class="dots" role="img" x-bind:aria-label="value.length + ' de 6 dígitos'">
+                        <template x-for="i in 6" :key="i"><i :class="{ f: i <= value.length }"></i></template>
+                    </div>
+                    <div class="k-err" role="alert">{{ $error }}&nbsp;</div>
                 </div>
-            @endif
-            @if (! in_array($step, ['card_wait', 'no_reply', 'closed']))
-                <button type="button" class="k-btn ghost" wire:click="restart">Recomeçar</button>
-            @endif
-        </header>
-    @endunless
-
-    <main class="k-body">
-        @switch($step)
-
-            {{-- T0 Atração --}}
-            @case('attract')
-                <div class="k-center">
-                    <div x-data="kioskLongPress()" @pointerdown="down()" @pointerup="up()" @pointerleave="up()" @pointercancel="up()" style="touch-action:none">
-                    @if ($company->logo_url)
-                        <img class="k-hero" src="{{ $company->logo_url }}" alt="" draggable="false">
-                    @else
-                        <span class="k-logo-fallback" aria-hidden="true">{{ $initial }}</span>
-                    @endif
-                    </div>
-                    <h1 class="k-title">{{ $kiosk->welcome_message ?: 'Peça aqui, sem fila' }}</h1>
-                    @if ($company->tagline)<p class="k-sub" style="color:#dfe5ee">{{ $company->tagline }}</p>@endif
-                    <button type="button" class="k-btn primary big" wire:click="start">Toque para começar</button>
-                </div>
-                @break
-
-            {{-- Menu administrativo --}}
-            @case('admin_pin')
-                <div class="k-center" wire:key="admin-pin" x-data="kioskKeyboard('pin', 'pin', '')" @kiosk-pin-reset.window="value = ''">
-                    <h1 class="k-title">PIN do administrador</h1>
-                    <div class="k-field" style="width:min(100%,calc(var(--u)*50))">
-                        <input type="password" readonly inputmode="none" autocomplete="off" aria-label="PIN" x-bind:value="'●'.repeat(value.length)">
-                    </div>
-                    @if ($error)<div class="k-error" role="alert">{{ $error }}</div>@endif
-                    <div class="k-kbd" role="group" aria-label="Teclado numérico" style="max-width:calc(var(--u)*45)">
-                        <template x-for="(row, i) in rows.pin" :key="i">
-                            <div class="r"><template x-for="k in row" :key="k"><button type="button" class="key" x-text="k" @click="press(k)"></button></template>
-                                <template x-if="i === 3"><button type="button" class="key" aria-label="Apagar" @click="back()">⌫</button></template></div>
-                        </template>
-                    </div>
-                    <div class="k-row">
-                        <button type="button" class="k-btn" wire:click="restart">Voltar</button>
-                        <button type="button" class="k-btn primary" wire:click="verifyPin">Entrar</button>
+                <div class="k-kb num" role="group" aria-label="Teclado numérico">
+                    <template x-for="(row, i) in rows.pin.slice(0, 3)" :key="i">
+                        <div class="kr"><template x-for="k in row" :key="k"><button type="button" class="k-key" x-text="k" @click="press(k)"></button></template></div>
+                    </template>
+                    <div class="kr">
+                        <button type="button" class="k-key" aria-label="Apagar" @click="back()">⌫</button>
+                        <button type="button" class="k-key" @click="press('0')">0</button>
+                        <button type="button" class="k-key act" wire:click="verifyPin">OK</button>
                     </div>
                 </div>
-                @break
+                <div class="k-foot"><button type="button" class="k-btn" wire:click="restart">Cancelar</button></div>
+            </div>
+            @break
 
-            @case('admin')
-                <div class="k-center" wire:key="admin">
-                    <h1 class="k-title">{{ $kiosk->name }}</h1>
-                    <ul class="k-steps-list" style="list-style:none;padding:0;margin:0">
-                        <li>Filial aberta: <b style="width:auto;padding:0 12px">{{ $this->config['open'] ? 'sim' : 'não' }}</b></li>
-                        <li>Formas ativas: <strong>{{ implode(', ', $this->config['methods']) ?: 'nenhuma' }}</strong></li>
-                        <li>Impressão: <strong>{{ $kiosk->printer_mode }}</strong></li>
-                        <li>Versão do app: <strong>{{ $kiosk->app_version ?: '—' }}</strong></li>
-                    </ul>
-                    @if ($notice)<p class="k-sub" role="status">✓ {{ $notice }}</p>@endif
-                    <div class="k-row">
+        @case('admin')
+            <div class="k-screen k-admin" wire:key="screen-admin">
+                <header class="k-top">
+                    <div class="k-logo" style="color:#fff">Menu administrativo</div>
+                    <button type="button" class="k-btn sm" wire:click="restart">Sair</button>
+                </header>
+                <div style="padding:24px 40px;flex:1;overflow:auto">
+                    <div class="row"><span>Totem</span><span>{{ $kiosk->name }}</span></div>
+                    <div class="row"><span>Filial aberta</span><span>{{ $this->config['open'] ? 'sim' : 'não' }}</span></div>
+                    <div class="row"><span>Formas ativas</span><span>{{ implode(', ', $this->config['methods']) ?: 'nenhuma' }}</span></div>
+                    <div class="row"><span>Impressão</span><span>{{ $kiosk->printer_mode }}</span></div>
+                    <div class="row"><span>Versão do app</span><span>{{ $kiosk->app_version ?: '—' }}</span></div>
+                    @if ($notice)<p class="k-note" role="status" style="margin-top:18px">✓ {{ $notice }}</p>@endif
+                    <div class="k-row" style="margin-top:22px;justify-content:flex-start">
                         <button type="button" class="k-btn" wire:click="adminReloadMenu">Recarregar cardápio</button>
-                        <button type="button" class="k-btn primary" wire:click="restart">Sair</button>
                     </div>
                 </div>
-                @break
+            </div>
+            @break
 
-            @case('closed')
+        {{-- T1 Consumo --}}
+        @case('consumption')
+            <div class="k-screen" wire:key="screen-consumption">
+                @include('livewire.kiosk.partials.topbar')
                 <div class="k-center">
-                    <h1 class="k-title">Fora do ar no momento</h1>
-                    <p class="k-sub">Estamos fechados ou sem forma de pagamento disponível. Faça seu pedido no caixa.</p>
-                    <button type="button" class="k-btn primary" wire:click="restart">Voltar</button>
-                </div>
-                @break
-
-            {{-- T1 Consumo --}}
-            @case('consumption')
-                <div class="k-center" wire:key="consumption">
                     <h1 class="k-title">Onde você vai comer?</h1>
-                    <div class="k-choices">
-                        <button type="button" class="k-choice" wire:click="chooseConsumption('here')"><span class="ico" aria-hidden="true">🍽</span>Comer aqui</button>
-                        <button type="button" class="k-choice" wire:click="chooseConsumption('to_go')"><span class="ico" aria-hidden="true">🛍</span>Para levar</button>
+                    <div class="choice">
+                        <button type="button" class="k-btn" wire:click="chooseConsumption('here')">{{ $icon['eat'] }}Comer aqui</button>
+                        <button type="button" class="k-btn" wire:click="chooseConsumption('to_go')">{{ $icon['bag'] }}Para levar</button>
                     </div>
                 </div>
-                @break
+            </div>
+            @break
 
-            {{-- T2 Cardápio --}}
-            @case('menu')
-            @case('suggestions')
-                @php($categories = $this->categories)
-                @php($activeId = $categoryId && collect($categories)->contains('id', $categoryId) ? $categoryId : ($categories[0]['id'] ?? null))
+        {{-- T2 Cardápio · T3 folha · T4 sugestões --}}
+        @case('menu')
+        @case('suggestions')
+            @php($categories = $this->categories)
+            @php($activeId = $categoryId && collect($categories)->contains('id', $categoryId) ? $categoryId : ($categories[0]['id'] ?? null))
+            <div class="k-screen" wire:key="screen-menu">
+                @include('livewire.kiosk.partials.topbar')
+
                 @if ($categories === [])
                     <div class="k-center">
                         <h1 class="k-title">Cardápio indisponível</h1>
-                        <p class="k-sub">Faça seu pedido no caixa.</p>
+                        <p class="k-big">Faça seu pedido no caixa.</p>
                     </div>
                 @else
                     <div class="k-menu">
                         <nav class="k-rail" aria-label="Categorias">
                             @foreach ($categories as $category)
-                                <button type="button" class="k-cat" wire:key="cat-{{ $category['id'] }}" wire:click="selectCategory({{ $category['id'] }})" @if ($category['id'] === $activeId) aria-current="true" @endif>{{ $category['name'] }}</button>
+                                <button type="button" wire:key="cat-{{ $category['id'] }}" wire:click="selectCategory({{ $category['id'] }})" @if ($category['id'] === $activeId) aria-current="true" @endif>{{ $category['name'] }}</button>
                             @endforeach
                         </nav>
-                        <div class="k-grid-wrap">
-                            <div class="k-grid">
-                                @foreach (collect($categories)->firstWhere('id', $activeId)['products'] ?? [] as $product)
-                                    @php($inOrder = collect($cart)->where('product_id', $product['id'])->sum('qty'))
-                                    <button type="button" class="k-card" wire:key="prod-{{ $product['id'] }}" wire:click="openProduct({{ $product['id'] }})">
-                                        @if ($product['image_url'])
-                                            <img src="{{ $product['image_url'] }}" alt="" width="480" height="360" loading="lazy">
-                                        @else
-                                            <span class="ph" aria-hidden="true">{{ mb_strtoupper(mb_substr($product['name'], 0, 1)) }}</span>
-                                        @endif
-                                        <span class="meta">
-                                            <span class="nm">{{ $product['name'] }}</span>
-                                            <span class="pr">{{ $money($product['price']) }}</span>
-                                            @if ($inOrder > 0)<span class="inorder">{{ $inOrder }} no pedido</span>@endif
-                                        </span>
-                                    </button>
-                                @endforeach
-                            </div>
-                        </div>
+                        <main class="k-grid">
+                            @foreach (collect($categories)->firstWhere('id', $activeId)['products'] ?? [] as $product)
+                                @php($inOrder = collect($cart)->where('product_id', $product['id'])->sum('qty'))
+                                <button type="button" class="k-card" wire:key="prod-{{ $product['id'] }}" wire:click="openProduct({{ $product['id'] }})" aria-label="{{ $product['name'] }}, {{ $money($product['price']) }}{{ $inOrder > 0 ? ', '.$inOrder.' no pedido' : '' }}">
+                                    @if ($inOrder > 0)<span class="inc">{{ $inOrder }} no pedido</span>@endif
+                                    {{ $photo($product['image_url'], $product['name']) }}
+                                    <span class="nm">{{ $product['name'] }}</span>
+                                    <span class="row"><span class="k-price">{{ $money($product['price']) }}</span><span class="k-plus" aria-hidden="true">+</span></span>
+                                </button>
+                            @endforeach
+                        </main>
                     </div>
 
                     @if ($notice && $lastKey)
-                        <div class="k-snack" role="status">
-                            <span>✓ {{ $notice }}</span>
-                            <span class="acts">
-                                <button type="button" class="k-btn" wire:click="undoLast">Desfazer</button>
-                                <button type="button" class="k-btn" wire:click="checkout">Ver pedido</button>
-                            </span>
+                        <div class="k-snack" role="status" wire:key="snack-{{ $lastKey }}-{{ $this->itemCount }}" x-data="{ t: null }" x-init="t = setTimeout(() => $wire.dismissAdded(), 5000)" x-effect="$el.isConnected || clearTimeout(t)">
+                            <span class="t"><b>✓ {{ $notice }}</b></span>
+                            <button type="button" class="k-btn sm ghost" wire:click="undoLast">Desfazer</button>
+                            <button type="button" class="k-btn sm" wire:click="viewOrder">Ver pedido</button>
                         </div>
                     @endif
-                    @if ($error)<div class="k-error" role="alert" style="margin:8px 24px">{{ $error }}</div>@endif
+                    @if ($error && ! $this->sheet)<div class="k-banner err" role="alert">{{ $error }}</div>@endif
 
                     <div class="k-cartbar">
-                        <div class="sum"><span class="count" aria-hidden="true">{{ $this->itemCount }}</span> Meu pedido · {{ $money($this->total) }}</div>
-                        <button type="button" class="k-btn primary" wire:click="checkout" @disabled($cart === [])>Finalizar pedido</button>
+                        <button type="button" class="k-cartl" wire:click="viewOrder" @disabled($cart === [])><span class="badge" :class="{ bump }">{{ $this->itemCount }}</span>Meu pedido · <b>{{ $money($this->total) }}</b></button>
+                        <button type="button" class="k-btn pri" wire:click="checkout" @disabled($cart === [])>Finalizar pedido</button>
                     </div>
                 @endif
 
                 {{-- T3 Folha do produto --}}
                 @if ($sheet = $this->sheet)
-                    <div class="k-sheet-bg" wire:key="sheet-{{ $sheet['id'] }}" wire:click.self="closeSheet">
+                    @php($extra = 0.0)
+                    @php($missing = [])
+                    @foreach ($sheet['groups'] as $group)
+                        @php($picked = array_sum($selections[$group['id']] ?? []))
+                        @if (! $group['fixed'] && $group['min'] > 0 && ! $group['allow_skip'] && $picked < $group['min']) @php($missing[] = $group['name']) @endif
+                        @foreach ($group['options'] as $option)
+                            @php($extra += (float) $option['price'] * (int) ($selections[$group['id']][$option['id']] ?? 0))
+                        @endforeach
+                    @endforeach
+                    <div class="k-scrim" wire:key="sheet-{{ $sheet['id'] }}">
                         <div class="k-sheet" role="dialog" aria-modal="true" aria-label="{{ $sheet['name'] }}">
-                            <div class="head">
-                                @if ($sheet['image_url'])<img src="{{ $sheet['image_url'] }}" alt="">@endif
-                                <div style="flex:1">
-                                    <h2 style="margin:0">{{ $sheet['name'] }}</h2>
-                                    @if ($sheet['description'])<p class="k-why" style="margin:6px 0 0">{{ $sheet['description'] }}</p>@endif
-                                    <strong>{{ $money($sheet['price']) }}</strong>
+                            <div class="hd">
+                                {{ $photo($sheet['image_url'], $sheet['name']) }}
+                                <div style="flex:1;min-width:0">
+                                    <h2 class="k-title" style="font-size:44px">{{ $sheet['name'] }}</h2>
+                                    @if ($sheet['description'])<div class="k-muted" style="font-size:26px;margin:6px 0">{{ $sheet['description'] }}</div>@endif
+                                    <div class="k-price">{{ $money($sheet['price']) }}</div>
                                 </div>
-                                <button type="button" class="k-btn" wire:click="closeSheet">Voltar</button>
+                                <button type="button" class="k-btn sm ghost" style="align-self:flex-start" wire:click="closeSheet">Voltar</button>
                             </div>
-                            <div class="body">
-                                @php($missing = [])
+                            <div class="scroll">
                                 @foreach ($sheet['groups'] as $group)
-                                    @php($picked = array_sum($selections[$group['id']] ?? []))
                                     @php($required = ! $group['fixed'] && $group['min'] > 0 && ! $group['allow_skip'])
-                                    @if ($required && $picked < $group['min']) @php($missing[] = $group['name']) @endif
-                                    <section class="k-group" wire:key="grp-{{ $group['id'] }}">
+                                    <section class="k-group" wire:key="grp-{{ $group['id'] }}" role="group" aria-label="{{ $group['name'] }}">
                                         <h3>{{ $group['name'] }}
-                                            <span class="rule">
-                                                @if ($group['fixed']) · incluso
-                                                @elseif ($group['max'] === 1) · Escolha 1{{ $required ? ' · obrigatório' : ' · opcional' }}
-                                                @else · Escolha até {{ $group['max'] }}{{ $required ? ' · obrigatório' : ' · opcional' }}
+                                            <span class="tag {{ $required ? 'req' : '' }}">
+                                                @if ($group['fixed']) Incluso
+                                                @elseif ($group['max'] === 1) Escolha 1 · {{ $required ? 'obrigatório' : 'opcional' }}
+                                                @else Até {{ $group['max'] }} · {{ $required ? 'obrigatório' : 'opcional' }}
                                                 @endif
                                             </span>
                                         </h3>
@@ -198,15 +219,15 @@
                                             @foreach ($group['options'] as $option)
                                                 @php($qty = $selections[$group['id']][$option['id']] ?? 0)
                                                 @if ($group['fixed'])
-                                                    <div class="k-opt multi" wire:key="opt-{{ $option['id'] }}"><span>{{ $option['name'] }}</span></div>
+                                                    <div class="k-opt" wire:key="opt-{{ $option['id'] }}"><span>{{ $option['name'] }}</span></div>
                                                 @elseif ($group['max'] === 1)
                                                     <button type="button" class="k-opt" wire:key="opt-{{ $option['id'] }}" wire:click="adjustOption({{ $group['id'] }}, {{ $option['id'] }}, {{ $qty > 0 ? -1 : 1 }})" aria-pressed="{{ $qty > 0 ? 'true' : 'false' }}">
-                                                        <span>{{ $option['name'] }}</span><span>{{ $option['price'] > 0 ? '+ '.$money($option['price']) : '' }}</span>
+                                                        <span class="ck" aria-hidden="true">{{ $qty > 0 ? '✓' : '' }}</span>{{ $option['name'] }}@if ($option['price'] > 0) <span class="k-muted">+{{ $money($option['price']) }}</span>@endif
                                                     </button>
                                                 @else
-                                                    <div class="k-opt multi" wire:key="opt-{{ $option['id'] }}">
-                                                        <span>{{ $option['name'] }} {{ $option['price'] > 0 ? '+ '.$money($option['price']) : '' }}</span>
-                                                        <span class="k-qty">
+                                                    <div class="k-opt" wire:key="opt-{{ $option['id'] }}">
+                                                        <span>{{ $option['name'] }}@if ($option['price'] > 0) <span class="k-muted">+{{ $money($option['price']) }}</span>@endif</span>
+                                                        <span class="qty sm">
                                                             <button type="button" aria-label="Tirar {{ $option['name'] }}" wire:click="adjustOption({{ $group['id'] }}, {{ $option['id'] }}, -1)" @disabled($qty < 1)>–</button>
                                                             <output>{{ $qty }}</output>
                                                             <button type="button" aria-label="Pôr {{ $option['name'] }}" wire:click="adjustOption({{ $group['id'] }}, {{ $option['id'] }}, 1)">+</button>
@@ -217,16 +238,34 @@
                                         </div>
                                     </section>
                                 @endforeach
-                                @if ($error)<div class="k-error" role="alert">{{ $error }}</div>@endif
+                                @if ($sheet['groups'] === [])<p class="k-muted">Sem opções para este produto.</p>@endif
+                                @if ($error)<div class="k-err" role="alert">{{ $error }}</div>@endif
                             </div>
-                            <div class="foot">
-                                <span class="k-qty">
-                                    <button type="button" aria-label="Menos um" wire:click="adjustSheetQty(-1)">–</button>
-                                    <output>{{ $sheetQty }}</output>
-                                    <button type="button" aria-label="Mais um" wire:click="adjustSheetQty(1)">+</button>
-                                </span>
-                                <span style="flex:1">@if ($missing !== [])<span class="k-why" role="status">Falta escolher: {{ implode(', ', $missing) }}</span>@endif</span>
-                                <button type="button" class="k-btn primary" wire:click="confirmSheet" @disabled($missing !== [])>Adicionar ao pedido</button>
+                            <div class="ft">
+                                <div class="qty">
+                                    <button type="button" aria-label="Menos uma unidade" wire:click="adjustSheetQty(-1)">–</button>
+                                    <b aria-live="polite">{{ $sheetQty }}</b>
+                                    <button type="button" aria-label="Mais uma unidade" wire:click="adjustSheetQty(1)">+</button>
+                                </div>
+                                <div style="flex:1;text-align:center"><div class="why" role="status">{{ $missing !== [] ? 'Falta escolher: '.implode(', ', $missing) : '' }}</div></div>
+                                <button type="button" class="k-btn pri" wire:click="confirmSheet" @disabled($missing !== [])>Adicionar · {{ $money(($sheet['price'] + $extra) * $sheetQty) }}</button>
+                            </div>
+                        </div>
+                    </div>
+                @endif
+
+                {{-- Adicionado ao pedido (after_add = confirm) --}}
+                @if ($added)
+                    <div class="k-scrim" wire:key="added-{{ $lastKey }}">
+                        <div class="k-added" role="dialog" aria-modal="true" aria-label="Item adicionado">
+                            <div class="ico"><svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><path d="M14 34l14 14 24-28" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+                            <h2 class="k-title" style="font-size:48px">Adicionado ao pedido</h2>
+                            <div class="line"><b>{{ $added['qty'] }}× {{ $added['name'] }}</b>@if ($added['summary'])<div class="k-muted" style="font-size:24px">{{ $added['summary'] }}</div>@endif</div>
+                            <div class="k-muted">Seu pedido: {{ $this->itemCount }} {{ $this->itemCount === 1 ? 'item' : 'itens' }} · <b>{{ $money($this->total) }}</b></div>
+                            <div class="btns">
+                                <button type="button" class="k-btn pri" wire:click="dismissAdded">Continuar comprando</button>
+                                <button type="button" class="k-btn" wire:click="viewOrder">Ver meu pedido</button>
+                                <button type="button" class="k-btn ghost" wire:click="undoLast">Desfazer</button>
                             </div>
                         </div>
                     </div>
@@ -234,241 +273,276 @@
 
                 {{-- T4 Sugestões --}}
                 @if ($step === 'suggestions')
-                    <div class="k-sheet-bg" wire:key="suggestions">
-                        <div class="k-sheet" role="dialog" aria-modal="true" aria-label="Que tal completar seu pedido?">
-                            <div class="head"><h2 style="margin:0;flex:1">Que tal completar seu pedido?</h2></div>
-                            <div class="body">
-                                <div class="k-grid">
-                                    @foreach ($this->suggestionList as $product)
-                                        <button type="button" class="k-card" wire:key="sug-{{ $product['id'] }}" wire:click="openProduct({{ $product['id'] }})">
-                                            @if ($product['image_url'])<img src="{{ $product['image_url'] }}" alt="" loading="lazy">@else<span class="ph" aria-hidden="true">{{ mb_strtoupper(mb_substr($product['name'], 0, 1)) }}</span>@endif
-                                            <span class="meta"><span class="nm">{{ $product['name'] }}</span><span class="pr">{{ $money($product['price']) }}</span></span>
-                                        </button>
-                                    @endforeach
-                                </div>
+                    <div class="k-scrim" wire:key="suggestions">
+                        <div class="k-pop" role="dialog" aria-modal="true" aria-label="Que tal completar seu pedido?">
+                            <h2 class="k-title" style="font-size:46px">Que tal completar seu pedido?</h2>
+                            <div class="k-grid">
+                                @foreach ($this->suggestionList as $product)
+                                    <button type="button" class="k-card" wire:key="sug-{{ $product['id'] }}" wire:click="openProduct({{ $product['id'] }})" aria-label="{{ $product['has_options'] ? 'Escolher' : 'Adicionar' }} {{ $product['name'] }}, {{ $money($product['price']) }}">
+                                        {{ $photo($product['image_url'], $product['name']) }}
+                                        <span class="nm">{{ $product['name'] }}</span>
+                                        <span class="row"><span class="k-price">{{ $money($product['price']) }}</span><span class="k-add" aria-hidden="true">{{ $product['has_options'] ? 'Escolher' : 'Adicionar' }}</span></span>
+                                    </button>
+                                @endforeach
                             </div>
-                            <div class="foot"><span></span><button type="button" class="k-btn primary" wire:click="skipSuggestions">Não, obrigado</button></div>
+                            <div style="margin-top:24px"><button type="button" class="k-btn" wire:click="skipSuggestions">{{ $this->itemCount > $suggestionBaseQty ? 'Seguir para o pedido' : 'Não, obrigado' }}</button></div>
                         </div>
                     </div>
                 @endif
-                @break
+            </div>
+            @break
 
-            {{-- T5 Revisão --}}
-            @case('review')
+        {{-- T5 Revisão --}}
+        @case('review')
+            <div class="k-screen" wire:key="screen-review">
+                @include('livewire.kiosk.partials.topbar')
+                @if ($error)<div class="k-banner" role="alert">{{ $error }}</div>@endif
                 <div class="k-review">
-                    <div class="k-lines">
+                    <div class="k-list">
                         @forelse ($cart as $key => $line)
                             <div class="k-line" wire:key="line-{{ $key }}">
-                                <div class="info">
+                                {{ $photo($line['image_url'] ?? null, $line['name']) }}
+                                <div class="mid">
                                     <div class="nm">{{ $line['name'] }}</div>
                                     @if ($line['summary'])<div class="op">{{ $line['summary'] }}</div>@endif
                                 </div>
-                                <span class="k-qty">
-                                    <button type="button" aria-label="Menos um {{ $line['name'] }}" wire:click="changeQty('{{ $key }}', -1)">–</button>
+                                <div class="qty sm">
+                                    <button type="button" aria-label="Menos uma unidade de {{ $line['name'] }}" wire:click="changeQty('{{ $key }}', -1)">–</button>
                                     <output>{{ $line['qty'] }}</output>
-                                    <button type="button" aria-label="Mais um {{ $line['name'] }}" wire:click="changeQty('{{ $key }}', 1)">+</button>
-                                </span>
-                                <span class="pr">{{ $money($line['subtotal']) }}</span>
-                                <button type="button" class="k-btn" aria-label="Remover {{ $line['name'] }}" wire:click="removeLine('{{ $key }}')">Remover</button>
+                                    <button type="button" aria-label="Mais uma unidade de {{ $line['name'] }}" wire:click="changeQty('{{ $key }}', 1)">+</button>
+                                </div>
+                                <div class="k-price">{{ $money($line['subtotal']) }}</div>
+                                <button type="button" class="k-btn sm ghost" aria-label="Remover {{ $line['name'] }}" wire:click="removeLine('{{ $key }}')">Remover</button>
                             </div>
                         @empty
-                            <p class="k-sub">Seu pedido está vazio.</p>
+                            <div class="k-center"><h2 class="k-title">Seu pedido está vazio</h2></div>
                         @endforelse
+                        <button type="button" class="k-btn" style="align-self:flex-start;flex:none" wire:click="backToMenu">+ Continuar comprando</button>
                     </div>
-                    <aside class="k-summary">
-                        @if ($error)<div class="k-error" role="alert">{{ $error }}</div>@endif
-                        <div class="k-total"><span>Total</span><span>{{ $money($this->total) }}</span></div>
-                        <button type="button" class="k-btn primary" wire:click="toIdentify" @disabled($cart === [])>Seguir para seus dados</button>
-                        <button type="button" class="k-btn" wire:click="backToMenu">+ Continuar comprando</button>
+                    <aside class="k-sum">
+                        <div class="r"><span>Itens</span><span>{{ $this->itemCount }}</span></div>
+                        <div class="r tot"><span>Total</span><span>{{ $money($this->total) }}</span></div>
+                        <div class="grow"></div>
+                        <button type="button" class="k-btn pri" wire:click="toIdentify" @disabled($cart === [])>{{ ($kiosk->ask_name || $kiosk->ask_cpf) ? 'Seguir para seus dados' : 'Ir para o pagamento' }}</button>
                     </aside>
                 </div>
-                @break
+            </div>
+            @break
 
-            {{-- T6 Seus dados --}}
-            @case('identify')
-                <div class="k-center" x-data="{ active: 'name' }">
-                    <h1 class="k-title">Quer informar seus dados?</h1>
-                    <div class="k-form">
-                        @if ($kiosk->ask_name)
-                            <div class="k-field" x-data="kioskKeyboard('name', 'alpha', @js($name))" x-show="active === 'name'" x-cloak style="display:none" x-bind:style="active === 'name' ? '' : 'display:none'">
-                                <label for="k-name">Nome <small>para chamarmos você</small></label>
-                                <input id="k-name" type="text" readonly inputmode="none" autocomplete="off" spellcheck="false" placeholder="Maria…" x-model="value" aria-selected="true">
-                                <div class="k-kbd" role="group" aria-label="Teclado">
-                                    <template x-for="(row, i) in rows.alpha" :key="i">
-                                        <div class="r"><template x-for="k in row" :key="k"><button type="button" class="key" x-text="k" @click="press(k)"></button></template></div>
-                                    </template>
-                                    <div class="r">
-                                        <button type="button" class="key wide" @click="space()">espaço</button>
-                                        <button type="button" class="key" aria-label="Apagar" @click="back()">⌫</button>
-                                        @if ($kiosk->ask_cpf)<button type="button" class="key wide" @click="active = 'cpf'">CPF ›</button>@endif
-                                    </div>
-                                </div>
-                            </div>
-                        @endif
-                        @if ($kiosk->ask_cpf)
-                            <div class="k-field" x-data="kioskKeyboard('cpf', 'numeric', @js($cpf))" x-show="active === 'cpf' || {{ $kiosk->ask_name ? 'false' : 'true' }}" x-bind:style="(active === 'cpf' || {{ $kiosk->ask_name ? 'false' : 'true' }}) ? '' : 'display:none'" style="{{ $kiosk->ask_name ? 'display:none' : '' }}">
-                                <label for="k-cpf">CPF na nota <small>opcional · obrigatório para Pix</small></label>
-                                <input id="k-cpf" type="text" readonly inputmode="none" autocomplete="off" spellcheck="false" placeholder="000.000.000-00" x-model="value">
-                                <div class="k-kbd" role="group" aria-label="Teclado numérico">
-                                    <template x-for="(row, i) in rows.numeric" :key="i">
-                                        <div class="r"><template x-for="k in row" :key="k"><button type="button" class="key" x-text="k" @click="press(k)"></button></template>
-                                            <template x-if="i === 3"><button type="button" class="key" aria-label="Apagar" @click="back()">⌫</button></template></div>
-                                    </template>
-                                    @if ($kiosk->ask_name)<div class="r"><button type="button" class="key wide" @click="active = 'name'">‹ Nome</button></div>@endif
-                                </div>
-                            </div>
-                        @endif
-                        @if ($error)<div class="k-error" role="alert">{{ $error }}</div>@endif
-                        <p class="k-why">Usamos seus dados apenas neste pedido e na nota fiscal.</p>
-                    </div>
-                    <div class="k-row">
-                        <button type="button" class="k-btn" wire:click="skipIdentity">Pular</button>
-                        <button type="button" class="k-btn primary" wire:click="saveIdentity">Ir para o pagamento</button>
-                    </div>
-                </div>
-                @break
-
-            {{-- T7 Pagamento --}}
-            @case('payment')
-                @php($methods = $this->config['methods'])
-                <div class="k-center" x-data="{ card: false }">
-                    <h1 class="k-title">Como você quer pagar?</h1>
-                    <p class="k-sub"><strong>Total {{ $money($this->total) }}</strong></p>
-                    @if ($error)<div class="k-error" role="alert">{{ $error }}</div>@endif
-                    <div class="k-choices">
-                        @if (in_array('card', $methods))
-                            <button type="button" class="k-choice" @click="card = !card" x-bind:aria-expanded="card"><span class="ico" aria-hidden="true">💳</span>Cartão</button>
-                        @endif
-                        @if (in_array('pix', $methods))
-                            <button type="button" class="k-choice" wire:click="pay('pix')"><span class="ico" aria-hidden="true">▦</span>Pix</button>
-                        @endif
-                        @if (in_array('counter', $methods))
-                            <button type="button" class="k-choice" wire:click="pay('counter')"><span class="ico" aria-hidden="true">🧾</span>Pagar no caixa<small>Receba sua senha e pague no balcão</small></button>
-                        @endif
-                    </div>
-                    @if (in_array('card', $methods))
-                        <div class="k-row" x-show="card" x-cloak style="display:none" x-bind:style="card ? '' : 'display:none'">
-                            <button type="button" class="k-btn primary" wire:click="pay('card', 'credit')">Crédito à vista</button>
-                            <button type="button" class="k-btn primary" wire:click="pay('card', 'debit')">Débito</button>
+        {{-- T6 Seus dados --}}
+        @case('identify')
+            <div class="k-screen" wire:key="screen-identify" x-data="kioskForm(@js($name), @js($cpf), {{ $kiosk->ask_name ? 'true' : 'false' }}, {{ $kiosk->ask_cpf ? 'true' : 'false' }})">
+                @include('livewire.kiosk.partials.topbar')
+                <div class="k-form">
+                    <h2 class="k-title" style="font-size:46px">Quer informar seus dados?</h2>
+                    @if ($kiosk->ask_name)
+                        <div class="k-field">
+                            <label for="k-name">Nome<small>Para chamarmos você</small></label>
+                            <input id="k-name" name="name" class="k-input" :class="{ focus: focus === 'name' }" type="text" readonly inputmode="none" autocomplete="off" spellcheck="false" placeholder="Maria…" x-model="name" @click="focus = 'name'">
                         </div>
                     @endif
-                    <button type="button" class="k-btn ghost" wire:click="backToMenu">Voltar ao pedido</button>
+                    @if ($kiosk->ask_cpf)
+                        <div class="k-field">
+                            <label for="k-cpf">CPF na nota{{ $needCpf ? ' *' : '' }}<small>{{ $needCpf ? 'Obrigatório para pagar com Pix' : 'Opcional' }}</small></label>
+                            <input id="k-cpf" name="cpf" class="k-input {{ $error ? 'err' : '' }}" :class="{ focus: focus === 'cpf' }" type="text" readonly inputmode="none" autocomplete="off" spellcheck="false" placeholder="000.000.000-00" x-model="cpf" @click="focus = 'cpf'" @if ($error) aria-invalid="true" @endif>
+                        </div>
+                    @endif
+                    <div class="k-err" role="alert">{{ $error }}</div>
+                    <div class="k-muted" style="font-size:24px">Usamos seus dados só neste pedido e na nota fiscal. Nada fica salvo no totem.</div>
                 </div>
-                @break
+                <div class="k-kb" x-show="!isNum()" x-cloak role="group" aria-label="Teclado">
+                    <template x-for="(row, i) in alpha" :key="i">
+                        <div class="kr">
+                            <template x-for="k in row" :key="k"><button type="button" class="k-key" x-text="k" @click="press(k)"></button></template>
+                            <template x-if="i === 2"><button type="button" class="k-key" aria-label="Apagar" @click="back()">⌫</button></template>
+                        </div>
+                    </template>
+                    <div class="kr">
+                        <button type="button" class="k-key wide" @click="space()">espaço</button>
+                        @if ($kiosk->ask_cpf)<button type="button" class="k-key act" @click="ok()">OK</button>@endif
+                    </div>
+                </div>
+                <div class="k-kb num" x-show="isNum()" x-cloak role="group" aria-label="Teclado numérico">
+                    <template x-for="(row, i) in num" :key="i">
+                        <div class="kr"><template x-for="k in row" :key="k"><button type="button" class="k-key" x-text="k" @click="press(k)"></button></template></div>
+                    </template>
+                    <div class="kr">
+                        <button type="button" class="k-key" aria-label="Apagar" @click="back()">⌫</button>
+                        <button type="button" class="k-key" @click="press('0')">0</button>
+                        @if ($kiosk->ask_name)<button type="button" class="k-key act" @click="focus = 'name'" aria-label="Voltar ao nome">Nome</button>@else<span></span>@endif
+                    </div>
+                </div>
+                <div class="k-foot">
+                    <button type="button" class="k-btn ghost" wire:click="backToMenu">Voltar</button>
+                    <div class="k-row">
+                        @if ($skipIdentity)<button type="button" class="k-btn" wire:click="skipIdentity">Pular</button>@endif
+                        <button type="button" class="k-btn pri" wire:click="saveIdentity">Ir para o pagamento</button>
+                    </div>
+                </div>
+            </div>
+            @break
 
-            {{-- T8 Espera do cartão --}}
-            @case('card_wait')
-                <div class="k-center" wire:poll.2s="poll" wire:key="card-wait" x-data="kioskCountdown({{ (int) $kiosk->payment_wait_seconds }}, () => $wire.cardNoReply())">
+        {{-- T7 Pagamento --}}
+        @case('payment')
+            @php($methods = $this->config['methods'])
+            <div class="k-screen" wire:key="screen-payment" x-data="{ card: false }">
+                @include('livewire.kiosk.partials.topbar')
+                <div class="k-center">
+                    <h1 class="k-title">Como você quer pagar?</h1>
+                    <div class="k-tot">Total {{ $money($this->total) }}</div>
+                    @if ($error)<div class="k-note" role="alert">{{ $error }}</div>@endif
+                    @if ($methods === [])
+                        <p class="k-big">No momento o totem está sem forma de pagamento. Procure o caixa.</p>
+                    @else
+                        <div class="sub-choice" x-show="card" x-cloak>
+                            <button type="button" class="k-btn pri" wire:click="pay('card', 'credit')">Crédito à vista</button>
+                            <button type="button" class="k-btn pri" wire:click="pay('card', 'debit')">Débito</button>
+                            <button type="button" class="k-btn ghost" @click="card = false">Voltar</button>
+                        </div>
+                        <div class="k-pay" x-show="!card">
+                            @if (in_array('card', $methods))<button type="button" class="k-btn" @click="card = true">{{ $icon['card'] }}Cartão</button>@endif
+                            @if (in_array('pix', $methods))<button type="button" class="k-btn" wire:click="pay('pix')">{{ $icon['pix'] }}Pix</button>@endif
+                            @if (in_array('counter', $methods))<button type="button" class="k-btn" wire:click="pay('counter')">{{ $icon['cash'] }}Pagar no caixa</button>@endif
+                        </div>
+                    @endif
+                    <button type="button" class="k-btn ghost sm" wire:click="backToMenu">Voltar ao pedido</button>
+                </div>
+            </div>
+            @break
+
+        {{-- T8 Espera do cartão --}}
+        @case('card_wait')
+            <div class="k-screen" wire:key="screen-card-wait" wire:poll.2s="poll" x-data="kioskCountdown({{ (int) $kiosk->payment_wait_seconds }}, () => $wire.cardNoReply())">
+                @include('livewire.kiosk.partials.topbar')
+                <div class="k-center">
                     <h1 class="k-title">Siga na maquininha</h1>
-                    @if ($kiosk->terminal_hint)<p class="k-sub">Maquininha: {{ $kiosk->terminal_hint }}</p>@endif
-                    <ol class="k-steps-list" style="list-style:none;padding:0;margin:0">
-                        <li><b>1</b>Aproxime, insira ou passe o cartão</li>
-                        <li><b>2</b>Digite a senha se pedir</li>
-                        <li><b>3</b>Aguarde a confirmação</li>
-                    </ol>
-                    <div class="k-timer" x-text="label()" role="timer" aria-live="off"></div>
-                    <p class="k-sub">Valor: <strong>{{ $money($this->total) }}</strong></p>
-                    <div x-data="{ sure: false }">
+                    <div class="k-wait">
+                        <div class="posw"><div class="pos">{{ $kiosk->terminal_hint ?: 'Maquininha ao lado da tela' }}</div><span class="arrow" aria-hidden="true">➜</span></div>
+                        <div class="k-steps3">
+                            <div><span class="n">1</span>Aproxime, insira ou passe o cartão</div>
+                            <div><span class="n">2</span>Digite a senha se pedir</div>
+                            <div><span class="n">3</span>Aguarde a confirmação</div>
+                        </div>
+                    </div>
+                    <div class="k-row" style="gap:40px" x-data="{ sure: false }">
+                        @include('livewire.kiosk.partials.ring')
+                        <div class="k-tot">Valor {{ $money($this->total) }}</div>
                         <button type="button" class="k-btn" x-show="!sure" @click="sure = true">Cancelar pagamento</button>
-                        <span class="k-row" x-show="sure" x-cloak style="display:none" x-bind:style="sure ? '' : 'display:none'">
-                            <button type="button" class="k-btn primary" wire:click="cancelPayment">Sim, cancelar</button>
-                            <button type="button" class="k-btn" @click="sure = false">Continuar pagando</button>
+                        <span class="k-row" x-show="sure" x-cloak>
+                            <button type="button" class="k-btn" wire:click="cancelPayment">Sim, cancelar</button>
+                            <button type="button" class="k-btn pri" @click="sure = false">Continuar pagando</button>
                         </span>
                     </div>
                 </div>
-                @break
+            </div>
+            @break
 
-            {{-- T9 Pix --}}
-            @case('pix_wait')
-                <div class="k-center" wire:poll.2s="poll" wire:key="pix-wait" x-data="kioskCountdown({{ (int) ($pix['expires_in'] ?? $kiosk->pix_wait_seconds) }}, () => $wire.pixTimeout())">
+        {{-- T9 Pix --}}
+        @case('pix_wait')
+            <div class="k-screen" wire:key="screen-pix-wait" wire:poll.2s="poll" x-data="kioskCountdown({{ (int) ($pix['expires_in'] ?? $kiosk->pix_wait_seconds) }}, () => $wire.pixTimeout())">
+                @include('livewire.kiosk.partials.topbar')
+                <div class="k-center" style="gap:22px">
                     <h1 class="k-title">Pague com Pix</h1>
-                    <div class="k-pix">
-                        <div class="k-qr" x-data="kioskQr(@js($pix['copy_paste'] ?? null))"><canvas x-ref="canvas" role="img" aria-label="QR Code do Pix"></canvas></div>
-                        <div>
-                            <ol class="k-steps-list" style="list-style:none;padding:0;margin:0">
-                                <li><b>1</b>Abra o app do seu banco</li>
-                                <li><b>2</b>Escolha Pix</li>
-                                <li><b>3</b>Escaneie este código</li>
-                            </ol>
-                            <p class="k-sub">Valor <strong>{{ $money($this->total) }}</strong></p>
-                            <div class="k-timer" x-text="label()" role="timer" aria-live="off"></div>
+                    <div class="k-wait">
+                        <div class="qr" x-data="kioskQr(@js($pix['copy_paste'] ?? null))"><canvas x-ref="canvas" width="460" height="460" role="img" aria-label="QR Code do Pix"></canvas></div>
+                        <div class="k-steps3">
+                            <div><span class="n">1</span>Abra o app do seu banco</div>
+                            <div><span class="n">2</span>Escolha Pix</div>
+                            <div><span class="n">3</span>Escaneie este código</div>
+                            <div class="k-tot" style="margin-top:8px">{{ $money($this->total) }}</div>
                         </div>
                     </div>
-                    <div class="k-row">
-                        <button type="button" class="k-btn" wire:click="payPixInstead">Pagar de outra forma</button>
-                        <button type="button" class="k-btn" wire:click="cancelPayment">Cancelar</button>
+                    <div class="k-row" style="gap:30px">
+                        @include('livewire.kiosk.partials.ring')
+                        <button type="button" class="k-btn" wire:click="chooseAnotherMethod">Pagar de outra forma</button>
+                        <button type="button" class="k-btn ghost" wire:click="cancelPayment">Cancelar</button>
                     </div>
                 </div>
-                @break
+            </div>
+            @break
 
-            @case('pix_expired')
-                <div class="k-center" wire:poll.2s="poll" wire:key="pix-expired">
+        @case('pix_expired')
+            <div class="k-screen k-warnscr" wire:key="screen-pix-expired" wire:poll.2s="poll">
+                @include('livewire.kiosk.partials.topbar')
+                <div class="k-center">
                     <h1 class="k-title">O tempo do QR acabou</h1>
-                    <p class="k-sub">{{ $notice ?: 'Se você já pagou, o valor será devolvido automaticamente.' }}</p>
-                    @if ($error)<div class="k-error" role="alert">{{ $error }}</div>@endif
+                    <p class="k-big" style="max-width:900px">{{ $notice ?: 'Se você já pagou, o valor será devolvido automaticamente.' }}</p>
+                    @if ($error)<div class="k-note" role="alert">{{ $error }}</div>@endif
                     <div class="k-row">
-                        <button type="button" class="k-btn primary" wire:click="newQr">Gerar novo QR</button>
-                        <button type="button" class="k-btn" wire:click="payPixInstead">Pagar de outra forma</button>
+                        <button type="button" class="k-btn pri" wire:click="newQr">Gerar novo QR</button>
+                        <button type="button" class="k-btn" wire:click="chooseAnotherMethod">Pagar de outra forma</button>
                     </div>
                 </div>
-                @break
+            </div>
+            @break
 
-            {{-- T10 Recusado / falha --}}
-            @case('failed')
-                @php($methods = $this->config['methods'])
-                <div class="k-center" wire:key="failed" wire:poll.4s="poll">
+        {{-- T10 Recusado / falha --}}
+        @case('failed')
+            @php($methods = $this->config['methods'])
+            <div class="k-screen" wire:key="screen-failed" wire:poll.4s="poll">
+                @include('livewire.kiosk.partials.topbar')
+                <div class="k-center">
+                    <div class="k-failico" aria-hidden="true">!</div>
                     <h1 class="k-title">Pagamento não aprovado</h1>
-                    <div class="k-error" role="alert">{{ $error ?: 'Não foi possível concluir o pagamento.' }}</div>
+                    <p class="k-big" role="alert">{{ $error ?: 'Não foi possível concluir o pagamento.' }}</p>
                     <div class="k-row">
                         @if (in_array('card', $methods))
-                            <button type="button" class="k-btn primary" wire:click="retryCard('credit')">Tentar de novo no crédito</button>
-                            <button type="button" class="k-btn primary" wire:click="retryCard('debit')">Tentar no débito</button>
+                            <button type="button" class="k-btn pri" wire:click="retryCard('credit')">Tentar no crédito</button>
+                            <button type="button" class="k-btn pri" wire:click="retryCard('debit')">Tentar no débito</button>
                         @endif
                         @if (in_array('pix', $methods))<button type="button" class="k-btn" wire:click="payPixInstead">Pagar com Pix</button>@endif
                         @if (in_array('counter', $methods))<button type="button" class="k-btn" wire:click="switchToCounter">Pagar no caixa</button>@endif
                         <button type="button" class="k-btn ghost" wire:click="cancelPayment">Recomeçar</button>
                     </div>
                 </div>
-                @break
+            </div>
+            @break
 
-            @case('no_reply')
-                <div class="k-center" wire:key="no-reply" x-data="kioskCountdown(30, () => $wire.restart())">
+        @case('no_reply')
+            <div class="k-screen k-warnscr" wire:key="screen-no-reply" x-data="kioskCountdown(30, () => $wire.restart())">
+                @include('livewire.kiosk.partials.topbar')
+                <div class="k-center">
                     <h1 class="k-title">Não conseguimos confirmar</h1>
-                    <p class="k-sub">Procure um atendente e informe o código</p>
-                    <div class="k-code" style="font-size:calc(var(--u)*9)">T{{ $kiosk->id }}-{{ $pickupCode }}</div>
-                    <button type="button" class="k-btn primary" wire:click="restart">Entendi</button>
+                    <p class="k-big" style="max-width:900px">Procure um atendente e informe o código</p>
+                    <div class="senha" style="font-size:110px;letter-spacing:.02em">T{{ $kiosk->id }}-{{ $pickupCode }}</div>
+                    <div class="k-note">Voltando ao início em <span x-text="left"></span> s</div>
+                    <button type="button" class="k-btn pri" wire:click="restart">Entendi</button>
                 </div>
-                @break
+            </div>
+            @break
 
-            {{-- T11 Sucesso / T11b Caixa --}}
-            @case('done')
-            @case('counter_done')
-                @php($atCounter = $step === 'counter_done')
-                <div class="k-center" wire:key="{{ $step }}" x-data="kioskCountdown(20, () => $wire.restart())">
-                    <svg class="k-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
-                    <h1 class="k-title">{{ $atCounter ? 'Pague no caixa' : ($kiosk->success_message ?: 'Pedido confirmado!') }}</h1>
-                    <p class="k-sub" style="{{ $atCounter ? '' : 'color:inherit' }}">Sua senha</p>
-                    <div class="k-code" aria-label="Senha {{ $pickupCode }}">{{ $pickupCode }}</div>
-                    <p class="k-sub" style="{{ $atCounter ? '' : 'color:inherit' }}">
-                        @if ($atCounter)
-                            Informe a senha {{ $pickupCode }} ao atendente para pagar. Seu pedido só será preparado depois do pagamento.
-                        @else
-                            {{ $consumption === 'to_go' ? 'Para levar' : 'Comer aqui' }} · Anote sua senha e retire no balcão quando chamarmos.
-                        @endif
-                    </p>
-                    <button type="button" class="k-btn primary" wire:click="restart">Novo pedido</button>
-                    <p class="k-why" style="color:inherit">Voltando ao início em <span x-text="left"></span> s</p>
+        {{-- T11 Sucesso / T11b Caixa --}}
+        @case('done')
+        @case('counter_done')
+            @php($atCounter = $step === 'counter_done')
+            <div class="k-screen k-ok" wire:key="screen-{{ $step }}" x-data="kioskCountdown(20, () => $wire.restart())">
+                <div class="check"><svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><path d="M14 34l14 14 24-28" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+                <h1 class="k-title" style="font-size:{{ $atCounter ? '52' : '60' }}px">{{ $atCounter ? 'Pague no caixa' : ($kiosk->success_message ?: 'Pedido confirmado!') }}</h1>
+                <div style="font-size:30px;margin-bottom:-6px">SUA SENHA</div>
+                <div class="senha" aria-label="Senha {{ $pickupCode }}">{{ $pickupCode }}</div>
+                <div style="font-size:32px;max-width:1100px">
+                    {{ $consumption === 'to_go' ? 'Para levar' : 'Comer aqui' }} ·
+                    @if ($atCounter)
+                        Informe a senha ao atendente para pagar. Seu pedido só será preparado depois do pagamento.
+                    @else
+                        Retire no balcão quando chamarmos.
+                    @endif
                 </div>
-                @break
-        @endswitch
-    </main>
+                @unless ($atCounter)<div class="k-note" role="status">Anote sua senha ou tire uma foto da tela</div>@endunless
+                <div class="k-row" style="gap:24px">
+                    <button type="button" class="k-btn" wire:click="restart">Novo pedido</button>
+                    <div class="k-note">Voltando ao início em <span x-text="left"></span> s</div>
+                </div>
+            </div>
+            @break
+    @endswitch
 
     {{-- T12 Aviso de inatividade (alerta visual; o som fica por conta do aparelho) --}}
-    <div class="k-idle" x-show="warning" x-cloak style="display:none" x-bind:style="warning ? '' : 'display:none'" role="alertdialog" aria-label="Ainda está aí?">
+    <div class="k-idle" x-show="warning" x-cloak role="alertdialog" aria-label="Ainda está aí?">
         <div class="box">
             <h2 class="k-title">Ainda está aí?</h2>
-            <p class="k-sub">Vamos reiniciar em <strong x-text="remaining()"></strong> s para proteger seus dados.</p>
-            <button type="button" class="k-btn primary" @click="keepGoing()">Continuar pedido</button>
+            <b class="n2" x-text="remaining()" aria-live="off"></b>
+            <button type="button" class="k-btn pri" @click="keepGoing()">Continuar pedido</button>
         </div>
     </div>
 </div>

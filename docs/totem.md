@@ -28,6 +28,17 @@ Fluxo da tela: atração → consumo (aqui/levar) → cardápio → sugestões �
 | Totem instalável (PWA) | `PwaController` (`/totem/manifest.webmanifest`, `/totem/sw.js`, `/totem/offline`), views `kiosk/sw.blade.php` e `kiosk/offline.blade.php`, tags no `layouts/kiosk` e em `kiosk/pair` |
 | Painel de senhas (TV) | `app/Services/Kiosk/QueueBoard.php`, `QueueBoardController`, view `kiosk/queue-board.blade.php`, rotas `/totem/painel/{token}` e `/totem/painel/{token}/dados`, coluna `branches.queue_display_token` |
 
+## Layout da tela do cliente
+
+Redesenhado a partir do protótipo clicável (`docs/plano-totem-autoatendimento.md` §17 e §18). CSS em pixels lógicos (`resources/css/kiosk.css`), Nunito Sans 600/700 (a fonte do sistema), cores da empresa via `KioskTheme` (`--k-*`). A tela é a `KioskApp` com as partes `livewire/kiosk/partials/` (barra superior e anel de tempo).
+
+- **Formato** por classes no `<html>` (`kioskFormat()` em `kiosk.js`, com script no `<head>` para a primeira pintura): `k-portrait`, `k-xl` (lado maior >= 1700 px), `k-tall` (retrato >= 1700 px), `k-compact` (largura lógica < 1400 px: etapas viram "Passo 3 de 5"), `k-short` (altura lógica < 790 px) e `k-narrow` (< 700 px). A escala da interface (`ui_scale`) divide a resolução lógica.
+- **Configuração por totem** (painel, "Aparência do totem"): `menu_layout` (coluna ou abas), `columns` (automático ou 2 a 5), `corner_style`, `ui_scale`, `after_add` (diálogo "Adicionado ao pedido" ou faixa com Desfazer) e `low_mode` (retrato alto: conteúdo na metade de baixo).
+- **Fluxo ao adicionar**: produto com opções + `after_add=confirm` abre o diálogo (Continuar comprando, Ver meu pedido, Desfazer); produto sem opções, sugestão ou `snack` mostram a faixa de 5 s. "Meu pedido" abre a revisão direto; "Finalizar pedido" passa pelas sugestões (uma vez).
+- **Seus dados**: um teclado só, escrevendo no campo em foco (nome em letras, CPF em números com máscara). Pix sem CPF volta aqui com CPF obrigatório e sem "Pular" (`needCpf`, validado também no servidor).
+- **Limites conhecidos**: escala 1,4x em painel de 10" (914x571 lógicos) é só para telas de 15" ou mais: pagamento e espera rolam. Contraste de marca ruim é corrigido pelo `KioskTheme` (texto e borda), não pela cor da empresa.
+- **Testes**: `tests/Feature/Kiosk/KioskLayoutTest.php` (regras e tema) e `tests/Browser/kiosk/e2e.js` (fluxo real em 4 formatos; semear de novo a cada execução, o código de pareamento é de uso único).
+
 ## Implantação de um totem
 
 1. Super Admin ativa **Módulo Totem** na empresa (e, se precisar de mais que 3 totens, ajusta o limite). Cartão ainda exige o módulo PDV.

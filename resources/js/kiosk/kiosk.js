@@ -6,6 +6,27 @@ window.QRCode = QRCode;
  * Totem: relógio de inatividade, contagem regressiva, QR do Pix e teclado virtual.
  * Nada aqui decide dinheiro: só interface. Sem hover, sem animação essencial.
  */
+/**
+ * Formato da tela em classes no <html> (o Livewire nunca mexe nele): retrato, grande (lado maior >= 1700),
+ * alto (retrato >= 1700, onde o modo baixo vale) e compacto (largura lógica < 1200, etapas viram "Passo X de 5").
+ * Medidas lógicas = pixels da tela / escala da interface (--k-scale).
+ */
+window.kioskFormat = () => {
+    const el = document.querySelector('.kiosk');
+    const scale = el ? (parseFloat(getComputedStyle(el).getPropertyValue('--k-scale')) || 1) : 1;
+    const w = window.innerWidth / scale;
+    const h = window.innerHeight / scale;
+    const root = document.documentElement.classList;
+    root.toggle('k-portrait', h > w);
+    root.toggle('k-xl', Math.max(w, h) >= 1700);
+    root.toggle('k-tall', h > w && h >= 1700);
+    root.toggle('k-compact', w < 1400);
+    root.toggle('k-short', h < 790 && w >= h);
+    root.toggle('k-narrow', w < 700);
+};
+window.addEventListener('resize', () => window.kioskFormat());
+window.addEventListener('orientationchange', () => window.kioskFormat());
+
 const registerKiosk = () => {
     // Passos em que a inatividade zera a sessão (espera de cartão/Pix tem relógio próprio).
     const IDLE_STEPS = ['consumption', 'menu', 'suggestions', 'review', 'identify', 'payment', 'failed', 'pix_expired', 'admin_pin', 'admin'];
@@ -14,8 +35,13 @@ const registerKiosk = () => {
         idle: 0,
         warning: false,
         timer: null,
+        bump: false,
 
         init() {
+            window.kioskFormat();
+            // Selo do carrinho "pula" quando um item entra (confirmação visual além do texto).
+            window.addEventListener('kiosk-added', () => { this.bump = false; this.$nextTick(() => { this.bump = true; setTimeout(() => { this.bump = false; }, 350); }); });
+
             // Heartbeat a cada 60 s: o painel mostra online/offline e o alerta de totem sem sinal depende dele.
             const beat = () => fetch('/totem/api/heartbeat', {
                 method: 'POST',
@@ -51,7 +77,11 @@ const registerKiosk = () => {
 
     window.Alpine.data('kioskCountdown', (seconds, onEnd) => ({
         left: seconds,
+        total: seconds,
         timer: null,
+
+        // Anel: circunferência do círculo de raio 70 (a tela desenha o resto).
+        offset() { return 2 * Math.PI * 70 * (1 - this.left / Math.max(1, this.total)); },
 
         init() {
             this.timer = setInterval(() => {
@@ -72,9 +102,61 @@ const registerKiosk = () => {
     window.Alpine.data('kioskQr', (text) => ({
         init() {
             if (text) {
-                window.QRCode.toCanvas(this.$refs.canvas, text, { width: 460, margin: 2, errorCorrectionLevel: 'M' });
+                window.QRCode.toCanvas(this.$refs.canvas, text, { width: 460, margin: 1, errorCorrectionLevel: 'M' });
             }
         },
+    }));
+
+    // Tela "Seus dados": um teclado só, que escreve no campo em foco (nome em letras, CPF em números).
+    window.Alpine.data('kioskForm', (initialName = '', initialCpf = '', hasName = true, hasCpf = true) => ({
+        focus: hasName ? 'name' : 'cpf',
+        name: initialName,
+        cpf: initialCpf,
+        hasName,
+        hasCpf,
+        alpha: [['Q','W','E','R','T','Y','U','I','O','P'], ['A','S','D','F','G','H','J','K','L'], ['Z','X','C','V','B','N','M']],
+        num: [['1','2','3'], ['4','5','6'], ['7','8','9']],
+
+        maskCpf(raw) {
+            const d = raw.replace(/\D/g, '').slice(0, 11);
+            let out = d.slice(0, 3);
+            if (d.length > 3) out += '.' + d.slice(3, 6);
+            if (d.length > 6) out += '.' + d.slice(6, 9);
+            if (d.length > 9) out += '-' + d.slice(9, 11);
+            return out;
+        },
+
+        isNum() { return this.focus === 'cpf'; },
+
+        press(key) {
+            if (this.focus === 'name') {
+                if (this.name.length >= 30) return;
+                // Primeira letra de cada palavra em maiúscula, o resto minúsculo.
+                const prev = this.name.slice(-1);
+                this.name += (this.name === '' || prev === ' ') ? key.toUpperCase() : key.toLowerCase();
+                this.$wire.$set('name', this.name, false);
+            } else if (/\d/.test(key)) {
+                const raw = this.cpf.replace(/\D/g, '');
+                if (raw.length >= 11) return;
+                this.cpf = this.maskCpf(raw + key);
+                this.$wire.$set('cpf', this.cpf, false);
+            }
+        },
+
+        space() { if (this.focus === 'name' && this.name !== '' && !this.name.endsWith(' ')) { this.name += ' '; this.$wire.$set('name', this.name, false); } },
+
+        back() {
+            if (this.focus === 'name') {
+                this.name = this.name.slice(0, -1);
+                this.$wire.$set('name', this.name, false);
+            } else {
+                this.cpf = this.maskCpf(this.cpf.replace(/\D/g, '').slice(0, -1));
+                this.$wire.$set('cpf', this.cpf, false);
+            }
+        },
+
+        // OK: do nome vai ao CPF; no último campo não faz nada (o botão do rodapé segue).
+        ok() { if (this.focus === 'name' && this.hasCpf) this.focus = 'cpf'; },
     }));
 
     // Teclado virtual: modos numeric/alpha, máscara de CPF; o Android nunca abre o teclado do sistema.
