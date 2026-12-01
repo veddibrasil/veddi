@@ -52,7 +52,7 @@
                     <li><strong>Abra o app instalado</strong> (ícone "Totem") e, aqui, clique em <em>Gerar código de pareamento</em> no totem desejado.</li>
                     <li><strong>Digite o código no app.</strong> Ele vale {{ config('kiosk.pairing.ttl_minutes') }} minutos, serve uma vez e liga o aparelho a este totem e a esta filial. Pareie sempre dentro do app instalado.</li>
                     <li>
-                        <strong>Trave o aparelho no totem.</strong> O app já exige tela cheia e só libera com o PIN (toque longo de 3 s no logo da tela inicial, depois "Liberar o aparelho"). Para impedir também o Home e os atalhos do sistema, ligue o bloqueio do próprio aparelho:
+                        <strong>Trave o aparelho no totem.</strong> O app só funciona instalado (no navegador a tela fica coberta pedindo a instalação) e só libera com o PIN (toque longo de 3 s no logo da tela inicial, depois "Liberar o aparelho"). Para impedir também o Home e os atalhos do sistema, ligue o bloqueio do próprio aparelho:
                         <ul class="mt-1 list-disc space-y-1 pl-5">
                             <li><strong>Android:</strong> Configurações › Segurança › "Fixação de app" (ou "Fixar tela") ligada e "Pedir PIN antes de liberar". Abra o totem, toque em Recentes e em "Fixar". Para soltar, o Android pede o PIN do aparelho.</li>
                             <li><strong>Windows:</strong> Configurações › Contas › "Acesso atribuído" (quiosque de um app) com o Edge em tela cheia apontando para o endereço do totem. A combinação de saída é definida no Windows.</li>
@@ -112,9 +112,9 @@
                         @elseif (! $kiosk->isOnline() || $kiosk->last_fullscreen === null)
                             Ligado
                         @elseif ($kiosk->last_fullscreen || $kiosk->last_display_mode === 'standalone')
-                            Ligado · {{ $kiosk->last_display_mode === 'standalone' ? 'app instalado' : 'tela cheia' }}
+                            Ligado · {{ config('kiosk.require_install') ? 'app instalado' : ($kiosk->last_display_mode === 'standalone' ? 'app instalado' : 'tela cheia') }}
                         @else
-                            <span class="font-medium text-amber-700 dark:text-amber-400">Ligado · fora da tela cheia</span>
+                            <span class="font-medium text-amber-700 dark:text-amber-400">Ligado · {{ config('kiosk.require_install') ? 'app não instalado (tela coberta)' : 'fora da tela cheia' }}</span>
                         @endif
                     </dd>
                     @if ($kiosk->app_version)<dt class="text-neutral-500">Versão</dt><dd>{{ $kiosk->app_version }}</dd>@endif
@@ -240,9 +240,9 @@
                             Ligada, mas esta filial não tem configuração fiscal ativa: nenhuma nota será emitida até configurar em Fiscal.
                         @endif
                     </p>
-                    <flux:checkbox wire:model.live="lockScreen" label="Bloquear o aparelho (tela cheia obrigatória; só sai com o PIN)" />
+                    <flux:checkbox wire:model.live="lockScreen" label="Bloquear o aparelho (app instalado obrigatório; só sai com o PIN)" />
                     <p class="text-xs text-neutral-600 dark:text-neutral-400">
-                        O app cobre a tela se sair da tela cheia, trava atalhos e o botão voltar. O Home do Android e a tecla Windows só o sistema bloqueia: use "Fixar app" com PIN no Android, "Acesso atribuído" no Windows ou "Acesso Guiado" no iPad (passo a passo em Instalação).
+                        No navegador o totem fica coberto até o app ser instalado; instalado, abre em tela cheia, trava atalhos e o botão voltar. O Home do Android e a tecla Windows só o sistema bloqueia: use "Fixar app" com PIN no Android, "Acesso atribuído" no Windows ou "Acesso Guiado" no iPad (passo a passo em Instalação).
                     </p>
                 </fieldset>
 

@@ -30,6 +30,20 @@
             if (w < 780) c.add('k-slim');
         })();
     </script>
+    {{-- O convite de instalação do navegador chega cedo (antes do Alpine): guardar para a tela de "Instale o app". --}}
+    <script>
+        window.kioskInstall = { prompt: null, done: false };
+        window.addEventListener('beforeinstallprompt', function (e) {
+            e.preventDefault();
+            window.kioskInstall.prompt = e;
+            window.dispatchEvent(new Event('kiosk-install-ready'));
+        });
+        window.addEventListener('appinstalled', function () {
+            window.kioskInstall.prompt = null;
+            window.kioskInstall.done = true;
+            window.dispatchEvent(new Event('kiosk-install-done'));
+        });
+    </script>
     @vite(['resources/css/kiosk.css', 'resources/js/kiosk/kiosk.js'])
     @livewireStyles
 </head>

@@ -12,29 +12,53 @@ const artisan = (code) => { const f = `${SC}/t-${Date.now()}.php`; fs.writeFileS
   const browser = await chromium.launch({ headless: true });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   await ctx.routeWebSocket(/:5174/, () => {});
+  await ctx.addInitScript(() => {
+    window.__displayMode = 'browser';
+    const real = window.matchMedia.bind(window);
+    window.matchMedia = (q) => {
+      const m = /\(display-mode:\s*([\w-]+)\)/.exec(q);
+      return m ? { matches: m[1] === window.__displayMode, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} } : real(q);
+    };
+  });
   const page = await ctx.newPage();
   const beats = []; page.on('request', r => { if (r.url().includes('/api/heartbeat')) beats.push(JSON.parse(r.postData() || '{}')); });
-  await page.goto(`${URL}/totem/parear`); await page.fill('#code', code); await page.click('button[type=submit]');
+  await page.goto(`${URL}/totem/parear`);
+  // Se o Chromium oferecer a instalação, o pareamento fica escondido (instalação obrigatória): preenche e envia direto.
+  await page.fill('#code', code, { force: true }); await page.evaluate(() => document.querySelector('form').submit());
   await page.waitForFunction(() => window.Alpine && document.querySelector('.kiosk')?._x_dataStack);
   const lock = page.locator('.k-lock');
-  const fs_ = () => page.evaluate(() => !!document.fullscreenElement);
 
-  // 1) fora da tela cheia: camada cobre o totem
+  // O servidor roda com a instalação obrigatória (padrão). O CDP não emula display-mode: o app instalado é simulado
+  // trocando a resposta de matchMedia('(display-mode: ...)') na página.
+  const displayMode = (v) => page.evaluate((mode) => { window.__displayMode = mode; }, v);
+  await displayMode('browser');
+
+  // 1) no navegador: camada pede a instalação e não oferece tela cheia como saída
   await lock.waitFor({ state: 'visible', timeout: 6000 });
-  ok('1. camada de bloqueio aparece fora da tela cheia', await page.getByText('Toque para continuar').isVisible());
+  ok('1. no navegador a camada pede a instalação do app', await page.getByText('Instale o app do totem').isVisible());
+  ok('1. sem botão "Continuar" em tela cheia', (await page.getByRole('button', { name: 'Continuar', exact: true }).count()) === 0);
+  ok('1. instrução manual aparece sem o convite do navegador', await page.getByText('Instalar app').first().isVisible());
 
-  // 2) tocar entra em tela cheia e libera a tela
-  await page.getByRole('button', { name: 'Continuar', exact: true }).click();
-  await page.waitForTimeout(500);
-  ok('2. entrou em tela cheia', await fs_());
-  ok('2. camada some em tela cheia', !(await lock.isVisible()));
+  // 2) o convite do navegador vira o botão "Instalar o totem"; aceitar mostra a orientação de abrir o app
+  await page.evaluate(() => {
+    const e = new Event('beforeinstallprompt'); e.prompt = async () => {}; e.userChoice = Promise.resolve({ outcome: 'accepted' });
+    window.dispatchEvent(e);
+  });
+  const installBtn = page.getByRole('button', { name: 'Instalar o totem' });
+  await installBtn.waitFor({ timeout: 4000 });
+  await installBtn.click();
+  await page.getByText('App instalado.').waitFor({ timeout: 4000 });
+  ok('2. botão Instalar chama o convite e orienta abrir o app', true);
 
-  // 3) sair da tela cheia (Esc/gesto) traz a camada de volta
-  await page.evaluate(() => document.exitFullscreen());
-  await lock.waitFor({ state: 'visible', timeout: 4000 });
-  ok('3. sair da tela cheia trava de novo', true);
-  await page.getByRole('button', { name: 'Continuar', exact: true }).click();
-  await page.waitForTimeout(400);
+  // 3) rodando como app instalado a camada some; voltar ao navegador traz a camada de novo
+  await displayMode('standalone');
+  await lock.waitFor({ state: 'hidden', timeout: 5000 });
+  ok('3. app instalado: camada some', !(await lock.isVisible()));
+  await displayMode('browser');
+  await lock.waitFor({ state: 'visible', timeout: 5000 });
+  ok('3. fora do app instalado trava de novo', true);
+  await displayMode('standalone');
+  await lock.waitFor({ state: 'hidden', timeout: 5000 });
 
   // 4) botão voltar não sai da tela
   const before = page.url();
@@ -52,8 +76,8 @@ const artisan = (code) => { const f = `${SC}/t-${Date.now()}.php`; fs.writeFileS
   ok('6. heartbeat leva display_mode', beats.some(b => ['fullscreen', 'browser', 'standalone'].includes(b.display_mode)), JSON.stringify(beats.slice(-2)));
 
   // 7) técnico: sai da tela cheia, camada volta; toque longo em Manutenção abre o PIN
-  await page.evaluate(() => document.exitFullscreen());
-  await lock.waitFor({ state: 'visible', timeout: 4000 });
+  await displayMode('browser');
+  await lock.waitFor({ state: 'visible', timeout: 5000 });
   const maint = page.getByRole('button', { name: /Manutenção/ });
   const mb = await maint.boundingBox();
   await page.mouse.move(mb.x + mb.width / 2, mb.y + mb.height / 2); await page.mouse.down(); await page.waitForTimeout(3300); await page.mouse.up();
@@ -74,7 +98,7 @@ const artisan = (code) => { const f = `${SC}/t-${Date.now()}.php`; fs.writeFileS
   // 9) liberar o aparelho: sem camada e sem tela cheia; sair do menu trava de novo
   await page.getByRole('button', { name: /Liberar o aparelho/ }).click();
   await page.waitForTimeout(800);
-  ok('9. liberado: sem tela cheia e sem camada', !(await fs_()) && !(await lock.isVisible()));
+  ok('9. liberado: sem camada, mesmo fora do app instalado', !(await lock.isVisible()));
   ok('9. menu diz "liberado para manutenção"', await page.getByText('liberado para manutenção').isVisible());
   await page.getByRole('button', { name: 'Sair', exact: true }).click();
   await lock.waitFor({ state: 'visible', timeout: 6000 });

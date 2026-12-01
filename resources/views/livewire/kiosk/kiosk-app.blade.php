@@ -43,7 +43,7 @@
 
 <div class="kiosk {{ $kiosk->menu_layout === 'tabs' ? 'tabs' : '' }} {{ $kiosk->low_mode ? 'low' : '' }}"
      style="{{ $vars }}"
-     x-data="kioskShell({{ max(30, (int) $kiosk->idle_reset_seconds) }}, {{ $kiosk->lock_screen ? 'true' : 'false' }})"
+     x-data="kioskShell({{ max(30, (int) $kiosk->idle_reset_seconds) }}, {{ $kiosk->lock_screen ? 'true' : 'false' }}, {{ config('kiosk.require_install') ? 'true' : 'false' }})"
      data-step="{{ $step }}">
 
     <div class="k-lowtop" aria-hidden="true"><span>Modo acessível<br>Tudo o que você toca fica ao alcance da mão</span></div>
@@ -553,9 +553,27 @@
         <div class="k-lock" x-show="lockNeeded && !adminStep()" x-cloak role="alertdialog" aria-modal="true" aria-label="Totem bloqueado">
             <div class="box">
                 <div class="ico" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="28" width="36" height="28" rx="6"/><path d="M22 28v-8a10 10 0 0 1 20 0v8"/></svg></div>
-                <h2 class="k-title">Toque para continuar</h2>
-                <p class="k-muted">Este totem funciona em tela cheia.</p>
-                <button type="button" class="k-btn pri" @click="enterFullscreen()">Continuar</button>
+                @if (config('kiosk.require_install'))
+                    {{-- Instalação obrigatória: o totem só roda no app instalado, que abre em tela cheia e só sai com o PIN. --}}
+                    <h2 class="k-title">Instale o app do totem</h2>
+                    <p class="k-muted">Este totem só funciona no app instalado: ele abre em tela cheia e só sai com a senha.</p>
+                    <template x-if="justInstalled">
+                        <p class="k-muted"><b>App instalado.</b> Feche esta aba e abra o app <b>Totem</b> pela tela inicial do aparelho.</p>
+                    </template>
+                    <template x-if="!justInstalled && canInstall">
+                        <button type="button" class="k-btn pri" @click="installApp()">Instalar o totem</button>
+                    </template>
+                    <template x-if="!justInstalled && !canInstall && ios">
+                        <p class="k-muted">Toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>. Abra o app <b>Totem</b> que aparecer.</p>
+                    </template>
+                    <template x-if="!justInstalled && !canInstall && !ios">
+                        <p class="k-muted">Abra o menu do navegador (<b>⋮</b>) e toque em <b>Instalar app</b>. Se o app já está instalado, abra o <b>Totem</b> pela tela inicial.</p>
+                    </template>
+                @else
+                    <h2 class="k-title">Toque para continuar</h2>
+                    <p class="k-muted">Este totem funciona em tela cheia.</p>
+                    <button type="button" class="k-btn pri" @click="enterFullscreen()">Continuar</button>
+                @endif
             </div>
             {{-- Técnico: toque longo (3 s) abre o PIN, mesmo se a tela cheia não voltar. --}}
             <button type="button" class="k-maint" x-show="!['card_wait', 'pix_wait', 'pix_expired', 'failed', 'no_reply'].includes($wire.step)" x-data="kioskLongPress()" @pointerdown="down()" @pointerup="up()" @pointerleave="up()" @pointercancel="up()" aria-label="Manutenção: segure por 3 segundos">Manutenção</button>

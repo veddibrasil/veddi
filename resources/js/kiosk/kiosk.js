@@ -38,7 +38,7 @@ const registerKiosk = () => {
     const LOCKED_KEYS = ['Escape', 'F11', 'F5', 'F12', 'KeyW', 'KeyT', 'KeyN', 'KeyR', 'KeyL', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight'];
     const MAINTENANCE_MS = 10 * 60 * 1000;
 
-    window.Alpine.data('kioskShell', (idleSeconds = 60, lockEnabled = false) => ({
+    window.Alpine.data('kioskShell', (idleSeconds = 60, lockEnabled = false, requireInstall = false) => ({
         idle: 0,
         warning: false,
         timer: null,
@@ -49,6 +49,11 @@ const registerKiosk = () => {
         // teclas e "voltar" travados e saída só pelo PIN do totem (menu administrativo).
         lockOn: lockEnabled,
         lockNeeded: false,
+        // App instalado obrigatório: no navegador a tela fica coberta pedindo a instalação (não basta tela cheia).
+        needInstall: lockEnabled && requireInstall,
+        canInstall: !!(window.kioskInstall && window.kioskInstall.prompt),
+        justInstalled: !!(window.kioskInstall && window.kioskInstall.done),
+        ios: /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
         maintenance: false,
         mode: 'browser',
         maintenanceTimer: null,
@@ -56,9 +61,29 @@ const registerKiosk = () => {
 
         displayMode() {
             const media = (query) => !!(window.matchMedia && window.matchMedia(query).matches);
-            if (document.fullscreenElement || document.webkitFullscreenElement || media('(display-mode: fullscreen)')) return 'fullscreen';
-            if (media('(display-mode: standalone)') || navigator.standalone === true) return 'standalone';
+            // Com instalação obrigatória, tela cheia de aba continua sendo "browser" (o painel mostra a verdade).
+            const tabFullscreen = !this.needInstall && (document.fullscreenElement || document.webkitFullscreenElement);
+            if (tabFullscreen || media('(display-mode: fullscreen)')) return 'fullscreen';
+            if (media('(display-mode: standalone)') || media('(display-mode: minimal-ui)') || navigator.standalone === true) return 'standalone';
             return 'browser';
+        },
+
+        // Rodando como app instalado (manifest fullscreen/standalone), não numa aba: tela cheia de aba não conta.
+        isInstalled() {
+            const media = (query) => !!(window.matchMedia && window.matchMedia(query).matches);
+            return media('(display-mode: fullscreen)') || media('(display-mode: standalone)') || media('(display-mode: minimal-ui)') || navigator.standalone === true;
+        },
+
+        async installApp() {
+            const ev = window.kioskInstall && window.kioskInstall.prompt;
+            if (!ev) return;
+            try {
+                await ev.prompt();
+                const choice = await ev.userChoice;
+                if (choice && choice.outcome === 'accepted') this.justInstalled = true;
+            } catch (e) { /* o navegador recusou: as instruções manuais continuam na tela */ }
+            window.kioskInstall.prompt = null;
+            this.canInstall = false;
         },
 
         canFullscreen() {
@@ -69,7 +94,10 @@ const registerKiosk = () => {
         // Tela cheia (ou app instalado) = tudo certo. Só trava o cliente quando o aparelho sabe entrar em tela cheia.
         checkLock() {
             this.mode = this.displayMode();
-            this.lockNeeded = this.lockOn && !this.maintenance && this.mode === 'browser' && this.canFullscreen();
+            this.canInstall = !!(window.kioskInstall && window.kioskInstall.prompt);
+            this.lockNeeded = this.lockOn && !this.maintenance && (this.needInstall
+                ? !this.isInstalled()
+                : this.mode === 'browser' && this.canFullscreen());
 
             if (this.lockOn && !this.maintenance && document.fullscreenElement && navigator.keyboard && navigator.keyboard.lock) {
                 navigator.keyboard.lock(LOCKED_KEYS).catch(() => {});
@@ -130,6 +158,8 @@ const registerKiosk = () => {
             });
 
             window.addEventListener('kiosk-maintenance', () => this.startMaintenance());
+            window.addEventListener('kiosk-install-ready', () => this.checkLock());
+            window.addEventListener('kiosk-install-done', () => { this.justInstalled = true; this.checkLock(); });
             ['fullscreenchange', 'webkitfullscreenchange', 'visibilitychange', 'resize'].forEach((name) => {
                 (name === 'visibilitychange' ? document : window).addEventListener(name, () => { this.checkLock(); this.keepAwake(); });
             });

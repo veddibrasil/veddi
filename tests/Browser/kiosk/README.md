@@ -1,6 +1,6 @@
 # E2E do totem (Playwright)
 
-`lock.js` cobre o bloqueio do aparelho: camada de tela cheia, "voltar" e atalhos travados, PIN para liberar a manutenção e bloqueio desligado. O seed deixa `lock_screen` desligado para o `e2e.js` não passar pela camada.
+`lock.js` cobre o bloqueio do aparelho: camada de instalação obrigatória (app instalado simulado pelo `display-mode` do CDP), "voltar" e atalhos travados, PIN para liberar a manutenção e bloqueio desligado. O seed deixa `lock_screen` desligado para o `e2e.js` não passar pela camada.
 
 Fluxo completo no navegador (`e2e.js`): pareamento, cardápio com opção obrigatória, pagar no caixa, cartão (aprovado e recusado por webhook), Pix com CPF, menu administrativo com PIN, auditor de alvos de toque (>= 64 px) em 4 formatos de tela e o painel do lojista (fila do caixa, recebimento, liberação para a cozinha).
 

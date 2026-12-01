@@ -254,13 +254,27 @@ test('bloqueio do aparelho: PIN abre de qualquer passo seguro, nunca com dinheir
     kioskScreen($ctx)->call('openAdmin')->set('pin', '123456')->call('verifyPin')->call('adminSuspendLock')->assertForbidden();
 });
 
-test('bloqueio do aparelho: a tela leva a camada de tela cheia só quando o bloqueio está ligado', function () {
+test('bloqueio do aparelho: a tela leva a camada de instalação obrigatória só quando o bloqueio está ligado', function () {
     $ctx = kioskWithCard();
 
-    kioskScreen($ctx)->assertSee('Toque para continuar')->assertSee('Manutenção');
+    kioskScreen($ctx)->assertSee('Instale o app do totem')->assertSee('só sai com a senha')->assertSee('Manutenção')->assertDontSee('Toque para continuar');
 
     $ctx['kiosk']->update(['lock_screen' => false]);
-    kioskScreen($ctx)->assertDontSee('Toque para continuar');
+    kioskScreen($ctx)->assertDontSee('Instale o app do totem')->assertDontSee('Toque para continuar');
+});
+
+test('bloqueio do aparelho: com KIOSK_REQUIRE_INSTALL desligado volta a camada de tela cheia', function () {
+    config(['kiosk.require_install' => false]);
+    $ctx = kioskWithCard();
+
+    kioskScreen($ctx)->assertSee('Toque para continuar')->assertDontSee('Instale o app do totem');
+});
+
+test('pareamento: com instalação obrigatória a página esconde o pareamento até instalar; desligada, não', function () {
+    $this->get(route('kiosk.pair'))->assertOk()->assertSee('Instale o app antes de parear')->assertSee('pair-fields', false);
+
+    config(['kiosk.require_install' => false]);
+    $this->get(route('kiosk.pair'))->assertOk()->assertDontSee('Instale o app antes de parear');
 });
 
 test('nota fiscal desligada no totem: o pedido nasce sem nota automática (como desmarcar no PDV); ligada segue a regra da filial', function () {

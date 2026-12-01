@@ -56,13 +56,14 @@ Como o "Emitir nota" do PDV, cada totem liga ou desliga a nota (`kiosks.issue_fi
 Um site não consegue impedir o Home/Recentes do Android nem a tecla Windows; isso é do sistema. O totem faz a parte que o navegador permite e a combina com o bloqueio do aparelho. Liga/desliga por totem (`kiosks.lock_screen`, padrão ligado) e **exige o PIN do totem** (é a senha para sair).
 
 **O que o app faz** (`kiosk.js`, `kioskShell`):
-- exige **tela cheia ou app instalado**: fora disso uma camada cobre o totem ("Toque para continuar") até o toque que chama `requestFullscreen`; sair da tela cheia (Esc, gesto) traz a camada de volta na hora;
+- exige **o app instalado** (`config('kiosk.require_install')`, env `KIOSK_REQUIRE_INSTALL`, padrão ligado): aberto numa aba do navegador, uma camada cobre o totem com "Instale o app do totem" (botão "Instalar o totem" quando o navegador oferece o convite `beforeinstallprompt`, guardado cedo no `layouts/kiosk`; no iPad/Safari, passo "Compartilhar › Adicionar à Tela de Início"; senão, "menu ⋮ › Instalar app"). Tela cheia de aba **não** conta. Instalado (`display-mode` fullscreen/standalone/minimal-ui), a camada some; sair do app traz a camada de volta em até 2 s. Com `KIOSK_REQUIRE_INSTALL=false` volta o modo antigo: camada "Toque para continuar" até a tela cheia (para aparelho que não instala, ex.: endereço sem HTTPS);
+- a tela de **pareamento** (`/totem/parear`) esconde o campo do código enquanto o navegador oferece instalar (ou no iPad): instalar primeiro, abrir o app "Totem" e parear por lá. Navegador que não oferece instalação (já instalado ou sem suporte) mostra o campo normalmente;
 - no desktop (Chrome/Edge) captura Esc/F11 e atalhos pela Keyboard Lock API, bloqueia F5/F12, Ctrl+R/W/T/N/L/P/S/U/O, DevTools e Alt+←, e prende o botão voltar do sistema (`popstate`);
 - impede pinça, arrastar e menu de contexto, e mantém a tela acesa (Wake Lock);
 - informa no heartbeat o modo de exibição (`display_mode`: fullscreen, standalone ou browser) e se está em tela cheia; o cartão do totem mostra "Ligado · tela cheia" ou "fora da tela cheia" (`last_display_mode`, `last_fullscreen`);
 - não bloqueia aparelho que não sabe entrar em tela cheia (iPhone em aba do Safari): sem como cumprir, deixa passar.
 
-**Como o técnico sai:** toque longo (3 s) no logo da atração, ou em "Manutenção" na camada de bloqueio (funciona mesmo se a tela cheia não voltar), PIN, menu administrativo › "Liberar o aparelho (10 min)". Liberado, o app sai da tela cheia e solta as teclas. Ao sair do menu, ou depois de 10 min, trava de novo. Nunca abre o PIN com cartão, Pix ou falha em andamento (`KioskApp::openAdmin`); `adminSuspendLock` só vale no menu aberto e com o bloqueio ligado. PIN errado 5 vezes bloqueia 15 min (já existia).
+**Como o técnico sai:** toque longo (3 s) no logo da atração, ou em "Manutenção" na camada de bloqueio (funciona também na camada de instalação, para configurar o aparelho antes de instalar), PIN, menu administrativo › "Liberar o aparelho (10 min)". Liberado, o app sai da tela cheia e solta as teclas. Ao sair do menu, ou depois de 10 min, trava de novo. Nunca abre o PIN com cartão, Pix ou falha em andamento (`KioskApp::openAdmin`); `adminSuspendLock` só vale no menu aberto e com o bloqueio ligado. PIN errado 5 vezes bloqueia 15 min (já existia).
 
 **Para impedir também Home e atalhos do sistema** (o passo a passo está no painel):
 - **Android:** ligar "Fixação de app" com "Pedir PIN antes de liberar" (Configurações › Segurança), abrir o totem e fixar em Recentes. Para soltar, o Android pede o PIN do aparelho.
@@ -70,7 +71,7 @@ Um site não consegue impedir o Home/Recentes do Android nem a tecla Windows; is
 - **iPad:** "Acesso Guiado" com código.
 - Isso continua sendo o limite do PWA; o bloqueio total e à prova de vandalismo é o app nativo com device owner (K7).
 
-Teste do bloqueio: `tests/Browser/kiosk/lock.js` (camada, voltar, atalhos, PIN, liberar/travar, bloqueio desligado) e Pest em `KioskAppTest`, `KioskAdminTest` e `KioskFoundationTest`.
+Teste do bloqueio: `tests/Browser/kiosk/lock.js` (camada de instalação, app instalado simulado por `matchMedia`, voltar, atalhos, PIN, liberar/travar, bloqueio desligado) e Pest em `KioskAppTest`, `KioskAdminTest` e `KioskFoundationTest`.
 
 ## Implantação de um totem
 

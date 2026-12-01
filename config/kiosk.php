@@ -23,6 +23,11 @@ return [
         'ttl_days' => 365,
     ],
 
+    // Totem só funciona no app instalado (PWA): no navegador a tela fica coberta pedindo a instalação e a saída
+    // do app exige o PIN do totem. Desligar (KIOSK_REQUIRE_INSTALL=false) volta a aceitar tela cheia no navegador,
+    // para aparelho que não instala (ex.: endereço sem HTTPS).
+    'require_install' => (bool) env('KIOSK_REQUIRE_INSTALL', true),
+
     'pin' => [
         'length' => 6,
         'max_attempts' => 5,
