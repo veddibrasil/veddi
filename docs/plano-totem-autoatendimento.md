@@ -1158,4 +1158,6 @@ Ao executar o plano contra o código apareceram divergências. O que **está imp
 
 **Segunda rodada (mesmo dia)**: defesa de NFC-e no resolver (Pix/voucher/parcelas), fila do caixa, impressão da senha na Smart POS (texto; formato A CONFIRMAR) e menu administrativo com PIN no aparelho.
 
-**Fora desta entrega** (continuam em §15 e em `docs/totem.md`): K0 (hardware/fornecedor), impressão `device`, modais de cobrança self-service do módulo, app Android (K7), painel de senhas (K8), protótipo clicável revisado com lojista e leigos (K1.5) e teste de usabilidade (K6).
+**Fora desta entrega** (continuam em §15 e em `docs/totem.md`): K0 (hardware/fornecedor), impressão `device`, app Android (K7), painel de senhas (K8), protótipo clicável revisado com lojista e leigos (K1.5) e teste de usabilidade (K6).
+
+**Terceira rodada**: cobrança self-service do módulo (card em Assinatura: ativar, cancelar, desativa totens) e validação ponta a ponta no navegador (Playwright, 42 verificações: pareamento, regra obrigatória, caixa, cartão aprovado/recusado por webhook, Pix com CPF, PIN, alvos >= 64 px em 4 formatos, painel e recebimento). A validação achou e corrigiu: teclado do PIN não limpava após erro e o aparelho web não enviava heartbeat (painel sempre "Nunca conectou").

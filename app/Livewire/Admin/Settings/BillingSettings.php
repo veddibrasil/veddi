@@ -163,6 +163,26 @@ class BillingSettings extends Component
 
     public bool $waiterSuccess = false;
 
+    // Módulo Totem (cobrado junto com a assinatura do plano, mesma fatura — mesmo padrão do PDV/Fiscal/Garçom).
+    // Preço por empresa, não por aparelho; Pix e pagar no caixa não exigem PDV (cartão exige).
+    #[Locked]
+    public bool $kioskModuleEnabled = false;
+
+    #[Locked]
+    public float $kioskAddonAmount = 199.00;
+
+    public bool $confirmingKioskActivation = false;
+
+    public bool $confirmingKioskCancellation = false;
+
+    public bool $kioskAcceptedTerms = false;
+
+    public bool $kioskProcessing = false;
+
+    public ?string $kioskError = null;
+
+    public bool $kioskSuccess = false;
+
     // Cartão da assinatura: a troca paga as faturas vencidas com o cartão novo e deixa as
     // próximas mensalidades no automático (ver SubscriptionBillingService::updateCard).
     #[Locked]
@@ -189,6 +209,7 @@ class BillingSettings extends Component
         'pdv' => 'Módulo PDV cancelado (o módulo Garçom, que depende dele, também foi cancelado). O valor foi debitado da sua assinatura a partir do próximo vencimento.',
         'fiscal' => 'Módulo Fiscal cancelado. O valor foi debitado da sua assinatura a partir do próximo vencimento.',
         'waiter' => 'Módulo Garçom cancelado. O valor foi debitado da sua assinatura a partir do próximo vencimento.',
+        'kiosk' => 'Módulo Totem cancelado. Os totens são desativados e o valor foi debitado da sua assinatura a partir do próximo vencimento.',
     ];
 
     public function mount(AsaasServiceInterface $asaasService): void
@@ -205,6 +226,8 @@ class BillingSettings extends Component
         $this->fiscalAddonAmount = AddonModulePricing::price('fiscal');
         $this->waiterModuleEnabled = (bool) $company->waiter_module_enabled;
         $this->waiterAddonAmount = AddonModulePricing::price('waiter');
+        $this->kioskModuleEnabled = (bool) $company->kiosk_module_enabled;
+        $this->kioskAddonAmount = AddonModulePricing::price('kiosk');
         $this->savedCardLabel = $company->savedAsaasCardLabel();
         $this->subscriptionOnCard = $company->asaas_subscription_id !== null
             && $company->subscription_payment_method === 'CREDIT_CARD';
@@ -462,6 +485,42 @@ class BillingSettings extends Component
         $this->cancelModule('waiter', $billing);
     }
 
+    public function confirmKioskActivation(): void
+    {
+        $this->openActivationConfirmation('kiosk');
+    }
+
+    public function cancelKioskActivation(): void
+    {
+        $this->closeActivationConfirmation('kiosk');
+    }
+
+    public function confirmKioskCancellation(): void
+    {
+        $this->kioskError = null;
+        $this->confirmingKioskCancellation = true;
+    }
+
+    public function cancelKioskCancellation(): void
+    {
+        $this->confirmingKioskCancellation = false;
+    }
+
+    public function proceedToKioskCardModal(): void
+    {
+        $this->proceedToCardModal('kiosk');
+    }
+
+    public function activateKioskModule(SubscriptionBillingService $billing): void
+    {
+        $this->activateModule('kiosk', $billing);
+    }
+
+    public function cancelKioskModule(SubscriptionBillingService $billing): void
+    {
+        $this->cancelModule('kiosk', $billing);
+    }
+
     public function openCardUpdate(SubscriptionBillingService $billing): void
     {
         $company = app('current.company');
@@ -562,7 +621,7 @@ class BillingSettings extends Component
 
         // Módulos PDV, Fiscal e Garçom são plano-independentes: se algum estava ativo, recria a
         // cobrança (agora só dos módulos, já que o plano gratuito não tem mensalidade).
-        if ($company->pdv_module_enabled || $company->fiscal_notes_enabled || $company->waiter_module_enabled) {
+        if ($company->pdv_module_enabled || $company->fiscal_notes_enabled || $company->waiter_module_enabled || $company->kiosk_module_enabled) {
             CreateAsaasSubscription::dispatch($company->fresh());
         }
 
@@ -808,6 +867,11 @@ class BillingSettings extends Component
 
         if ($module === 'pdv') {
             UserPermissionService::revokePdvPermissions($company->fresh());
+        }
+
+        if ($module === 'kiosk') {
+            // Totens saem do ar já; pedidos em aberto seguem o fluxo normal (pagamento, cozinha).
+            \App\Models\Kiosk::withoutGlobalScopes()->where('company_id', $company->id)->update(['status' => \App\Models\Kiosk::STATUS_DISABLED]);
         }
 
         $this->combinedMonthlyAmount = $result['monthly_total'];

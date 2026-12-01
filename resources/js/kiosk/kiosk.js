@@ -16,6 +16,16 @@ const registerKiosk = () => {
         timer: null,
 
         init() {
+            // Heartbeat a cada 60 s: o painel mostra online/offline e o alerta de totem sem sinal depende dele.
+            const beat = () => fetch('/totem/api/heartbeat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content ?? '' },
+                body: JSON.stringify({ app_version: 'web', device_model: navigator.userAgent.slice(0, 60) }),
+                credentials: 'same-origin',
+            }).catch(() => {});
+            beat();
+            this.beatTimer = setInterval(beat, 60000);
+
             const touch = () => { this.idle = 0; this.warning = false; };
             ['pointerdown', 'touchstart', 'keydown'].forEach((e) => window.addEventListener(e, touch, { passive: true }));
 
@@ -29,7 +39,7 @@ const registerKiosk = () => {
 
         remaining() { return Math.max(0, idleSeconds - this.idle); },
         keepGoing() { this.idle = 0; this.warning = false; },
-        destroy() { clearInterval(this.timer); },
+        destroy() { clearInterval(this.timer); clearInterval(this.beatTimer); },
     }));
 
     // Toque longo (3 s) no logo da atração abre o menu administrativo (PIN validado no servidor).

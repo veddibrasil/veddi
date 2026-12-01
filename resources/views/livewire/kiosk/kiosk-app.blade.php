@@ -56,7 +56,7 @@
 
             {{-- Menu administrativo --}}
             @case('admin_pin')
-                <div class="k-center" wire:key="admin-pin" x-data="kioskKeyboard('pin', 'pin', '')">
+                <div class="k-center" wire:key="admin-pin" x-data="kioskKeyboard('pin', 'pin', '')" @kiosk-pin-reset.window="value = ''">
                     <h1 class="k-title">PIN do administrador</h1>
                     <div class="k-field" style="width:min(100%,calc(var(--u)*50))">
                         <input type="password" readonly inputmode="none" autocomplete="off" aria-label="PIN" x-bind:value="'●'.repeat(value.length)">

@@ -155,6 +155,7 @@ class KioskApp extends Component
         if ($kiosk->pin_locked_until?->isFuture()) {
             $this->error = 'PIN bloqueado. Tente de novo em alguns minutos.';
             $this->pin = '';
+            $this->dispatch('kiosk-pin-reset');
 
             return;
         }
@@ -172,6 +173,7 @@ class KioskApp extends Component
 
             $this->error = $kiosk->admin_pin_hash ? 'PIN incorreto.' : 'PIN não configurado para este totem.';
             $this->pin = '';
+            $this->dispatch('kiosk-pin-reset');
 
             return;
         }

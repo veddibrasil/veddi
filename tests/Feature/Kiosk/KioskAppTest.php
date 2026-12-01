@@ -164,7 +164,7 @@ test('menu administrativo: PIN correto entra; errado conta tentativas e bloqueia
     \App\Models\KioskSession::query()->delete();
 
     $screen = kioskScreen($ctx)->call('openAdmin')->assertSet('step', 'admin_pin');
-    $screen->set('pin', '000000')->call('verifyPin')->assertSet('step', 'admin_pin')->assertSee('PIN incorreto');
+    $screen->set('pin', '000000')->call('verifyPin')->assertSet('step', 'admin_pin')->assertSee('PIN incorreto')->assertDispatched('kiosk-pin-reset');
     expect($ctx['kiosk']->fresh()->pin_failed_attempts)->toBe(1);
 
     $screen->set('pin', '123456')->call('verifyPin')->assertSet('step', 'admin')->assertSee('Recarregar cardápio');

@@ -55,10 +55,13 @@ Maquininha dedicada: some do seletor do PDV, só pode estar em **um** totem e pr
 - **Defesa fiscal:** cartão aprovado com forma fora de crédito/débito (Pix/voucher da máquina) ou com parcelas no totem vira `needs_review`, alerta `critical` e trava a NFC-e automática do pedido (`fiscal_auto_skip`).
 - **Menu administrativo no aparelho:** toque longo (3 s) no logo da atração → PIN (validado no servidor; 5 erros bloqueiam 15 min e alertam). Mostra status e recarrega o cardápio.
 
+- **Cobrança do módulo:** a tela `Assinatura` tem o card "Módulo Totem" (ativar com cartão, cancelar). Entra na mesma fatura Asaas, cobra o proporcional e, ao cancelar, desativa os totens da empresa.
+- **Heartbeat:** o aparelho web avisa `/totem/api/heartbeat` a cada 60 s (painel mostra online/offline; `kiosk:report-offline` alerta).
+- **E2E:** `tests/Browser/kiosk/` (Playwright; ver README) cobre o fluxo completo e audita alvos de toque em 4 formatos.
+
 ## Pendências (não implementado)
 
 - **K0 (hardware/fornecedor):** formato do `print-jobs` do ConnectTEF, tempo máximo da operação na máquina, `comprovante.visualizar=false` na L400, Pix `17` na NFC-e (Focus), validade real do QR Pix (Vindi).
 - **Impressão `device`** (impressora do aparelho, SDK Gertec/Elgin) e app Android (K7); painel de senhas (K8).
-- **Cobrança self-service do módulo:** o módulo está em `AddonModulePricing` (fatura, proporcional e cancelamento do serviço já o reconhecem), mas a tela Assinatura ainda não tem os botões/modais de ativar e cancelar o Totem; hoje a ativação é pelo Super Admin. Precisa de teste de cobrança real antes (lição da cobrança dupla da empresa 5).
 - **NFC-e de Pix no totem:** testar a forma `17` na homologação da Focus antes de prometer.
 - Protótipo revisado com lojista e leigos (K1.5), teste de usabilidade (K6), cupom e observação por produto no totem, idiomas EN/ES, cobrança de teste R$ 0,01 no menu administrativo.
