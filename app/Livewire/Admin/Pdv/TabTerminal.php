@@ -384,6 +384,24 @@ class TabTerminal extends Component
         $this->closeTableTabs();
     }
 
+    /**
+     * Some só o cartão "Comanda N fechada" (timer de 6s ou botão fechar). Não mexe em mesa/comanda
+     * selecionada nem no pagamento em andamento: o caixa pode já ter aberto outra comanda enquanto
+     * o cartão estava na tela, e resetTerminal() derrubava essa comanda de volta pra seleção de mesas.
+     * $orderId evita que o timer de um cartão antigo feche o cartão de uma comanda fechada depois.
+     */
+    public function dismissClosedTabResult(?int $orderId = null): void
+    {
+        if ($orderId !== null && $orderId !== $this->lastOrderId) {
+            return;
+        }
+
+        $this->lastOrderNumber = null;
+        $this->lastOrderTotal = null;
+        $this->lastOrderId = null;
+        $this->changeAmount = 0.0;
+    }
+
     public function resetTerminal(): void
     {
         $this->customerQuery = '';

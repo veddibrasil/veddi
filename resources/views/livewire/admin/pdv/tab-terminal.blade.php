@@ -23,7 +23,7 @@
         <div
             wire:key="tab-order-success-{{ $lastOrderId }}"
             x-data
-            x-init="@if ($changeAmount <= 0) setTimeout(() => $wire.resetTerminal(), 6000) @endif"
+            x-init="@if ($changeAmount <= 0) setTimeout(() => $wire.dismissClosedTabResult({{ $lastOrderId }}), 6000) @endif"
             class="fixed inset-x-0 top-4 z-40 mx-auto w-full max-w-sm px-4"
         >
             <div class="rounded-xl border border-neutral-200 bg-white shadow-lg dark:border-zinc-700 dark:bg-zinc-900 overflow-hidden">
@@ -37,7 +37,7 @@
                             <p class="text-xs text-neutral-500 dark:text-neutral-400">Total: R$ {{ number_format($lastOrderTotal, 2, ',', '.') }}</p>
                         @endif
                     </div>
-                    <button aria-label="Fechar" wire:click="resetTerminal" type="button" class="shrink-0 p-1 rounded-lg text-neutral-400 hover:bg-neutral-100 dark:hover:bg-zinc-800" title="Fechar">
+                    <button aria-label="Fechar" wire:click="dismissClosedTabResult" type="button" class="shrink-0 p-1 rounded-lg text-neutral-400 hover:bg-neutral-100 dark:hover:bg-zinc-800" title="Fechar">
                         <flux:icon.x-mark class="size-4" />
                     </button>
                 </div>
