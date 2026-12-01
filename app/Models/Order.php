@@ -372,6 +372,15 @@ class Order extends Model
         return ! $hasPayment;
     }
 
+    /** Pedido do totem que escolheu pagar no caixa e ainda não foi recebido: só o recebimento (PDV/Show) o libera. */
+    public function awaitingKioskCounterPayment(): bool
+    {
+        return $this->channel === OrderChannel::Totem->value
+            && $this->payment_on_delivery
+            && $this->status === 'awaiting_payment'
+            && $this->needsPdvPaymentConfirmation();
+    }
+
     /** Como o cliente do chat disse que vai pagar ao receber ("Cartão na entrega"); null nos demais pedidos. */
     public function paymentOnDeliveryLabel(): ?string
     {

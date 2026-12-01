@@ -32,7 +32,7 @@
                         <flux:icon.check class="size-4 text-green-600 dark:text-green-400" />
                     </div>
                     <div class="min-w-0 flex-1">
-                        <h2 class="font-bold text-neutral-800 dark:text-neutral-100 text-sm">Comanda {{ $lastOrderNumber }} fechada</h2>
+                        <h2 class="font-bold text-neutral-800 dark:text-neutral-100 text-sm">{{ $lastOrderWasKiosk ? 'Pedido do totem '.$lastOrderNumber.' recebido' : 'Comanda '.$lastOrderNumber.' fechada' }}</h2>
                         @if ($lastOrderTotal)
                             <p class="text-xs text-neutral-500 dark:text-neutral-400">Total: R$ {{ number_format($lastOrderTotal, 2, ',', '.') }}</p>
                         @endif
@@ -191,6 +191,38 @@
                                 </p>
                             </div>
                         @endif
+
+                        {{-- Totem: pedidos que o cliente vai pagar no caixa entram aqui, na mesma tela das comandas.
+                             O poll fica sempre montado (mesmo com a fila vazia) pra a senha nova aparecer sozinha. --}}
+                        @unless ($isWaiter)
+                            <div @if ($step !== 'payment') wire:poll.10s.visible @endif>
+                                @if ($this->kioskCounterOrders->isNotEmpty())
+                                    <p class="flex items-center gap-1.5 text-xs font-bold text-amber-800 dark:text-amber-300 mb-2">
+                                        <flux:icon.device-tablet class="size-3.5" />
+                                        Totem — aguardando pagamento no caixa ({{ $this->kioskCounterOrders->count() }})
+                                    </p>
+                                    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
+                                        @foreach ($this->kioskCounterOrders as $kioskOrder)
+                                            <button
+                                                type="button"
+                                                wire:key="kiosk-order-{{ $kioskOrder->id }}"
+                                                wire:click="proceedToCloseTab({{ $kioskOrder->id }})"
+                                                title="Receber o pedido do totem"
+                                                class="rounded-xl border-2 border-emerald-300 bg-emerald-50 p-3 text-left transition-all hover:border-emerald-500 hover:shadow-md dark:border-emerald-800/60 dark:bg-emerald-900/10 flex flex-col gap-0.5"
+                                            >
+                                                <span class="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Senha</span>
+                                                <span class="text-3xl font-black text-neutral-900 dark:text-neutral-100">{{ str_pad((string) $kioskOrder->pickup_code, 3, '0', STR_PAD_LEFT) }}</span>
+                                                <span class="text-sm font-bold text-emerald-700 dark:text-emerald-400">R$ {{ number_format($kioskOrder->total, 2, ',', '.') }}</span>
+                                                <span class="text-[11px] text-neutral-500 dark:text-neutral-400">
+                                                    {{ $kioskOrder->consumption === 'to_go' ? 'Para levar' : ($kioskOrder->consumption === 'here' ? 'Comer aqui' : 'Totem') }}
+                                                    · {{ $kioskOrder->created_at->diffForHumans(short: true) }}
+                                                </span>
+                                            </button>
+                                        @endforeach
+                                    </div>
+                                @endif
+                            </div>
+                        @endunless
 
                         @if ($this->availableTables->isNotEmpty())
                             <div>
@@ -932,6 +964,7 @@
             @endif
 
             @if ($step === 'payment')
+                @php $isKioskClosing = ! $closingTableId && $this->closingTabOrder?->channel === \App\Enums\OrderChannel::Totem->value; @endphp
                 {{-- fixed (não absolute): o container relative é só a área abaixo do header —
                      um "absolute inset-0" aqui deixa o header (com o select de filial) fora da
                      sobreposição, ainda clicável/focável por trás do modal. Mudar filial durante
@@ -949,6 +982,8 @@
                                         <h2 class="text-lg font-black text-neutral-900 dark:text-neutral-100">
                                             @if ($closingTableId)
                                                 Pagar mesa: {{ $this->closingTableOrders->count() }} comanda(s)
+                                            @elseif ($isKioskClosing)
+                                                Receber pedido do totem: senha {{ str_pad((string) $this->closingTabOrder?->pickup_code, 3, '0', STR_PAD_LEFT) }}
                                             @else
                                                 Fechar comanda: {{ $this->openTabs->firstWhere('id', $closingTabOrderId)?->table_label }}
                                             @endif
@@ -966,6 +1001,14 @@
 
                         <div class="flex min-h-0 flex-1 flex-col overflow-hidden xl:flex-row">
                             <div class="flex-1 min-h-0 overflow-y-auto space-y-5 p-4 lg:p-5">
+                                @if ($isKioskClosing)
+                                    <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 dark:border-emerald-800 dark:bg-emerald-900/20">
+                                        <p class="text-xs text-emerald-800 dark:text-emerald-300">
+                                            Pedido do totem: o cliente pediu para pagar no caixa. Ao confirmar, o pedido vai para a cozinha e a senha é liberada. Valor fixado pelo totem, sem desconto manual.
+                                        </p>
+                                    </div>
+                                @endif
+
                                 @if ($closingTableId)
                                     <div class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 dark:border-amber-800 dark:bg-amber-900/20">
                                         <p class="text-xs text-amber-800 dark:text-amber-300">
@@ -975,7 +1018,7 @@
                                 @endif
 
                                 <div class="grid gap-4 md:grid-cols-2">
-                                    @if ($manualDiscountAllowed && ! $closingTableId)
+                                    @if ($manualDiscountAllowed && ! $closingTableId && ! $isKioskClosing)
                                         <div class="space-y-1.5">
                                             <flux:label class="text-xs font-semibold">Desconto manual (opcional)</flux:label>
                                             @if ($manualDiscountAmount > 0)
@@ -1040,14 +1083,14 @@
                                         @include('livewire.admin.pdv._customer-search')
                                     </div>
 
-                                    @include('livewire.admin.pdv._split-payment')
+                                    @include('livewire.admin.pdv._split-payment', ['hideStaff' => $isKioskClosing])
                                 </div>
 
                                 <div class="text-xs text-neutral-500 dark:text-neutral-400">
                                     Atendente: <span class="font-medium text-neutral-700 dark:text-neutral-200">{{ auth()->user()->name }}</span>
                                 </div>
 
-                                <div class="space-y-1.5">
+                                <div class="space-y-1.5" @if ($isKioskClosing) hidden @endif>
                                     <flux:label class="text-xs font-semibold">Observação (opcional)</flux:label>
                                     <flux:textarea
                                         wire:model="notes"

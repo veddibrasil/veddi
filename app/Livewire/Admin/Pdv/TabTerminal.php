@@ -112,6 +112,8 @@ class TabTerminal extends Component
 
     public ?int $lastOrderId = null;
 
+    public bool $lastOrderWasKiosk = false;
+
     // ── Cliente novo (criação inline) ─────────────────────────────────────────
     public bool $showCreateCustomer = false;
 
@@ -394,6 +396,7 @@ class TabTerminal extends Component
         $this->lastOrderNumber = null;
         $this->lastOrderTotal = null;
         $this->lastOrderId = null;
+        $this->lastOrderWasKiosk = false;
         $this->changeAmount = 0.0;
         $this->notes = '';
         $this->step = 'catalog';

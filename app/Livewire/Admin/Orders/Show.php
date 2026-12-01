@@ -364,6 +364,12 @@ class Show extends Component
             return;
         }
 
+        if ($this->order->awaitingKioskCounterPayment()) {
+            $this->addError('orderAcceptance', 'Pedido do totem só avança depois de recebido: use Confirmar pagamento (forma de recebimento e caixa aberto).');
+
+            return;
+        }
+
         // Levar pra "preparando" é aceitar, como já é no iFood e na 99Food.
         if ($status === 'preparing' && $this->order->awaitingChatAcceptance()) {
             $this->acceptOrder($this->order->id);
@@ -743,7 +749,23 @@ class Show extends Component
             }
         }
 
-        app(PaymentOrchestrator::class)->confirmDeliveryPayment($this->order, $isKiosk ? $this->receivedAs : null);
+        try {
+            \Illuminate\Support\Facades\DB::transaction(function () use ($isKiosk) {
+                // Mesmo recebimento pode estar aberto no PDV › Comandas: trava a linha e reconfere dentro da transação.
+                $locked = Order::withoutGlobalScopes()->whereKey($this->order->id)->lockForUpdate()->first();
+                $this->order->refresh();
+
+                if (! $locked || ! $this->order->needsPdvPaymentConfirmation()) {
+                    throw new \App\Exceptions\PdvPaymentException('Já existe um pagamento registrado para este pedido.');
+                }
+
+                app(PaymentOrchestrator::class)->confirmDeliveryPayment($this->order, $isKiosk ? $this->receivedAs : null);
+            });
+        } catch (\App\Exceptions\PdvPaymentException $e) {
+            $this->addError('status', $e->getMessage());
+
+            return;
+        }
 
         $this->order->refresh();
 

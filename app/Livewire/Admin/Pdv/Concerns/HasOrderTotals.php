@@ -48,6 +48,13 @@ trait HasOrderTotals
         }
 
         if ($this->closingTabOrderId) {
+            // Pedido do totem: o total já fechado no servidor é o que se cobra (sem desconto manual nem taxa de comanda).
+            $closing = $this->closingTabOrder;
+
+            if ($closing?->channel === \App\Enums\OrderChannel::Totem->value) {
+                return max(0.0, round((float) $closing->total, 2));
+            }
+
             return max(0.0, round($this->cartTotal + $this->serviceFeeAmount + $this->couvertFeeAmount - $this->manualDiscountAmount, 2));
         }
 

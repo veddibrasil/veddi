@@ -17,7 +17,8 @@
     @if (! $isSplitPayment)
         <flux:radio.group wire:model.live="paymentMethod" variant="segmented" class="w-full">
             @foreach (['cash', 'pix', 'credit_card', 'staff'] as $method)
-                @if (in_array($method, $availableMethods, true))
+                {{-- Pedido do totem não vira consumo de funcionário (preço e dono fixos no servidor). --}}
+                @if (in_array($method, $availableMethods, true) && ! ($method === 'staff' && ($hideStaff ?? false)))
                     <flux:radio :value="$method" :label="$methodLabels[$method]" />
                 @endif
             @endforeach

@@ -1,6 +1,6 @@
 <div class="w-full min-w-0 space-y-6" wire:poll.10s>
     <x-admin.page-header title="Totem — aguardando pagamento no caixa" />
-    <p class="text-sm text-neutral-600 dark:text-neutral-400">Peça a senha ao cliente, abra o pedido e use <strong>Confirmar pagamento</strong>. O pedido só vai para a cozinha depois disso. É preciso estar com o caixa aberto no PDV.</p>
+    <p class="text-sm text-neutral-600 dark:text-neutral-400">Quem opera o caixa recebe a senha no <a href="{{ route('admin.pdv.tabs') }}" class="font-semibold underline">PDV › Comandas</a>, na mesma tela das comandas. Aqui é a visão da fila; abrir o pedido também permite <strong>Confirmar pagamento</strong> (caixa aberto). O pedido só vai para a cozinha depois do pagamento.</p>
 
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         @forelse ($this->orders as $order)

@@ -403,6 +403,13 @@ class Index extends Component
             return;
         }
 
+        // Totem a receber no caixa: só o recebimento (PDV › Comandas ou página do pedido) libera cozinha e senha.
+        if ($order->awaitingKioskCounterPayment()) {
+            $this->addError('orderAcceptance', 'Pedido do totem é recebido no PDV (Comandas) ou na página do pedido, com a forma de pagamento e o caixa aberto.');
+
+            return;
+        }
+
         // Levar pra "preparando" é aceitar, como já é no iFood e na 99Food.
         if ($newStatus === 'preparing' && $order->awaitingChatAcceptance()) {
             $this->acceptOrder($order->id);
@@ -547,6 +554,13 @@ class Index extends Component
         $order = $this->findActionableOrder($orderId);
 
         if (! $order->needsPdvPaymentConfirmation()) {
+            return;
+        }
+
+        // Totem exige forma de recebimento, caixa aberto e liberação da cozinha: isso vive no PDV e em Orders\Show.
+        if ($order->awaitingKioskCounterPayment()) {
+            $this->addError('orderAcceptance', 'Pedido do totem é recebido no PDV (Comandas) ou na página do pedido, com a forma de pagamento e o caixa aberto.');
+
             return;
         }
 

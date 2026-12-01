@@ -3,13 +3,16 @@
 namespace App\Livewire\Admin\Pdv\Concerns;
 
 use App\DTOs\CardPaymentDetails;
+use App\Enums\OrderChannel;
 use App\Events\NewOrderPlaced;
 use App\Events\OrderStatusUpdated;
 use App\Events\TabOrderSentToProduction;
+use App\Exceptions\PdvPaymentException;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\RestaurantTable;
+use App\Services\Kiosk\KioskPaidHandler;
 use App\Services\Order\OrderService;
 use App\Services\Payment\PaymentOrchestrator;
 use Illuminate\Database\Eloquent\Builder;
@@ -329,9 +332,10 @@ trait HasOpenTabs
     {
         abort_unless(! $this->isWaiter, 403);
 
-        if (! $this->findOpenTab($orderId)) {
-            $this->addError('order', 'Comanda não encontrada ou já fechada.');
-            unset($this->openTabs);
+        // Comanda aberta ou pedido do totem aguardando no caixa: os dois fecham pela mesma tela de pagamento.
+        if (! $this->findClosableOrder($orderId)) {
+            $this->addError('order', 'Comanda ou pedido do totem não encontrado, ou já recebido.');
+            unset($this->openTabs, $this->kioskCounterOrders);
 
             return;
         }
@@ -339,6 +343,30 @@ trait HasOpenTabs
         $this->closingTabOrderId = $orderId;
         $this->step = 'payment';
         $this->resetPaymentState();
+
+        // Cliente do fechamento anterior não pode ir junto: gravaria o cliente (e o CPF da nota) errado.
+        $this->customerId = null;
+        $this->customerName = '';
+        $this->customerQuery = '';
+        $this->customerFound = false;
+        $this->customerResults = [];
+
+        $this->prefillKioskFiscalDocument($this->findClosableOrder($orderId));
+    }
+
+    /** CPF que o cliente informou no totem já vem no campo da nota, pra não ser apagado nem redigitado. */
+    private function prefillKioskFiscalDocument(?Order $order): void
+    {
+        if ($order?->channel !== OrderChannel::Totem->value || ! $this->issueFiscalNote) {
+            return;
+        }
+
+        $digits = \App\Services\Fiscal\FiscalRecipient::normalizeDocument((string) ($order->fiscal_recipient['document'] ?? ''));
+
+        if (\App\Services\Fiscal\FiscalRecipient::isValidDocument($digits)) {
+            $this->fiscalDocument = $digits;
+            $this->loadFiscalBuyer($digits);
+        }
     }
 
     /**
@@ -396,11 +424,21 @@ trait HasOpenTabs
             return;
         }
 
-        $order = $this->findOpenTab($this->closingTabOrderId);
+        $order = $this->findClosableOrder($this->closingTabOrderId);
 
         if (! $order) {
-            $this->addError('order', 'Comanda não encontrada ou já fechada.');
+            $this->addError('order', 'Comanda ou pedido do totem não encontrado, ou já recebido.');
             $this->closingTabOrderId = null;
+            unset($this->kioskCounterOrders);
+
+            return;
+        }
+
+        $isKioskOrder = $order->channel === OrderChannel::Totem->value;
+
+        // Totem: preço fixo vindo do servidor, sem desconto manual, taxa de serviço ou "consumo de funcionário".
+        if ($isKioskOrder && ($this->paymentMethod === 'staff' || in_array('staff', array_column($this->splitPayments, 'method'), true))) {
+            $this->addError('order', 'Pedido do totem não aceita esta forma de pagamento.');
 
             return;
         }
@@ -413,7 +451,9 @@ trait HasOpenTabs
             }
         }
 
-        if ($error = $this->manualDiscountError(app('current.company'))) {
+        if ($isKioskOrder) {
+            $this->manualDiscountAmount = 0.0;
+        } elseif ($error = $this->manualDiscountError(app('current.company'))) {
             $this->addError('order', $error);
 
             return;
@@ -427,19 +467,45 @@ trait HasOpenTabs
         $fiscalRecipient = $this->checkoutFiscalRecipient();
 
         try {
-            DB::transaction(function () use ($order, $isPaidOnCreate, $customerId, $fiscalRecipient) {
-                app(OrderService::class)->applyManualDiscountToOrder(
-                    $order,
-                    $this->manualDiscountAmount,
-                    $this->serviceFeeWaived,
-                    $this->couvertFeeWaived,
-                );
+            DB::transaction(function () use ($order, $isPaidOnCreate, $customerId, $fiscalRecipient, $isKioskOrder) {
+                if ($isKioskOrder) {
+                    // O recebimento entra no caixa de quem recebeu: a sessão precisa estar aberta agora.
+                    $sessionOpen = $this->cashSessionId && \App\Models\PdvCashSession::withoutGlobalScopes()
+                        ->whereKey($this->cashSessionId)
+                        ->where('company_id', $order->company_id)
+                        ->where('branch_id', $order->branch_id)
+                        ->where('user_id', auth()->id())
+                        ->whereNull('closed_at')
+                        ->exists();
+
+                    if (! $sessionOpen) {
+                        throw new PdvPaymentException('Abra o seu caixa no PDV para receber pedidos do totem.');
+                    }
+
+                    // Dois caixas (ou o admin em Pedidos) podem receber a mesma senha ao mesmo tempo:
+                    // trava a linha e confere de novo dentro da transação antes de lançar o pagamento.
+                    $locked = Order::withoutGlobalScopes()->whereKey($order->id)->lockForUpdate()->first();
+
+                    if (! $locked || $locked->status !== 'awaiting_payment' || ! $locked->needsPdvPaymentConfirmation()) {
+                        throw new PdvPaymentException('Este pedido do totem já foi recebido ou cancelado.');
+                    }
+
+                    // Outra tela pode ter mudado a linha: o objeto usado nos efeitos depois do commit precisa do estado atual.
+                    $order->refresh();
+                } else {
+                    app(OrderService::class)->applyManualDiscountToOrder(
+                        $order,
+                        $this->manualDiscountAmount,
+                        $this->serviceFeeWaived,
+                        $this->couvertFeeWaived,
+                    );
+                }
 
                 $order->update([
                     'payment_method' => $this->effectivePaymentMethod(),
                     'status' => $isPaidOnCreate ? 'paid' : 'awaiting_payment',
                     'is_open_tab' => false,
-                    'notes' => $this->notes,
+                    ...($isKioskOrder ? [] : ['notes' => $this->notes]),
                     // Reatribui à sessão de quem está fechando/recebendo agora — a comanda pode ter
                     // sido aberta sem sessão (garçom) ou por outro operador; sem isso o dinheiro
                     // recebido não entra na conferência de caixa de quem realmente fechou.
@@ -456,7 +522,7 @@ trait HasOpenTabs
                     $this->settleOrderPayment($order);
                 }
 
-                $this->audit('tab_closed', [
+                $this->audit($isKioskOrder ? 'kiosk_order_received' : 'tab_closed', [
                     'order_id' => $order->id,
                     'amount' => (float) $order->total,
                     'metadata' => ['payment_method' => $this->effectivePaymentMethod()],
@@ -474,14 +540,20 @@ trait HasOpenTabs
         // Efeitos isolados: a comanda já está paga, falha aqui não pode virar "erro" na tela.
         if ($isPaidOnCreate) {
             $this->afterCommit('order_status_updated', $order, fn () => OrderStatusUpdated::dispatch($order));
+            // Totem: o recebimento no caixa é o que libera cozinha, impressão e senha (uma vez só).
+            if ($isKioskOrder) {
+                $this->afterCommit('kiosk_release', $order, fn () => app(KioskPaidHandler::class)->handle($order->fresh()));
+            }
             $printFiscalNote = $this->issueFiscalNoteIfRequested($order);
             $this->afterCommit('auto_print', $order, fn () => $this->dispatchAutoPrintPayload($order, includeReceiptStations: false, printFiscalNote: $printFiscalNote));
         }
 
+        unset($this->kioskCounterOrders);
         $this->lastOrderTotal = (float) $order->total;
 
         $this->lastOrderNumber = $order->order_number;
         $this->lastOrderId = $order->id;
+        $this->lastOrderWasKiosk = $isKioskOrder;
         $this->openTabOrderId = null;
         $this->closingTabOrderId = null;
         // Mesmo comportamento do Terminal (caixa livre): não trava numa tela de
@@ -736,13 +808,59 @@ trait HasOpenTabs
         return $this->openTabsQuery()->find($orderId);
     }
 
+    /**
+     * Pedidos do totem da filial que o cliente escolheu pagar no caixa e ainda não foram recebidos.
+     * Mesmo recorte de empresa/filial das comandas (o id chega do cliente via wire:click).
+     */
+    private function kioskCounterOrdersQuery(): Builder
+    {
+        $company = app()->bound('current.company') ? app('current.company') : null;
+
+        return Order::withoutGlobalScopes()
+            ->where('company_id', $company?->id)
+            ->where('branch_id', $this->selectedBranchId)
+            ->where('channel', OrderChannel::Totem->value)
+            ->where('status', 'awaiting_payment')
+            ->where('payment_on_delivery', true)
+            ->whereNull('kiosk_released_at')
+            ->whereDoesntHave('payments', fn ($q) => $q->where('status', '!=', 'failed'));
+    }
+
+    /** Alvo do fechamento: comanda aberta ou pedido do totem aguardando no caixa. Garçom nunca recebe. */
+    private function findClosableOrder(?int $orderId): ?Order
+    {
+        if (! $orderId || ! $this->selectedBranchId) {
+            return null;
+        }
+
+        return $this->findOpenTab($orderId)
+            ?? ($this->isWaiter ? null : $this->kioskCounterOrdersQuery()->find($orderId));
+    }
+
     // ── Computed ──────────────────────────────────────────────────────────────
 
     /** Memoiza a comanda em fechamento — evita 3 finds() repetidos (cartTotal, service fee, couvert). */
     #[Computed]
     public function closingTabOrder(): ?Order
     {
-        return $this->findOpenTab($this->closingTabOrderId);
+        return $this->findClosableOrder($this->closingTabOrderId);
+    }
+
+    /**
+     * Fila do totem no caixa: pedidos com a senha em destaque, mais antigos primeiro. Aparece junto das
+     * comandas, na mesma tela, e fecha pelo mesmo pagamento. Garçom não vê (não recebe).
+     */
+    #[Computed]
+    public function kioskCounterOrders(): Collection
+    {
+        if (! $this->selectedBranchId || $this->isWaiter) {
+            return collect();
+        }
+
+        return $this->kioskCounterOrdersQuery()
+            ->oldest()
+            ->limit(50)
+            ->get(['id', 'order_number', 'pickup_code', 'consumption', 'total', 'channel', 'created_at']);
     }
 
     /** Todas as comandas abertas da mesa em fechamento em grupo — memoizado (usado nos totais e no closeTableTabs()). */

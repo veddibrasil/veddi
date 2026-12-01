@@ -145,7 +145,8 @@
                                     Pedidos
                                 </flux:sidebar.item>
                                 @if($company?->canUseKiosk())
-                                    <flux:sidebar.item icon="computer-desktop" :href="route('admin.kiosks.counter')" :current="request()->routeIs('admin.kiosks.counter')" wire:navigate>
+                                    {{-- Quem opera o PDV recebe a senha na própria tela de Comandas; os demais veem a fila de leitura. --}}
+                                    <flux:sidebar.item icon="computer-desktop" :href="$can('pdv.operate') && $company->pdv_module_enabled ? route('admin.pdv.tabs') : route('admin.kiosks.counter')" :current="request()->routeIs('admin.kiosks.counter')" wire:navigate>
                                         Totem — caixa
                                     </flux:sidebar.item>
                                 @endif
