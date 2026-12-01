@@ -136,6 +136,17 @@ Route::prefix('totem')->name('kiosk.')->group(function () {
     Route::get('/parear', [\App\Http\Controllers\Kiosk\PairKioskController::class, 'show'])->name('pair');
     Route::post('/parear', [\App\Http\Controllers\Kiosk\PairKioskController::class, 'store'])->middleware('throttle:30,1')->name('pair.store');
 
+    // Totem instalável (PWA): sem dados da empresa, abre antes do pareamento.
+    Route::get('/manifest.webmanifest', [\App\Http\Controllers\Kiosk\PwaController::class, 'manifest'])->name('manifest');
+    Route::get('/sw.js', [\App\Http\Controllers\Kiosk\PwaController::class, 'serviceWorker'])->name('sw');
+    Route::get('/offline', [\App\Http\Controllers\Kiosk\PwaController::class, 'offline'])->name('offline');
+
+    // Painel de senhas da TV: sem login, link secreto por filial (token), só mostra senhas.
+    Route::middleware('throttle:300,1')->group(function () {
+        Route::get('/painel/{token}', [\App\Http\Controllers\Kiosk\QueueBoardController::class, 'show'])->name('board');
+        Route::get('/painel/{token}/dados', [\App\Http\Controllers\Kiosk\QueueBoardController::class, 'data'])->name('board.data');
+    });
+
     Route::middleware(['kiosk.device', 'throttle:60,1'])->group(function () {
         Route::get('/', \App\Livewire\Kiosk\KioskApp::class)->name('app');
         Route::post('/api/heartbeat', \App\Http\Controllers\Kiosk\HeartbeatController::class)->name('heartbeat');

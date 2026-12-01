@@ -260,7 +260,7 @@ Regras que nao podem quebrar:
 
 O cliente pede e paga sozinho num aparelho preso a uma filial (`OrderChannel::Totem`, `order_type=pickup`), com senha de retirada por filial e dia. Guia, implantação e pendências: `docs/totem.md`; plano completo e decisoes de produto: `docs/plano-totem-autoatendimento.md`.
 
-Onde esta cada coisa: `app/Services/Kiosk` (`KioskOrderService`, `KioskPaidHandler`, `KioskPairingService`, `KioskCatalog`, `KioskTheme`, `PickupCodeGenerator`, `KioskConfigPayload`, `KioskOrderStatus`), `app/Models/Kiosk*`, `app/Livewire/Kiosk/KioskApp` (tela do cliente) e `app/Livewire/Admin/Kiosks/Index` (painel, `/admin/kiosks`), `EnsureKioskDevice` (middleware persistente do Livewire), `ExpireKioskOrdersJob`, `kiosk:report-offline`, `config/kiosk.php`. Rotas `/totem/*` (slug `totem` reservado). Modulo pago em `AddonModulePricing::MODULES['kiosk']`.
+Onde esta cada coisa: `app/Services/Kiosk` (`KioskOrderService`, `KioskPaidHandler`, `KioskPairingService`, `KioskCatalog`, `KioskTheme`, `PickupCodeGenerator`, `KioskConfigPayload`, `KioskOrderStatus`), `app/Models/Kiosk*`, `app/Livewire/Kiosk/KioskApp` (tela do cliente) e `app/Livewire/Admin/Kiosks/Index` (painel, `/admin/kiosks`), `EnsureKioskDevice` (middleware persistente do Livewire), `ExpireKioskOrdersJob`, `kiosk:report-offline`, `config/kiosk.php`. Rotas `/totem/*` (slug `totem` reservado). Totem instalável (PWA: `PwaController`, manifest/service worker em `/totem/*`) e painel de senhas da TV (`QueueBoard`, `QueueBoardController`, link secreto por filial em `/totem/painel/{token}`, só senha, 404 para token inválido). Modulo pago em `AddonModulePricing::MODULES['kiosk']`.
 
 Regras que nao podem quebrar:
 

@@ -40,6 +40,9 @@ class Branch extends Model
         'payment_methods',
     ];
 
+    /** O token do painel de senhas só sai pela tela de Totens (company_admin), nunca em serialização. */
+    protected $hidden = ['queue_display_token'];
+
     protected $casts = [
         'active' => 'boolean',
         'available_days' => 'array',

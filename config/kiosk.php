@@ -43,4 +43,12 @@ return [
     'card' => [
         'max_attempts' => 3,
     ],
+
+    // Painel de senhas (TV): quanto tempo uma senha continua na tela e quantas cabem por coluna.
+    'queue_board' => [
+        'preparing_hours' => 3,
+        'ready_minutes' => 20,
+        'max_per_column' => 24,
+        'poll_seconds' => 3,
+    ],
 ];

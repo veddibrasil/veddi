@@ -25,6 +25,8 @@ Fluxo da tela: atração → consumo (aqui/levar) → cardápio → sugestões �
 | Alerta de totem offline | `php artisan kiosk:report-offline` (a cada 5 min) |
 | Painel do lojista | `/admin/kiosks` (`app/Livewire/Admin/Kiosks/Index.php`), só `company_admin` |
 | Módulo pago | `AddonModulePricing::MODULES['kiosk']`, `config/kiosk.php` |
+| Totem instalável (PWA) | `PwaController` (`/totem/manifest.webmanifest`, `/totem/sw.js`, `/totem/offline`), views `kiosk/sw.blade.php` e `kiosk/offline.blade.php`, tags no `layouts/kiosk` e em `kiosk/pair` |
+| Painel de senhas (TV) | `app/Services/Kiosk/QueueBoard.php`, `QueueBoardController`, view `kiosk/queue-board.blade.php`, rotas `/totem/painel/{token}` e `/totem/painel/{token}/dados`, coluna `branches.queue_display_token` |
 
 ## Implantação de um totem
 
@@ -33,6 +35,17 @@ Fluxo da tela: atração → consumo (aqui/levar) → cardápio → sugestões �
 3. Em **Totens**, cadastrar o totem: filial, formas de pagamento, maquininha dedicada (se cartão), PIN e mensagens.
 4. **Gerar código de pareamento** e digitar no aparelho em `/totem/parear`. O código vale 15 min, é de uso único e aparece uma vez.
 5. Pré-requisito da cozinha: a tela do Veddi precisa estar aberta e pareada numa estação com QZ Tray para imprimir a via de produção (o totem não imprime a cozinha sozinho).
+
+### Instalar o app no aparelho (PWA)
+
+O totem é instalável: o Chrome/Edge/Safari abrem `/totem` em tela cheia, sem a barra do navegador. A tela **Totens** (`/admin/kiosks`) mostra o endereço do totem e do pareamento com botão Copiar e o passo a passo para o lojista. Resumo:
+
+1. Abrir `https://<domínio>/totem` no aparelho (Chrome no Android/Windows, Edge no Windows, Safari no iPad).
+2. Instalar: Android = botão "Instalar o totem" na tela de pareamento ou menu ⋮ › Instalar app; Windows = ícone de instalar na barra de endereço; iPad = Compartilhar › Adicionar à Tela de Início.
+3. Abrir o app instalado e **parear dentro dele** (no iPad o app instalado tem armazenamento separado do Safari, então o cookie do pareamento precisa nascer lá).
+4. Travar o aparelho no app (Android: fixar tela/app de quiosque; Windows: acesso atribuído).
+
+Detalhes: manifest com `display: fullscreen`, `start_url`/`scope` `/totem/`, ícones em `public/favicon/`. O service worker só cobre a **navegação** (se a rede cair mostra `/totem/offline`, que volta sozinho); nenhum dado de Livewire, pagamento ou cliente passa por cache. Para forçar atualização nos aparelhos, troque `CACHE` em `kiosk/sw.blade.php`. Não é um APK: o app Android nativo (K7) continua pendente.
 
 Maquininha dedicada: some do seletor do PDV, só pode estar em **um** totem e precisa ser da **mesma filial** e estar `active`.
 
@@ -44,24 +57,36 @@ Maquininha dedicada: some do seletor do PDV, só pode estar em **um** totem e pr
 - desistência no cartão nunca vira "não pagou" sozinha: fica `cancel_requested`/`needs_review` e a conciliação decide; cobrança de cartão aberta nunca é cancelada pelo job de expiração;
 - uma cobrança de cartão aberta por totem (lock no `kiosks`); parcelamento desligado (forma fixa, `parcelas=1`);
 - Pix exige CPF válido; QR vencido = pedido cancelado (estoque volta) + **pedido novo com a mesma senha**; Pix pago depois do cancelamento cai no estorno automático existente (`ProcessVindiWebhook`, `$closed`);
-- "pagar no caixa" é `payment_on_delivery=true`: o operador recebe em `Pedidos › Confirmar pagamento`, escolhe a forma e **precisa de caixa aberto**;
+- "pagar no caixa" é `payment_on_delivery=true`: o operador recebe em `PDV › Comandas` (fluxo normal de pagamento) ou em `Pedidos › Confirmar pagamento`, escolhe a forma e **precisa de caixa aberto**;
 - token do aparelho (sha256 no banco), PIN, código de pareamento, CPF e telefone nunca vão para log;
 - consultas fora de request usam `withoutGlobalScopes()` com `company_id` explícito.
 
+## Painel de senhas (TV do salão)
+
+Tela branca, sem login, para a TV: duas colunas, **Preparando** (pedidos do totem pagos e liberados, status `paid`/`preparing`) e **Pronto** (status `ready`, some depois de `kiosk.queue_board.ready_minutes`, 20 min). Mostra só a senha (nunca nome, valor, itens ou telefone). Senha que acaba de ficar pronta pulsa por alguns segundos. Atualiza por polling em `/totem/painel/{token}/dados` a cada 3 s, mantém a tela acesa (Wake Lock), tem botão de tela cheia (aparece ao mexer o mouse/tocar) e recarrega a cada 6 h.
+
+- **Acesso:** link secreto por filial (`branches.queue_display_token`, 40 caracteres). Em `/admin/kiosks` o `company_admin` cria, troca (o link antigo morre na hora) ou desativa. Só filial com totem ganha painel. Módulo desligado, filial inativa ou token inválido = 404.
+- **Privacidade:** o token está na URL, então a resposta sai com `Cache-Control: no-store`, `Referrer-Policy: no-referrer` (o `SecurityHeaders` respeita a política já definida) e `noindex`. A consulta usa `withoutGlobalScopes()` com `company_id` explícito.
+- **Limites:** `kiosk.queue_board.max_per_column` (24) por coluna, com "+N" no excesso; o tamanho dos números diminui conforme a quantidade para não rolar.
+- **Escopo:** só pedidos do canal totem (a senha é do totem). Chat, PDV e marketplaces não entram.
+- Pendências: som de chamada (o navegador exige um toque para liberar áudio, inviável em TV sem controle), chamada por nome do cliente, voz.
+
 ## Operação extra
 
-- **Fila do caixa:** `Pedidos › Totem — caixa` (`/admin/kiosks/caixa`) lista pedidos aguardando pagamento no balcão, com a senha em destaque; o recebimento é no pedido (Confirmar pagamento, forma escolhida, caixa aberto).
+- **Receber no caixa (mesma tela das comandas):** em `PDV › Comandas` (`TabTerminal`), os pedidos "pagar no caixa" aparecem num bloco **Totem — aguardando pagamento no caixa** acima das mesas, com a senha em destaque (atualiza a cada 10 s). Clicar abre o fechamento normal de comanda (dinheiro com troco, Pix, cartão, split, nota fiscal): `HasOpenTabs::closeTab` trata o totem (`findClosableOrder`, `kioskCounterOrders`) sem desconto manual, sem taxa de serviço e sem consumo de funcionário; trava a linha (`lockForUpdate`) e confere `needsPdvPaymentConfirmation` dentro da transação (dois caixas não cobram duas vezes); o pagamento entra no caixa de quem recebeu e `KioskPaidHandler` libera cozinha/impressão uma vez só. Garçom não vê nem recebe. O caixa precisa estar aberto (a tela já exige). O item de menu "Totem — caixa" leva a essa tela para quem opera o PDV.
+- **Fila de leitura** `Pedidos › Totem — caixa` (`/admin/kiosks/caixa`): mantida para quem não opera o PDV; abrir o pedido e usar `Confirmar pagamento` (forma escolhida, caixa aberto) segue valendo. O kanban de Pedidos **não** recebe pedido do totem (mostra aviso): sem forma de recebimento e sem liberar a cozinha.
 - **Impressão da senha** (`printer_mode=smartpos`): `PrintKioskTicketJob` envia texto ASCII de largura fixa (`CONNECTTEF_PRINT_WIDTH`, padrão 32) ao `/v1/print-jobs` depois do pedido pago. O formato do `base64` ainda é **A CONFIRMAR** com o ConnectTEF (teste de bancada). Falha só marca `orders.kiosk_ticket_status` (`sent|printed|failed`); `impressao.*` nunca toca o financeiro.
 - **Defesa fiscal:** cartão aprovado com forma fora de crédito/débito (Pix/voucher da máquina) ou com parcelas no totem vira `needs_review`, alerta `critical` e trava a NFC-e automática do pedido (`fiscal_auto_skip`).
 - **Menu administrativo no aparelho:** toque longo (3 s) no logo da atração → PIN (validado no servidor; 5 erros bloqueiam 15 min e alertam). Mostra status e recarrega o cardápio.
 
 - **Cobrança do módulo:** a tela `Assinatura` tem o card "Módulo Totem" (ativar com cartão, cancelar). Entra na mesma fatura Asaas, cobra o proporcional e, ao cancelar, desativa os totens da empresa.
 - **Heartbeat:** o aparelho web avisa `/totem/api/heartbeat` a cada 60 s (painel mostra online/offline; `kiosk:report-offline` alerta).
+- **Testes do PWA e do painel de senhas:** `tests/Feature/Kiosk/KioskQueueBoardTest.php`.
 - **E2E:** `tests/Browser/kiosk/` (Playwright; ver README) cobre o fluxo completo e audita alvos de toque em 4 formatos.
 
 ## Pendências (não implementado)
 
 - **K0 (hardware/fornecedor):** formato do `print-jobs` do ConnectTEF, tempo máximo da operação na máquina, `comprovante.visualizar=false` na L400, Pix `17` na NFC-e (Focus), validade real do QR Pix (Vindi).
-- **Impressão `device`** (impressora do aparelho, SDK Gertec/Elgin) e app Android (K7); painel de senhas (K8).
+- **Impressão `device`** (impressora do aparelho, SDK Gertec/Elgin) e app Android nativo (K7). O painel de senhas básico (K8) já existe; falta som/voz.
 - **NFC-e de Pix no totem:** testar a forma `17` na homologação da Focus antes de prometer.
 - Protótipo revisado com lojista e leigos (K1.5), teste de usabilidade (K6), cupom e observação por produto no totem, idiomas EN/ES, cobrança de teste R$ 0,01 no menu administrativo.

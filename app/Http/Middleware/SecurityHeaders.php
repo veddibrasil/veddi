@@ -18,7 +18,10 @@ class SecurityHeaders
 
         $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
-        $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        // Rotas com token na URL (painel de senhas) definem a própria política: não sobrescrever.
+        if (! $response->headers->has('Referrer-Policy')) {
+            $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        }
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
 
         // HSTS só em produção e sobre HTTPS (atrás do proxy, isSecure() vem do X-Forwarded-Proto):

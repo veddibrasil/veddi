@@ -7,6 +7,7 @@ use App\Models\Kiosk;
 use App\Models\PaymentTerminal;
 use App\Services\Kiosk\KioskPairingService;
 use App\Services\Kiosk\KioskTheme;
+use App\Services\Kiosk\QueueBoard;
 use App\Services\Order\MenuCache;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Hash;
@@ -97,6 +98,30 @@ class Index extends Component
         return Branch::query()->where('active', true)->orderBy('name')->get();
     }
 
+    /** Filiais que têm totem: cada uma tem o seu painel de senhas (TV). */
+    #[Computed]
+    public function boardBranches(): Collection
+    {
+        return Branch::query()
+            ->whereIn('id', $this->kiosks->pluck('branch_id')->unique())
+            ->orderBy('name')
+            ->get()
+            ->each(fn (Branch $branch) => $branch->setAttribute('board_url', QueueBoard::url($branch)));
+    }
+
+    /** Endereços que o lojista digita no aparelho: o totem e o pareamento. */
+    #[Computed]
+    public function totemUrl(): string
+    {
+        return route('kiosk.app');
+    }
+
+    #[Computed]
+    public function pairUrl(): string
+    {
+        return route('kiosk.pair');
+    }
+
     /** Maquininhas ativas da filial escolhida, livres ou já deste totem. */
     #[Computed]
     public function terminals(): Collection
@@ -147,6 +172,7 @@ class Index extends Component
 
         $this->resetForm();
         $this->showForm = true;
+        $this->scrollToForm();
     }
 
     public function edit(int $id): void
@@ -174,6 +200,7 @@ class Index extends Component
         $this->terminalHint = (string) $kiosk->terminal_hint;
         $this->pin = '';
         $this->showForm = true;
+        $this->scrollToForm();
     }
 
     public function save(): void
@@ -302,6 +329,39 @@ class Index extends Component
         $this->issuedFor = $kiosk->id;
     }
 
+    /** Cria (ou troca) o link do painel de senhas da filial; o link antigo para de funcionar na hora. */
+    public function generateBoardLink(int $branchId): void
+    {
+        $this->authorizeAdmin();
+
+        if (! $this->company->canUseKiosk() || ! $this->kiosks->contains('branch_id', $branchId)) {
+            $this->flash = 'Cadastre um totem nesta filial antes de criar o painel de senhas.';
+
+            return;
+        }
+
+        $branch = Branch::query()->findOrFail($branchId);
+        $branch->forceFill(['queue_display_token' => QueueBoard::newToken()])->save();
+
+        Log::channel('orders')->info('Totem: link do painel de senhas gerado', ['branch_id' => $branch->id, 'user_id' => auth()->id()]);
+
+        $this->flash = "Link do painel de senhas de {$branch->name} gerado. Abra-o na TV.";
+        unset($this->boardBranches);
+    }
+
+    public function revokeBoardLink(int $branchId): void
+    {
+        $this->authorizeAdmin();
+
+        $branch = Branch::query()->findOrFail($branchId);
+        $branch->forceFill(['queue_display_token' => null])->save();
+
+        Log::channel('orders')->info('Totem: link do painel de senhas desativado', ['branch_id' => $branch->id, 'user_id' => auth()->id()]);
+
+        $this->flash = "Painel de senhas de {$branch->name} desativado. A TV deixa de mostrar as senhas.";
+        unset($this->boardBranches);
+    }
+
     public function dismissCode(): void
     {
         $this->issuedCode = null;
@@ -353,6 +413,12 @@ class Index extends Component
     public function render()
     {
         return view('livewire.admin.kiosks.index')->layout('layouts.app', ['title' => 'Totens']);
+    }
+
+    /** O formulário abre abaixo da lista: leva a tela até ele para não parecer que nada aconteceu. */
+    private function scrollToForm(): void
+    {
+        $this->js("setTimeout(() => document.getElementById('kiosk-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)");
     }
 
     private function resetForm(): void

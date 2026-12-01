@@ -19,10 +19,50 @@
         </x-admin.form-card>
     @endif
 
+
+    {{-- Link do totem e como instalar --}}
+    @if ($this->company->canUseKiosk())
+        <x-admin.form-card title="Link do totem e como instalar">
+            <p class="text-sm text-neutral-600 dark:text-neutral-400">
+                O totem é um aplicativo que abre pelo navegador do aparelho (tablet, totem Android ou computador com tela touch). Você abre o endereço abaixo,
+                instala o app para ele rodar em tela cheia e faz o pareamento com um código gerado aqui. Depois disso o cliente escolhe o pedido, paga sozinho
+                e recebe uma senha de retirada; o pedido só vai para a cozinha depois de pago.
+            </p>
+
+            <div class="grid gap-4 md:grid-cols-2">
+                <x-admin.copy-field label="Endereço do totem (abrir no aparelho)" :value="$this->totemUrl">
+                    <flux:button type="button" size="sm" href="{{ $this->totemUrl }}" target="_blank" rel="noopener" class="shrink-0">Abrir</flux:button>
+                </x-admin.copy-field>
+                <x-admin.copy-field label="Endereço de pareamento (digitar o código)" :value="$this->pairUrl" />
+            </div>
+
+            <details class="group rounded-lg border border-neutral-200 p-4 dark:border-zinc-700">
+                <summary class="cursor-pointer text-sm font-semibold text-neutral-800 dark:text-neutral-100">Passo a passo da instalação</summary>
+                <ol class="mt-3 list-decimal space-y-2 pl-5 text-sm text-neutral-700 dark:text-neutral-300">
+                    <li><strong>Prepare o cardápio.</strong> Em Produtos, marque "Disponível no totem" em cada item que ele pode vender. Depois clique em <em>Novo totem</em> aqui e configure filial, formas de pagamento e mensagens.</li>
+                    <li><strong>Abra o endereço do totem</strong> no aparelho, usando o Chrome (Android e Windows), o Edge (Windows) ou o Safari (iPad). Use o endereço copiado acima.</li>
+                    <li>
+                        <strong>Instale o app.</strong>
+                        <ul class="mt-1 list-disc space-y-1 pl-5">
+                            <li><strong>Android (Chrome):</strong> toque em "Instalar o totem" na tela de pareamento ou, no menu ⋮, em "Instalar app" / "Adicionar à tela inicial".</li>
+                            <li><strong>Windows (Chrome ou Edge):</strong> clique no ícone de instalar na barra de endereço, ou no menu ⋮ em "Salvar e compartilhar" › "Instalar página como app".</li>
+                            <li><strong>iPad (Safari):</strong> toque em Compartilhar e em "Adicionar à Tela de Início".</li>
+                        </ul>
+                    </li>
+                    <li><strong>Abra o app instalado</strong> (ícone "Totem") e, aqui, clique em <em>Gerar código de pareamento</em> no totem desejado.</li>
+                    <li><strong>Digite o código no app.</strong> Ele vale {{ config('kiosk.pairing.ttl_minutes') }} minutos, serve uma vez e liga o aparelho a este totem e a esta filial. Pareie sempre dentro do app instalado.</li>
+                    <li><strong>Deixe o aparelho travado no totem.</strong> No Android, use "Fixar tela" ou um app de quiosque; no Windows, o "Acesso atribuído". Isso impede o cliente de sair do app. O menu administrativo do aparelho abre com toque longo (3 s) no logo da tela inicial, com o PIN.</li>
+                    <li><strong>Cozinha.</strong> A impressão do pedido sai pela estação do Veddi com QZ Tray aberta. Para a TV do salão, use o painel de senhas mais abaixo.</li>
+                </ol>
+                <p class="mt-3 text-xs text-neutral-500">Sem internet o app mostra uma tela de espera e volta sozinho quando a conexão voltar. Para trocar o aparelho, use "Desconectar aparelho" e gere um novo código.</p>
+            </details>
+        </x-admin.form-card>
+    @endif
+
     {{-- Código de pareamento: aparece uma vez --}}
     @if ($issuedCode)
         <div class="rounded-xl border border-amber-300 bg-amber-50 p-5 dark:border-amber-700 dark:bg-amber-900/20" role="alert">
-            <p class="text-sm font-medium text-amber-900 dark:text-amber-200">Digite este código no totem, em <strong>/totem/parear</strong>. Ele vale {{ config('kiosk.pairing.ttl_minutes') }} minutos, serve uma vez e não será mostrado de novo.</p>
+            <p class="text-sm font-medium text-amber-900 dark:text-amber-200">Digite este código no totem, em <strong>{{ $this->pairUrl }}</strong>. Ele vale {{ config('kiosk.pairing.ttl_minutes') }} minutos, serve uma vez e não será mostrado de novo.</p>
             <p class="mt-3 font-mono text-4xl font-bold tracking-[0.3em] text-amber-950 dark:text-amber-100">{{ $issuedCode }}</p>
             <flux:button class="mt-4" wire:click="dismissCode">Já digitei</flux:button>
         </div>
@@ -73,8 +113,50 @@
         @endforelse
     </div>
 
+    {{-- Painel de senhas (TV) --}}
+    @if ($this->company->canUseKiosk() && $this->boardBranches->isNotEmpty())
+        <x-admin.form-card title="Painel de senhas (TV do salão)">
+            <p class="text-sm text-neutral-600 dark:text-neutral-400">
+                Tela branca para a TV: mostra as senhas dos pedidos do totem em duas colunas, <strong>Preparando</strong> (já pagos, em produção) e <strong>Pronto</strong> (retire no balcão).
+                A senha passa para "Pronto" quando a cozinha marca o pedido como pronto e sai da tela depois de {{ config('kiosk.queue_board.ready_minutes') }} minutos.
+                Só aparece o número da senha, nunca nome, valor ou itens.
+            </p>
+
+            <div class="space-y-4">
+                @foreach ($this->boardBranches as $branch)
+                    <div class="rounded-lg border border-neutral-200 p-4 dark:border-zinc-700" wire:key="board-{{ $branch->id }}">
+                        <p class="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{{ $branch->name }}</p>
+                        @if ($branch->board_url)
+                            <x-admin.copy-field class="mt-2" label="Link do painel (abrir na TV)" :value="$branch->board_url">
+                                <flux:button type="button" size="sm" href="{{ $branch->board_url }}" target="_blank" rel="noopener" class="shrink-0">Abrir</flux:button>
+                            </x-admin.copy-field>
+                            <div class="mt-3 flex flex-wrap gap-2">
+                                <flux:button size="sm" wire:click="generateBoardLink({{ $branch->id }})" wire:confirm="Gerar um novo link? O link atual para de funcionar e a TV precisa abrir o novo.">Trocar link</flux:button>
+                                <flux:button size="sm" wire:click="revokeBoardLink({{ $branch->id }})" wire:confirm="Desativar o painel de senhas desta filial? A TV deixa de mostrar as senhas.">Desativar</flux:button>
+                            </div>
+                        @else
+                            <p class="mt-1 text-sm text-neutral-500">Ainda sem painel nesta filial.</p>
+                            <flux:button class="mt-2" size="sm" variant="primary" wire:click="generateBoardLink({{ $branch->id }})">Criar link do painel</flux:button>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+
+            <details class="rounded-lg border border-neutral-200 p-4 dark:border-zinc-700">
+                <summary class="cursor-pointer text-sm font-semibold text-neutral-800 dark:text-neutral-100">Como colocar na TV</summary>
+                <ol class="mt-3 list-decimal space-y-2 pl-5 text-sm text-neutral-700 dark:text-neutral-300">
+                    <li>Abra o navegador da TV (Smart TV, TV box, Fire Stick ou um computador ligado por HDMI) e digite o link do painel. Não precisa de login.</li>
+                    <li>Clique em "Tela cheia" (aparece no canto ao mexer o mouse ou tocar) ou aperte F11 no computador.</li>
+                    <li>Deixe a TV sem desligar a tela: o painel tenta manter a tela acesa e se atualiza sozinho a cada poucos segundos.</li>
+                </ol>
+                <p class="mt-3 text-xs text-neutral-500">Quem tem o link vê o painel. Não divulgue e use "Trocar link" se ele vazar. Ao desativar o módulo Totem o painel também para.</p>
+            </details>
+        </x-admin.form-card>
+    @endif
+
     {{-- Formulário --}}
     @if ($showForm)
+        <div id="kiosk-form" class="scroll-mt-6"></div>
         <x-admin.form-card :title="$editingId ? 'Configurar totem' : 'Novo totem'">
             <form wire:submit="save" class="space-y-5">
                 <div class="grid gap-4 sm:grid-cols-2">
@@ -101,7 +183,6 @@
                         @endforeach
                     </flux:select>
                     <p class="text-xs text-neutral-500">A maquininha escolhida deixa de aparecer no PDV. Vincule-a antes em Filiais › Maquininhas.</p>
-                    @error('terminalId') <p class="text-sm text-red-600" role="alert">{{ $message }}</p> @enderror
                 @endif
 
                 <div class="grid gap-4 sm:grid-cols-3">
@@ -131,7 +212,6 @@
                 </div>
 
                 <flux:input wire:model="pin" type="password" inputmode="numeric" maxlength="{{ config('kiosk.pin.length') }}" label="PIN do menu administrativo (opcional)" description="{{ config('kiosk.pin.length') }} números. Deixe em branco para manter o atual." autocomplete="new-password" />
-                @error('pin') <p class="text-sm text-red-600" role="alert">{{ $message }}</p> @enderror
 
                 <div class="rounded-lg bg-neutral-50 p-3 text-sm dark:bg-zinc-900">
                     <p class="font-medium">Cores da sua empresa no totem (contraste)</p>

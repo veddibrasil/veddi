@@ -6,6 +6,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="robots" content="noindex, nofollow">
+    {{-- Totem instalável (PWA): ver PwaController. Em tela cheia, sem barra do navegador. --}}
+    <link rel="manifest" href="{{ route('kiosk.manifest') }}">
+    <meta name="theme-color" content="#ffffff">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Totem">
+    <link rel="apple-touch-icon" href="/favicon/apple-touch-icon.png">
     <title>{{ isset($currentCompany) ? $currentCompany->name.' · Totem' : 'Totem' }}</title>
     <link rel="preconnect" href="https://fonts.bunny.net" crossorigin>
     <link href="https://fonts.bunny.net/css?family=nunito-sans:600,700&display=swap" rel="stylesheet">
@@ -15,5 +22,10 @@
 <body oncontextmenu="return false">
     {{ $slot }}
     @livewireScripts
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', function () { navigator.serviceWorker.register('{{ route('kiosk.sw', [], false) }}', { scope: '/totem/' }).catch(function () {}); });
+        }
+    </script>
 </body>
 </html>
