@@ -43,6 +43,7 @@ class Order extends Model
         'pickup_date',
         'kiosk_released_at',
         'kiosk_ticket_status',
+        'kiosk_ticket_ref',
         'attendant_id',
         'staff_user_id',
         'staff_settled_at',

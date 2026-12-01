@@ -479,8 +479,11 @@ test('falha de impressão só marca o pedido; webhook de impressão atualiza o s
     (new \App\Jobs\PrintKioskTicketJob($order->id))->handle($this->gateway, new \App\Services\Kiosk\KioskTicketText);
     expect($order->fresh()->kiosk_ticket_status)->toBe('failed')->and($order->fresh()->status)->toBe('paid');
 
-    $event = CardTerminalEvent::create(['provider' => 'connecttef', 'event_id' => 'imp1', 'type' => 'impressao.concluida', 'reference' => 'kt-'.$order->id.'-x',
-        'payload' => ['dados' => ['referencia' => 'kt-'.$order->id.'-x']], 'received_at' => now()]);
+    $reference = $order->fresh()->kiosk_ticket_ref;
+    expect($reference)->toStartWith('kt-'.$order->id.'-');
+
+    $event = CardTerminalEvent::create(['provider' => 'connecttef', 'event_id' => 'imp1', 'type' => 'impressao.concluida', 'reference' => $reference,
+        'payload' => ['dados' => ['referencia' => $reference]], 'received_at' => now()]);
     (new ProcessCardTerminalEvent($event->id))->handle(
         app(\App\Services\Payment\Terminal\CardTerminalLinkService::class),
         app(\App\Services\Payment\Terminal\CardTerminalPaymentResolver::class),
@@ -625,4 +628,58 @@ test('R2: máquina indisponível antes de gravar a cobrança desfaz o pedido int
 
     expect(fn () => app(KioskOrderService::class)->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'card', cardType: 'credit'))->toThrow(KioskOrderException::class);
     expect(Order::withoutGlobalScopes()->count())->toBe(0)->and(Payment::count())->toBe(0)->and($this->gateway->paymentAttempts)->toBe(0);
+});
+
+// ─── R4: retorno da impressão não cruza empresas ──────────────────────────────
+
+function kioskPrintEvent(string $eventId, string $type, array $dados): void
+{
+    $event = CardTerminalEvent::create(['provider' => 'connecttef', 'event_id' => $eventId, 'type' => $type, 'reference' => $dados['referencia'] ?? null,
+        'payload' => ['dados' => $dados], 'received_at' => now()]);
+    (new ProcessCardTerminalEvent($event->id))->handle(
+        app(\App\Services\Payment\Terminal\CardTerminalLinkService::class),
+        app(\App\Services\Payment\Terminal\CardTerminalPaymentResolver::class),
+        app(\App\Services\Payment\Terminal\CardTerminalRefundResolver::class),
+    );
+}
+
+test('R4: evento de impressão só atualiza o pedido da referência exata; id solto, referência desconhecida ou documento de outra empresa são ignorados', function () {
+    $a = kioskWithCard('a');
+    $b = kioskWithCard('b');
+    foreach ([$a, $b] as $ctx) {
+        $ctx['kiosk']->update(['printer_mode' => 'smartpos']);
+    }
+    app()->instance('current.company', $a['company']);
+    $orderA = app(KioskOrderService::class)->place($a['kiosk']->fresh(), kioskCart($a), 'counter')['order'];
+    app()->instance('current.company', $b['company']);
+    $orderB = app(KioskOrderService::class)->place($b['kiosk']->fresh(), kioskCart($b), 'counter')['order'];
+    foreach ([$orderA, $orderB] as $order) {
+        (new \App\Jobs\PrintKioskTicketJob($order->id))->handle($this->gateway, new \App\Services\Kiosk\KioskTicketText);
+    }
+    $refA = $orderA->fresh()->kiosk_ticket_ref;
+    $refB = $orderB->fresh()->kiosk_ticket_ref;
+    expect($refA)->not->toBe($refB)->and($orderB->fresh()->kiosk_ticket_status)->toBe('sent');
+
+    // Evento da empresa A com o id do pedido da B no texto (sem o UUID guardado): não toca nada.
+    kioskPrintEvent('r4a', 'impressao.concluida', ['referencia' => 'kt-'.$orderB->id.'-x', 'documentoCliente' => $a['document']]);
+    // Referência com UUID que ninguém gerou: não toca nada.
+    kioskPrintEvent('r4b', 'impressao.concluida', ['referencia' => 'kt-'.$orderB->id.'-'.\Illuminate\Support\Str::uuid()]);
+    expect($orderB->fresh()->kiosk_ticket_status)->toBe('sent')->and($orderA->fresh()->kiosk_ticket_status)->toBe('sent');
+
+    // Referência certa da B com o documento da A: recusado (empresa não confere).
+    kioskPrintEvent('r4c', 'impressao.concluida', ['referencia' => $refB, 'documentoCliente' => $a['document']]);
+    expect($orderB->fresh()->kiosk_ticket_status)->toBe('sent');
+
+    // Referência certa e documento certo: atualiza só o pedido da B.
+    kioskPrintEvent('r4d', 'impressao.concluida', ['referencia' => $refB, 'documentoCliente' => $b['document']]);
+    expect($orderB->fresh()->kiosk_ticket_status)->toBe('printed')->and($orderA->fresh()->kiosk_ticket_status)->toBe('sent');
+
+    // Payload sem documento (impressao.falhou não é documentado): a referência exata basta.
+    kioskPrintEvent('r4e', 'impressao.falhou', ['referencia' => $refA]);
+    expect($orderA->fresh()->kiosk_ticket_status)->toBe('failed');
+
+    // Pedido que não é do totem nunca é atualizado, mesmo com uma referência igual.
+    $orderB->update(['channel' => 'chat']);
+    kioskPrintEvent('r4f', 'impressao.falhou', ['referencia' => $refB, 'documentoCliente' => $b['document']]);
+    expect($orderB->fresh()->kiosk_ticket_status)->toBe('printed');
 });

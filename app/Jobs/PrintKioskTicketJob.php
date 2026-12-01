@@ -68,9 +68,13 @@ class PrintKioskTicketJob implements ShouldQueue
             return;
         }
 
+        // Guarda a referência antes de enviar: o evento impressao.* só atualiza o pedido que a tem (ProcessCardTerminalEvent).
+        $reference = 'kt-'.$order->id.'-'.Str::uuid();
+        Order::withoutGlobalScopes()->whereKey($order->id)->update(['kiosk_ticket_ref' => $reference]);
+
         try {
             $gateway->requestPrint([
-                'referencia' => 'kt-'.$order->id.'-'.Str::uuid(),
+                'referencia' => $reference,
                 'documentoCliente' => $terminal->customer?->document,
                 'smartposId' => $terminal->external_terminal_id,
                 'conteudo' => ['tipo' => 'base64', 'base64' => base64_encode($text->build($order))],

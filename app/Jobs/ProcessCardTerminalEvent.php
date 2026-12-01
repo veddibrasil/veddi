@@ -6,7 +6,10 @@ use App\Enums\OrderChannel;
 use App\Events\NewOrderPlaced;
 use App\Events\OrderStatusUpdated;
 use App\Exceptions\CardTerminalEventRejected;
+use App\Models\CardTerminalCustomer;
 use App\Models\CardTerminalEvent;
+use App\Models\Order;
+use App\Services\Fiscal\FiscalRecipient;
 use App\Services\Kiosk\KioskPaidHandler;
 use App\Services\Payment\Terminal\CardTerminalLinkService;
 use App\Services\Payment\Terminal\CardTerminalPaymentResolver;
@@ -81,15 +84,50 @@ class ProcessCardTerminalEvent implements ShouldQueue
         }
     }
 
-    /** @param  array<string, mixed>  $dados */
+    /**
+     * Retorno da impressão da senha do totem. O pedido é achado pela referência exata que o sistema gerou e guardou
+     * (`orders.kiosk_ticket_ref`, com UUID: não dá para adivinhar nem forjar com o id de outro pedido). Se o evento trouxer
+     * o documento do cliente ConnectTEF, ele precisa ser o da empresa do pedido, como nos eventos de pagamento e
+     * estorno. O payload de impressao.falhou não é documentado, então a falta do documento não impede a atualização.
+     *
+     * @param  array<string, mixed>  $dados
+     */
     private function markTicket(array $dados, string $status): void
     {
-        // Leitura defensiva: o payload de impressao.falhou não é documentado, só a referência importa.
-        if (preg_match('/^kt-(\d+)-/', (string) ($dados['referencia'] ?? ''), $m)) {
-            \App\Models\Order::withoutGlobalScopes()->whereKey((int) $m[1])
-                ->where('channel', OrderChannel::Totem->value)
-                ->update(['kiosk_ticket_status' => $status]);
+        $reference = (string) ($dados['referencia'] ?? '');
+
+        if (! str_starts_with($reference, 'kt-')) {
+            return;
         }
+
+        $order = Order::withoutGlobalScopes()
+            ->where('kiosk_ticket_ref', $reference)
+            ->where('channel', OrderChannel::Totem->value)
+            ->first();
+
+        if (! $order) {
+            Log::channel('payments')->info('Evento de impressão sem pedido correspondente');
+
+            return;
+        }
+
+        if (filled($dados['documentoCliente'] ?? null)) {
+            $customer = CardTerminalCustomer::withoutGlobalScopes()
+                ->where('company_id', $order->company_id)
+                ->where('provider', 'connecttef')
+                ->first();
+
+            if (! $customer || $customer->document !== FiscalRecipient::normalizeDocument((string) $dados['documentoCliente'])) {
+                Log::channel('payments')->warning('Evento de impressão com documento de outra empresa', ['company_id' => $order->company_id]);
+
+                return;
+            }
+        }
+
+        Order::withoutGlobalScopes()
+            ->whereKey($order->id)
+            ->where('company_id', $order->company_id)
+            ->update(['kiosk_ticket_status' => $status]);
     }
 
     public function failed(Throwable $e): void
