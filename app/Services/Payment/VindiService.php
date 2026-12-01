@@ -30,9 +30,10 @@ class VindiService
         float $affiliatePercentual = 100.0,
         array $address = [],
         float $deliveryFee = 0.0,
+        ?string $fallbackPhone = null,
     ): array {
         $payload = $this->buildBasePayload($externalRef);
-        $payload['customer'] = $this->buildCustomerPayload($customer, $externalRef, $address);
+        $payload['customer'] = $this->buildCustomerPayload($customer, $externalRef, $address, $fallbackPhone);
         $payload['payment'] = ['payment_method_id' => '27'];
 
         $affiliates = [];
@@ -311,6 +312,8 @@ class VindiService
 
             Log::channel('payments')->error('Vindi API erro', [
                 'http_status' => $response->status(), 'validation_error_count' => count($validationErrors),
+                // Só os códigos (ex.: 037024 afiliado sem conta verificada): a mensagem pode trazer e-mail.
+                'general_error_codes' => array_values(array_filter(array_column($data['error_response']['general_errors'] ?? [], 'code'))),
             ]);
 
             $message = "Vindi API error {$response->status()}: cobrança recusada pelo gateway.";
@@ -367,9 +370,19 @@ class VindiService
             'transaction' => [
                 'order_number' => $externalRef,
                 'customer_ip' => request()->ip() ?? '127.0.0.1',
-                'url_notification' => route('webhook.vindi'),
+                'url_notification' => $this->notificationUrl(),
             ],
         ];
+    }
+
+    /**
+     * URL do webhook vem do APP_URL, nunca do host da requisição: o totem/PDV pode estar aberto por
+     * localhost, IP da rede ou outro alias, e a Vindi (WAF) recusa a cobrança inteira com 403 quando
+     * o host da notificação é localhost/IP. O webhook só precisa existir no endereço público do app.
+     */
+    private function notificationUrl(): string
+    {
+        return rtrim((string) config('app.url'), '/').route('webhook.vindi', absolute: false);
     }
 
     private function resolveCustomerEmail(?string $email, string $taxId, ?string $phone, string $externalRef): string
@@ -390,7 +403,7 @@ class VindiService
         return "cliente{$hash}@sememail.veddi.com.br";
     }
 
-    private function buildCustomerPayload(Customer $customer, string $externalRef, array $address = []): array
+    private function buildCustomerPayload(Customer $customer, string $externalRef, array $address = [], ?string $fallbackPhone = null): array
     {
         $taxId = preg_replace('/\D/', '', $customer->tax_id ?? '');
         $isCnpj = strlen($taxId) === 14;
@@ -405,6 +418,14 @@ class VindiService
         ];
 
         $phone = preg_replace('/\D/', '', $customer->phone ?? '');
+
+        // A Vindi recusa a cobrança (422 person_contacts.value) quando não chega nenhum contato. Comprador sem
+        // telefone (totem só pede nome e CPF) usa o telefone da filial, só se tiver DDD + 8/9 dígitos.
+        if ($phone === '') {
+            $fallback = preg_replace('/\D/', '', (string) $fallbackPhone);
+            $phone = in_array(strlen($fallback), [10, 11], true) ? $fallback : '';
+        }
+
         if ($phone !== '') {
             $data['contacts'] = [
                 [

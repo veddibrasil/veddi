@@ -138,21 +138,12 @@
                         </flux:sidebar.item>
                     </flux:sidebar.group>
 
-                    @if($can('orders.view') || $can('pdv.operate'))
+                    {{-- Pedido do totem "pagar no caixa" é recebido em PDV › Comandas; não há item de menu próprio. --}}
+                    @if($can('orders.view'))
                         <flux:sidebar.group heading="Pedidos" class="grid">
-                            @if($can('orders.view'))
-                                <flux:sidebar.item icon="list-bullet" :href="route('admin.orders.index')" :current="request()->routeIs('admin.orders.index') || request()->routeIs('admin.orders.show')" wire:navigate>
-                                    Pedidos
-                                </flux:sidebar.item>
-                            @endif
-                            @php $kioskCounterInPdv = $company && $can('pdv.operate') && $company->pdv_module_enabled; @endphp
-                            @if($company?->canUseKiosk() && ($kioskCounterInPdv || $can('orders.view')))
-                                {{-- Quem opera o PDV recebe a senha na tela de Comandas (o item PDV já fica ativo lá); os demais veem a fila de leitura. --}}
-                                <flux:sidebar.item icon="computer-desktop" :href="$kioskCounterInPdv ? route('admin.pdv.tabs') : route('admin.kiosks.counter')" :current="! $kioskCounterInPdv && request()->routeIs('admin.kiosks.counter')" wire:navigate>
-                                    Totem — caixa
-                                </flux:sidebar.item>
-                            @endif
-    
+                            <flux:sidebar.item icon="list-bullet" :href="route('admin.orders.index')" :current="request()->routeIs('admin.orders.index') || request()->routeIs('admin.orders.show')" wire:navigate>
+                                Pedidos
+                            </flux:sidebar.item>
                         </flux:sidebar.group>
                     @endif
 

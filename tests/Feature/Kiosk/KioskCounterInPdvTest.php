@@ -205,3 +205,37 @@ test('comandas: totem usa as formas de balcão, sem consumo de funcionário, e o
         ->assertSee('Pedido do totem')
         ->assertSee('recebido');
 });
+
+test('seletor do PDV: avisa quantas senhas do totem esperam no caixa e some quando o pedido é recebido', function () {
+    $ctx = kioskCounterContext();
+    $this->actingAs($ctx['admin']);
+
+    Livewire::test(\App\Livewire\Admin\Pdv\Selector::class)
+        ->assertSee('1 senha do totem no caixa')
+        ->assertSee('receber pedidos do totem');
+
+    $ctx['order']->forceFill(['kiosk_released_at' => now(), 'status' => 'paid'])->save();
+
+    Livewire::test(\App\Livewire\Admin\Pdv\Selector::class)->assertDontSee('senha do totem no caixa');
+});
+
+test('seletor do PDV: sem módulo Totem não mostra aviso nem conta pedidos', function () {
+    $ctx = kioskCounterContext();
+    $ctx['company']->forceFill(['kiosk_module_enabled' => false])->save();
+    app()->instance('current.company', $ctx['company']->fresh());
+    $this->actingAs($ctx['admin']);
+
+    Livewire::test(\App\Livewire\Admin\Pdv\Selector::class)
+        ->assertDontSee('senha do totem no caixa')
+        ->assertDontSee('receber pedidos do totem');
+});
+
+test('menu lateral não tem mais o item "Totem — caixa"', function () {
+    $ctx = kioskCounterContext();
+
+    $this->actingAs($ctx['admin'])
+        ->get(route('admin.dashboard'))
+        ->assertOk()
+        ->assertSee('>Pedidos<', false)
+        ->assertDontSee('Totem — caixa');
+});

@@ -14,7 +14,7 @@ use App\Services\Kiosk\KioskPairingService;
 
 $company = Company::create(['name' => 'Veddi Burger', 'slug' => 'veddi-burger', 'order_prefix' => 'VB', 'active' => true, 'status' => 'ACTIVE', 'plan' => 'essencial', 'kiosk_module_enabled' => true, 'pdv_module_enabled' => true, 'email' => 'loja@teste.com', 'tagline' => 'Hambúrguer artesanal', 'primary_color' => '#b3261e', 'primary_color_dark' => '#2b1b17', 'secondary_color' => '#f2a900', 'accent_color' => '#e8d9c9']);
 app()->instance('current.company', $company);
-$branch = Branch::withoutGlobalScopes()->create(['company_id' => $company->id, 'name' => 'Matriz', 'address' => 'Rua A, 1', 'city' => 'SP', 'active' => true, 'opens_at' => '00:00:00', 'closes_at' => '23:59:59', 'payment_methods' => ['chat' => ['pickup' => ['pix_online', 'cash']]]]);
+$branch = Branch::withoutGlobalScopes()->create(['company_id' => $company->id, 'name' => 'Matriz', 'address' => 'Rua A, 1', 'number' => '1', 'neighborhood' => 'Centro', 'city' => 'São Paulo', 'state' => 'SP', 'cep' => '01310-100', 'phone' => '(11) 94000-1234', 'active' => true, 'opens_at' => '00:00:00', 'closes_at' => '23:59:59', 'payment_methods' => ['chat' => ['pickup' => ['pix_online', 'cash']]]]);
 $cats = [];
 foreach (['Lanches', 'Bebidas', 'Sobremesas'] as $i => $n) {
     $cats[$n] = ProductCategory::withoutGlobalScopes()->create(['company_id' => $company->id, 'name' => $n, 'active' => true, 'sort_order' => $i]);
@@ -49,6 +49,7 @@ $kiosk->forceFill(['admin_pin_hash' => Hash::make('123456')])->save();
 $admin = User::factory()->create(['email' => 'admin@teste.com', 'password' => Hash::make('secret1234'), 'email_verified_at' => now()]);
 $admin->companies()->attach($company->id, ['role' => 'company_admin']);
 \App\Services\Company\UserPermissionService::assignRolePermissions($admin, $company, 'company_admin');
+\App\Services\Company\UserPermissionService::grantPdvPermissions($company); // o módulo PDV liga com pdv.operate para o admin
 DB::table('pdv_cash_sessions')->insert(['company_id' => $company->id, 'branch_id' => $branch->id, 'user_id' => $admin->id, 'opening_amount' => 0, 'created_at' => now(), 'updated_at' => now()]);
 file_put_contents(getenv('SC').'/code.txt', app(KioskPairingService::class)->issueCode($kiosk));
 echo "seed ok\n";

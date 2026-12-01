@@ -2,6 +2,9 @@
 
 namespace App\Livewire\Admin\Pdv;
 
+use App\Enums\OrderChannel;
+use App\Models\Order;
+use Livewire\Attributes\Computed;
 use Livewire\Component;
 
 /** Landing do PDV: escolhe entre venda direta (Terminal) e mesa/comanda (TabTerminal). */
@@ -34,6 +37,32 @@ class Selector extends Component
         if (! $canFullyOperate && $canWaiterOperate) {
             $this->redirect(route('admin.pdv.tabs'));
         }
+    }
+
+    /**
+     * Senhas do totem esperando pagamento no caixa (mesmo recorte de PDV › Comandas, onde o recebimento acontece).
+     * Sem item de menu próprio: o aviso mora aqui, no caminho do caixa.
+     */
+    #[Computed]
+    public function kioskWaiting(): int
+    {
+        $company = app()->bound('current.company') ? app('current.company') : null;
+
+        if (! $company?->canUseKiosk()) {
+            return 0;
+        }
+
+        $branchId = auth()->user()?->branchIdForCompany($company);
+
+        return Order::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->where('channel', OrderChannel::Totem->value)
+            ->where('status', 'awaiting_payment')
+            ->where('payment_on_delivery', true)
+            ->whereNull('kiosk_released_at')
+            ->whereDoesntHave('payments', fn ($q) => $q->where('status', '!=', 'failed'))
+            ->count();
     }
 
     public function render()

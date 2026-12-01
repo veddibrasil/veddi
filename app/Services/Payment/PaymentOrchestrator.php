@@ -171,6 +171,7 @@ class PaymentOrchestrator
                     affiliatePercentual: $affiliatePercentual,
                     address: $this->vindiAddressFromOrder($order, $customer),
                     deliveryFee: (float) ($order->delivery_fee ?? 0),
+                    fallbackPhone: $order->branch?->phone,
                 );
             } catch (\Throwable $e) {
                 Log::channel('discord_pix')->error('PIX: falha ao criar cobrança via Vindi', [
