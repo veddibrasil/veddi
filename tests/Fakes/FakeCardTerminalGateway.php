@@ -15,6 +15,12 @@ class FakeCardTerminalGateway implements CardTerminalGatewayInterface
 
     public ?string $failWith = null;
 
+    /** Falha de conexão/5xx (ambígua: a máquina pode ter recebido) em vez de recusa definitiva. */
+    public bool $failRetryable = false;
+
+    /** Quantas vezes o envio foi tentado (inclui as que falharam). */
+    public int $paymentAttempts = 0;
+
     public function createCustomer(string $document, string $requestIdentifier, string $name, ?string $email): array
     {
         return ['activation_code' => 'ATIVA', 'active' => true, 'repeated' => false];
@@ -27,8 +33,10 @@ class FakeCardTerminalGateway implements CardTerminalGatewayInterface
 
     public function requestPayment(array $payload): array
     {
+        $this->paymentAttempts++;
+
         if ($this->failWith !== null) {
-            throw new ConnectTefException($this->failWith, 'falha simulada', 404, false);
+            throw new ConnectTefException($this->failWith, 'falha simulada', $this->failRetryable ? 0 : 404, $this->failRetryable);
         }
 
         $this->payments[] = $payload;

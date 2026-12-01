@@ -86,6 +86,23 @@ test('cartão: pagamento aprovado leva a tela ao sucesso pelo poll', function ()
     $screen->call('poll')->assertSet('step', 'done')->assertSee('Pedido confirmado!');
 });
 
+test('R1: maquininha sem confirmar o envio leva o cliente a "procure um atendente", sem oferecer nova cobrança', function () {
+    $this->gateway->failWith = 'CONEXAO';
+    $this->gateway->failRetryable = true;
+    $ctx = kioskWithCard();
+
+    kioskScreen($ctx)->call('start')->call('chooseConsumption', 'here')
+        ->call('openProduct', $ctx['product']->id)->call('checkout')->call('toIdentify')->call('skipIdentity')
+        ->call('pay', 'card', 'debit')
+        ->assertSet('step', 'card_wait')
+        ->call('poll')
+        ->assertSet('step', 'no_reply')
+        ->assertSee('Procure um atendente')
+        ->assertDontSee('Tentar de novo');
+
+    expect($this->gateway->paymentAttempts)->toBe(2);
+});
+
 test('cartão recusado leva a "não aprovado" com saídas e o cliente pode ir ao caixa', function () {
     $ctx = kioskWithCard();
 

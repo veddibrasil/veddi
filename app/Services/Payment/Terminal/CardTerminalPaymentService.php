@@ -84,6 +84,15 @@ class CardTerminalPaymentService
                     continue;
                 }
 
+                // Timeout ou 5xx nas duas tentativas não prova que a máquina não recebeu a cobrança. No PDV o operador
+                // olha a máquina (registro manual); no totem não há ninguém: tratar como falha definitiva deixaria o
+                // cliente cobrar de novo e pagar em dobro se a primeira chegar. Fica em revisão, com a trava de cobrança aberta.
+                if ($e->retryable && $payment->origin === 'totem') {
+                    $this->markSendUnconfirmed($payment, $terminal, $e);
+
+                    return $payment->refresh();
+                }
+
                 $this->failSend($payment, $terminal, $e);
 
                 return $payment->refresh();
@@ -192,6 +201,27 @@ class CardTerminalPaymentService
         $targetStatus = (string) ($ack['targets'][0]['status'] ?? '');
 
         return str_contains(mb_strtolower($targetStatus), 'fila') ? 'queued' : 'sent';
+    }
+
+    /**
+     * Envio sem confirmação (conexão ou 5xx nas duas tentativas): o Payment segue pendente em `needs_review`, que
+     * bloqueia nova cobrança e o cancelamento automático. Se a aprovação chegar depois, o resolver conclui a venda;
+     * se não chegar, o gerente confere a máquina na conciliação.
+     */
+    private function markSendUnconfirmed(Payment $payment, PaymentTerminal $terminal, ConnectTefException $e): void
+    {
+        $payment->update([
+            'terminal_status' => 'needs_review',
+            'terminal_message' => 'Não foi possível confirmar o envio à maquininha. Confira na máquina antes de cobrar de novo.',
+        ]);
+
+        // Só ids: sem documento, referência nem valor no log.
+        Log::channel('payments')->critical('Cobrança na maquininha sem confirmação de envio: conferir a máquina', [
+            'payment_id' => $payment->id,
+            'order_id' => $payment->order_id,
+            'terminal_id' => $terminal->id,
+            'code' => $e->codigo,
+        ]);
     }
 
     private function failSend(Payment $payment, PaymentTerminal $terminal, ConnectTefException $e): void

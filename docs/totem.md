@@ -98,6 +98,7 @@ Maquininha dedicada: some do seletor do PDV, só pode estar em **um** totem e pr
 - preço e total só no servidor; o aparelho nunca escolhe maquininha, filial nem canal (`KioskApp` guarda tudo em `#[Locked]`);
 - pedido do totem só vai para cozinha/impressão **depois de pago e uma vez só** (`KioskPaidHandler`); `NewOrderPlaced::printOnArrival` é falso para totem não pago;
 - `OrderChannel::isMarketplace()` nunca inclui o totem; filtros/relatórios têm canal próprio ("Totem");
+- envio da cobrança sem confirmação (conexão ou 5xx nas duas tentativas, mesma referência) nunca vira "falha" no totem: fica `needs_review`, sem nova cobrança e sem cancelamento até a conciliação (`CardTerminalPaymentService::markSendUnconfirmed`); aprovação tardia conclui a venda, e aprovação com pedido já pago por outra cobrança é sinalizada como possível cobrança em dobro;
 - desistência no cartão nunca vira "não pagou" sozinha: fica `cancel_requested`/`needs_review` e a conciliação decide; cobrança de cartão aberta nunca é cancelada pelo job de expiração;
 - uma cobrança de cartão aberta por totem (lock no `kiosks`); parcelamento desligado (forma fixa, `parcelas=1`);
 - Pix exige CPF válido; QR vencido = pedido cancelado (estoque volta) + **pedido novo com a mesma senha**; Pix pago depois do cancelamento cai no estorno automático existente (`ProcessVindiWebhook`, `$closed`);

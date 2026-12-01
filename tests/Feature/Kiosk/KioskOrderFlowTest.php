@@ -489,3 +489,84 @@ test('falha de impressão só marca o pedido; webhook de impressão atualiza o s
 
     expect($order->fresh()->kiosk_ticket_status)->toBe('printed')->and($event->fresh()->processed_at)->not->toBeNull();
 });
+
+// ─── R1: envio sem confirmação não vira "falha" ───────────────────────────────
+
+test('R1: timeout/5xx nas duas tentativas deixa a cobrança em revisão (não "falha"), bloqueia nova cobrança e nunca cancela o pedido', function () {
+    $ctx = kioskWithCard();
+    $this->gateway->failWith = 'CONEXAO';
+    $this->gateway->failRetryable = true;
+
+    $result = app(KioskOrderService::class)->place($ctx['kiosk'], kioskCart($ctx), 'card', cardType: 'credit');
+    $payment = $result['payment']->fresh();
+
+    expect($this->gateway->paymentAttempts)->toBe(2)                       // a mesma referência, uma repetição
+        ->and($payment->status)->toBe('pending')
+        ->and($payment->terminal_status)->toBe('needs_review')
+        ->and($payment->terminal_message)->toContain('Confira na máquina');
+
+    // A tela vai para "procure um atendente", nunca para "falhou, tente de novo".
+    expect(app(\App\Services\Kiosk\KioskOrderStatus::class)->for($result['order']->fresh())['state'])->toBe(\App\Services\Kiosk\KioskOrderStatus::REVIEW);
+
+    // Nenhuma nova cobrança no totem (ninguém paga duas vezes) e o pedido segue vivo mesmo depois do prazo do job.
+    expect(fn () => app(KioskOrderService::class)->retryCard($result['order']->fresh(), 'debit'))->toThrow(KioskOrderException::class);
+    expect(fn () => app(KioskOrderService::class)->place($ctx['kiosk'], kioskCart($ctx), 'card', cardType: 'debit'))->toThrow(KioskOrderException::class, 'cobrança aberta');
+    $this->travel(30)->minutes();
+    (new \App\Jobs\ExpireKioskOrdersJob)->handle(app(\App\Services\Order\OrderService::class));
+    expect($result['order']->fresh()->status)->toBe('awaiting_payment');
+});
+
+test('R1: se a aprovação da primeira cobrança chegar depois, o pedido paga uma vez e libera a cozinha uma vez', function () {
+    Event::fake([NewOrderPlaced::class]);
+    $ctx = kioskWithCard();
+    $this->gateway->failWith = 'CONEXAO';
+    $this->gateway->failRetryable = true;
+
+    $result = app(KioskOrderService::class)->place($ctx['kiosk'], kioskCart($ctx), 'card', cardType: 'credit');
+    $dados = ['referencia' => $result['payment']->terminal_charge_id, 'documentoCliente' => $ctx['document'], 'status' => 'aprovado',
+        'valorCentavos' => 2500, 'formaPagamento' => 'credito', 'parcelas' => 1, 'smartposId' => 'SP-x'];
+    $event = CardTerminalEvent::create(['provider' => 'connecttef', 'event_id' => 'late1', 'type' => 'pagamento.aprovado', 'reference' => $dados['referencia'],
+        'payload' => ['dados' => $dados], 'received_at' => now()]);
+    (new ProcessCardTerminalEvent($event->id))->handle(
+        app(\App\Services\Payment\Terminal\CardTerminalLinkService::class),
+        app(\App\Services\Payment\Terminal\CardTerminalPaymentResolver::class),
+        app(\App\Services\Payment\Terminal\CardTerminalRefundResolver::class),
+    );
+
+    expect($result['order']->fresh()->status)->toBe('paid')
+        ->and($result['payment']->fresh()->terminal_status)->toBe('approved');
+    Event::assertDispatchedTimes(NewOrderPlaced::class, 1);
+});
+
+test('R1: recusa definitiva de envio (SMARTPOS_INDISPONIVEL) continua sendo falha e libera nova tentativa', function () {
+    $ctx = kioskWithCard();
+    $this->gateway->failWith = 'SMARTPOS_INDISPONIVEL';
+
+    $result = app(KioskOrderService::class)->place($ctx['kiosk'], kioskCart($ctx), 'card', cardType: 'credit');
+
+    expect($result['payment']->fresh()->terminal_status)->toBe('send_failed')
+        ->and($result['payment']->fresh()->status)->toBe('failed')
+        ->and($this->gateway->paymentAttempts)->toBe(1);
+});
+
+test('R1: aprovação tardia sobre envio dado como falho, ou com o pedido já pago por outra cobrança, vai para revisão', function () {
+    $ctx = kioskWithCard();
+    $service = app(KioskOrderService::class);
+    $resolver = app(\App\Services\Payment\Terminal\CardTerminalPaymentResolver::class);
+
+    // Envio dado como falho (definitivo) e a máquina aprova mesmo assim: o dinheiro entrou, revisão.
+    $this->gateway->failWith = 'SMARTPOS_INDISPONIVEL';
+    $first = $service->place($ctx['kiosk'], kioskCart($ctx), 'card', cardType: 'credit');
+    $this->gateway->failWith = null;
+
+    $resolver->approved(['referencia' => $first['payment']->terminal_charge_id, 'documentoCliente' => $ctx['document'], 'valorCentavos' => 2500,
+        'formaPagamento' => 'credito', 'parcelas' => 1]);
+    expect($first['payment']->fresh()->status)->toBe('paid')->and($first['payment']->fresh()->terminal_status)->toBe('needs_review');
+
+    // Segunda cobrança do mesmo pedido aprovada depois de o pedido já estar pago: cobrança em dobro, revisão.
+    $second = Payment::create(['order_id' => $first['order']->id, 'payment_gateway' => 'connecttef', 'amount' => 25, 'pix_fee' => 0, 'status' => 'pending',
+        'payment_token' => 'dup', 'integration_type' => 'integrated', 'payment_terminal_id' => $ctx['terminal']->id,
+        'terminal_charge_id' => 'dup-ref', 'terminal_status' => 'sent', 'terminal_requested_at' => now(), 'origin' => 'totem']);
+    $resolver->approved(['referencia' => 'dup-ref', 'documentoCliente' => $ctx['document'], 'valorCentavos' => 2500, 'formaPagamento' => 'credito', 'parcelas' => 1]);
+    expect($second->fresh()->status)->toBe('paid')->and($second->fresh()->terminal_status)->toBe('needs_review');
+});

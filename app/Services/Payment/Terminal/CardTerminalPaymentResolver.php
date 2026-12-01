@@ -42,7 +42,23 @@ class CardTerminalPaymentResolver
             // Cobrança cancelada no PDV (ou pedido já cancelado, venda refeita com outra forma) e aprovada
             // depois: o dinheiro entrou. Aceita, mas exige revisão (estorno ou acerto com o cliente).
             $orderClosed = in_array($order->status, ['cancelled', 'refunded'], true);
-            $needsReview = $orderClosed || in_array($payment->terminal_status, ['cancel_requested', 'cancelled'], true);
+
+            // Aprovação que chega depois de o envio ter sido dado como falho (send_failed) ou com o pedido já pago por
+            // outra cobrança: o cliente pode ter pago duas vezes. Aceita (o dinheiro entrou) e exige revisão.
+            $paidElsewhere = Payment::query()
+                ->where('order_id', $order->id)
+                ->where('id', '!=', $payment->id)
+                ->where('status', 'paid')
+                ->exists();
+            $needsReview = $orderClosed || $paidElsewhere || in_array($payment->terminal_status, ['cancel_requested', 'cancelled', 'send_failed'], true);
+
+            if ($paidElsewhere) {
+                Log::channel('payments')->critical('Aprovação na maquininha com o pedido já pago por outra cobrança: possível cobrança em dobro', [
+                    'company_id' => $order->company_id,
+                    'order_id' => $order->id,
+                    'payment_id' => $payment->id,
+                ]);
+            }
 
             if ($realCents !== $expectedCents) {
                 // Divergência: grava o valor real cobrado e alerta (regra do plano, §3.7).
