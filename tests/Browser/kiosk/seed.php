@@ -44,7 +44,7 @@ $mk('Bebidas', 'Suco natural', 9.5);
 $mk('Sobremesas', 'Brownie', 12, ['suggest_in_totem' => true]);
 $cust = CardTerminalCustomer::withoutGlobalScopes()->create(['company_id' => $company->id, 'provider' => 'connecttef', 'document' => '12345678000199', 'request_identifier' => 'veddi-1', 'active' => true]);
 $term = PaymentTerminal::withoutGlobalScopes()->create(['company_id' => $company->id, 'branch_id' => $branch->id, 'card_terminal_customer_id' => $cust->id, 'name' => 'POS totem', 'mode' => 'connecttef', 'status' => 'active', 'external_terminal_id' => 'SP-E2E']);
-$kiosk = Kiosk::withoutGlobalScopes()->create(['company_id' => $company->id, 'branch_id' => $branch->id, 'name' => 'Totem balcão', 'payment_terminal_id' => $term->id, 'payment_methods' => ['card', 'pix', 'counter'], 'payment_wait_seconds' => 60, 'pix_wait_seconds' => 60]);
+$kiosk = Kiosk::withoutGlobalScopes()->create(['company_id' => $company->id, 'branch_id' => $branch->id, 'name' => 'Totem balcão', 'payment_terminal_id' => $term->id, 'payment_methods' => ['card', 'pix', 'counter'], 'payment_wait_seconds' => 60, 'pix_wait_seconds' => 60, 'lock_screen' => false]);
 $kiosk->forceFill(['admin_pin_hash' => Hash::make('123456')])->save();
 $admin = User::factory()->create(['email' => 'admin@teste.com', 'password' => Hash::make('secret1234'), 'email_verified_at' => now()]);
 $admin->companies()->attach($company->id, ['role' => 'company_admin']);

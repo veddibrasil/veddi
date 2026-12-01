@@ -29,7 +29,7 @@ test('painel: só company_admin com o módulo cria totem; limite por empresa val
         ->set('name', 'Totem novo')->set('branchId', $ctx['branch']->id)->set('methods', ['counter', 'pix'])
         ->call('create')
         ->set('name', 'Totem novo')->set('branchId', $ctx['branch']->id)->set('methods', ['counter'])
-        ->call('save')
+        ->set('pin', '123456')->call('save')
         ->assertHasNoErrors();
 
     expect(Kiosk::withoutGlobalScopes()->where('name', 'Totem novo')->exists())->toBeTrue();
@@ -47,7 +47,7 @@ test('painel: Pix só salva se a filial tem telefone (contato da cobrança Vindi
     Livewire::actingAs($admin)->test(Index::class)
         ->call('create')
         ->set('name', 'Com Pix')->set('branchId', $ctx['branch']->id)->set('methods', ['pix'])
-        ->call('save')
+        ->set('pin', '123456')->call('save')
         ->assertHasErrors('methods');
 
     $ctx['kiosk']->update(['payment_methods' => ['pix', 'counter']]);
@@ -60,8 +60,52 @@ test('painel: Pix só salva se a filial tem telefone (contato da cobrança Vindi
     Livewire::actingAs($admin)->test(Index::class)
         ->call('create')
         ->set('name', 'Com Pix')->set('branchId', $ctx['branch']->id)->set('methods', ['pix'])
+        ->set('pin', '123456')->call('save')
+        ->assertHasNoErrors();
+});
+
+test('painel: nota fiscal liga e desliga por totem e o texto reflete a NFC-e automática da filial', function () {
+    $ctx = kioskFixture('nf');
+    $admin = kioskAdmin($ctx);
+    app()->instance('current.company', $ctx['company']);
+
+    Livewire::actingAs($admin)->test(Index::class)
+        ->call('edit', $ctx['kiosk']->id)
+        ->assertSet('issueFiscalNote', true)
+        ->assertSet('lockScreen', true)
+        ->set('pin', '123456')
+        ->set('issueFiscalNote', false)
+        ->assertSee('ficam "sem nota" no Controle de notas fiscais', false)
         ->call('save')
         ->assertHasNoErrors();
+
+    expect($ctx['kiosk']->fresh()->issue_fiscal_note)->toBeFalse();
+
+    Livewire::actingAs($admin)->test(Index::class)->call('edit', $ctx['kiosk']->id)
+        ->assertSet('issueFiscalNote', false)
+        ->set('issueFiscalNote', true)->call('save')->assertHasNoErrors();
+    expect($ctx['kiosk']->fresh()->issue_fiscal_note)->toBeTrue();
+});
+
+test('painel: com o bloqueio ligado o PIN é obrigatório (é a senha para sair); desligado, opcional; PIN existente basta', function () {
+    $ctx = kioskFixture('lk');
+    $admin = kioskAdmin($ctx);
+    app()->instance('current.company', $ctx['company']);
+
+    Livewire::actingAs($admin)->test(Index::class)->call('edit', $ctx['kiosk']->id)
+        ->set('lockScreen', true)->set('pin', '')->call('save')->assertHasErrors('pin');
+
+    Livewire::actingAs($admin)->test(Index::class)->call('edit', $ctx['kiosk']->id)
+        ->set('lockScreen', false)->set('pin', '')->call('save')->assertHasNoErrors();
+    expect($ctx['kiosk']->fresh()->lock_screen)->toBeFalse();
+
+    Livewire::actingAs($admin)->test(Index::class)->call('edit', $ctx['kiosk']->id)
+        ->set('lockScreen', true)->set('pin', '654321')->call('save')->assertHasNoErrors();
+    expect($ctx['kiosk']->fresh()->lock_screen)->toBeTrue()->and($ctx['kiosk']->fresh()->admin_pin_hash)->not->toBeNull();
+
+    // Já tem PIN gravado: editar sem digitar de novo não trava.
+    Livewire::actingAs($admin)->test(Index::class)->call('edit', $ctx['kiosk']->id)
+        ->set('name', 'Totem renomeado')->set('pin', '')->call('save')->assertHasNoErrors();
 });
 
 test('painel: cartão exige maquininha dedicada e módulo PDV', function () {
@@ -72,7 +116,7 @@ test('painel: cartão exige maquininha dedicada e módulo PDV', function () {
     Livewire::actingAs($admin)->test(Index::class)
         ->call('create')
         ->set('name', 'Com cartão')->set('branchId', $ctx['branch']->id)->set('methods', ['card'])->set('terminalId', null)
-        ->call('save')
+        ->set('pin', '123456')->call('save')
         ->assertHasErrors('terminalId');
 
     // A maquininha já dedicada a outro totem não aparece como opção.
@@ -171,4 +215,17 @@ test('fila do caixa lista só pedidos do totem aguardando no caixa, com senha, d
     $orders = Livewire::actingAs($admin)->test(\App\Livewire\Admin\Kiosks\CounterQueue::class)->assertSee('001')->instance()->orders;
 
     expect($orders->pluck('id')->all())->toBe([$mine->id]);
+});
+
+test('painel: excluir o totem solta a maquininha dedicada para usar em outro', function () {
+    $ctx = kioskWithCard('rm');
+    $admin = kioskAdmin($ctx);
+    app()->instance('current.company', $ctx['company']);
+
+    Livewire::actingAs($admin)->test(Index::class)->call('remove', $ctx['kiosk']->id);
+
+    expect(Kiosk::withTrashed()->find($ctx['kiosk']->id)->payment_terminal_id)->toBeNull();
+
+    $second = Kiosk::withoutGlobalScopes()->create(['company_id' => $ctx['company']->id, 'branch_id' => $ctx['branch']->id, 'name' => 'Outro', 'payment_terminal_id' => $ctx['terminal']->id]);
+    expect($second->payment_terminal_id)->toBe($ctx['terminal']->id);
 });

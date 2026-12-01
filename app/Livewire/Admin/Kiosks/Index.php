@@ -57,6 +57,12 @@ class Index extends Component
 
     public bool $showSuggestions = true;
 
+    /** Nota fiscal do totem (como o "Emitir nota" do PDV): desligada, o pedido fica "sem nota" no Controle de notas. */
+    public bool $issueFiscalNote = true;
+
+    /** Bloqueio do aparelho: tela cheia obrigatória e saída só pelo PIN do totem. */
+    public bool $lockScreen = true;
+
     public string $welcomeMessage = '';
 
     public string $successMessage = '';
@@ -154,6 +160,26 @@ class Index extends Component
             ->get();
     }
 
+    /**
+     * Situação fiscal da filial escolhida: o totem emite pela NFC-e automática dela (a mesma regra do PDV).
+     * 'off' = sem configuração fiscal ativa, 'manual' = ativa mas sem emissão automática, 'auto' = automática ligada.
+     */
+    #[Computed]
+    public function branchFiscal(): string
+    {
+        if (! $this->branchId || ! $this->company->canUseFiscalNotes()) {
+            return 'off';
+        }
+
+        $config = app(\App\Services\Fiscal\FiscalConfigResolver::class)->forBranch($this->company, $this->branchId);
+
+        return match (true) {
+            ! $config?->enabled => 'off',
+            $config->autoIssueActive() => 'auto',
+            default => 'manual',
+        };
+    }
+
     #[Computed]
     public function limitReached(): bool
     {
@@ -209,6 +235,8 @@ class Index extends Component
         $this->askName = $kiosk->ask_name;
         $this->askCpf = $kiosk->ask_cpf;
         $this->showSuggestions = $kiosk->show_suggestions;
+        $this->issueFiscalNote = $kiosk->issue_fiscal_note;
+        $this->lockScreen = $kiosk->lock_screen;
         $this->welcomeMessage = (string) $kiosk->welcome_message;
         $this->successMessage = (string) $kiosk->success_message;
         $this->terminalHint = (string) $kiosk->terminal_hint;
@@ -258,6 +286,15 @@ class Index extends Component
 
         if (! $branch) {
             $this->addError('branchId', 'Filial inválida.');
+
+            return;
+        }
+
+        // O PIN é a única saída do aparelho travado: sem ele ninguém faz manutenção sem apagar o app.
+        $hasPin = filled($data['pin']) || ($this->editingId && Kiosk::whereKey($this->editingId)->whereNotNull('admin_pin_hash')->exists());
+
+        if ($this->lockScreen && ! $hasPin) {
+            $this->addError('pin', 'Defina o PIN: com o bloqueio ligado ele é a senha para sair do totem.');
 
             return;
         }
@@ -312,6 +349,8 @@ class Index extends Component
             'ask_consumption' => $this->askConsumption,
             'ask_name' => $this->askName,
             'ask_cpf' => $this->askCpf,
+            'issue_fiscal_note' => $this->issueFiscalNote,
+            'lock_screen' => $this->lockScreen,
             'show_suggestions' => $this->showSuggestions,
             'welcome_message' => filled($data['welcomeMessage']) ? trim($data['welcomeMessage']) : null,
             'success_message' => filled($data['successMessage']) ? trim($data['successMessage']) : null,
@@ -443,6 +482,8 @@ class Index extends Component
         }
 
         $pairing->revoke($kiosk);
+        // A maquininha é única por totem (unique) e o seletor considera os excluídos: solta para poder usar em outro.
+        $kiosk->forceFill(['payment_terminal_id' => null])->save();
         $kiosk->delete();
         unset($this->kiosks);
     }
@@ -475,6 +516,8 @@ class Index extends Component
         $this->pixWaitSeconds = 300;
         $this->maxOpenCounterOrders = 3;
         $this->askConsumption = $this->askName = $this->askCpf = $this->showSuggestions = true;
+        $this->issueFiscalNote = true;
+        $this->lockScreen = true;
         $this->resetErrorBag();
     }
 

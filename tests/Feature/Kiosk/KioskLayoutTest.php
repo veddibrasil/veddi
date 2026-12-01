@@ -190,7 +190,7 @@ test('painel: salva a aparência do totem e rejeita valores inventados', functio
     Livewire\Livewire::actingAs($admin)->test(Index::class)
         ->call('edit', $ctx['kiosk']->id)
         ->set('menuLayout', 'tabs')->set('columns', '4')->set('cornerStyle', 'round')->set('uiScale', '1.20')->set('afterAdd', 'snack')->set('lowMode', true)
-        ->call('save')
+        ->set('pin', '123456')->call('save')
         ->assertHasNoErrors();
 
     $kiosk = Kiosk::withoutGlobalScopes()->find($ctx['kiosk']->id);
@@ -204,11 +204,11 @@ test('painel: salva a aparência do totem e rejeita valores inventados', functio
     Livewire\Livewire::actingAs($admin)->test(Index::class)
         ->call('edit', $ctx['kiosk']->id)
         ->set('uiScale', '9.99')->set('columns', '7')->set('menuLayout', '<script>')
-        ->call('save')
+        ->set('pin', '123456')->call('save')
         ->assertHasErrors(['uiScale', 'columns', 'menuLayout']);
 
     // "Automático" volta a null no banco.
     Livewire\Livewire::actingAs($admin)->test(Index::class)
-        ->call('edit', $ctx['kiosk']->id)->set('columns', 'auto')->call('save')->assertHasNoErrors();
+        ->call('edit', $ctx['kiosk']->id)->set('columns', 'auto')->set('pin', '123456')->call('save')->assertHasNoErrors();
     expect(Kiosk::withoutGlobalScopes()->find($ctx['kiosk']->id)->columns)->toBeNull();
 });

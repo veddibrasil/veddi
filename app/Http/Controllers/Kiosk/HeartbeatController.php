@@ -17,6 +17,8 @@ class HeartbeatController extends Controller
             'device_model' => ['nullable', 'string', 'max:60'],
             'printer_ok' => ['nullable', 'boolean'],
             'paper_ok' => ['nullable', 'boolean'],
+            'display_mode' => ['nullable', 'in:fullscreen,standalone,browser'],
+            'fullscreen' => ['nullable', 'boolean'],
         ]);
 
         $kiosk->forceFill([
@@ -26,6 +28,8 @@ class HeartbeatController extends Controller
             'device_model' => $data['device_model'] ?? $kiosk->device_model,
             'last_printer_ok' => $data['printer_ok'] ?? $kiosk->last_printer_ok,
             'last_paper_ok' => $data['paper_ok'] ?? $kiosk->last_paper_ok,
+            'last_display_mode' => $data['display_mode'] ?? $kiosk->last_display_mode,
+            'last_fullscreen' => $data['fullscreen'] ?? $kiosk->last_fullscreen,
         ])->save();
 
         return response()->json($config->for($kiosk));

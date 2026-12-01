@@ -295,6 +295,13 @@ div.k-opt { cursor: default; }
 .k-idle .box { background: #fff; border-radius: 30px; padding: 40px 60px; text-align: center; display: flex; flex-direction: column; gap: 20px; align-items: center; max-width: 90%; }
 .k-idle .box b.n2 { font-size: 100px; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
 
+/* ── Bloqueio do aparelho (fora da tela cheia) ── */
+.k-lock { position: absolute; inset: 0; z-index: 60; background: rgba(10, 14, 25, .96); display: grid; place-items: center; padding: 24px; }
+.k-lock .box { background: #fff; border-radius: 30px; padding: 40px 60px; text-align: center; display: flex; flex-direction: column; gap: 18px; align-items: center; max-width: 92%; }
+.k-lock .ico { width: 96px; height: 96px; border-radius: 50%; background: var(--k-ink); color: #fff; display: grid; place-items: center; }
+.k-lock .ico svg { width: 52px; height: 52px; }
+.k-lock .k-maint { position: absolute; right: 24px; bottom: 24px; min-height: 64px; padding: 0 22px; border-radius: var(--k-rb); border: 2px solid rgba(255, 255, 255, .35); background: transparent; color: rgba(255, 255, 255, .7); font-size: 26px; font-weight: 700; touch-action: none; }
+
 /* ── Menu administrativo ── */
 .k-admin { background: #10162a; color: #fff; }
 .k-admin .k-top { background: #0a0f20; border-color: #26325a; }

@@ -377,31 +377,96 @@ test('Pix/voucher vindo da máquina e parcelas no totem: pedido paga, vai para r
 
 // ─── Impressão da senha (smartpos) ────────────────────────────────────────────
 
-test('senha vai para a Smart POS só depois de pago, em texto ASCII sem dados do cliente', function () {
+test('senha vai para a Smart POS: pagar no caixa imprime já na escolha, pago imprime uma vez só, em ASCII sem dados do cliente', function () {
     \Illuminate\Support\Facades\Queue::fake([\App\Jobs\PrintKioskTicketJob::class]);
     \Illuminate\Support\Facades\Event::fake([NewOrderPlaced::class]);
     $ctx = kioskWithCard();
     $ctx['kiosk']->update(['printer_mode' => 'smartpos']);
     $order = app(KioskOrderService::class)->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'counter', buyer: ['name' => 'Maria Secreta', 'cpf' => '52998224725'])['order'];
 
-    \Illuminate\Support\Facades\Queue::assertNothingPushed();
-
-    $order->update(['status' => 'paid']);
-    app(KioskPaidHandler::class)->handle($order->fresh());
-    app(KioskPaidHandler::class)->handle($order->fresh());
-
+    // Cupom "pague no caixa" sai na hora, antes do pagamento (a tela de senha some em 20 s).
     \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\PrintKioskTicketJob::class, 1);
 
     (new \App\Jobs\PrintKioskTicketJob($order->id))->handle($this->gateway, new \App\Services\Kiosk\KioskTicketText);
 
-    $print = $this->gateway->prints[0];
-    $text = base64_decode($print['conteudo']['base64']);
-    expect($print['referencia'])->toStartWith('kt-'.$order->id.'-')
-        ->and($print['smartposId'])->toBe('SP-x')
-        ->and($text)->toContain('001')->toContain('RETIRE NO BALCAO')->toContain('Burger x')
+    $text = base64_decode($this->gateway->prints[0]['conteudo']['base64']);
+    expect($this->gateway->prints[0]['referencia'])->toStartWith('kt-'.$order->id.'-')
+        ->and($this->gateway->prints[0]['smartposId'])->toBe('SP-x')
+        ->and($text)->toContain('SENHA')->toContain('001')->toContain('PAGUE NO CAIXA')->toContain('Burger x')
+        ->and($text)->toContain('###')                       // senha em letras grandes
         ->and($text)->not->toContain('Maria')->not->toContain('52998224725')
         ->and(mb_check_encoding($text, 'ASCII'))->toBeTrue()
         ->and($order->fresh()->kiosk_ticket_status)->toBe('sent');
+
+    // Cupom já a caminho (mesmo antes de o job rodar) ou já impresso: pagar no caixa não imprime outro.
+    $order->update(['status' => 'paid']);
+    app(KioskPaidHandler::class)->handle($order->fresh());
+    app(KioskPaidHandler::class)->handle($order->fresh());
+    \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\PrintKioskTicketJob::class, 1);
+});
+
+test('cupom do caixa: pagar antes de o job rodar não imprime em dobro, e "sent" não apaga o retorno da maquininha', function () {
+    \Illuminate\Support\Facades\Queue::fake([\App\Jobs\PrintKioskTicketJob::class]);
+    \Illuminate\Support\Facades\Event::fake([NewOrderPlaced::class]);
+    $ctx = kioskWithCard();
+    $ctx['kiosk']->update(['printer_mode' => 'smartpos']);
+    $order = app(KioskOrderService::class)->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'counter')['order'];
+
+    expect($order->fresh()->kiosk_ticket_status)->toBe('queued');
+
+    // O caixa recebe antes de o job rodar: não enfileira um segundo cupom.
+    $order->update(['status' => 'paid']);
+    app(KioskPaidHandler::class)->handle($order->fresh());
+    \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\PrintKioskTicketJob::class, 1);
+
+    // O retorno da maquininha chegou primeiro ("printed"): o job que termina depois não o sobrescreve com "sent".
+    $order->update(['kiosk_ticket_status' => 'printed', 'kiosk_released_at' => now()]);
+    (new \App\Jobs\PrintKioskTicketJob($order->id))->handle($this->gateway, new \App\Services\Kiosk\KioskTicketText);
+    expect($order->fresh()->kiosk_ticket_status)->toBe('printed');
+});
+
+test('senha impressa: pedido pago (cartão/Pix) imprime uma vez com "retire no balcão"; sem smartpos nada imprime', function () {
+    \Illuminate\Support\Facades\Queue::fake([\App\Jobs\PrintKioskTicketJob::class]);
+    \Illuminate\Support\Facades\Event::fake([NewOrderPlaced::class]);
+    $ctx = kioskWithCard();
+
+    // Sem smartpos: nem na escolha do caixa, nem depois de pago.
+    $none = app(KioskOrderService::class)->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'counter')['order'];
+    $none->update(['status' => 'paid']);
+    app(KioskPaidHandler::class)->handle($none->fresh());
+    \Illuminate\Support\Facades\Queue::assertNothingPushed();
+
+    $ctx['kiosk']->update(['printer_mode' => 'smartpos']);
+    $order = app(KioskOrderService::class)->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'pix', buyer: ['cpf' => '52998224725'])['order'];
+    \Illuminate\Support\Facades\Queue::assertNothingPushed(); // Pix só imprime depois de pago
+
+    $order->update(['status' => 'paid']);
+    app(KioskPaidHandler::class)->handle($order->fresh());
+    app(KioskPaidHandler::class)->handle($order->fresh());
+    \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\PrintKioskTicketJob::class, 1);
+
+    (new \App\Jobs\PrintKioskTicketJob($order->id))->handle($this->gateway, new \App\Services\Kiosk\KioskTicketText);
+    $text = base64_decode($this->gateway->prints[0]['conteudo']['base64']);
+    expect($text)->toContain('RETIRE NO BALCAO')->not->toContain('PAGUE NO CAIXA');
+});
+
+test('cupom: senha grande cabe na bobina de 32 colunas (3 e 4 dígitos) e cai para escala menor em bobina estreita', function () {
+    $ctx = kioskWithCard();
+    $order = app(KioskOrderService::class)->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'counter')['order'];
+    $order->load(['items', 'company']);
+    $builder = new \App\Services\Kiosk\KioskTicketText;
+
+    foreach ([7, 123, 1234] as $code) {
+        $order->pickup_code = $code;
+        foreach ([32, 24] as $width) {
+            $lines = explode("\n", rtrim($builder->build($order, $width), "\n"));
+            expect(max(array_map('strlen', $lines)))->toBeLessThanOrEqual($width);
+        }
+    }
+
+    $order->pickup_code = 1;
+    $big = $builder->build($order, 32);
+    expect($big)->toContain('######');
 });
 
 test('falha de impressão só marca o pedido; webhook de impressão atualiza o status sem tocar o financeiro', function () {

@@ -230,6 +230,22 @@ test('KioskMultiTenancy: token da empresa A só enxerga e atualiza o totem da A'
     expect(Kiosk::pluck('id')->all())->toBe([$a['kiosk']->id]);
 });
 
+test('heartbeat guarda o modo de exibição e a tela cheia; valor inventado é recusado', function () {
+    $ctx = kioskFixture('hb');
+    $token = kioskPair($ctx['kiosk']);
+
+    $this->withCredentials()->withCookie(config('kiosk.token.cookie'), $token)
+        ->postJson(route('kiosk.heartbeat'), ['display_mode' => 'fullscreen', 'fullscreen' => true])->assertOk();
+    expect($ctx['kiosk']->fresh()->last_display_mode)->toBe('fullscreen')->and($ctx['kiosk']->fresh()->last_fullscreen)->toBeTrue();
+
+    $this->withCredentials()->withCookie(config('kiosk.token.cookie'), $token)
+        ->postJson(route('kiosk.heartbeat'), ['display_mode' => 'browser', 'fullscreen' => false])->assertOk();
+    expect($ctx['kiosk']->fresh()->last_display_mode)->toBe('browser')->and($ctx['kiosk']->fresh()->last_fullscreen)->toBeFalse();
+
+    $this->withCredentials()->withCookie(config('kiosk.token.cookie'), $token)
+        ->postJson(route('kiosk.heartbeat'), ['display_mode' => '<script>'])->assertStatus(422);
+});
+
 test('uma maquininha só pode estar em um totem', function () {
     $a = kioskFixture('a');
     $terminalId = DB::table('payment_terminals')->insertGetId([

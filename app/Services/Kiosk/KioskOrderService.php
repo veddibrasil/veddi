@@ -7,6 +7,7 @@ use App\Enums\OrderChannel;
 use App\Exceptions\KioskOrderException;
 use App\Exceptions\PdvPaymentException;
 use App\Helpers\Validation;
+use App\Jobs\PrintKioskTicketJob;
 use App\Models\Branch;
 use App\Models\Kiosk;
 use App\Models\Order;
@@ -113,6 +114,9 @@ class KioskOrderService
                 'consumption' => in_array($consumption, ['here', 'to_go'], true) ? $consumption : null,
                 'pickup_code' => $pickup['code'],
                 'pickup_date' => $pickup['date'],
+                // Nota fiscal desligada no totem: mesma marca do "desmarcar emitir" do PDV. A NFC-e automática não
+                // emite e o pedido fica "sem nota" no Controle de notas, onde ainda pode ser emitido à mão.
+                'fiscal_auto_skip' => $order->fiscal_auto_skip || ! $locked->issue_fiscal_note,
             ]);
 
             $payment = null;
@@ -128,6 +132,10 @@ class KioskOrderService
 
         if ($method === Kiosk::METHOD_PIX) {
             $pix = $this->startPix($result['order']);
+        }
+
+        if ($method === Kiosk::METHOD_COUNTER) {
+            $this->printWaitingTicket($kiosk, $result['order']);
         }
 
         Log::channel('orders')->info('Totem: pedido criado', [
@@ -200,7 +208,7 @@ class KioskOrderService
     {
         $kiosk = $this->kioskOf($order);
 
-        return DB::transaction(function () use ($order, $kiosk) {
+        $switched = DB::transaction(function () use ($order, $kiosk) {
             $locked = Kiosk::withoutGlobalScopes()->whereKey($kiosk->id)->lockForUpdate()->firstOrFail();
             $fresh = Order::withoutGlobalScopes()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
@@ -222,6 +230,28 @@ class KioskOrderService
 
             return $fresh->refresh();
         });
+
+        $this->printWaitingTicket($kiosk, $switched);
+
+        return $switched;
+    }
+
+    /**
+     * Cupom "pague no caixa" com a senha, na hora em que o cliente escolhe pagar no balcão (a tela de
+     * senha some sozinha em 20 s e o cupom é o que ele leva ao caixa). Só no modo smartpos; falha de
+     * impressão nunca atrapalha o pedido (PrintKioskTicketJob só marca o status).
+     */
+    private function printWaitingTicket(Kiosk $kiosk, Order $order): void
+    {
+        if ($kiosk->printer_mode !== 'smartpos') {
+            return;
+        }
+
+        try {
+            PrintKioskTicketJob::enqueue($order->id);
+        } catch (\Throwable $e) {
+            Log::channel('orders')->warning('Totem: falha ao enfileirar o cupom do caixa', ['order_id' => $order->id, 'exception' => $e::class]);
+        }
     }
 
     /** Pedidos aguardando pagamento no caixa, com cobrança de cartão aberta ou não. */

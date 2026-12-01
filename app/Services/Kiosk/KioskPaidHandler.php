@@ -49,8 +49,11 @@ class KioskPaidHandler
             ]);
         }
 
-        if (Kiosk::withoutGlobalScopes()->whereKey($order->kiosk_id)->where('printer_mode', 'smartpos')->exists()) {
-            PrintKioskTicketJob::dispatch($order->id);
+        // Quem pagou no caixa já levou o cupom com a senha (impresso na escolha): não imprime outro.
+        $alreadyPrinted = in_array($order->kiosk_ticket_status, ['queued', 'sent', 'printed'], true);
+
+        if (! $alreadyPrinted && Kiosk::withoutGlobalScopes()->whereKey($order->kiosk_id)->where('printer_mode', 'smartpos')->exists()) {
+            PrintKioskTicketJob::enqueue($order->id);
         }
 
         Log::channel('orders')->info('Totem: pedido pago liberado para a produção', ['order_id' => $order->id]);

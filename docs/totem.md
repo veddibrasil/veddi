@@ -42,6 +42,36 @@ Redesenhado a partir do protótipo clicável (`docs/plano-totem-autoatendimento.
 - **Limites conhecidos**: escala 1,4x em painel de 10" (914x571 lógicos) é só para telas de 15" ou mais: pagamento e espera rolam. Contraste de marca ruim é corrigido pelo `KioskTheme` (texto e borda), não pela cor da empresa.
 - **Testes**: `tests/Feature/Kiosk/KioskLayoutTest.php` (regras e tema) e `tests/Browser/kiosk/e2e.js` (fluxo real em 4 formatos; semear de novo a cada execução, o código de pareamento é de uso único).
 
+## Nota fiscal por totem
+
+Como o "Emitir nota" do PDV, cada totem liga ou desliga a nota (`kiosks.issue_fiscal_note`, padrão ligado; `/admin/kiosks` › "Nota fiscal e segurança do aparelho").
+
+- **Desligada:** o pedido nasce com `orders.fiscal_auto_skip=true` (mesma marca do caixa que desmarca a nota no PDV). A NFC-e automática não emite e o pedido fica "sem nota" no Controle de notas fiscais, onde ainda pode ser emitido à mão. A tela do cliente deixa de falar em nota ("CPF" em vez de "CPF na nota").
+- **Ligada:** a nota sai pela **NFC-e automática da filial** (`FiscalAutoIssuePolicy`), depois do pedido pago e liberado, como já era. O painel mostra qual é a situação da filial: automática ligada, só manual (o totem não emite sozinho) ou sem configuração fiscal.
+- Não muda o que a defesa fiscal já faz (Pix/voucher da máquina e parcelas travam a emissão).
+- Antes de ligar para Pix, resolver a forma `17` e o `endToEndId` (`docs/totem-plano-producao.md`, fase 2).
+
+## Bloqueio do aparelho (PWA)
+
+Um site não consegue impedir o Home/Recentes do Android nem a tecla Windows; isso é do sistema. O totem faz a parte que o navegador permite e a combina com o bloqueio do aparelho. Liga/desliga por totem (`kiosks.lock_screen`, padrão ligado) e **exige o PIN do totem** (é a senha para sair).
+
+**O que o app faz** (`kiosk.js`, `kioskShell`):
+- exige **tela cheia ou app instalado**: fora disso uma camada cobre o totem ("Toque para continuar") até o toque que chama `requestFullscreen`; sair da tela cheia (Esc, gesto) traz a camada de volta na hora;
+- no desktop (Chrome/Edge) captura Esc/F11 e atalhos pela Keyboard Lock API, bloqueia F5/F12, Ctrl+R/W/T/N/L/P/S/U/O, DevTools e Alt+←, e prende o botão voltar do sistema (`popstate`);
+- impede pinça, arrastar e menu de contexto, e mantém a tela acesa (Wake Lock);
+- informa no heartbeat o modo de exibição (`display_mode`: fullscreen, standalone ou browser) e se está em tela cheia; o cartão do totem mostra "Ligado · tela cheia" ou "fora da tela cheia" (`last_display_mode`, `last_fullscreen`);
+- não bloqueia aparelho que não sabe entrar em tela cheia (iPhone em aba do Safari): sem como cumprir, deixa passar.
+
+**Como o técnico sai:** toque longo (3 s) no logo da atração, ou em "Manutenção" na camada de bloqueio (funciona mesmo se a tela cheia não voltar), PIN, menu administrativo › "Liberar o aparelho (10 min)". Liberado, o app sai da tela cheia e solta as teclas. Ao sair do menu, ou depois de 10 min, trava de novo. Nunca abre o PIN com cartão, Pix ou falha em andamento (`KioskApp::openAdmin`); `adminSuspendLock` só vale no menu aberto e com o bloqueio ligado. PIN errado 5 vezes bloqueia 15 min (já existia).
+
+**Para impedir também Home e atalhos do sistema** (o passo a passo está no painel):
+- **Android:** ligar "Fixação de app" com "Pedir PIN antes de liberar" (Configurações › Segurança), abrir o totem e fixar em Recentes. Para soltar, o Android pede o PIN do aparelho.
+- **Windows:** "Acesso atribuído" (quiosque de um app) com o Edge em tela cheia no endereço do totem.
+- **iPad:** "Acesso Guiado" com código.
+- Isso continua sendo o limite do PWA; o bloqueio total e à prova de vandalismo é o app nativo com device owner (K7).
+
+Teste do bloqueio: `tests/Browser/kiosk/lock.js` (camada, voltar, atalhos, PIN, liberar/travar, bloqueio desligado) e Pest em `KioskAppTest`, `KioskAdminTest` e `KioskFoundationTest`.
+
 ## Implantação de um totem
 
 1. Super Admin ativa **Módulo Totem** na empresa (e, se precisar de mais que 3 totens, ajusta o limite). Cartão ainda exige o módulo PDV.
@@ -89,7 +119,7 @@ Tela branca, sem login, para a TV: duas colunas, **Preparando** (pedidos do tote
 
 - **Receber no caixa (mesma tela das comandas):** em `PDV › Comandas` (`TabTerminal`), os pedidos "pagar no caixa" aparecem num bloco **Totem — aguardando pagamento no caixa** acima das mesas, com a senha em destaque (atualiza a cada 10 s). Clicar abre o fechamento normal de comanda (dinheiro com troco, Pix, cartão, split, nota fiscal): `HasOpenTabs::closeTab` trata o totem (`findClosableOrder`, `kioskCounterOrders`) sem desconto manual, sem taxa de serviço e sem consumo de funcionário; trava a linha (`lockForUpdate`) e confere `needsPdvPaymentConfirmation` dentro da transação (dois caixas não cobram duas vezes); o pagamento entra no caixa de quem recebeu e `KioskPaidHandler` libera cozinha/impressão uma vez só. Garçom não vê nem recebe. O caixa precisa estar aberto (a tela já exige). Não há item de menu próprio: o recebimento fica só nesse fluxo do caixa.
 - **Fila de leitura** (`/admin/kiosks/caixa`, sem link no menu — o link foi retirado para não duplicar o fluxo do caixa): abrir o pedido e usar `Confirmar pagamento` (forma escolhida, caixa aberto) segue valendo. O kanban de Pedidos **não** recebe pedido do totem (mostra aviso): sem forma de recebimento e sem liberar a cozinha.
-- **Impressão da senha** (`printer_mode=smartpos`): `PrintKioskTicketJob` envia texto ASCII de largura fixa (`CONNECTTEF_PRINT_WIDTH`, padrão 32) ao `/v1/print-jobs` depois do pedido pago. O formato do `base64` ainda é **A CONFIRMAR** com o ConnectTEF (teste de bancada). Falha só marca `orders.kiosk_ticket_status` (`sent|printed|failed`); `impressao.*` nunca toca o financeiro.
+- **Impressão da senha** (`printer_mode=smartpos`): `PrintKioskTicketJob` envia texto ASCII de largura fixa (`CONNECTTEF_PRINT_WIDTH`, padrão 32) ao `/v1/print-jobs`. A **senha sai em letras grandes** (5 linhas de blocos `#`, só ASCII) e repetida em linha simples embaixo. Quem escolhe **pagar no caixa** recebe o cupom "PAGUE NO CAIXA" na hora da escolha (a tela de senha some em 20 s e o cupom é o que ele leva ao balcão; também sai ao trocar do cartão para o caixa); quem paga por cartão/Pix recebe "RETIRE NO BALCAO" depois de pago, uma vez só. Pagou no caixa depois de já ter o cupom: não imprime outro. A tela mostra a senha grande e, no modo smartpos, "Pegue o cupom com a senha na maquininha". O formato do `base64` ainda é **A CONFIRMAR** com o ConnectTEF (teste de bancada). Falha só marca `orders.kiosk_ticket_status` (`sent|printed|failed`); `impressao.*` nunca toca o financeiro.
 - **Defesa fiscal:** cartão aprovado com forma fora de crédito/débito (Pix/voucher da máquina) ou com parcelas no totem vira `needs_review`, alerta `critical` e trava a NFC-e automática do pedido (`fiscal_auto_skip`).
 - **Menu administrativo no aparelho:** toque longo (3 s) no logo da atração → PIN (validado no servidor; 5 erros bloqueiam 15 min e alertam). Mostra status e recarrega o cardápio.
 

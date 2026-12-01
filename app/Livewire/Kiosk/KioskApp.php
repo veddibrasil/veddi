@@ -154,7 +154,18 @@ class KioskApp extends Component
 
     public function openAdmin(): void
     {
-        abort_unless($this->step === 'attract', 403);
+        // Dinheiro em trânsito (cartão, Pix, falha, sem resposta): não abre e não mostra erro ao cliente.
+        // A camada de bloqueio também esconde o botão "Manutenção" nesses passos.
+        if (in_array($this->step, ['card_wait', 'pix_wait', 'pix_expired', 'failed', 'no_reply'], true)) {
+            return;
+        }
+
+        // Da atração (toque longo no logo) ou, com o bloqueio ligado, da camada de "volte à tela cheia" (toque longo em
+        // "Manutenção"): assim o técnico não fica preso fora do PIN se a tela cheia não voltar.
+        $reachable = $this->step === 'attract'
+            || ($this->kiosk()->lock_screen && ! in_array($this->step, ['admin_pin', 'admin'], true));
+
+        abort_unless($reachable, 403);
 
         $this->pin = '';
         $this->error = null;
@@ -198,6 +209,14 @@ class KioskApp extends Component
         $this->pin = '';
         $this->error = null;
         $this->step = 'admin';
+    }
+
+    /** Técnico (PIN já validado) libera o aparelho da tela cheia por alguns minutos: sair do app, instalar, desinstalar. */
+    public function adminSuspendLock(): void
+    {
+        abort_unless($this->step === 'admin' && $this->kiosk()->lock_screen, 403);
+
+        $this->dispatch('kiosk-maintenance');
     }
 
     public function adminReloadMenu(): void

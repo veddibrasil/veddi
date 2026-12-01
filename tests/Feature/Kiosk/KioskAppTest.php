@@ -182,8 +182,10 @@ test('preço mudou entre o carrinho e o pagamento: a tela recota, avisa e volta 
 test('menu administrativo: PIN correto entra; errado conta tentativas e bloqueia; sem PIN não entra', function () {
     $ctx = kioskWithCard();
     $ctx['kiosk']->forceFill(['admin_pin_hash' => \Illuminate\Support\Facades\Hash::make('123456')])->save();
-    // Só abre pela atração.
+    // Com o bloqueio desligado só abre pela atração.
+    $ctx['kiosk']->update(['lock_screen' => false]);
     kioskScreen($ctx)->call('start')->call('openAdmin')->assertForbidden();
+    $ctx['kiosk']->update(['lock_screen' => true]);
     \App\Models\KioskSession::query()->delete();
 
     $screen = kioskScreen($ctx)->call('openAdmin')->assertSet('step', 'admin_pin');
@@ -208,4 +210,61 @@ test('menu administrativo: totem sem PIN configurado não abre', function () {
     $ctx = kioskWithCard();
 
     kioskScreen($ctx)->call('openAdmin')->set('pin', '123456')->call('verifyPin')->assertSet('step', 'admin_pin')->assertSee('não configurado');
+});
+
+test('bloqueio do aparelho: PIN abre de qualquer passo seguro, nunca com dinheiro em trânsito; liberar exige o menu aberto', function () {
+    $ctx = kioskWithCard();
+    $ctx['kiosk']->forceFill(['admin_pin_hash' => \Illuminate\Support\Facades\Hash::make('123456')])->save();
+
+    // Com o bloqueio, a camada "volte à tela cheia" abre o PIN mesmo no cardápio (o técnico não fica preso).
+    kioskScreen($ctx)->call('start')->call('chooseConsumption', 'here')->call('openAdmin')->assertSet('step', 'admin_pin');
+    \App\Models\KioskSession::query()->delete();
+
+    // Cartão em andamento: nunca.
+    $screen = kioskScreen($ctx)->call('start')->call('chooseConsumption', 'here')
+        ->call('openProduct', $ctx['product']->id)->call('checkout')->call('toIdentify')->call('skipIdentity')
+        ->call('pay', 'card', 'debit')->assertSet('step', 'card_wait');
+    $screen->call('openAdmin')->assertOk()->assertSet('step', 'card_wait'); // sem erro para o cliente, sem PIN
+    \App\Models\KioskSession::query()->delete();
+
+    // Liberar o aparelho: só no menu administrativo (depois do PIN) e só com o bloqueio ligado.
+    kioskScreen($ctx)->call('adminSuspendLock')->assertForbidden();
+    kioskScreen($ctx)->call('openAdmin')->set('pin', '123456')->call('verifyPin')->assertSet('step', 'admin')
+        ->call('adminSuspendLock')->assertDispatched('kiosk-maintenance');
+
+    \App\Models\KioskSession::query()->delete();
+    $ctx['kiosk']->update(['lock_screen' => false]);
+    kioskScreen($ctx)->call('openAdmin')->set('pin', '123456')->call('verifyPin')->call('adminSuspendLock')->assertForbidden();
+});
+
+test('bloqueio do aparelho: a tela leva a camada de tela cheia só quando o bloqueio está ligado', function () {
+    $ctx = kioskWithCard();
+
+    kioskScreen($ctx)->assertSee('Toque para continuar')->assertSee('Manutenção');
+
+    $ctx['kiosk']->update(['lock_screen' => false]);
+    kioskScreen($ctx)->assertDontSee('Toque para continuar');
+});
+
+test('nota fiscal desligada no totem: o pedido nasce sem nota automática (como desmarcar no PDV); ligada segue a regra da filial', function () {
+    $ctx = kioskWithCard();
+    $service = app(\App\Services\Kiosk\KioskOrderService::class);
+
+    $on = $service->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'counter')['order'];
+    expect($on->fiscal_auto_skip)->toBeFalse();
+
+    $ctx['kiosk']->update(['issue_fiscal_note' => false]);
+    $off = $service->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'counter')['order'];
+    expect($off->fiscal_auto_skip)->toBeTrue();
+
+    // A tela deixa de falar em nota quando ela está desligada.
+    $screen = kioskScreen($ctx)->call('start')->call('chooseConsumption', 'here')
+        ->call('openProduct', $ctx['product']->id)->call('checkout')->call('toIdentify')
+        ->assertSee('Usamos seus dados só neste pedido.')->assertDontSee('na nota fiscal');
+
+    $ctx['kiosk']->update(['issue_fiscal_note' => true]);
+    \App\Models\KioskSession::query()->delete();
+    kioskScreen($ctx)->call('start')->call('chooseConsumption', 'here')
+        ->call('openProduct', $ctx['product']->id)->call('checkout')->call('toIdentify')
+        ->assertSee('e na nota fiscal');
 });

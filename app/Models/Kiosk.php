@@ -35,7 +35,7 @@ class Kiosk extends Model
         'company_id', 'branch_id', 'payment_terminal_id', 'name', 'status',
         'payment_methods', 'printer_mode', 'idle_reset_seconds', 'payment_wait_seconds',
         'pix_wait_seconds', 'max_open_counter_orders', 'max_order_total',
-        'ask_consumption', 'ask_name', 'ask_cpf', 'show_suggestions', 'show_coupon',
+        'ask_consumption', 'ask_name', 'ask_cpf', 'issue_fiscal_note', 'lock_screen', 'show_suggestions', 'show_coupon',
         'after_add', 'menu_layout', 'columns', 'corner_style', 'ui_scale', 'low_mode',
         'mount_bottom_cm', 'welcome_message', 'success_message', 'terminal_hint', 'theme',
     ];
@@ -57,6 +57,9 @@ class Kiosk extends Model
             'ask_consumption' => 'boolean',
             'ask_name' => 'boolean',
             'ask_cpf' => 'boolean',
+            'issue_fiscal_note' => 'boolean',
+            'lock_screen' => 'boolean',
+            'last_fullscreen' => 'boolean',
             'show_suggestions' => 'boolean',
             'show_coupon' => 'boolean',
             'low_mode' => 'boolean',

@@ -34,14 +34,114 @@ const registerKiosk = () => {
     // Passos em que a inatividade zera a sessão (espera de cartão/Pix tem relógio próprio).
     const IDLE_STEPS = ['consumption', 'menu', 'suggestions', 'review', 'identify', 'payment', 'failed', 'pix_expired', 'admin_pin', 'admin'];
 
-    window.Alpine.data('kioskShell', (idleSeconds = 60) => ({
+    // Teclas que o navegador deixa a página capturar em tela cheia (Keyboard Lock API, Chrome/Edge no desktop).
+    const LOCKED_KEYS = ['Escape', 'F11', 'F5', 'F12', 'KeyW', 'KeyT', 'KeyN', 'KeyR', 'KeyL', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight'];
+    const MAINTENANCE_MS = 10 * 60 * 1000;
+
+    window.Alpine.data('kioskShell', (idleSeconds = 60, lockEnabled = false) => ({
         idle: 0,
         warning: false,
         timer: null,
         bump: false,
 
+        // Bloqueio do aparelho (PWA/navegador). Um site não impede Home/Recentes do Android nem a tecla Windows:
+        // isso é do sistema (fixar app com PIN, Acesso atribuído, Acesso Guiado). Aqui: tela cheia obrigatória,
+        // teclas e "voltar" travados e saída só pelo PIN do totem (menu administrativo).
+        lockOn: lockEnabled,
+        lockNeeded: false,
+        maintenance: false,
+        mode: 'browser',
+        maintenanceTimer: null,
+        wakeLock: null,
+
+        displayMode() {
+            const media = (query) => !!(window.matchMedia && window.matchMedia(query).matches);
+            if (document.fullscreenElement || document.webkitFullscreenElement || media('(display-mode: fullscreen)')) return 'fullscreen';
+            if (media('(display-mode: standalone)') || navigator.standalone === true) return 'standalone';
+            return 'browser';
+        },
+
+        canFullscreen() {
+            const el = document.documentElement;
+            return !!(el.requestFullscreen || el.webkitRequestFullscreen);
+        },
+
+        // Tela cheia (ou app instalado) = tudo certo. Só trava o cliente quando o aparelho sabe entrar em tela cheia.
+        checkLock() {
+            this.mode = this.displayMode();
+            this.lockNeeded = this.lockOn && !this.maintenance && this.mode === 'browser' && this.canFullscreen();
+
+            if (this.lockOn && !this.maintenance && document.fullscreenElement && navigator.keyboard && navigator.keyboard.lock) {
+                navigator.keyboard.lock(LOCKED_KEYS).catch(() => {});
+            }
+        },
+
+        async enterFullscreen() {
+            const el = document.documentElement;
+            const request = el.requestFullscreen || el.webkitRequestFullscreen;
+            try { if (request) await request.call(el, { navigationUI: 'hide' }); } catch (e) { /* o navegador recusou: a camada continua */ }
+            this.checkLock();
+        },
+
+        startMaintenance() {
+            this.maintenance = true;
+            this.lockNeeded = false;
+            clearTimeout(this.maintenanceTimer);
+            this.maintenanceTimer = setTimeout(() => this.endMaintenance(), MAINTENANCE_MS);
+            if (navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
+            const exit = document.exitFullscreen || document.webkitExitFullscreen;
+            if (document.fullscreenElement && exit) exit.call(document).catch(() => {});
+        },
+
+        endMaintenance() {
+            clearTimeout(this.maintenanceTimer);
+            this.maintenance = false;
+            this.checkLock();
+        },
+
+        adminStep() { return ['admin_pin', 'admin'].includes(this.$wire.step); },
+
+        async keepAwake() {
+            try {
+                if (navigator.wakeLock && document.visibilityState === 'visible' && !this.wakeLock) {
+                    this.wakeLock = await navigator.wakeLock.request('screen');
+                    this.wakeLock.addEventListener('release', () => { this.wakeLock = null; });
+                }
+            } catch (e) { /* sem permissão: o aparelho cuida da tela acesa */ }
+        },
+
+        initLock() {
+            // Pinça (iOS), arrastar e menu de contexto fora; atalhos de navegador e "voltar" do sistema travados.
+            ['gesturestart', 'dragstart'].forEach((name) => document.addEventListener(name, (e) => { if (this.lockOn) e.preventDefault(); }));
+
+            window.addEventListener('keydown', (e) => {
+                if (!this.lockOn || this.maintenance) return;
+                const mod = e.ctrlKey || e.metaKey;
+                const blocked = ['F5', 'F11', 'F12'].includes(e.key)
+                    || (mod && ['r', 'w', 't', 'n', 'l', 'p', 's', 'u', 'o'].includes(e.key.toLowerCase()))
+                    || (mod && e.shiftKey && ['i', 'j', 'c'].includes(e.key.toLowerCase()))
+                    || (e.altKey && ['ArrowLeft', 'ArrowRight'].includes(e.key));
+                if (blocked) e.preventDefault();
+            }, true);
+
+            history.pushState({ kiosk: true }, '', window.location.href);
+            window.addEventListener('popstate', () => {
+                if (this.lockOn && !this.maintenance) history.pushState({ kiosk: true }, '', window.location.href);
+            });
+
+            window.addEventListener('kiosk-maintenance', () => this.startMaintenance());
+            ['fullscreenchange', 'webkitfullscreenchange', 'visibilitychange', 'resize'].forEach((name) => {
+                (name === 'visibilitychange' ? document : window).addEventListener(name, () => { this.checkLock(); this.keepAwake(); });
+            });
+
+            this.lockTimer = setInterval(() => this.checkLock(), 2000);
+            this.checkLock();
+            this.keepAwake();
+        },
+
         init() {
             window.kioskFormat();
+            if (this.lockOn) this.initLock();
             // Selo do carrinho "pula" quando um item entra (confirmação visual além do texto).
             window.addEventListener('kiosk-added', () => { this.bump = false; this.$nextTick(() => { this.bump = true; setTimeout(() => { this.bump = false; }, 350); }); });
 
@@ -49,7 +149,7 @@ const registerKiosk = () => {
             const beat = () => fetch('/totem/api/heartbeat', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content ?? '' },
-                body: JSON.stringify({ app_version: 'web', device_model: navigator.userAgent.slice(0, 60) }),
+                body: JSON.stringify({ app_version: 'web', device_model: navigator.userAgent.slice(0, 60), display_mode: this.displayMode(), fullscreen: this.displayMode() === 'fullscreen' }),
                 credentials: 'same-origin',
             }).then((res) => {
                 // Token revogado (401): volta ao pareamento. Sessão vencida (419): recarrega e renova o CSRF.
@@ -63,7 +163,9 @@ const registerKiosk = () => {
             ['pointerdown', 'touchstart', 'keydown'].forEach((e) => window.addEventListener(e, touch, { passive: true }));
 
             this.timer = setInterval(() => {
-                if (!IDLE_STEPS.includes(this.$wire.step)) { this.idle = 0; this.warning = false; return; }
+                // Em manutenção o técnico não é reiniciado por inatividade (a manutenção expira sozinha em 10 min).
+                if (this.maintenance && this.$wire.step !== 'admin') this.endMaintenance();
+                if (this.maintenance || !IDLE_STEPS.includes(this.$wire.step)) { this.idle = 0; this.warning = false; return; }
                 this.idle += 1;
                 this.warning = this.idle >= idleSeconds - 10;
                 if (this.idle >= idleSeconds) { this.idle = 0; this.warning = false; this.$wire.resetSession(); }
@@ -72,7 +174,7 @@ const registerKiosk = () => {
 
         remaining() { return Math.max(0, idleSeconds - this.idle); },
         keepGoing() { this.idle = 0; this.warning = false; },
-        destroy() { clearInterval(this.timer); clearInterval(this.beatTimer); },
+        destroy() { clearInterval(this.timer); clearInterval(this.beatTimer); clearInterval(this.lockTimer); clearTimeout(this.maintenanceTimer); },
     }));
 
     // Toque longo (3 s) no logo da atração abre o menu administrativo (PIN validado no servidor).

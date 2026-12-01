@@ -33,12 +33,29 @@ class PrintKioskTicketJob implements ShouldQueue
         $this->onQueue('default');
     }
 
+    /**
+     * Enfileira a impressão marcando o pedido como "queued": o recebimento no caixa (KioskPaidHandler) vê que o cupom
+     * já está a caminho e não imprime outro, mesmo se o job ainda não rodou.
+     */
+    public static function enqueue(int $orderId): void
+    {
+        Order::withoutGlobalScopes()->whereKey($orderId)->whereNull('kiosk_ticket_status')->update(['kiosk_ticket_status' => 'queued']);
+
+        static::dispatch($orderId);
+    }
+
     public function handle(CardTerminalGatewayInterface $gateway, KioskTicketText $text): void
     {
         $order = Order::withoutGlobalScopes()->with(['items', 'company'])->find($this->orderId);
 
-        // Só imprime depois do pedido pago e liberado (KioskPaidHandler).
-        if (! $order || $order->channel !== OrderChannel::Totem->value || $order->kiosk_released_at === null) {
+        if (! $order || $order->channel !== OrderChannel::Totem->value) {
+            return;
+        }
+
+        // Pedido pago e liberado (KioskPaidHandler) ou cupom "pague no caixa" (senha impressa antes do pagamento).
+        $waitingAtCounter = $order->payment_on_delivery && $order->status === 'awaiting_payment';
+
+        if ($order->kiosk_released_at === null && ! $waitingAtCounter) {
             return;
         }
 
@@ -60,7 +77,7 @@ class PrintKioskTicketJob implements ShouldQueue
             ]);
         } catch (ConnectTefException $e) {
             if ($e->codigo === 'REFERENCIA_DUPLICADA') {
-                $order->update(['kiosk_ticket_status' => 'sent']);
+                $this->markSent($order);
 
                 return;
             }
@@ -74,7 +91,15 @@ class PrintKioskTicketJob implements ShouldQueue
             return;
         }
 
-        $order->update(['kiosk_ticket_status' => 'sent']);
+        $this->markSent($order);
+    }
+
+    /** "sent" só se ainda não chegou o retorno da maquininha: não sobrescreve "printed" nem um "failed" de webhook. */
+    private function markSent(Order $order): void
+    {
+        Order::withoutGlobalScopes()->whereKey($order->id)
+            ->where(fn ($query) => $query->whereNull('kiosk_ticket_status')->orWhereIn('kiosk_ticket_status', ['queued', 'failed']))
+            ->update(['kiosk_ticket_status' => 'sent']);
     }
 
     public function failed(\Throwable $e): void

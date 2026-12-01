@@ -43,7 +43,7 @@
 
 <div class="kiosk {{ $kiosk->menu_layout === 'tabs' ? 'tabs' : '' }} {{ $kiosk->low_mode ? 'low' : '' }}"
      style="{{ $vars }}"
-     x-data="kioskShell({{ max(30, (int) $kiosk->idle_reset_seconds) }})"
+     x-data="kioskShell({{ max(30, (int) $kiosk->idle_reset_seconds) }}, {{ $kiosk->lock_screen ? 'true' : 'false' }})"
      data-step="{{ $step }}">
 
     <div class="k-lowtop" aria-hidden="true"><span>Modo acessível<br>Tudo o que você toca fica ao alcance da mão</span></div>
@@ -111,10 +111,17 @@
                     <div class="row"><span>Formas ativas</span><span>{{ implode(', ', $this->config['methods']) ?: 'nenhuma' }}</span></div>
                     <div class="row"><span>Impressão</span><span>{{ $kiosk->printer_mode }}</span></div>
                     <div class="row"><span>Versão do app</span><span>{{ $kiosk->app_version ?: '—' }}</span></div>
+                    <div class="row"><span>Nota fiscal</span><span>{{ $kiosk->issue_fiscal_note ? 'ligada' : 'desligada' }}</span></div>
+                    <div class="row"><span>Bloqueio do aparelho</span><span x-text="!lockOn ? 'desligado' : (maintenance ? 'liberado para manutenção' : (mode === 'fullscreen' ? 'tela cheia' : (mode === 'standalone' ? 'app instalado' : 'sem tela cheia')))"></span></div>
                     @if ($notice)<p class="k-note" role="status" style="margin-top:18px">✓ {{ $notice }}</p>@endif
                     <div class="k-row" style="margin-top:22px;justify-content:flex-start">
                         <button type="button" class="k-btn" wire:click="adminReloadMenu">Recarregar cardápio</button>
+                        @if ($kiosk->lock_screen)
+                            <button type="button" class="k-btn" x-show="!maintenance" wire:click="adminSuspendLock">Liberar o aparelho (10 min)</button>
+                            <button type="button" class="k-btn pri" x-show="maintenance" x-cloak @click="endMaintenance()">Travar de novo</button>
+                        @endif
                     </div>
+                    @if ($kiosk->lock_screen)<p class="k-muted" style="margin-top:14px;font-size:24px;color:#c9d0e6">Liberado, o aparelho sai da tela cheia para você fechar ou desinstalar o app. Ao sair deste menu ele trava de novo.</p>@endif
                 </div>
             </div>
             @break
@@ -343,12 +350,12 @@
                     @endif
                     @if ($kiosk->ask_cpf)
                         <div class="k-field">
-                            <label for="k-cpf">CPF na nota{{ $needCpf ? ' *' : '' }}<small>{{ $needCpf ? 'Obrigatório para pagar com Pix' : 'Opcional' }}</small></label>
+                            <label for="k-cpf">{{ $kiosk->issue_fiscal_note ? 'CPF na nota' : 'CPF' }}{{ $needCpf ? ' *' : '' }}<small>{{ $needCpf ? 'Obrigatório para pagar com Pix' : 'Opcional' }}</small></label>
                             <input id="k-cpf" name="cpf" class="k-input {{ $error ? 'err' : '' }}" :class="{ focus: focus === 'cpf' }" type="text" readonly inputmode="none" autocomplete="off" spellcheck="false" placeholder="000.000.000-00" x-model="cpf" @click="focus = 'cpf'" @if ($error) aria-invalid="true" @endif>
                         </div>
                     @endif
                     <div class="k-err" role="alert">{{ $error }}</div>
-                    <div class="k-muted" style="font-size:24px">Usamos seus dados só neste pedido e na nota fiscal. Nada fica salvo no totem.</div>
+                    <div class="k-muted" style="font-size:24px">Usamos seus dados só neste pedido{{ $kiosk->issue_fiscal_note ? ' e na nota fiscal' : '' }}. Nada fica salvo no totem.</div>
                 </div>
                 <div class="k-kb" x-show="!isNum()" x-cloak role="group" aria-label="Teclado">
                     <template x-for="(row, i) in alpha" :key="i">
@@ -528,7 +535,11 @@
                         Retire no balcão quando chamarmos.
                     @endif
                 </div>
-                @unless ($atCounter)<div class="k-note" role="status">Anote sua senha ou tire uma foto da tela</div>@endunless
+                @if ($kiosk->printer_mode === 'smartpos')
+                    <div class="k-note" role="status">{{ $atCounter ? 'Pegue o cupom com a senha na maquininha e leve ao caixa' : 'Pegue o cupom com a sua senha na maquininha' }}</div>
+                @elseif (! $atCounter)
+                    <div class="k-note" role="status">Anote sua senha ou tire uma foto da tela</div>
+                @endif
                 <div class="k-row" style="gap:24px">
                     <button type="button" class="k-btn" wire:click="restart">Novo pedido</button>
                     <div class="k-note">Voltando ao início em <span x-text="left"></span> s</div>
@@ -536,6 +547,20 @@
             </div>
             @break
     @endswitch
+
+    {{-- Bloqueio do aparelho: fora da tela cheia a tela do pedido fica coberta até o toque que volta à tela cheia. --}}
+    @if ($kiosk->lock_screen)
+        <div class="k-lock" x-show="lockNeeded && !adminStep()" x-cloak role="alertdialog" aria-modal="true" aria-label="Totem bloqueado">
+            <div class="box">
+                <div class="ico" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="28" width="36" height="28" rx="6"/><path d="M22 28v-8a10 10 0 0 1 20 0v8"/></svg></div>
+                <h2 class="k-title">Toque para continuar</h2>
+                <p class="k-muted">Este totem funciona em tela cheia.</p>
+                <button type="button" class="k-btn pri" @click="enterFullscreen()">Continuar</button>
+            </div>
+            {{-- Técnico: toque longo (3 s) abre o PIN, mesmo se a tela cheia não voltar. --}}
+            <button type="button" class="k-maint" x-show="!['card_wait', 'pix_wait', 'pix_expired', 'failed', 'no_reply'].includes($wire.step)" x-data="kioskLongPress()" @pointerdown="down()" @pointerup="up()" @pointerleave="up()" @pointercancel="up()" aria-label="Manutenção: segure por 3 segundos">Manutenção</button>
+        </div>
+    @endif
 
     {{-- T12 Aviso de inatividade (alerta visual; o som fica por conta do aparelho) --}}
     <div class="k-idle" x-show="warning" x-cloak role="alertdialog" aria-label="Ainda está aí?">

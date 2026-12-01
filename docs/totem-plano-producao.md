@@ -43,6 +43,15 @@ Precisa de uma maquininha real de teste por adquirente que o primeiro cliente us
 
 Perguntas por escrito ao ConnectTEF: formato e tamanho máximo do `base64` do `print-jobs`, tempo máximo da operação na máquina, comportamento com cliente que sai, resposta do FAQ de autoatendimento e quais adquirentes eles recomendam para totem.
 
+**Riscos de pagamento achados na revisão de código de 01/12 (serviço de maquininha compartilhado com o PDV; decidir antes do piloto):**
+
+| # | Risco | Onde | Proposta |
+|---|---|---|---|
+| R1 | Timeout ou 5xx nas duas tentativas de envio vira `send_failed` (falha definitiva). Se a maquininha recebeu a cobrança, a aprovação tardia cai num pagamento já "falho" e o cliente que tentou de novo paga duas vezes, sem alerta. | `CardTerminalPaymentService::send` e `CardTerminalPaymentResolver::approved` | Em erro de conexão na última tentativa, marcar `needs_review` (mantém a trava de cobrança aberta) e tratar `send_failed` como revisão quando a aprovação chegar. Custo: uma queda de rede pede conferência do gerente antes de nova cobrança. Testar em H3. |
+| R2 | A chamada HTTP à ConnectTEF (10 s, 2 tentativas) roda dentro da transação que trava o totem. Se o commit falhar depois de a máquina aceitar, a cobrança fica órfã. | `KioskOrderService::place` / `startCardCharge` | Criar pedido e pagamento pendente, fazer commit e só então enviar à máquina (como já é no Pix). |
+| R3 | Pagamento preso em `sending` (processo morto no meio) nunca é marcado para revisão: trava cartão no totem e o job de expiração ignora o pedido. | `FlagStaleCardTerminalPaymentsJob` (só olha `sent`, `queued`, `cancel_requested`, e filtra por `terminal_requested_at`, que é nulo em `sending`) | Incluir `sending` filtrando por `created_at`/`updated_at`. |
+| R4 | Evento `impressao.*` atualiza o pedido pelo id da referência sem conferir a empresa. | `ProcessCardTerminalEvent::markTicket` | Resolver a empresa pelo `documentoCliente` do evento e filtrar por `company_id`. |
+
 **Decisão ao fim da fase:** modo de impressão do piloto (`none` com senha na tela, ou `smartpos` validado).
 
 ## 4. Fase 2: Pix e fiscal, 3 a 5 dias, em paralelo
@@ -59,10 +68,10 @@ Perguntas por escrito ao ConnectTEF: formato e tamanho máximo do `base64` do `p
 
 ## 5. Fase 3: aparelho e instalação
 
-1. **Escolher o aparelho do piloto.** O PWA roda em Chrome/Edge/Safari, mas **não impede o cliente de sair do app**. Opções, da mais segura para a mais simples:
+1. **Escolher o aparelho do piloto.** O app já exige tela cheia e só libera com o PIN (`docs/totem.md`, "Bloqueio do aparelho"), mas um site não bloqueia o Home do Android nem a tecla Windows: some o bloqueio do sistema. Opções, da mais segura para a mais simples:
    - totem com modo quiosque de fábrica (SK210/MK15 aparecem como compatíveis no CPlug; confirmar o modo quiosque de cada um);
    - tablet Android com app de quiosque (Fully Kiosk ou fixação de tela) e **supervisão do lojista**;
-   - nenhuma delas é segura contra vandalismo ou roubo sem o app nativo (K7).
+   - em qualquer opção, ligar a fixação de app com PIN (Android), o Acesso atribuído (Windows) ou o Acesso Guiado (iPad); nada disso é à prova de vandalismo ou roubo sem o app nativo (K7).
 2. **Tela mínima suportada:** 1024x600 em escala normal funciona depois da correção, mas 10" com `ui_scale` 1,4 ainda rola em pagamento e espera. Orientar o lojista a manter a escala 1,0 abaixo de 15".
 3. **Tela 4K em retrato (2160x3840):** a interface não ocupa a tela (`ui_scale` máximo 1,4). Para totem de 32" ou mais, usar o zoom do navegador/DPR do aparelho até haver escala maior. Só vale tratar se o primeiro cliente tiver esse formato.
 4. **Roteiro de instalação** (já em `docs/totem.md`): ativar módulo, liberar produtos em "Disponível no Totem", cadastrar totem (filial **com telefone**, formas de pagamento, maquininha dedicada, PIN), gerar código, parear **dentro do app instalado**, travar o aparelho.
@@ -103,20 +112,25 @@ Priorizar conforme o que o piloto mostrar.
 
 - **App Android nativo (K7):** modo quiosque real (device owner), impressora do aparelho (`printer_mode=device`, SDK Gertec/Elgin), início no boot, atualização remota. Maior ganho de segurança e de impressão; depende de cadastro no portal Gertec e de aparelho em mãos antes de estimar.
 - **Acessibilidade:** modo de alcance (baixar a parte de cima da tela para cadeirante), ampliação e navegação por áudio, como o McDonald's. Checar a norma brasileira aplicável antes de prometer conformidade.
-- **Impressão da senha para "pagar no caixa":** hoje só imprime depois de pago (`PrintKioskTicketJob` exige `kiosk_released_at`) e o cliente precisa guardar a senha da tela. Imprimir um comprovante "pague no caixa" antes do pagamento.
 - **Pix por aproximação (NFC)** e outros leitores, se o mercado do cliente pedir.
 - **Painel de senhas:** som ou voz de chamada.
 - **Produto:** idiomas EN/ES, cupom, observação por produto, cobrança de teste de R$ 0,01 no menu administrativo.
 - **Reset por inatividade na tela de falha:** deixa o pedido segurando estoque até o job cancelar (10 min). Aceitável; liberar o pedido no reset é melhoria pequena.
 
-## 8. Decisões que dependem de você
+## 8. Decisões tomadas em 01/12/2026
+
+- **Maquininha:** o cliente usa **Smart POS** pelo ConnectTEF (é o que o totem já integra). Falta a bancada H1 a H5 com a máquina do primeiro cliente.
+- **Impressão:** a senha vai no cupom da maquininha (modo smartpos), em letras grandes, **também para quem paga no caixa** (impresso na escolha), e fica na tela. Falta validar o formato do `print-jobs` na bancada (H6); se não servir, o piloto segue só com a senha na tela.
+- **Nota fiscal:** opção ligada/desligada **por totem**, como no PDV. Ligada, sai pela NFC-e automática da filial; desligada, o pedido fica "sem nota" no Controle de notas. Antes de ligar para Pix, a fase 2 precisa responder a forma `17` e o `endToEndId`.
+- **Aparelho:** PWA com tela cheia obrigatória, atalhos travados e saída só com o PIN do totem, combinado com o bloqueio do próprio aparelho (fixar app com PIN no Android, Acesso atribuído no Windows, Acesso Guiado no iPad). O bloqueio total contra vandalismo continua sendo o app nativo (K7).
+
+## 8b. Decisões que ainda dependem de você
 
 1. **Primeiro cliente piloto e a maquininha/adquirente dele**: define o que testar na bancada.
-2. **Impressão no piloto:** com `smartpos` (se H6 passar) ou sem impressão.
-3. **Nota fiscal para Pix no piloto:** automática, manual ou desligada (depende da Fase 2).
-4. **Aparelho do piloto** e quem supervisiona a instalação.
-5. **Preço e comunicação:** o módulo está em R$ 199,00 por mês por empresa, com limite de 3 totens. Confirmar antes de vender.
-6. **Ordem de merge com a maquininha:** mesclar a integração da maquininha primeiro ou levar as duas juntas num único deploy.
+2. **Nota fiscal para Pix no piloto:** ligada ou desligada no totem (depende da Fase 2).
+3. **Aparelho do piloto** (Android com fixação de app e PIN, ou Windows com Acesso atribuído) e quem supervisiona a instalação.
+4. **Preço e comunicação:** o módulo está em R$ 199,00 por mês por empresa, com limite de 3 totens. Confirmar antes de vender.
+5. **Ordem de merge com a maquininha:** mesclar a integração da maquininha primeiro ou levar as duas juntas num único deploy.
 
 ## 9. Resumo da ordem
 

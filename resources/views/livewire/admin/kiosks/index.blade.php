@@ -51,7 +51,14 @@
                     </li>
                     <li><strong>Abra o app instalado</strong> (ícone "Totem") e, aqui, clique em <em>Gerar código de pareamento</em> no totem desejado.</li>
                     <li><strong>Digite o código no app.</strong> Ele vale {{ config('kiosk.pairing.ttl_minutes') }} minutos, serve uma vez e liga o aparelho a este totem e a esta filial. Pareie sempre dentro do app instalado.</li>
-                    <li><strong>Deixe o aparelho travado no totem.</strong> No Android, use "Fixar tela" ou um app de quiosque; no Windows, o "Acesso atribuído". Isso impede o cliente de sair do app. O menu administrativo do aparelho abre com toque longo (3 s) no logo da tela inicial, com o PIN.</li>
+                    <li>
+                        <strong>Trave o aparelho no totem.</strong> O app já exige tela cheia e só libera com o PIN (toque longo de 3 s no logo da tela inicial, depois "Liberar o aparelho"). Para impedir também o Home e os atalhos do sistema, ligue o bloqueio do próprio aparelho:
+                        <ul class="mt-1 list-disc space-y-1 pl-5">
+                            <li><strong>Android:</strong> Configurações › Segurança › "Fixação de app" (ou "Fixar tela") ligada e "Pedir PIN antes de liberar". Abra o totem, toque em Recentes e em "Fixar". Para soltar, o Android pede o PIN do aparelho.</li>
+                            <li><strong>Windows:</strong> Configurações › Contas › "Acesso atribuído" (quiosque de um app) com o Edge em tela cheia apontando para o endereço do totem. A combinação de saída é definida no Windows.</li>
+                            <li><strong>iPad:</strong> Ajustes › Acessibilidade › "Acesso Guiado" ligado com código; abra o app e clique três vezes no botão lateral.</li>
+                        </ul>
+                    </li>
                     <li><strong>Cozinha.</strong> A impressão do pedido sai pela estação do Veddi com QZ Tray aberta. Para a TV do salão, use o painel de senhas mais abaixo.</li>
                 </ol>
                 <p class="mt-3 text-xs text-neutral-500">Sem internet o app mostra uma tela de espera e volta sozinho quando a conexão voltar. Para trocar o aparelho, use "Desconectar aparelho" e gere um novo código.</p>
@@ -96,6 +103,20 @@
                     <dd>{{ $kiosk->paymentTerminal?->name ?? '—' }}</dd>
                     <dt class="text-neutral-500">Impressão</dt>
                     <dd>{{ ['none' => 'Só na tela', 'device' => 'Impressora do aparelho', 'smartpos' => 'Maquininha'][$kiosk->printer_mode] ?? $kiosk->printer_mode }}</dd>
+                    <dt class="text-neutral-500">Nota fiscal</dt>
+                    <dd>{{ $kiosk->issue_fiscal_note ? 'Ligada' : 'Desligada' }}</dd>
+                    <dt class="text-neutral-500">Bloqueio</dt>
+                    <dd>
+                        @if (! $kiosk->lock_screen)
+                            Desligado
+                        @elseif (! $kiosk->isOnline() || $kiosk->last_fullscreen === null)
+                            Ligado
+                        @elseif ($kiosk->last_fullscreen || $kiosk->last_display_mode === 'standalone')
+                            Ligado · {{ $kiosk->last_display_mode === 'standalone' ? 'app instalado' : 'tela cheia' }}
+                        @else
+                            <span class="font-medium text-amber-700 dark:text-amber-400">Ligado · fora da tela cheia</span>
+                        @endif
+                    </dd>
                     @if ($kiosk->app_version)<dt class="text-neutral-500">Versão</dt><dd>{{ $kiosk->app_version }}</dd>@endif
                 </dl>
                 <div class="mt-4 flex flex-wrap gap-2">
@@ -205,6 +226,26 @@
                     <flux:checkbox wire:model="showSuggestions" label="Sugerir produtos antes de finalizar" />
                 </fieldset>
 
+                <fieldset class="space-y-3 rounded-lg border border-neutral-200 p-4 dark:border-zinc-700">
+                    <legend class="px-1 text-sm font-medium">Nota fiscal e segurança do aparelho</legend>
+                    <flux:checkbox wire:model.live="issueFiscalNote" label="Emitir nota fiscal (NFC-e) dos pedidos deste totem" />
+                    <p class="text-xs text-neutral-600 dark:text-neutral-400">
+                        @if (! $issueFiscalNote)
+                            Desligada: os pedidos do totem ficam "sem nota" no Controle de notas fiscais e podem ser emitidos por lá depois, como no PDV ao desmarcar "Emitir nota".
+                        @elseif ($this->branchFiscal === 'auto')
+                            Ligada: a nota sai pela emissão automática de NFC-e desta filial, depois que o pedido é pago.
+                        @elseif ($this->branchFiscal === 'manual')
+                            Ligada, mas a emissão automática desta filial está desligada: o totem não emite sozinho. Ligue "Emitir NFC-e automaticamente" em Fiscal para a nota sair no totem.
+                        @else
+                            Ligada, mas esta filial não tem configuração fiscal ativa: nenhuma nota será emitida até configurar em Fiscal.
+                        @endif
+                    </p>
+                    <flux:checkbox wire:model.live="lockScreen" label="Bloquear o aparelho (tela cheia obrigatória; só sai com o PIN)" />
+                    <p class="text-xs text-neutral-600 dark:text-neutral-400">
+                        O app cobre a tela se sair da tela cheia, trava atalhos e o botão voltar. O Home do Android e a tecla Windows só o sistema bloqueia: use "Fixar app" com PIN no Android, "Acesso atribuído" no Windows ou "Acesso Guiado" no iPad (passo a passo em Instalação).
+                    </p>
+                </fieldset>
+
                 <div class="grid gap-4 sm:grid-cols-3">
                     <flux:input wire:model="welcomeMessage" label="Mensagem de boas-vindas" placeholder="Peça aqui, sem fila" />
                     <flux:input wire:model="successMessage" label="Mensagem de sucesso" placeholder="Pedido confirmado!" />
@@ -241,7 +282,7 @@
                     <flux:checkbox wire:model="lowMode" label="Modo baixo (tela vertical alta): conteúdo na metade de baixo, ao alcance de quem está sentado" />
                 </fieldset>
 
-                <flux:input wire:model="pin" type="password" inputmode="numeric" maxlength="{{ config('kiosk.pin.length') }}" label="PIN do menu administrativo (opcional)" description="{{ config('kiosk.pin.length') }} números. Deixe em branco para manter o atual." autocomplete="new-password" />
+                <flux:input wire:model="pin" type="password" inputmode="numeric" maxlength="{{ config('kiosk.pin.length') }}" label="PIN do menu administrativo{{ $lockScreen ? ' (obrigatório com o bloqueio ligado)' : ' (opcional)' }}" description="{{ config('kiosk.pin.length') }} números. Deixe em branco para manter o atual." autocomplete="new-password" />
 
                 <div class="rounded-lg bg-neutral-50 p-3 text-sm dark:bg-zinc-900">
                     <p class="font-medium">Cores da sua empresa no totem (contraste)</p>
