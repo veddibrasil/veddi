@@ -50,6 +50,7 @@ class KioskConfigPayload
         }
 
         if ($kiosk->acceptsMethod(Kiosk::METHOD_PIX)
+            && self::branchCanChargePix($branch)
             && in_array('pix_online', $branch->paymentMethodsFor('chat', 'pickup'), true)) {
             $methods[] = Kiosk::METHOD_PIX;
         }
@@ -59,6 +60,15 @@ class KioskConfigPayload
         }
 
         return $methods;
+    }
+
+    /**
+     * O totem só coleta nome e CPF: a Vindi recusa a cobrança Pix sem contato (422 person_contacts.value),
+     * então o telefone da filial (DDD + 8/9 dígitos) é o contato. Filial sem ele não oferece Pix.
+     */
+    public static function branchCanChargePix(Branch $branch): bool
+    {
+        return in_array(strlen(preg_replace('/\D/', '', (string) $branch->phone)), [10, 11], true);
     }
 
     /** Cartão: módulo PDV (gate da maquininha), terminal ativo, da mesma filial e dedicado a este totem. */

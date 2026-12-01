@@ -5,6 +5,7 @@ namespace App\Livewire\Admin\Kiosks;
 use App\Models\Branch;
 use App\Models\Kiosk;
 use App\Models\PaymentTerminal;
+use App\Services\Kiosk\KioskConfigPayload;
 use App\Services\Kiosk\KioskPairingService;
 use App\Services\Kiosk\KioskTheme;
 use App\Services\Kiosk\QueueBoard;
@@ -263,6 +264,12 @@ class Index extends Component
 
         if (in_array(Kiosk::METHOD_CARD, $data['methods'], true) && ! $this->company->pdv_module_enabled) {
             $this->addError('methods', 'Cartão no totem usa a maquininha do módulo PDV: ative o PDV ou desmarque o cartão.');
+
+            return;
+        }
+
+        if (in_array(Kiosk::METHOD_PIX, $data['methods'], true) && ! KioskConfigPayload::branchCanChargePix($branch)) {
+            $this->addError('methods', 'Pix no totem usa o telefone da filial como contato da cobrança: cadastre o telefone da filial (com DDD) ou desmarque o Pix.');
 
             return;
         }

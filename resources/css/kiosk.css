@@ -190,10 +190,11 @@ div.k-opt { cursor: default; }
 .qty b, .qty output { min-width: 48px; text-align: center; font-size: 40px; font-weight: 700; }
 .qty.sm button { width: 68px; height: 68px; font-size: 36px; }
 .qty.sm b, .qty.sm output { font-size: 32px; min-width: 36px; }
-.k-pop { width: 1000px; max-width: 94%; background: var(--k-bg); border-radius: 30px; padding: 30px; margin: auto; text-align: center; animation: k-up .2s ease-out; max-height: 94%; overflow: auto; }
+.k-pop { width: 1000px; max-width: 94%; background: var(--k-bg); border-radius: 30px; padding: 30px; margin: auto; text-align: center; animation: k-up .2s ease-out; max-height: 94%; display: flex; flex-direction: column; min-height: 0; }
+.k-pop > * { flex: none; }
 .k-xl .k-pop { width: 1400px; }
 .k-portrait:not(.k-xl) .k-pop { width: 720px; }
-.k-pop .k-grid { overflow: visible; padding: 20px 0 0; grid-template-columns: repeat(3, 1fr); }
+.k-pop .k-grid { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 20px 0 0; grid-template-columns: repeat(3, 1fr); }
 .k-portrait:not(.k-xl) .k-pop .k-grid { grid-template-columns: repeat(2, 1fr); }
 .k-added { width: 1040px; max-width: 94%; background: var(--k-bg); border-radius: 30px; padding: 34px; margin: auto; text-align: center; animation: k-up .2s ease-out; display: flex; flex-direction: column; gap: 20px; align-items: center; }
 .k-added .ico { width: 96px; height: 96px; border-radius: 50%; background: var(--k-ok); display: grid; place-items: center; }
@@ -204,13 +205,13 @@ div.k-opt { cursor: default; }
 /* ── T5 Revisão ── */
 .k-review { flex: 1; min-height: 0; display: flex; }
 .k-list { flex: 1; overflow: auto; padding: 18px 24px; display: flex; flex-direction: column; gap: 14px; overscroll-behavior: contain; }
-.k-line { background: #fff; border: 2px solid var(--k-line); border-radius: var(--k-r); padding: 12px 16px; display: flex; gap: 16px; align-items: center; flex: none; }
+.k-line { background: #fff; border: 2px solid var(--k-line); border-radius: var(--k-r); padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; flex: none; }
 .k-line .k-photo { width: 104px; height: 78px; flex: none; }
 .k-line .k-photo b { font-size: 36px; }
-.k-line .mid { flex: 1; min-width: 0; }
+.k-line .mid { flex: 1 1 200px; min-width: 160px; }
 .k-line .nm { font-size: 28px; font-weight: 700; line-height: 1.1; overflow-wrap: anywhere; }
 .k-line .op { font-size: 24px; color: var(--k-ink-soft); font-weight: 600; overflow-wrap: anywhere; }
-.k-line .k-price { min-width: 130px; text-align: right; }
+.k-line .k-price { min-width: 130px; text-align: right; margin-left: auto; }
 .k-sum { width: 400px; flex: none; background: #fff; border-left: 2px solid var(--k-line); padding: 24px; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
 .k-xl .k-sum { width: 480px; }
 .k-portrait .k-review { flex-direction: column; }
@@ -308,6 +309,34 @@ div.k-opt { cursor: default; }
 .shake { animation: k-shake .2s; }
 @keyframes k-shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
 
+/* ── Painel de 10" em paisagem (k-tight, ex.: 1024x600): resumo mais estreito, grade e sugestões enxutas ── */
+.k-tight .k-sum { width: 300px; padding: 18px; }
+.k-tight .k-list { padding: 14px 16px; }
+.k-tight .k-sum .r { gap: 12px; }
+.k-tight .k-sum .r span:last-child { white-space: nowrap; }
+.k-tight .k-sum .tot { font-size: 36px; }
+.k-tight .k-pop .k-price { font-size: 26px; white-space: nowrap; }
+.k-tight .k-pop .k-add { padding: 0 14px; font-size: 24px; }
+.k-tight .k-line .k-photo { display: none; }
+.k-tight .k-pop { padding: 20px 24px; }
+.k-tight .k-pop .k-title { font-size: 36px !important; }
+.k-tight .k-pop .k-card .k-photo { aspect-ratio: 2 / 1; }
+.k-tight .k-pop .k-card .nm { min-height: 0; }
+.k-tight .k-added { padding: 22px 26px; gap: 12px; }
+.k-tight .k-added .ico { width: 64px; height: 64px; }
+.k-tight .k-added .ico svg { width: 38px; height: 38px; }
+
+/* ── Retrato estreito (k-slim, ex.: 720x1280): 10 teclas de 64px cabem sem estourar a largura; rodapé quebra em vez de sobrepor ── */
+.k-slim .k-kb { padding: 8px 6px; gap: 8px; }
+.k-slim .k-kb .kr { gap: 6px; }
+.k-slim .k-key { min-width: 0; padding: 0; font-size: 28px; }
+.k-slim .k-key.wide { flex: 1 1 auto; max-width: none; }
+.k-slim .k-kb.num .k-key { flex: 0 0 120px; }
+.k-slim .k-foot { height: auto; min-height: 116px; flex-wrap: wrap; padding: 12px 16px; gap: 12px; }
+.k-slim .k-foot .k-row { flex: 1 1 auto; flex-wrap: nowrap; justify-content: flex-end; }
+.k-slim .k-foot .k-btn { padding: 0 20px; font-size: 28px; }
+.k-slim .k-form { padding: 14px 24px; }
+
 /* ── Telas lógicas pequenas (escala alta em painel de 10"): compacta sem esconder nada essencial ── */
 .k-short .k-top { height: 80px; }
 .k-short .k-btn { min-height: 76px; }
@@ -348,3 +377,7 @@ div.k-opt { cursor: default; }
     *, *::before, *::after { animation: none !important; transition: none !important; }
     .k-ok .check path { stroke-dashoffset: 0; }
 }
+
+/* ── Aviso de sistema (erro do servidor, sem conexão): fora do .kiosk, então sem tokens da empresa ── */
+.k-sysmsg { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 100; max-width: 92vw; background: #19273c; color: #fff; font: 700 28px/1.25 'Nunito Sans', ui-sans-serif, system-ui, sans-serif; padding: 20px 32px; border-radius: 20px; text-align: center; box-shadow: 0 8px 30px rgba(0, 0, 0, .35); }
+.k-sysmsg[hidden] { display: none; }

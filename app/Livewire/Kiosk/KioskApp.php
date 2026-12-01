@@ -592,8 +592,18 @@ class KioskApp extends Component
 
         $old = $this->order();
 
-        if ($old && ! in_array($old->status, Order::CONFIRMED_STATUSES, true)) {
+        if ($old) {
+            // Já cancelado pelo job/webhook ou pago numa corrida: o retorno não diz qual dos dois, então relê o pedido.
             $orders->cancelBySystem($old, 'Totem: QR Pix vencido', 'kiosk_pix_expired');
+            $old->refresh();
+
+            // Pago entre o QR vencer e o toque em "novo QR": nunca abrir outro pedido (cobrança dupla).
+            if (in_array($old->status, Order::CONFIRMED_STATUSES, true) || $old->payments()->where('status', 'paid')->exists()) {
+                $this->step = 'done';
+                $this->persist();
+
+                return;
+            }
         }
 
         $this->step = 'payment';

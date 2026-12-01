@@ -26,6 +26,8 @@
             if (w < 1400) c.add('k-compact');
             if (h < 790 && w >= h) c.add('k-short');
             if (w < 700) c.add('k-narrow');
+            if (w < 1100 && w >= h) c.add('k-tight');
+            if (w < 780) c.add('k-slim');
         })();
     </script>
     @vite(['resources/css/kiosk.css', 'resources/js/kiosk/kiosk.js'])

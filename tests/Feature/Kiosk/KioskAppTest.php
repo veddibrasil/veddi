@@ -127,6 +127,28 @@ test('pix: pede CPF antes de gerar o QR e depois mostra o QR; vencido oferece no
         ->and($orders[1]->pickup_code)->toBe($first->pickup_code); // senha preservada
 });
 
+test('pix: pedido pago entre o QR vencer e o "novo QR" vai para o sucesso, sem abrir segundo pedido', function () {
+    $ctx = kioskWithCard();
+
+    $screen = kioskScreen($ctx)->call('start')->call('chooseConsumption', 'here')
+        ->call('openProduct', $ctx['product']->id)->call('checkout')->call('toIdentify')->call('skipIdentity')
+        ->set('cpf', '529.982.247-25')->call('pay', 'pix')->set('cpf', '529.982.247-25')->call('saveIdentity')
+        ->call('pay', 'pix')
+        ->assertSet('step', 'pix_wait')
+        ->call('pixTimeout')
+        ->assertSet('step', 'pix_expired');
+
+    // O cliente pagou o QR depois de a tela vencer: o webhook marca pago antes do toque em "novo QR".
+    $order = Order::withoutGlobalScopes()->first();
+    $order->update(['status' => 'paid']);
+    \App\Models\Payment::withoutGlobalScopes()->where('order_id', $order->id)->update(['status' => 'paid']);
+
+    $screen->call('newQr')->assertSet('step', 'done');
+
+    expect(Order::withoutGlobalScopes()->count())->toBe(1)
+        ->and($order->fresh()->status)->toBe('paid');
+});
+
 test('Livewire update do totem exige o aparelho pareado (middleware persistente)', function () {
     expect(\Livewire\Mechanisms\PersistentMiddleware\PersistentMiddleware::class)->toBeString();
     $reflection = new ReflectionClass(\Livewire\Mechanisms\PersistentMiddleware\PersistentMiddleware::class);

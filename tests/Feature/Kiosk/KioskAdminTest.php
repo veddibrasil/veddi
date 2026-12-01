@@ -38,6 +38,32 @@ test('painel: só company_admin com o módulo cria totem; limite por empresa val
     Livewire::actingAs($admin)->test(Index::class)->call('create')->assertSet('showForm', false);
 });
 
+test('painel: Pix só salva se a filial tem telefone (contato da cobrança Vindi) e o totem esconde o Pix sem ele', function () {
+    $ctx = kioskFixture('p');
+    $ctx['branch']->update(['payment_methods' => ['chat' => ['pickup' => ['pix_online', 'cash']]]]);
+    $admin = kioskAdmin($ctx);
+    app()->instance('current.company', $ctx['company']);
+
+    Livewire::actingAs($admin)->test(Index::class)
+        ->call('create')
+        ->set('name', 'Com Pix')->set('branchId', $ctx['branch']->id)->set('methods', ['pix'])
+        ->call('save')
+        ->assertHasErrors('methods');
+
+    $ctx['kiosk']->update(['payment_methods' => ['pix', 'counter']]);
+    $payload = app(\App\Services\Kiosk\KioskConfigPayload::class);
+    expect($payload->availableMethods($ctx['kiosk']->fresh(), $ctx['branch']->fresh()))->toBe(['counter']);
+
+    $ctx['branch']->update(['phone' => '(11) 3000-1234']);
+    expect($payload->availableMethods($ctx['kiosk']->fresh(), $ctx['branch']->fresh()))->toBe(['pix', 'counter']);
+
+    Livewire::actingAs($admin)->test(Index::class)
+        ->call('create')
+        ->set('name', 'Com Pix')->set('branchId', $ctx['branch']->id)->set('methods', ['pix'])
+        ->call('save')
+        ->assertHasNoErrors();
+});
+
 test('painel: cartão exige maquininha dedicada e módulo PDV', function () {
     $ctx = kioskWithCard('c');
     $admin = kioskAdmin($ctx);

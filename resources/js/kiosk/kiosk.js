@@ -23,6 +23,9 @@ window.kioskFormat = () => {
     root.toggle('k-compact', w < 1400);
     root.toggle('k-short', h < 790 && w >= h);
     root.toggle('k-narrow', w < 700);
+    // Painel de 10" em paisagem (1024x600) e retrato estreito (720x1280): o teclado de 10 teclas e o rodapé precisam de regras próprias.
+    root.toggle('k-tight', w < 1100 && w >= h);
+    root.toggle('k-slim', w < 780);
 };
 window.addEventListener('resize', () => window.kioskFormat());
 window.addEventListener('orientationchange', () => window.kioskFormat());
@@ -48,6 +51,10 @@ const registerKiosk = () => {
                 headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content ?? '' },
                 body: JSON.stringify({ app_version: 'web', device_model: navigator.userAgent.slice(0, 60) }),
                 credentials: 'same-origin',
+            }).then((res) => {
+                // Token revogado (401): volta ao pareamento. Sessão vencida (419): recarrega e renova o CSRF.
+                if (res.status === 401) { window.location.assign('/totem/parear'); }
+                else if (res.status === 419) { window.location.reload(); }
             }).catch(() => {});
             beat();
             this.beatTimer = setInterval(beat, 60000);
@@ -203,3 +210,61 @@ const registerKiosk = () => {
 
 // Módulo deferido: Alpine pode já existir (Livewire) ou ainda iniciar depois.
 if (window.Alpine) { registerKiosk(); } else { document.addEventListener('alpine:init', registerKiosk); }
+
+/**
+ * Erros do Livewire no totem: o padrão do Livewire abre um confirm() nativo (sessão vencida) ou um modal com HTML
+ * de erro, que um cliente em pé não sabe fechar. Aqui vira um aviso na tela e o totem recarrega sozinho: o carrinho
+ * e o passo vivem no servidor (KioskSessionStore), então a recarga retoma de onde parou. Falha de rede só avisa e
+ * some no próximo sucesso; sem rede por 20 s recarrega (o service worker mostra a tela de "sem conexão").
+ */
+const registerSystemMessages = () => {
+    let box = null;
+    let failedAt = 0;
+    let restarting = false;
+
+    const show = (text) => {
+        if (!box) {
+            box = document.createElement('div');
+            box.className = 'k-sysmsg';
+            box.setAttribute('role', 'alert');
+            document.body.appendChild(box);
+        }
+        box.textContent = text;
+        box.hidden = false;
+    };
+    const hide = () => { failedAt = 0; if (box) box.hidden = true; };
+
+    // Se o erro for permanente (500 em loop), para depois de 3 recargas em 1 minuto e deixa o aviso na tela.
+    const canRestart = () => {
+        const now = Date.now();
+        let log = [];
+        try { log = JSON.parse(sessionStorage.getItem('k-restarts') || '[]').filter((t) => now - t < 60000); } catch (e) { /* storage indisponível */ }
+        if (log.length >= 3) return false;
+        try { sessionStorage.setItem('k-restarts', JSON.stringify([...log, now])); } catch (e) { /* storage indisponível */ }
+        return true;
+    };
+
+    const restart = (text, to = null) => {
+        if (restarting) return;
+        show(text);
+        if (!to && !canRestart()) return;
+        restarting = true;
+        setTimeout(() => (to ? window.location.assign(to) : window.location.reload()), 1500);
+    };
+
+    window.Livewire.interceptRequest(({ onSuccess, onFailure, onError }) => {
+        onSuccess(() => hide());
+        onFailure(() => {
+            failedAt = failedAt || Date.now();
+            show('Sem conexão. Tentando de novo…');
+            if (Date.now() - failedAt > 20000) { restart('Sem conexão. Reiniciando o totem…'); }
+        });
+        onError(({ response, preventDefault }) => {
+            preventDefault();
+            if (response.status === 401) { restart('Totem desconectado. Procure um atendente.', '/totem/parear'); return; }
+            restart(response.status === 419 ? 'Reiniciando o totem…' : 'Algo deu errado. Vamos retomar o seu pedido…');
+        });
+    });
+};
+
+if (window.Livewire) { registerSystemMessages(); } else { document.addEventListener('livewire:init', registerSystemMessages); }

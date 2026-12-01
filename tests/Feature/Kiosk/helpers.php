@@ -79,7 +79,7 @@ function kioskWithCard(string $suffix = 'x'): array
         'name' => 'POS totem', 'mode' => 'connecttef', 'status' => 'active', 'external_terminal_id' => 'SP-'.$suffix,
     ]);
     $ctx['kiosk']->update(['payment_terminal_id' => $terminal->id, 'payment_methods' => ['card', 'pix', 'counter']]);
-    $ctx['branch']->update(['payment_methods' => ['chat' => ['pickup' => ['pix_online', 'cash']]]]);
+    $ctx['branch']->update(['phone' => '(11) 94000-1234', 'payment_methods' => ['chat' => ['pickup' => ['pix_online', 'cash']]]]);
 
     return $ctx + ['terminal' => $terminal, 'kiosk' => $ctx['kiosk']->fresh(), 'document' => $document];
 }
