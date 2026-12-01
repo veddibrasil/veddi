@@ -158,3 +158,29 @@ test('cobrança sem retorno há mais que o limite vira revisão, sem cancelar ne
     expect($stale->status)->toBe('pending');
     expect($recent->refresh()->terminal_status)->toBe('sent');
 });
+
+test('cobrança presa em "sending" (processo morto entre gravar e enviar) vira revisão em poucos minutos; recente e paga ficam como estão', function () {
+    $sale = refundPaidSale();
+    $make = fn (string $status, int $minutes, string $payStatus = 'pending') => Payment::create([
+        'order_id' => $sale['order']->id, 'payment_gateway' => 'connecttef', 'amount' => 10, 'status' => $payStatus,
+        'payment_token' => Str::random(20), 'terminal_charge_id' => (string) Str::uuid(), 'terminal_status' => $status,
+        'terminal_requested_at' => now()->subMinutes($minutes),
+    ]);
+
+    $stuck = $make('sending', 3);
+    $fresh = $make('sending', 1);                      // enviando agora: não mexe
+    $sentRecent = $make('sent', 5);                    // a máquina ainda tem até 10 min
+    $sentOld = $make('sent', 11);
+    $alreadyPaid = $make('sending', 30, 'paid');       // pagamento concluído nunca é tocado
+
+    FlagStaleCardTerminalPaymentsJob::dispatchSync();
+
+    expect($stuck->refresh()->terminal_status)->toBe('needs_review')
+        ->and($stuck->status)->toBe('pending')
+        ->and($stuck->terminal_message)->toContain('Confira na máquina')
+        ->and($fresh->refresh()->terminal_status)->toBe('sending')
+        ->and($sentRecent->refresh()->terminal_status)->toBe('sent')
+        ->and($sentOld->refresh()->terminal_status)->toBe('needs_review')
+        ->and($sentOld->terminal_message)->toBeNull()
+        ->and($alreadyPaid->refresh()->terminal_status)->toBe('sending');
+});

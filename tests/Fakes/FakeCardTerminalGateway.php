@@ -21,6 +21,15 @@ class FakeCardTerminalGateway implements CardTerminalGatewayInterface
     /** Quantas vezes o envio foi tentado (inclui as que falharam). */
     public int $paymentAttempts = 0;
 
+    /** Nível de transação aberto no instante de cada envio (o envio nunca deve acontecer dentro de transação do totem). */
+    public array $transactionLevels = [];
+
+    /** Roda no instante do envio (ex.: conferir o que já está gravado no banco). */
+    public ?\Closure $beforeSend = null;
+
+    /** Erro inesperado (não do ConnectTEF) no envio, como processo morto ou falha de infraestrutura. */
+    public bool $crashOnSend = false;
+
     public function createCustomer(string $document, string $requestIdentifier, string $name, ?string $email): array
     {
         return ['activation_code' => 'ATIVA', 'active' => true, 'repeated' => false];
@@ -34,6 +43,15 @@ class FakeCardTerminalGateway implements CardTerminalGatewayInterface
     public function requestPayment(array $payload): array
     {
         $this->paymentAttempts++;
+        $this->transactionLevels[] = \Illuminate\Support\Facades\DB::transactionLevel();
+
+        if ($this->beforeSend) {
+            ($this->beforeSend)($payload);
+        }
+
+        if ($this->crashOnSend) {
+            throw new \RuntimeException('falha inesperada simulada');
+        }
 
         if ($this->failWith !== null) {
             throw new ConnectTefException($this->failWith, 'falha simulada', $this->failRetryable ? 0 : 404, $this->failRetryable);

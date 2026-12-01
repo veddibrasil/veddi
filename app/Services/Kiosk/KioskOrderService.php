@@ -120,13 +120,20 @@ class KioskOrderService
             ]);
 
             $payment = null;
+            $charge = null;
 
+            // A cobrança é só gravada aqui (pendente, em "sending"); a máquina só é acionada depois do commit.
             if ($method === Kiosk::METHOD_CARD) {
-                $payment = $this->startCardCharge($locked, $order, $cardType);
+                [$payment, $terminal, $details] = $this->openCardCharge($locked, $order, $cardType);
+                $charge = [$terminal, $details];
             }
 
-            return ['order' => $order->refresh(), 'payment' => $payment];
+            return ['order' => $order->refresh(), 'payment' => $payment, 'charge' => $charge];
         });
+
+        if ($result['charge'] !== null) {
+            $result['payment'] = $this->sendCardCharge($result['payment'], ...$result['charge']);
+        }
 
         $pix = null;
 
@@ -144,7 +151,7 @@ class KioskOrderService
             'method' => $method,
         ]);
 
-        return $result + ['pix' => $pix];
+        return ['order' => $result['order'], 'payment' => $result['payment'], 'pix' => $pix];
     }
 
     /** Nova tentativa de cartão no mesmo pedido (recusa ou falha de envio). */
@@ -156,7 +163,7 @@ class KioskOrderService
             throw new KioskOrderException('Escolha crédito ou débito.');
         }
 
-        return DB::transaction(function () use ($order, $kiosk, $cardType) {
+        [$payment, $terminal, $details] = DB::transaction(function () use ($order, $kiosk, $cardType) {
             $locked = Kiosk::withoutGlobalScopes()->whereKey($kiosk->id)->lockForUpdate()->firstOrFail();
             $fresh = Order::withoutGlobalScopes()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
@@ -175,8 +182,11 @@ class KioskOrderService
                 throw new KioskOrderException('Já existe uma cobrança aberta neste totem. Procure um atendente.');
             }
 
-            return $this->startCardCharge($locked, $fresh, $cardType);
+            return $this->openCardCharge($locked, $fresh, $cardType);
         });
+
+        // Só depois do commit: a cobrança já está no banco quando a máquina for acionada.
+        return $this->sendCardCharge($payment, $terminal, $details);
     }
 
     /** Cliente desistiu do cartão: pede a remoção da fila. Quem decide "não pagou" é a conciliação. */
@@ -285,7 +295,12 @@ class KioskOrderService
             ->exists();
     }
 
-    private function startCardCharge(Kiosk $kiosk, Order $order, ?string $cardType): Payment
+    /**
+     * Grava a cobrança de cartão do pedido (dentro da transação, com o totem travado). Não aciona a máquina.
+     *
+     * @return array{0: Payment, 1: PaymentTerminal, 2: CardPaymentDetails}
+     */
+    private function openCardCharge(Kiosk $kiosk, Order $order, ?string $cardType): array
     {
         $terminal = PaymentTerminal::withoutGlobalScopes()
             ->where('company_id', $kiosk->company_id)
@@ -295,17 +310,33 @@ class KioskOrderService
             throw new KioskOrderException('A maquininha deste totem não está disponível.');
         }
 
+        // Totem sem parcelamento (decisão de produto): sempre 1x, forma fixa (nunca omitida).
+        $details = new CardPaymentDetails(type: (string) $cardType, installments: 1);
+
         try {
-            // Totem sem parcelamento (decisão de produto): sempre 1x, forma fixa (nunca omitida).
-            return $this->card->start(
-                $order,
-                $terminal,
-                new CardPaymentDetails(type: (string) $cardType, installments: 1),
-                (float) $order->total,
-                'totem',
-            );
+            return [$this->card->open($order, $terminal, $details, (float) $order->total, 'totem'), $terminal, $details];
         } catch (PdvPaymentException $e) {
             throw new KioskOrderException('A maquininha está indisponível. Pague com Pix ou no caixa.', previous: $e);
+        }
+    }
+
+    /**
+     * Aciona a máquina com a cobrança já gravada e confirmada (fora de qualquer transação). Falha do ConnectTEF o
+     * serviço trata sozinho. Qualquer outro erro inesperado deixa o Payment em "sending": a tela de espera cai na
+     * conciliação e o job de cobrança parada o manda para revisão (nunca se cobra de novo no escuro).
+     */
+    private function sendCardCharge(Payment $payment, PaymentTerminal $terminal, CardPaymentDetails $details): Payment
+    {
+        try {
+            return $this->card->send($payment, $terminal, $details);
+        } catch (\Throwable $e) {
+            Log::channel('payments')->error('Totem: falha inesperada ao enviar a cobrança à maquininha', [
+                'payment_id' => $payment->id,
+                'order_id' => $payment->order_id,
+                'exception' => $e::class,
+            ]);
+
+            return $payment->refresh();
         }
     }
 

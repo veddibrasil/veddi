@@ -30,11 +30,23 @@ class CardTerminalPaymentService
      */
     public function start(Order $order, PaymentTerminal $terminal, CardPaymentDetails $details, float $amount, ?string $origin = null): Payment
     {
+        return $this->send($this->open($order, $terminal, $details, $amount, $origin), $terminal, $details);
+    }
+
+    /**
+     * Só grava a cobrança (Payment pendente em `sending`, referência nova), sem falar com o ConnectTEF. Quem precisa
+     * confirmar o pedido antes de acionar a máquina (o totem) chama `open` dentro da transação e `send` depois do
+     * commit: assim a cobrança nunca existe na máquina sem existir no banco, e a chamada HTTP não segura trava de linha.
+     *
+     * @throws PdvPaymentException
+     */
+    public function open(Order $order, PaymentTerminal $terminal, CardPaymentDetails $details, float $amount, ?string $origin = null): Payment
+    {
         if (! $terminal->external_terminal_id || $terminal->status !== PaymentTerminal::STATUS_ACTIVE) {
             throw new PdvPaymentException('A maquininha selecionada não está ativa. Vincule uma maquininha em Configurações.');
         }
 
-        $payment = DB::transaction(function () use ($order, $terminal, $details, $amount, $origin) {
+        return DB::transaction(function () use ($order, $terminal, $details, $amount, $origin) {
             return Payment::query()->create([
                 'order_id' => $order->id,
                 'payment_gateway' => 'connecttef',
@@ -51,15 +63,13 @@ class CardTerminalPaymentService
                 'origin' => $origin,
             ] + $details->toPaymentAttributes());
         });
-
-        return $this->send($payment, $terminal, $details);
     }
 
     /**
      * Envia a cobrança à maquininha. Em timeout ou erro de conexão tenta uma vez com a MESMA
      * referência: 409 REFERENCIA_DUPLICADA significa que a primeira chegou.
      */
-    private function send(Payment $payment, PaymentTerminal $terminal, CardPaymentDetails $details): Payment
+    public function send(Payment $payment, PaymentTerminal $terminal, CardPaymentDetails $details): Payment
     {
         $payload = $this->payload($payment, $terminal, $details);
 

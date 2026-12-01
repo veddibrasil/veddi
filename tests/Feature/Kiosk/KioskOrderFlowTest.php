@@ -570,3 +570,59 @@ test('R1: aprovação tardia sobre envio dado como falho, ou com o pedido já pa
     $resolver->approved(['referencia' => 'dup-ref', 'documentoCliente' => $ctx['document'], 'valorCentavos' => 2500, 'formaPagamento' => 'credito', 'parcelas' => 1]);
     expect($second->fresh()->status)->toBe('paid')->and($second->fresh()->terminal_status)->toBe('needs_review');
 });
+
+// ─── R2: a máquina só é acionada depois do commit ─────────────────────────────
+
+test('R2: o envio à maquininha acontece fora de transação e com pedido e cobrança já gravados', function () {
+    $ctx = kioskWithCard();
+    $baseline = DB::transactionLevel();
+    $seen = [];
+    $this->gateway->beforeSend = function (array $payload) use (&$seen) {
+        $seen[] = [
+            'payment' => Payment::where('terminal_charge_id', $payload['referencia'])->first()?->terminal_status,
+            'order' => Order::withoutGlobalScopes()->where('kiosk_id', Payment::where('terminal_charge_id', $payload['referencia'])->first()?->order?->kiosk_id)->exists(),
+        ];
+    };
+
+    $result = app(KioskOrderService::class)->place($ctx['kiosk'], kioskCart($ctx), 'card', cardType: 'credit');
+
+    expect($this->gateway->transactionLevels)->toBe([$baseline])      // nenhuma transação do totem aberta no envio
+        ->and($seen)->toBe([['payment' => 'sending', 'order' => true]])  // a cobrança e o pedido já estavam gravados
+        ->and($result['payment']->fresh()->terminal_status)->toBe('sent');
+
+    // Nova tentativa no mesmo pedido: mesma regra.
+    $result['payment']->update(['status' => 'failed', 'terminal_status' => 'declined']);
+    app(KioskOrderService::class)->retryCard($result['order']->fresh(), 'debit');
+    expect($this->gateway->transactionLevels)->toBe([$baseline, $baseline]);
+});
+
+test('R2: erro inesperado depois do commit não perde o pedido nem a cobrança, e não deixa cobrar de novo no escuro', function () {
+    $ctx = kioskWithCard();
+    $this->gateway->crashOnSend = true;
+
+    $result = app(KioskOrderService::class)->place($ctx['kiosk'], kioskCart($ctx), 'card', cardType: 'credit');
+
+    // O pedido e a cobrança existem (a máquina pode ter recebido): ficam em "sending", sem erro para o cliente.
+    expect($result['order']->fresh()->status)->toBe('awaiting_payment')
+        ->and($result['payment']->fresh()->terminal_status)->toBe('sending');
+
+    expect(fn () => app(KioskOrderService::class)->place($ctx['kiosk'], kioskCart($ctx), 'card', cardType: 'debit'))
+        ->toThrow(KioskOrderException::class, 'cobrança aberta');
+
+    // O pedido não é cancelado pelo job de expiração e, passado o prazo, o job de cobrança parada manda para revisão.
+    $this->travel(15)->minutes();
+    (new \App\Jobs\ExpireKioskOrdersJob)->handle(app(\App\Services\Order\OrderService::class));
+    expect($result['order']->fresh()->status)->toBe('awaiting_payment');
+
+    \App\Jobs\FlagStaleCardTerminalPaymentsJob::dispatchSync();
+    expect($result['payment']->fresh()->terminal_status)->toBe('needs_review')
+        ->and(app(\App\Services\Kiosk\KioskOrderStatus::class)->for($result['order']->fresh())['state'])->toBe(\App\Services\Kiosk\KioskOrderStatus::REVIEW);
+});
+
+test('R2: máquina indisponível antes de gravar a cobrança desfaz o pedido inteiro (nada fica órfão)', function () {
+    $ctx = kioskWithCard();
+    $ctx['terminal']->update(['status' => 'inactive']);
+
+    expect(fn () => app(KioskOrderService::class)->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'card', cardType: 'credit'))->toThrow(KioskOrderException::class);
+    expect(Order::withoutGlobalScopes()->count())->toBe(0)->and(Payment::count())->toBe(0)->and($this->gateway->paymentAttempts)->toBe(0);
+});

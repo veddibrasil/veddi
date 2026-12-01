@@ -13,4 +13,6 @@ return [
     // Largura (colunas) do texto enviado a /v1/print-jobs. Formato do base64 ainda a confirmar com o ConnectTEF.
     'print_width' => (int) env('CONNECTTEF_PRINT_WIDTH', 32),
     'stale_after_minutes' => (int) env('CONNECTTEF_STALE_AFTER_MINUTES', 10),
+    // Cobrança parada em "sending" (processo morto entre gravar e enviar) vai para revisão depois disso.
+    'stale_sending_minutes' => (int) env('CONNECTTEF_STALE_SENDING_MINUTES', 2),
 ];

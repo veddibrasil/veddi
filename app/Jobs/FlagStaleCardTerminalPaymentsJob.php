@@ -21,18 +21,30 @@ class FlagStaleCardTerminalPaymentsJob implements ShouldQueue
     {
         $cutoff = now()->subMinutes((int) config('connecttef.stale_after_minutes', 10));
 
+        // "sending" é o intervalo entre gravar a cobrança e a máquina confirmar o recebimento: dura segundos
+        // (10 s de timeout x 2 tentativas). Passou de alguns minutos, o processo morreu no meio e ninguém sabe se a máquina
+        // recebeu: sem isso o totem ficaria sem cartão ("já existe cobrança aberta") e o pedido preso para sempre.
+        $sendingCutoff = now()->subMinutes(max(1, (int) config('connecttef.stale_sending_minutes', 2)));
+
         Payment::query()
             ->withoutGlobalScopes()
             ->where('payment_gateway', 'connecttef')
             ->where('status', 'pending')
-            ->whereIn('terminal_status', ['sent', 'queued', 'cancel_requested'])
-            ->where('terminal_requested_at', '<', $cutoff)
+            ->where(function ($query) use ($cutoff, $sendingCutoff) {
+                $query->where(fn ($q) => $q->whereIn('terminal_status', ['sent', 'queued', 'cancel_requested'])->where('terminal_requested_at', '<', $cutoff))
+                    ->orWhere(fn ($q) => $q->where('terminal_status', 'sending')->where('terminal_requested_at', '<', $sendingCutoff));
+            })
             ->chunkById(100, function ($payments) {
                 foreach ($payments as $payment) {
-                    $payment->update(['terminal_status' => 'needs_review']);
+                    $unconfirmed = $payment->terminal_status === 'sending';
+
+                    $payment->update(array_filter([
+                        'terminal_status' => 'needs_review',
+                        'terminal_message' => $unconfirmed ? 'Não foi possível confirmar o envio à maquininha. Confira na máquina antes de cobrar de novo.' : null,
+                    ]));
 
                     // Só ids: sem documento, referência nem valor no log.
-                    Log::channel('payments')->critical('Cobrança na maquininha sem retorno: revisar', [
+                    Log::channel('payments')->critical($unconfirmed ? 'Cobrança presa no envio à maquininha: revisar' : 'Cobrança na maquininha sem retorno: revisar', [
                         'payment_id' => $payment->id,
                         'order_id' => $payment->order_id,
                     ]);
