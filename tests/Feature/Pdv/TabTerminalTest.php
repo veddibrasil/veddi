@@ -1698,3 +1698,40 @@ test('não-garçom sem caixa aberto é redirecionado pro Terminal (venda direta)
         ->get(route('admin.pdv.tabs'))
         ->assertRedirect(route('admin.pdv.checkout'));
 });
+
+test('dispensar o cartão de comanda fechada não derruba a comanda que o caixa abriu depois', function () {
+    ['admin' => $admin, 'product' => $product, 'branch' => $branch, 'company' => $company] = pdvContext();
+    $table = openTable($company, $branch);
+
+    $this->actingAs($admin);
+
+    $component = Livewire::test(TabTerminal::class)
+        ->set('selectedTableId', $table->id)
+        ->call('addProduct', $product->id);
+
+    $openTabId = Order::withoutGlobalScopes()->firstOrFail()->id;
+
+    $component
+        ->set('lastOrderId', 999)
+        ->set('lastOrderNumber', 'X-999')
+        ->set('lastOrderTotal', 10.0)
+        ->assertSet('openTabOrderId', $openTabId)
+        ->call('dismissClosedTabResult', 999)
+        ->assertSet('lastOrderId', null)
+        ->assertSet('lastOrderNumber', null)
+        ->assertSet('openTabOrderId', $openTabId)
+        ->assertSet('selectedTableId', $table->id);
+});
+
+test('timer de um cartão antigo não fecha o cartão da comanda fechada depois', function () {
+    ['admin' => $admin] = pdvContext();
+
+    $this->actingAs($admin);
+
+    Livewire::test(TabTerminal::class)
+        ->set('lastOrderId', 2)
+        ->set('lastOrderNumber', 'X-2')
+        ->call('dismissClosedTabResult', 1)
+        ->assertSet('lastOrderId', 2)
+        ->assertSet('lastOrderNumber', 'X-2');
+});
