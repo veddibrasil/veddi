@@ -187,6 +187,7 @@ test('super admin não recebe o seletor de empresa', function () {
 test('homeRouteName usa a empresa ativa, não a de menor id', function () {
     $first = switchCompany('a', 'Restaurante Alfa');
     $second = switchCompany('b', 'Restaurante Beta');
+    $second->update(['pdv_module_enabled' => true, 'waiter_module_enabled' => true]);
 
     $user = User::factory()->create();
     $user->companies()->attach($first->id, ['role' => 'company_admin']);

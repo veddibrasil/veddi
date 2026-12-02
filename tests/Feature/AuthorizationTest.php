@@ -112,34 +112,34 @@ test('branch_manager não acessa gerenciamento de usuários (somente company_adm
 
 // ─── cozinha / caixa ──────────────────────────────────────────────────────────
 
-test('cozinha acessa dashboard e pedidos mas não settings', function () {
+test('cozinha acessa pedidos mas não dashboard nem settings', function () {
     [, $user] = makeUserWithRole('cozinha');
 
-    $this->actingAs($user)->get(route('admin.dashboard'))->assertOk();
+    $this->actingAs($user)->get(route('admin.dashboard'))->assertForbidden();
     $this->actingAs($user)->get(route('admin.orders.index'))->assertOk();
     $this->actingAs($user)->get(route('admin.settings'))->assertForbidden();
 });
 
-test('caixa acessa dashboard e pedidos mas não settings', function () {
+test('caixa acessa pedidos mas não dashboard nem settings', function () {
     [, $user] = makeUserWithRole('caixa');
 
-    $this->actingAs($user)->get(route('admin.dashboard'))->assertOk();
+    $this->actingAs($user)->get(route('admin.dashboard'))->assertForbidden();
     $this->actingAs($user)->get(route('admin.orders.index'))->assertOk();
     $this->actingAs($user)->get(route('admin.settings'))->assertForbidden();
 });
 
-test('bar acessa dashboard e pedidos mas não settings', function () {
+test('bar acessa pedidos mas não dashboard nem settings', function () {
     [, $user] = makeUserWithRole('bar');
 
-    $this->actingAs($user)->get(route('admin.dashboard'))->assertOk();
+    $this->actingAs($user)->get(route('admin.dashboard'))->assertForbidden();
     $this->actingAs($user)->get(route('admin.orders.index'))->assertOk();
     $this->actingAs($user)->get(route('admin.settings'))->assertForbidden();
 });
 
-test('entrega acessa dashboard e pedidos mas não settings', function () {
+test('entrega acessa pedidos mas não dashboard nem settings', function () {
     [, $user] = makeUserWithRole('entrega');
 
-    $this->actingAs($user)->get(route('admin.dashboard'))->assertOk();
+    $this->actingAs($user)->get(route('admin.dashboard'))->assertForbidden();
     $this->actingAs($user)->get(route('admin.orders.index'))->assertOk();
     $this->actingAs($user)->get(route('admin.settings'))->assertForbidden();
 });
@@ -160,7 +160,7 @@ test('cozinha, caixa, bar e entrega têm filial travada no container assim como 
         $user = User::factory()->create();
         $user->companies()->attach($company->id, ['role' => $role, 'branch_id' => $branch->id]);
 
-        $this->actingAs($user)->get(route('admin.dashboard'))->assertOk();
+        $this->actingAs($user)->get(route('admin.orders.index'))->assertOk();
 
         expect($user->isBranchScoped($company))->toBeTrue();
     }

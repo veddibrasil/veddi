@@ -131,11 +131,14 @@
                         @endif
                     @else
 
-                    <flux:sidebar.group :heading="__('Plataforma')" class="grid">
-                        <flux:sidebar.item icon="home" :href="route('admin.dashboard')" :current="request()->routeIs('admin.dashboard')" wire:navigate>
-                            {{ __('Dashboard') }}
-                        </flux:sidebar.item>
-                    </flux:sidebar.group>
+                    {{-- Dashboard é do painel administrativo (User::canAccessDashboard): caixa e demais papéis operacionais não veem. --}}
+                    @if($company && $user?->canAccessDashboard($company))
+                        <flux:sidebar.group :heading="__('Plataforma')" class="grid">
+                            <flux:sidebar.item icon="home" :href="route('admin.dashboard')" :current="request()->routeIs('admin.dashboard')" wire:navigate>
+                                {{ __('Dashboard') }}
+                            </flux:sidebar.item>
+                        </flux:sidebar.group>
+                    @endif
 
                     @if($can('orders.view') || $can('pdv.operate'))
                         <flux:sidebar.group heading="Pedidos" class="grid">

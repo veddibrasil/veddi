@@ -134,6 +134,9 @@ class Config extends Component
 
         $this->canManage = $user->hasPermission('fiscal.settings', $company);
 
+        // Dados fiscais (CNPJ, certificado) só com fiscal.settings, como no menu: antes qualquer papel abria a tela em modo leitura.
+        abort_unless($user->isSuperAdmin() || $this->canManage, 403);
+
         $this->companyName = $company->name;
         $this->companyEmail = $company->email ?? '';
 

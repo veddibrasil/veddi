@@ -134,10 +134,65 @@ class User extends Authenticatable
         return $this->branchIdForCompany($company);
     }
 
+    /** Papéis do sistema que operam só a própria tela de trabalho (sem dashboard nem painel administrativo). */
+    public const OPERATIONAL_ROLES = ['garcom', 'caixa', 'cozinha', 'bar', 'entrega'];
+
+    /** Rota para quem está logado mas não tem nenhuma tela liberada (sem papel na empresa, tipo sem permissões). */
+    public const NO_ACCESS_ROUTE = 'admin.no-access';
+
     /**
-     * Nome da rota pra onde o usuário deve ser levado após login/acesso à raiz.
-     * Papéis operacionais sem dashboard (garcom, entrega, cozinha, bar) vão direto
-     * pra própria tela de trabalho; os demais caem no dashboard.
+     * Dashboard é do painel administrativo: administrador, gerente e tipo criado pela empresa
+     * (que só enxerga nele o que as próprias permissões liberam). Papéis operacionais
+     * (garçom, caixa, cozinha, bar, entrega) nunca entram: abrem a própria tela de trabalho.
+     */
+    public function canAccessDashboard(Company $company): bool
+    {
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+
+        $role = $this->roleForCompany($company);
+
+        return in_array($role, ['company_admin', 'branch_manager'], true) || $this->isCustomRole($company);
+    }
+
+    /** O papel do usuário na empresa é um tipo criado por ela (não um papel do sistema)? */
+    public function isCustomRole(Company $company): bool
+    {
+        $role = $this->roleForCompany($company);
+
+        return $role !== null
+            && ! in_array($role, ['company_admin', 'branch_manager', ...self::OPERATIONAL_ROLES], true)
+            && Role::where('slug', $role)->where('company_id', $company->id)->exists();
+    }
+
+    /**
+     * Empresa que vale para o destino pós-login: a escolhida no seletor (sessão), a da request
+     * só se o usuário tiver vínculo com ela (no login a request ainda era anônima e o
+     * IdentifyCompany pode ter resolvido outra empresa por subdomínio/debug) e, por fim, a de menor id.
+     */
+    public function homeCompany(): ?Company
+    {
+        $selectedId = (int) session(self::ACTIVE_COMPANY_SESSION_KEY, 0);
+
+        if ($selectedId > 0 && ($selected = $this->companies()->where('companies.id', $selectedId)->first())) {
+            return $selected;
+        }
+
+        if (app()->bound('current.company')) {
+            $bound = app('current.company');
+
+            if ($bound instanceof Company && ($linked = $this->companies()->where('companies.id', $bound->id)->first())) {
+                return $linked;
+            }
+        }
+
+        return $this->companies()->orderBy('companies.id')->first();
+    }
+
+    /**
+     * Nome da rota pra onde o usuário deve ser levado após login/acesso à raiz: a tela
+     * principal do papel, nunca uma que ele não possa abrir.
      */
     public function homeRouteName(): string
     {
@@ -145,22 +200,91 @@ class User extends Authenticatable
             return 'superadmin.dashboard';
         }
 
-        $company = app()->bound('current.company')
-            ? app('current.company')
-            : $this->companies()->orderBy('companies.id')->first();
+        $company = $this->homeCompany();
 
-        return self::homeRouteForRole($company ? $this->roleForCompany($company) : null);
+        if (! $company) {
+            return self::NO_ACCESS_ROUTE;
+        }
+
+        $role = $this->roleForCompany($company);
+
+        if ($role === null) {
+            return self::NO_ACCESS_ROUTE;
+        }
+
+        if (! $this->isCustomRole($company)) {
+            // PDV é módulo pago: com ele desligado a tela do caixa/garçom devolveria 403.
+            if ($role === 'caixa' && ! $company->pdv_module_enabled) {
+                return $this->hasPermission('orders.view', $company) ? 'admin.orders.index' : self::NO_ACCESS_ROUTE;
+            }
+
+            if ($role === 'garcom' && ! ($company->pdv_module_enabled && $company->waiter_module_enabled)) {
+                return self::NO_ACCESS_ROUTE;
+            }
+
+            return self::homeRouteForRole($role);
+        }
+
+        return $this->customRoleHomeRoute($company);
     }
 
-    /** Tela inicial de cada papel (ver homeRouteName). */
+    /** Tela inicial de cada papel do sistema (ver homeRouteName). */
     public static function homeRouteForRole(?string $role): string
     {
         return match ($role) {
+            'company_admin', 'branch_manager' => 'admin.dashboard',
             'garcom' => 'admin.pdv.tabs',
             'caixa' => 'admin.pdv',
             'entrega', 'cozinha', 'bar' => 'admin.orders.index',
-            default => 'admin.dashboard',
+            default => self::NO_ACCESS_ROUTE,
         };
+    }
+
+    /**
+     * Tipo criado pela empresa: primeira tela, na ordem de importância, que as permissões
+     * marcadas nele abrem. Sem nenhuma, vai para a tela de "sem acesso".
+     */
+    private function customRoleHomeRoute(Company $company): string
+    {
+        // Dashboard só vale como início para quem vê pedidos (é o que ele mostra); senão, a primeira tela liberada.
+        if ($this->hasPermission('orders.view', $company)) {
+            return 'admin.dashboard';
+        }
+
+        $pdv = (bool) $company->pdv_module_enabled;
+        $candidates = [
+            ['pdv.operate', 'admin.pdv', $pdv],
+            ['pdv.sell', 'admin.pdv', $pdv],
+            ['pdv.waiter_operate', 'admin.pdv.tabs', $pdv && $company->waiter_module_enabled],
+            ['products.view', 'admin.products.index', true],
+            ['categories.view', 'admin.categories.index', true],
+            ['stock.view', 'admin.stock.index', true],
+            ['products.pause', 'admin.products.pauses', true],
+            ['coupons.view', 'admin.coupons.index', true],
+            ['branches.view', 'admin.branches.index', true],
+            ['orders.report', 'admin.orders.report', true],
+            ['fiscal.view', 'admin.fiscal.notes', (bool) $company->canUseFiscalNotes()],
+        ];
+
+        foreach ($candidates as [$permission, $route, $enabled]) {
+            if ($enabled && $this->hasPermission($permission, $company)) {
+                return $route;
+            }
+        }
+
+        return self::NO_ACCESS_ROUTE;
+    }
+
+    /** Tem pelo menos uma das permissões na empresa? */
+    public function hasAnyPermission(array $permissions, Company $company): bool
+    {
+        foreach ($permissions as $permission) {
+            if ($this->hasPermission($permission, $company)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function hasPermission(string $permission, Company $company): bool

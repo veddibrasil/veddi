@@ -142,6 +142,12 @@ Route::middleware(['auth', 'verified', 'company.role:company_admin'])
         Route::get('/wallet', \App\Livewire\Admin\Wallet\CompanyWallet::class)->name('wallet');
     });
 
+// Logado mas sem nenhuma tela liberada (sem papel na empresa, tipo de usuário sem permissões).
+// Fora de company.role/active de propósito: é o destino quando nada mais abre.
+Route::get('/admin/sem-acesso', fn () => view('admin.no-access'))
+    ->middleware(['auth'])
+    ->name('admin.no-access');
+
 // Troca de empresa: fora de company.active para permitir sair de uma empresa bloqueada pelo billing.
 Route::post('/admin/trocar-empresa', \App\Http\Controllers\Admin\CompanySwitchController::class)
     ->middleware(['auth', 'verified'])
@@ -152,9 +158,14 @@ Route::middleware(['auth', 'verified', 'company.active'])
     ->name('admin.')
     ->group(function () {
 
-        // Dashboard e pedidos: company_admin + branch_manager + cozinha + caixa + bar + entrega
-        Route::middleware('company.role:company_admin,branch_manager,cozinha,caixa,bar,entrega')->group(function () {
+        // Dashboard é do painel administrativo: company_admin + branch_manager (e tipo da empresa com
+        // orders.view, conferido no mount). Cozinha, caixa, bar, entrega e garçom abrem a própria tela.
+        Route::middleware('company.role:company_admin,branch_manager')->group(function () {
             Route::get('/dashboard', \App\Livewire\Admin\Dashboard::class)->name('dashboard');
+        });
+
+        // Pedidos: company_admin + branch_manager + cozinha + caixa + bar + entrega
+        Route::middleware('company.role:company_admin,branch_manager,cozinha,caixa,bar,entrega')->group(function () {
             Route::get('/orders', \App\Livewire\Admin\Orders\Index::class)->name('orders.index');
             Route::get('/orders/report', \App\Livewire\Admin\Orders\Report::class)->name('orders.report');
             Route::get('/orders/report/pdf', \App\Http\Controllers\Admin\Orders\ReportPdfController::class)->name('orders.report.pdf');

@@ -331,6 +331,10 @@ class Form extends Component
             $this->canSave = $isEditing
                 ? $user->hasPermission('products.update', $company)
                 : $user->hasPermission('products.create', $company);
+
+            // Sem a permissão a tela nem abre (antes abria em modo leitura pela URL).
+            // Criar exige products.create; editar abre em modo leitura com products.view.
+            abort_unless($this->canSave || ($isEditing && $user->hasPermission('products.view', $company)), 403);
         }
 
         if (! $this->isSuperAdmin) {

@@ -16,6 +16,7 @@ function loginRedirectContext(): array
         'active' => true,
         'plan' => 'pro',
         'pdv_module_enabled' => true,
+        'waiter_module_enabled' => true,
     ]);
 
     $branch = Branch::withoutGlobalScopes()->create([
