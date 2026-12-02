@@ -82,6 +82,10 @@ class SetupProgress
             'equipe' => ['Equipe', false, $company->users()->count() > 1 ? [] : ['Cadastrar os logins da equipe']],
         ];
 
+        // Vitrine antes dos passos de cada módulo: quem contratar vê o passo aparecer logo depois.
+        $steps['modulos'] = ['Módulos extras', false, array_filter(AddonModulePricing::enabledModules($company))
+            ? [] : ['Conhecer os módulos ou seguir sem eles']];
+
         if ($company->canUseFiscalNotes()) {
             $steps['fiscal'] = ['Nota fiscal', false, $this->fiscalMissing($company, $branch)];
         }

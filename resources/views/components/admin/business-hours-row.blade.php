@@ -1,7 +1,7 @@
 @props(['dayIndex', 'dayLabel', 'isActive'])
 
-<div class="flex flex-col sm:flex-row sm:items-center gap-3 py-3 first:pt-0 last:pb-0">
-    <div class="w-28 shrink-0">
+<div class="flex flex-col sm:flex-row sm:items-end gap-3 py-3 first:pt-0 last:pb-0">
+    <div class="w-28 shrink-0 sm:pb-2.5">
         <flux:checkbox wire:model.live="available_days" value="{{ $dayIndex }}" label="{{ $dayLabel }}" />
     </div>
 

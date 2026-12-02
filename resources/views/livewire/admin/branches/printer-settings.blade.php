@@ -163,7 +163,7 @@
                 </flux:select>
                 @error('paperWidth') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
-            <div class="pb-1 flex items-end">
+            <div class="flex items-end sm:pb-2.5">
                 <flux:checkbox wire:model="active" label="Impressora ativa" />
             </div>
         </div>
@@ -208,9 +208,9 @@
     </x-admin.form-card>
     @endif
 
-    <div class="pb-8">
+    <div data-setup-hide class="pb-8">
         <a href="{{ route('admin.branches.index') }}"
-            class="inline-flex items-center px-4 py-2 text-sm text-neutral-600 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200">
+            class="inline-flex items-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-500 dark:border-zinc-600 dark:bg-zinc-700 dark:text-neutral-100 dark:hover:bg-zinc-600">
             Voltar à lista
         </a>
     </div>

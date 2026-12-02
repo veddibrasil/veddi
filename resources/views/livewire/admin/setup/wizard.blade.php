@@ -9,12 +9,14 @@
         'operacao' => 'Ajustes de funcionamento. Faça os que fizerem sentido para a loja.',
         'impressora' => 'Para imprimir pedidos e recibos. Precisa do QZ Tray no computador.',
         'equipe' => 'Cada pessoa com o próprio login.',
+        'modulos' => 'Veja o que dá para adicionar à sua loja. Pode decidir depois em Assinatura.',
         'fiscal' => 'Dados para emitir NFC-e. Confirme os códigos com o contador e o credenciamento na SEFAZ.',
         'pdv' => 'Abra o caixa, faça uma venda de teste e feche. Produtos cadastrados antes de ativar o PDV precisam ter "Disponível no PDV" marcado.',
         'maquininha' => 'Opcional: o PDV envia a cobrança direto para a maquininha.',
         'totem' => 'Cadastre o totem, libere produtos para ele e pareie o aparelho.',
         'integracoes' => 'Receba os pedidos dos marketplaces no mesmo painel.',
         'teste' => 'Antes de divulgar, faça um pedido como cliente.',
+        'opcionais' => 'Nada aqui impede de vender. Abra o que fizer sentido agora ou continue e volte depois.',
     ];
 
     $links = match ($step) {
@@ -34,12 +36,29 @@
     };
 @endphp
 
-{{-- pb-24: o botão flutuante de Suporte cobria o "Continuar" no fim da página. --}}
-<div class="w-full space-y-6 pb-24">
-    <style>.setup-embedded [data-setup-hide] { display: none; }</style>
+{{-- pb-24: o botão flutuante de Suporte cobria o "Continuar" no fim da página.
+     Sem data-menu="open" o menu lateral fica recolhido no desktop, para o foco ficar no guia. --}}
+<div class="setup-wizard mx-auto w-full max-w-6xl space-y-6 pb-24"
+    x-data="{ menu: localStorage.getItem('veddi.setup.menu') === '1' }"
+    x-bind:data-menu="menu ? 'open' : 'closed'">
+    <style>
+        .setup-embedded [data-setup-hide] { display: none; }
+        @media (min-width: 1024px) {
+            body:has(.setup-wizard:not([data-menu='open'])) [data-flux-sidebar] { display: none; }
+        }
+    </style>
 
     <div class="space-y-2">
-        <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Primeiros passos</h1>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Primeiros passos</h1>
+            <button type="button"
+                x-on:click="menu = ! menu; localStorage.setItem('veddi.setup.menu', menu ? '1' : '0')"
+                x-bind:aria-pressed="menu"
+                class="hidden items-center gap-2 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100 lg:inline-flex dark:border-zinc-600 dark:bg-zinc-700 dark:text-neutral-100 dark:hover:bg-zinc-600">
+                <flux:icon.bars-3 class="size-4" />
+                <span x-text="menu ? 'Recolher menu' : 'Mostrar menu'">Mostrar menu</span>
+            </button>
+        </div>
         <p class="text-sm text-neutral-500 dark:text-neutral-400">
             @if ($ready)
                 O essencial está pronto: sua loja já pode vender.
@@ -57,10 +76,10 @@
     <div class="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] items-start">
         <nav aria-label="Passos" class="rounded-xl border bg-white p-2 dark:bg-zinc-800 dark:border-zinc-700">
             <ol class="space-y-0.5">
-                @foreach ($steps as $item)
+                @foreach ($flow as $item)
                     <li>
-                        <a href="{{ $this->stepUrl($item['key']) }}" @if ($item['key'] === $step) aria-current="step" @endif
-                            class="flex items-center gap-2 rounded-lg px-2 py-2 text-sm {{ $item['key'] === $step ? 'bg-purple-100 font-semibold text-purple-900 dark:bg-purple-900/40 dark:text-purple-100' : 'text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-zinc-700' }}">
+                        <a href="{{ $this->stepUrl($item['key']) }}" @if ($item['key'] === $navKey) aria-current="step" @endif
+                            class="flex items-center gap-2 rounded-lg px-2 py-2 text-sm {{ $item['key'] === $navKey ? 'bg-purple-100 font-semibold text-purple-900 dark:bg-purple-900/40 dark:text-purple-100' : 'text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-zinc-700' }}">
                             @if ($item['done'])
                                 <flux:icon.check-circle variant="solid" class="size-5 shrink-0 text-green-600" />
                                 <span class="sr-only">Concluído:</span>
@@ -83,7 +102,7 @@
 
         <div class="min-w-0 space-y-4">
             <div class="space-y-1">
-                <p class="text-xs font-semibold uppercase tracking-wide text-neutral-400">Passo {{ $position }} de {{ count($steps) }}</p>
+                <p class="text-xs font-semibold uppercase tracking-wide text-neutral-400">Passo {{ $position }} de {{ count($flow) }}{{ $insideHub ? ' · Ajustes opcionais' : '' }}</p>
                 <h2 class="text-xl font-bold text-neutral-800 dark:text-neutral-100">{{ $current['title'] }}</h2>
                 <p class="text-sm text-neutral-600 dark:text-neutral-400">{{ $intros[$step] }}</p>
             </div>
@@ -100,10 +119,13 @@
                 </div>
             @endif
 
-            @if ($current['done'])
+            @if (in_array($step, ['modulos', 'opcionais'], true))
+                {{-- Vitrine e lista de opcionais: nada "falta" aqui, então sem caixa de pendência. --}}
+            @elseif ($current['done'])
                 <div role="status" class="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 dark:border-green-700 dark:bg-green-900/30 dark:text-green-300">Passo concluído.</div>
             @else
-                <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+                {{-- yellow, não amber: o tema remapeia amber para o roxo da marca. --}}
+                <div class="rounded-lg border border-yellow-300 bg-yellow-50 px-4 py-3 text-sm text-yellow-800 dark:border-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300">
                     <p class="font-semibold">Falta:</p>
                     <ul class="list-disc list-inside">
                         @foreach ($current['missing'] as $missing)
@@ -123,6 +145,10 @@
             <div class="setup-embedded space-y-4">
                 @if ($step === 'empresa')
                     @livewire(\App\Livewire\Admin\Settings\CompanySettings::class, ['setupStep' => $step], key('setup-empresa'))
+                @elseif ($step === 'opcionais')
+                    @include('livewire.admin.setup._optional')
+                @elseif ($step === 'modulos')
+                    @include('livewire.admin.setup._modules')
                 @elseif ($step === 'categorias')
                     @livewire(\App\Livewire\Admin\Categories\Index::class, ['setupStep' => $step], key('setup-categorias'))
                 @elseif ($step === 'produtos')
@@ -164,23 +190,25 @@
                 @endif
             </div>
 
-            <div class="flex flex-wrap items-center justify-between gap-2 border-t pt-4 dark:border-zinc-700">
-                <div>
-                    @if ($previousStep)
-                        <flux:button variant="ghost" :href="$this->stepUrl($previousStep)">Voltar</flux:button>
+            <nav aria-label="Navegação entre passos" class="flex flex-wrap items-center gap-3 rounded-xl border bg-white p-4 dark:bg-zinc-800 dark:border-zinc-700">
+                @if ($insideHub)
+                    <flux:button icon="arrow-left" :href="$this->stepUrl('opcionais')">Voltar aos opcionais</flux:button>
+                @elseif ($previousStep)
+                    <flux:button icon="arrow-left" :href="$this->stepUrl($previousStep)">Voltar</flux:button>
+                @endif
+                <div class="ml-auto flex flex-wrap items-center gap-3">
+                    @if ($step === 'opcionais')
+                        <flux:button variant="primary" icon-trailing="arrow-right" :href="$this->stepUrl('teste')">Continuar</flux:button>
+                    @elseif (! $current['required'] && ! $current['done'])
+                        <flux:button icon-trailing="forward" wire:click="skip">{{ $step === 'modulos' ? 'Seguir sem módulos' : 'Fazer depois' }}</flux:button>
                     @endif
-                </div>
-                <div class="flex flex-wrap gap-2">
-                    @if (! $current['required'] && ! $current['done'])
-                        <flux:button variant="ghost" wire:click="skip">Fazer depois</flux:button>
-                    @endif
-                    @if ($current['done'] && $nextStep)
-                        <flux:button variant="primary" :href="$this->stepUrl($nextStep)">Continuar</flux:button>
-                    @elseif ($ready)
+                    @if ($step !== 'opcionais' && ! $insideHub && $current['done'] && $nextStep)
+                        <flux:button variant="primary" icon-trailing="arrow-right" :href="$this->stepUrl($nextStep)">Continuar</flux:button>
+                    @elseif ($step !== 'opcionais' && ! $insideHub && $ready)
                         <flux:button :href="route('admin.dashboard')">Ir para o painel</flux:button>
                     @endif
                 </div>
-            </div>
+            </nav>
         </div>
     </div>
 </div>

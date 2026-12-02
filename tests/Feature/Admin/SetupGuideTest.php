@@ -318,3 +318,51 @@ test('relatório agrupa as empresas pelo passo em que pararam', function () {
         ->expectsOutputToContain('Empresas: 1 | prontas: 0')
         ->assertSuccessful();
 });
+
+test('passo de módulos explica cada módulo e leva à assinatura', function () {
+    $company = sgCompany();
+    sgBranch($company);
+
+    expect(sgSteps($company)['modulos']['done'])->toBeFalse();
+
+    Livewire::actingAs(sgUser($company))->withQueryParams(['passo' => 'modulos'])->test(Wizard::class)
+        ->assertSee('PDV (balcão, mesas e comandas)')
+        ->assertSee('Totem de autoatendimento')
+        ->assertSee('Ative antes o módulo PDV')
+        ->assertSee('Seguir sem módulos')
+        ->assertSee('Voltar aos opcionais')
+        ->assertSeeHtml('origem=guia#modulo-pdv')
+        ->assertDontSeeHtml('#modulo-waiter')
+        ->assertDontSee('Falta:');
+});
+
+test('com módulo contratado o passo de módulos fica concluído', function () {
+    $company = sgCompany(['pdv_module_enabled' => true]);
+    sgBranch($company);
+
+    expect(sgSteps($company)['modulos']['done'])->toBeTrue();
+
+    Livewire::actingAs(sgUser($company))->withQueryParams(['passo' => 'modulos'])->test(Wizard::class)
+        ->assertSeeHtml('#modulo-waiter')
+        ->assertDontSeeHtml('#modulo-pdv');
+});
+
+test('os opcionais ficam juntos em um único item do guia', function () {
+    $company = sgCompany();
+    $branch = sgComplete($company);
+    $admin = sgUser($company);
+
+    // Obrigatórios prontos: o guia abre na tela que reúne os opcionais.
+    Livewire::actingAs($admin)->test(Wizard::class)
+        ->assertSet('step', 'opcionais')
+        ->assertSee('Passo 7 de 8')
+        ->assertSee('Ajustes opcionais')
+        ->assertSee('Impressora')
+        ->assertSee('Módulos extras')
+        ->assertDontSee('Falta:');
+
+    Livewire::actingAs($admin)->withQueryParams(['passo' => 'impressora'])->test(Wizard::class)
+        ->assertSee('Passo 7 de 8 · Ajustes opcionais')
+        ->call('skip')
+        ->assertRedirect(route('admin.setup', ['passo' => 'opcionais', 'filial' => $branch->id]));
+});

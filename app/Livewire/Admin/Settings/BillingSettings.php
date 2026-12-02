@@ -51,6 +51,10 @@ class BillingSettings extends Component
     #[Locked]
     public array $payments = [];
 
+    /** Chegou pelo guia de primeiros passos: mostra o caminho de volta. */
+    #[Locked]
+    public bool $fromSetup = false;
+
     public bool $confirmingPlanChange = false;
 
     public string $targetPlan = '';
@@ -215,6 +219,7 @@ class BillingSettings extends Component
     public function mount(AsaasServiceInterface $asaasService): void
     {
         $company = app('current.company');
+        $this->fromSetup = request()->query('origem') === 'guia';
 
         $this->plan = $company->plan?->value ?? 'free';
         $this->status = $company->status ?? 'ACTIVE';

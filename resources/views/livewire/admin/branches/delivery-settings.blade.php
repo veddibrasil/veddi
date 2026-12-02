@@ -280,7 +280,7 @@
                 </flux:select>
                 @error('fee_type') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
-            <div class="pb-1 flex items-end">
+            <div class="flex items-end sm:pb-2.5">
                 <flux:checkbox wire:model="active" label="Entrega ativa para esta filial" />
             </div>
         </div>

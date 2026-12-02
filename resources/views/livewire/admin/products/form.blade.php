@@ -173,7 +173,7 @@
 
                 <fieldset class="space-y-3">
                     <legend class="text-sm font-medium text-neutral-700 dark:text-neutral-200">Onde vender</legend>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 items-start gap-3">
                         @if ($this->pdvEnabled)
                             <flux:checkbox wire:model="available_in_pdv" label="Disponível no PDV" />
                         @endif
@@ -862,8 +862,8 @@
             </span>
             <span wire:loading wire:target="save">Salvando...</span>
         </flux:button>
-        <a href="{{ $returnTo ?: route('admin.products.index') }}"
-            class="inline-flex items-center px-4 py-2 text-sm text-neutral-600 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200">
+        <a data-setup-hide href="{{ $returnTo ?: route('admin.products.index') }}"
+            class="inline-flex items-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-500 dark:border-zinc-600 dark:bg-zinc-700 dark:text-neutral-100 dark:hover:bg-zinc-600">
             {{ $returnTo ? 'Voltar sem salvar' : 'Cancelar' }}
         </a>
     </div>

@@ -23,6 +23,14 @@
     <x-admin.flash-error />
     <x-admin.flash-status />
 
+    @if ($fromSetup)
+        {{-- Fixo: o link do guia rola direto até o módulo e o botão de volta sairia da tela. --}}
+        <div class="sticky top-2 z-20 shadow-md flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-4 dark:bg-zinc-800 dark:border-zinc-700">
+            <p class="text-sm text-neutral-600 dark:text-neutral-300">Você veio dos primeiros passos. Ative o módulo abaixo, se quiser, e volte para o guia.</p>
+            <flux:button icon="arrow-left" :href="route('admin.setup', ['passo' => 'modulos'])">Voltar aos primeiros passos</flux:button>
+        </div>
+    @endif
+
     {{-- Plano Atual --}}
     <div class="bg-white border rounded-xl shadow-sm p-6 space-y-5 dark:bg-zinc-800 dark:border-zinc-700">
         <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Plano Atual</h2>
@@ -164,7 +172,7 @@
     </div>
 
     {{-- Módulo PDV (addon independente do plano) --}}
-    <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
+    <div id="modulo-pdv" class="scroll-mt-20 bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
         <div class="flex items-center justify-between flex-wrap gap-4">
             <div class="space-y-1">
                 <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">
@@ -201,7 +209,7 @@
     </div>
 
     {{-- Módulo Fiscal (addon independente do plano) --}}
-    <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
+    <div id="modulo-fiscal" class="scroll-mt-20 bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
         <div class="flex items-center justify-between flex-wrap gap-4">
             <div class="space-y-1">
                 <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">
@@ -242,7 +250,7 @@
     </div>
 
     {{-- Módulo Garçom (addon independente do plano, requer o módulo PDV ativo) --}}
-    <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
+    <div id="modulo-waiter" class="scroll-mt-20 bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
         <div class="flex items-center justify-between flex-wrap gap-4">
             <div class="space-y-1">
                 <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">
@@ -281,7 +289,7 @@
     </div>
 
     {{-- Módulo Totem (autoatendimento; preço por empresa, não por aparelho) --}}
-    <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
+    <div id="modulo-kiosk" class="scroll-mt-20 bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
         <div class="flex items-center justify-between flex-wrap gap-4">
             <div class="space-y-1">
                 <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">

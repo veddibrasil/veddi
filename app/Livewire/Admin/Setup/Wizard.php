@@ -15,6 +15,9 @@ use Livewire\Component;
  */
 class Wizard extends Component
 {
+    /** Tela que reúne os passos opcionais, para a lista do guia ficar curta. */
+    public const OPTIONAL_HUB = 'opcionais';
+
     /** Passos cujos dados são de uma filial. */
     private const BRANCH_STEPS = ['filial', 'entrega', 'pagamentos', 'produtos', 'operacao', 'impressora', 'fiscal'];
 
@@ -35,7 +38,13 @@ class Wizard extends Component
 
         $steps = $progress->steps($company, $branches->firstWhere('id', $this->branchId));
         $requested = (string) request()->query('passo');
-        $this->step = isset($steps[$requested]) ? $requested : ($progress->firstPending($steps) ?? 'teste');
+        if (isset($steps[$requested]) || $requested === self::OPTIONAL_HUB) {
+            $this->step = $requested;
+        } else {
+            // Pendência opcional abre a tela que reúne os opcionais, não o item solto.
+            $pending = $progress->firstPending($steps) ?? 'teste';
+            $this->step = in_array($pending, $this->optionalKeys($steps), true) ? self::OPTIONAL_HUB : $pending;
+        }
 
         // A conclusão considera a filial mais completa, não a que está sendo editada.
         $progress->markCompletion($company, $progress->steps($company));
@@ -52,10 +61,13 @@ class Wizard extends Component
 
         $progress->skip($company, $this->step);
 
-        $keys = array_keys($steps);
-        $next = $keys[array_search($this->step, $keys, true) + 1] ?? null;
+        if ($this->step === 'teste') {
+            $this->redirect(route('admin.dashboard'));
 
-        $this->redirect($next ? $this->stepUrl($next) : route('admin.dashboard'));
+            return;
+        }
+
+        $this->redirect($this->stepUrl(self::OPTIONAL_HUB));
     }
 
     public function stepUrl(string $step): string
@@ -70,16 +82,36 @@ class Wizard extends Component
         $branch = $branches->firstWhere('id', $this->branchId);
         $steps = $progress->steps($company, $branch);
 
-        $keys = array_keys($steps);
-        $position = (int) array_search($this->step, $keys, true);
+        // Lista curta: obrigatórios, um item para os opcionais e o pedido de teste.
+        $optional = collect($steps)->only($this->optionalKeys($steps));
         $required = collect($steps)->where('required', true);
+        $flow = $required->all() + [
+            self::OPTIONAL_HUB => [
+                'key' => self::OPTIONAL_HUB,
+                'title' => 'Ajustes opcionais',
+                'required' => false,
+                'done' => $optional->every(fn (array $step) => $step['done'] || $step['skipped']),
+                'skipped' => false,
+                'missing' => [],
+            ],
+            'teste' => $steps['teste'],
+        ];
+
+        $insideHub = $optional->has($this->step);
+        $navKey = $insideHub ? self::OPTIONAL_HUB : $this->step;
+        $keys = array_keys($flow);
+        $position = (int) array_search($navKey, $keys, true);
 
         return view('livewire.admin.setup.wizard', [
             'company' => $company,
             'branches' => $branches,
             'branch' => $branch,
             'steps' => $steps,
-            'current' => $steps[$this->step],
+            'flow' => $flow,
+            'optional' => $optional,
+            'insideHub' => $insideHub,
+            'navKey' => $navKey,
+            'current' => $steps[$this->step] ?? $flow[$this->step],
             'position' => $position + 1,
             'previousStep' => $keys[$position - 1] ?? null,
             'nextStep' => $keys[$position + 1] ?? null,
@@ -90,6 +122,12 @@ class Wizard extends Component
             'storeReady' => $progress->isReady($steps) || $progress->isReady($progress->steps($company)),
             'branchStep' => in_array($this->step, self::BRANCH_STEPS, true),
         ])->layout('layouts.app', ['title' => 'Primeiros passos']);
+    }
+
+    /** @return array<int, string> Opcionais reunidos na tela única (o pedido de teste fica à parte). */
+    private function optionalKeys(array $steps): array
+    {
+        return array_keys(array_filter($steps, fn (array $step) => ! $step['required'] && $step['key'] !== 'teste'));
     }
 
     private function branch(SetupProgress $progress): ?Branch
