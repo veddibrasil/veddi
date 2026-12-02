@@ -133,7 +133,7 @@
         <div class="flex items-center justify-between">
             <div>
                 <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Diferenciais do Chat</h2>
-                <p class="text-xs text-neutral-600 mt-0.5 dark:text-neutral-400">Exibidos no painel esquerdo do chat (desktop). Máximo 6 itens.</p>
+                <p class="text-xs text-neutral-600 mt-0.5 dark:text-neutral-400">Exibidos no chat pelo computador, no início da conversa. Máximo 6 itens.</p>
             </div>
             @if(!$isFree && count($chat_highlights) < 6)
                 <flux:button wire:click="addHighlight" size="sm" variant="ghost">

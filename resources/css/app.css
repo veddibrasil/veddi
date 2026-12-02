@@ -903,3 +903,255 @@ body.pdv-fullscreen [data-flux-header] { display: none !important; }
         margin-inline: 0;
     }
 }
+
+/* ─── Chat desktop (>= 1024px) (estilo WhatsApp Web) ────────────────────────────── */
+/* Largura dos cartões da conversa e do acompanhamento. */
+:root { --mc-card-width: 720px; }
+.mc-summary, .mc-desk-only { display: none; }
+
+@media (min-width: 1024px) {
+
+    body:has(.mc-desk) { background: #d1d7db; }
+    body:has(.mc-desk) .mc-brand-panel { display: none; }
+    body:has(.mc-desk) .mc-chat-wrap { flex: 1 1 0%; width: auto; padding: 0; background: transparent; }
+
+    .mc-desk.mc-desk {
+        display: grid;
+        width: 100%; max-width: 1600px; height: 100%; max-height: none;
+        border-radius: 0;
+        background-color: var(--mc-cream);
+        grid-template-rows: auto minmax(0, 1fr) auto;
+    }
+    .mc-desk .mc-a-foot { display: none; }
+
+    /* cabeçalhos neutros; a cor da loja fica só nas ações */
+    .mc-desk .mc-a-head, .mc-desk .mc-panel-head { background: #f0f2f5 !important; border-bottom: 1px solid #e0e3e6; color: #111b21; }
+    .mc-desk .mc-a-head { grid-area: head; }
+    .mc-desk .mc-a-head p.text-white, .mc-desk .mc-panel-head p.text-white { color: #111b21; }
+    .mc-desk .mc-a-head p.text-white\/75, .mc-desk .mc-panel-head p.text-white\/70 { color: #54656f; }
+    .mc-desk .mc-a-head a[title], .mc-desk .mc-a-head button[title], .mc-desk .mc-panel-head button { color: #54656f; }
+    .mc-desk .mc-a-head a[title]:hover, .mc-desk .mc-a-head button[title]:hover, .mc-desk .mc-panel-head button:hover { background: #e2e6e9; color: #111b21; }
+    .mc-desk .mc-a-head p.text-xs.font-medium.text-white { color: #54656f; }
+    .mc-desk .mc-a-head .mc-step-dot { background: #cfd4d8; }
+    .mc-desk .mc-a-head .mc-step-dot.active, .mc-desk .mc-a-head .mc-step-dot.done { background: var(--mc-red); }
+
+    /* conversa */
+    .mc-desk .mc-a-msgs { grid-area: msgs; min-height: 0; display: flex; flex-direction: column; padding-inline: max(24px, calc((100% - var(--mc-card-width)) / 2)); }
+    .mc-desk .mc-a-msgs > * { flex-shrink: 0; }
+    .mc-desk .mc-a-msgs > :first-child { margin-top: auto; }
+
+    /* as ações da etapa viram um cartão de resposta no pé da conversa */
+    .mc-desk .mc-a-input {
+        grid-area: input;
+        justify-self: center;
+        width: min(var(--mc-card-width), calc(100% - 48px));
+        margin-bottom: 20px;
+        border: 0; border-radius: 14px;
+        box-shadow: 0 1px 3px rgb(11 20 26 / 0.16);
+        padding: 16px 20px;
+        max-height: 56vh;
+    }
+
+    .mc-desk .mc-menu-panel {
+        grid-area: side;
+        position: relative; z-index: auto; min-height: 0;
+        box-shadow: none;
+        translate: none !important; transform: none !important;
+    }
+    .mc-desk .mc-summary { grid-area: side; display: flex; flex-direction: column; min-height: 0; background: white; }
+    .mc-desk.mc-checkout .mc-menu-panel { display: none !important; }
+
+    /* cardápio em linhas, como a lista de conversas */
+    .mc-desk .mc-product { background: transparent; border: 0; border-bottom: 1px solid #eef0f2; border-radius: 0; padding: 12px 4px; }
+    .mc-desk .mc-product:hover { background: #f5f6f6; }
+    .mc-desk .mc-product + .mc-product { margin-top: 0; }
+    .mc-desk .mc-thumb { width: 52px; height: 52px; border-radius: 999px; }
+    .mc-desk .mc-cat { position: sticky; top: -12px; z-index: 1; background: white; padding-block: 10px 6px; margin: 0; }
+
+    /* ── A: WhatsApp Web — lateral fixa à esquerda, conversa à direita ── */
+    .mc-desk.mc-desk {
+        grid-template-columns: clamp(360px, 32vw, 460px) minmax(0, 1fr);
+        grid-template-areas: "side head" "side msgs" "side input";
+    }
+    .mc-desk.mc-browsing .mc-menu-panel { display: flex !important; opacity: 1 !important; border-right: 1px solid #e0e3e6; }
+    .mc-desk .mc-summary { border-right: 1px solid #e0e3e6; }
+    .mc-desk .mc-menu-close, .mc-desk .mc-open-menu { display: none; }
+
+}
+
+
+@media (min-width: 1024px) {
+    .mc-desk-only { display: flex; }
+
+    /* cartão de resposta maior */
+    .mc-desk .mc-a-msgs { padding-inline: max(24px, calc((100% - var(--mc-card-width)) / 2)); }
+    .mc-desk .mc-a-input { width: min(var(--mc-card-width), calc(100% - 48px)); max-height: min(68vh, 700px); padding: 20px 28px; }
+    .mc-desk .mc-a-input .sticky.bottom-0 { bottom: -20px; padding-bottom: 20px; }
+    .mc-desk .mc-a-input .mc-cart-list { max-height: min(30vh, 340px); }
+    .mc-desk .mc-a-input .mc-btn-primary, .mc-desk .mc-a-input .mc-btn-secondary { min-height: 48px; font-size: 15px; }
+    .mc-desk .mc-a-input .mc-input { min-height: 48px; font-size: 16px; }
+}
+
+@media (min-width: 1024px) and (max-height: 800px) {
+    .mc-desk .mc-a-input { max-height: 60vh; }
+    .mc-desk .mc-a-input .mc-cart-list { max-height: 22vh; }
+}
+
+@media (min-width: 1024px) {
+    /* uma ação principal por tela: com o acompanhamento ao lado, "outro pedido" é secundário */
+    .mc-desk .mc-a-input .mc-btn-primary.mc-demote { background: white; color: var(--mc-red); }
+    .mc-desk .mc-a-input .text-gray-400 { color: #5b6770; }
+
+    /* acompanhamento: uma coluna; o jogo fica porque aqui se espera */
+    .mc-desk.mc-solo {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        grid-template-areas: "head" "input" "foot";
+    }
+    .mc-desk.mc-solo .mc-menu-panel, .mc-desk.mc-solo .mc-a-msgs { display: none !important; }
+    .mc-desk.mc-solo .mc-a-input {
+        justify-self: stretch; width: auto; max-height: none; min-height: 0; margin: 0;
+        border-radius: 0; box-shadow: none; padding: 24px;
+    }
+    .mc-desk.mc-solo .mc-a-foot { display: flex; grid-area: foot; }
+}
+
+@media (min-width: 1024px) {
+    /* progresso na mesma linha do cabeçalho */
+    .mc-desk .mc-a-head { position: relative; }
+    .mc-desk .mc-a-head .mc-progress { position: absolute; left: 50%; top: 50%; translate: -50% -50%; padding: 0; pointer-events: none; }
+
+    /* um "Ver carrinho" só: o da lateral */
+    .mc-desk .mc-a-input:has(.mc-browse-actions) { display: none; }
+    .mc-desk .mc-a-msgs:has(+ .mc-a-input .mc-browse-actions) { padding-bottom: 24px; }
+
+    /* contraste AA na descrição do cardápio */
+    .mc-desk .mc-product .text-gray-400:not(.line-through) { color: #5b6770; font-size: 12px; }
+}
+
+/* ─── Chat desktop: marca da loja, alinhamento e apresentação ───────────── */
+.mc-intro { display: none; }
+
+@media (min-width: 1024px) {
+    /* o painel admin remapeia cinza/âmbar/laranja para o roxo Veddi; o chat é da loja */
+    .mc-desk {
+        --color-gray-200: #e5e7eb;
+        --color-amber-50: #fffbeb; --color-amber-100: #fef3c7; --color-amber-200: #fde68a;
+        --color-amber-500: #b45309; --color-amber-600: #b45309; --color-amber-700: #92400e;
+        --color-orange-50: #fff7ed; --color-orange-200: #fed7aa; --color-orange-700: #c2410c;
+    }
+    .mc-desk p.text-amber-600, .mc-desk span.text-amber-600 { color: #92400e !important; }
+    .mc-desk.mc-desk { border-top: 4px solid var(--mc-red); }
+
+    .mc-desk input[type="search"]:focus { --tw-ring-color: color-mix(in srgb, var(--mc-red) 35%, white); }
+    .mc-desk :is(button, a, input, [tabindex]):focus-visible { outline: 2px solid var(--mc-red); outline-offset: 2px; }
+    .mc-desk .mc-thumb > div { background: color-mix(in srgb, var(--mc-red) 10%, white); }
+
+    /* cabeçalhos da lateral e da conversa na mesma linha, mesma margem */
+    .mc-desk .mc-a-head, .mc-desk .mc-menu-panel > .mc-panel-head, .mc-desk .mc-summary > .mc-panel-head {
+        box-sizing: border-box; height: 73px; display: flex; flex-direction: column; justify-content: center; padding-block: 0;
+    }
+    .mc-desk .mc-a-head > div:first-child { width: 100%; padding-block: 0; }
+    .mc-desk .mc-menu-panel > .mc-panel-head, .mc-desk .mc-summary > .mc-panel-head { align-items: flex-start; padding-inline: 16px; }
+    .mc-desk .mc-menu-panel > .mc-panel-head p { font-size: 16px; }
+    .mc-desk .mc-summary ul, .mc-desk .mc-summary > div:last-child { padding-inline: 16px; }
+    .mc-desk .mc-menu-panel > div > .relative, .mc-desk .mc-menu-panel nav { margin-inline: 4px; }
+
+    .mc-desk .mc-a-input { border-radius: 16px; }
+
+    /* apresentação da loja */
+    .mc-desk .mc-intro {
+        display: flex; flex-direction: column; align-items: center; text-align: center;
+        width: 100%; background: white; border-radius: 16px; padding: 24px;
+        box-shadow: 0 1px 3px rgb(11 20 26 / 0.12);
+    }
+    .mc-intro-logo { width: 64px; height: 64px; border-radius: 999px; overflow: hidden; background: var(--mc-red); }
+    .mc-intro-logo img { width: 100%; height: 100%; object-fit: cover; }
+    .mc-intro-name { margin-top: 12px; font-size: 20px; font-weight: 800; color: #111b21; text-wrap: balance; }
+    .mc-intro-tagline { font-size: 14px; color: #54656f; }
+    .mc-intro-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; width: 100%; margin-top: 16px; }
+    .mc-intro-list li {
+        flex: 1 1 170px; max-width: 260px; min-width: 0; overflow-wrap: anywhere;
+        background: color-mix(in srgb, var(--mc-red) 6%, white);
+        border: 1px solid color-mix(in srgb, var(--mc-red) 16%, white);
+        border-radius: 12px; padding: 14px 12px;
+    }
+    .mc-intro-icon { display: block; font-size: 24px; line-height: 1.2; }
+    .mc-intro-title { margin-top: 6px; font-size: 13px; font-weight: 700; color: #111b21; }
+    .mc-intro-text { font-size: 12px; color: #54656f; }
+    .mc-intro-foot { margin-top: 14px; font-size: 11px; color: #5b6770; }
+}
+
+/* ─── Chat desktop: texto legível com qualquer cor de loja ──────────────── */
+@media (min-width: 1024px) {
+    .mc-desk .mc-btn-primary,
+    .mc-desk .mc-bg-primary.text-white,
+    .mc-desk .mc-bubble-user,
+    .mc-desk .mc-bubble-user * { color: var(--mc-on-primary, white); }
+
+    .mc-desk .mc-text-primary,
+    .mc-desk .mc-btn-outline,
+    .mc-desk .mc-a-input .mc-btn-primary.mc-demote { color: var(--mc-ink, var(--mc-red)); }
+
+    .mc-desk :is(button, a, input, [tabindex]):focus-visible { outline-color: var(--mc-ink, var(--mc-red)); }
+}
+
+/* ─── Acompanhar pedido (celular e computador) ──────────────────────────── */
+.mc-track-body { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: var(--mc-card-width); margin-inline: auto; }
+.mc-track-columns { display: flex; flex-direction: column; gap: 12px; }
+.mc-track-card { background: white; border-radius: 16px; padding: 16px; box-shadow: 0 1px 3px rgb(11 20 26 / 0.12); }
+.mc-track-heading { font-size: 12px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #5b6770; margin-bottom: 4px; }
+
+.mc-track-hero { text-align: center; }
+.mc-track-icon {
+    display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 64px;
+    border-radius: 999px; font-size: 30px; background: color-mix(in srgb, var(--mc-red) 12%, white);
+}
+.mc-track-hero[data-tone="done"] .mc-track-icon { background: #dcfce7; }
+.mc-track-hero[data-tone="cancelled"] .mc-track-icon { background: #fee2e2; color: #b91c1c; font-weight: 800; }
+.mc-track-title { margin-top: 8px; font-size: 22px; font-weight: 800; color: #111b21; text-wrap: balance; }
+
+/* linha do tempo: vertical no celular */
+.mc-track-steps { display: flex; flex-direction: column; margin-top: 16px; text-align: left; }
+.mc-track-steps li { position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.mc-track-steps li:not(:last-child)::after {
+    content: ''; position: absolute; left: 13px; top: calc(50% + 16px); height: calc(100% - 32px); width: 2px; background: #e5e7eb;
+}
+.mc-track-steps li[data-state="done"]:not(:last-child)::after { background: var(--mc-red); }
+.mc-track-dot {
+    flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px;
+    border-radius: 999px; border: 2px solid #d1d5db; background: white; color: #5b6770; font-size: 12px; font-weight: 800;
+}
+.mc-track-label { font-size: 14px; color: #5b6770; }
+.mc-track-steps li[data-state="done"] .mc-track-dot { background: var(--mc-red); border-color: var(--mc-red); color: var(--mc-on-primary, white); }
+.mc-track-steps li[data-state="done"] .mc-track-label { color: #111b21; }
+.mc-track-steps li[data-state="current"] .mc-track-dot {
+    border-color: var(--mc-ink, var(--mc-red)); color: var(--mc-ink, var(--mc-red));
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--mc-red) 18%, white);
+}
+.mc-track-steps li[data-state="current"] .mc-track-label { color: #111b21; font-weight: 800; }
+
+.mc-track-button {
+    display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; padding: 10px 16px;
+    border-radius: 8px; font-size: 14px; font-weight: 700;
+    background: var(--mc-red); color: var(--mc-on-primary, white); border: 1.5px solid var(--mc-red-dark);
+}
+.mc-track-button-outline { background: white; color: var(--mc-ink, var(--mc-red)); border-color: color-mix(in srgb, var(--mc-red) 45%, white); }
+.mc-track-button:focus-visible { outline: 2px solid var(--mc-ink, var(--mc-red)); outline-offset: 2px; }
+
+@media (min-width: 1024px) {
+    .mc-track-body { gap: 16px; margin-block: auto; }
+    .mc-track-columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+    .mc-track-card { padding: 24px; }
+
+    /* linha do tempo: horizontal no computador */
+    .mc-track-steps { flex-direction: row; text-align: center; margin-top: 24px; }
+    .mc-track-steps li { flex: 1 1 0; flex-direction: column; justify-content: flex-start; gap: 8px; }
+    .mc-track-steps li:not(:last-child)::after { left: calc(50% + 20px); top: 13px; height: 2px; width: calc(100% - 40px); }
+
+    .mc-desk .mc-a-input.mc-track { display: flex; flex-direction: column; }
+    .mc-desk .mc-a-input.mc-track > * { flex-shrink: 0; }
+
+    .mc-intro-greeting { margin-top: 12px; font-size: 15px; line-height: 1.5; color: #111b21; text-wrap: pretty; }
+    .mc-intro-time { font-size: 11px; color: #5b6770; white-space: nowrap; }
+}

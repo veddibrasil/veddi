@@ -38,6 +38,19 @@ class Company extends Model
         });
     }
 
+    /** Diferenciais mostrados no chat enquanto a empresa não cadastra os próprios. */
+    public const DEFAULT_CHAT_HIGHLIGHTS = [
+        ['icon' => '🥟', 'title' => 'Salgados fresquinhos', 'description' => 'Feitos na hora, com ingredientes selecionados'],
+        ['icon' => '⚡', 'title' => 'Pedido rápido',        'description' => 'Faça seu pedido em poucos cliques pelo chat'],
+        ['icon' => '💳', 'title' => 'Pague por PIX',        'description' => 'Confirmação automática e entrega ágil'],
+    ];
+
+    /** @return array<int, array{icon: string, title: string, description: string}> */
+    public function chatHighlights(): array
+    {
+        return $this->chat_highlights ?: self::DEFAULT_CHAT_HIGHLIGHTS;
+    }
+
     protected $fillable = [
         'name',
         'slug',

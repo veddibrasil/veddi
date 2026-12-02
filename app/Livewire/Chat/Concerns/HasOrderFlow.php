@@ -449,6 +449,31 @@ trait HasOrderFlow
         $this->transitionTo('MENU_BROWSE');
     }
 
+    /**
+     * Voltar ao cardápio no meio do fechamento. Só antes de existir pedido: depois disso há cobrança,
+     * estoque e cozinha envolvidos. Os dados digitados ficam; cupom, entrega e frete são refeitos
+     * em confirmCart(), porque dependem do carrinho.
+     */
+    public function getCanAddMoreItemsProperty(): bool
+    {
+        return $this->orderId === null && ! $this->submitting && in_array($this->step, [
+            'IDENTIFY_PHONE', 'CUSTOMER_OPTIONS', 'VERIFY_PHONE', 'REGISTER_NAME', 'REGISTER_EMAIL', 'REGISTER_ADDRESS',
+            'CHECKOUT_COUPON', 'CHECKOUT_ORDER_TYPE', 'CHECKOUT_DELIVERY_ADDRESS', 'CHECKOUT_DELIVERY_FEE',
+            'CHECKOUT_SCHEDULE', 'CHECKOUT_NOTES', 'CHECKOUT_CPF', 'CHECKOUT_PAYMENT_METHOD', 'CHECKOUT_CONFIRM',
+        ], true);
+    }
+
+    public function addMoreItems(): void
+    {
+        if (! $this->canAddMoreItems) {
+            return;
+        }
+
+        $this->addMessage('user', 'Quero adicionar mais itens');
+        $this->addMessage('bot', 'Claro! Escolha no cardápio e depois toque em "Ver carrinho".');
+        $this->transitionTo('MENU_BROWSE');
+    }
+
     public function backToIdentifyPhone(): void
     {
         $this->transitionTo('IDENTIFY_PHONE');

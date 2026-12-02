@@ -64,6 +64,7 @@ function cartGuardContext(array $productOverrides = [], array $pivot = []): arra
     $component = new OrderChat;
     $component->companyId = $company->id;
     $component->selectedBranchId = $branch->id;
+    $component->step = 'MENU_BROWSE';
 
     return compact('company', 'branch', 'category', 'product', 'component');
 }
@@ -176,4 +177,27 @@ test('estoque rastreado: não deixa passar da quantidade disponível somando o q
 
     expect($chat->cart[(string) $product->id]['qty'])->toBe(2);
     expect($chat->cartError)->not->toBeNull();
+});
+
+test('carrinho só muda enquanto o cliente escolhe ou revisa os itens', function (string $step) {
+    ['product' => $product, 'component' => $component] = cartGuardContext(['price' => 10, 'is_variant' => false]);
+    $component->addToCart($product->id);
+    $before = $component->cart;
+
+    $component->step = $step;
+    $component->addToCart($product->id);
+    $component->updateCartQty((string) $product->id, 5);
+    $component->removeFromCart((string) $product->id);
+    $component->decrementProductFromCart($product->id);
+
+    expect($component->cart)->toBe($before);
+})->with(['CHECKOUT_COUPON', 'CHECKOUT_CONFIRM', 'PAYMENT_PIX', 'PAYMENT_CARD_FORM', 'ORDER_CONFIRMED']);
+
+test('quantidade inválida ou item inexistente não altera o carrinho', function () {
+    ['product' => $product, 'component' => $component] = cartGuardContext(['price' => 10, 'is_variant' => false]);
+
+    $component->addToCart($product->id, -3);
+    $component->updateCartQty('inexistente', 2);
+
+    expect($component->cart)->toBe([]);
 });

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Settings;
 
+use App\Models\Company;
 use App\Rules\ReservedSlug;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Component;
@@ -62,11 +63,7 @@ class CompanySettings extends Component
 
     public ?string $google_ads_id = '';
 
-    public const DEFAULT_HIGHLIGHTS = [
-        ['icon' => '🥟', 'title' => 'Salgados fresquinhos', 'description' => 'Feitos na hora, com ingredientes selecionados'],
-        ['icon' => '⚡', 'title' => 'Pedido rápido',        'description' => 'Faça seu pedido em poucos cliques pelo chat'],
-        ['icon' => '💳', 'title' => 'Pague por PIX',        'description' => 'Confirmação automática e entrega ágil'],
-    ];
+    public const DEFAULT_HIGHLIGHTS = Company::DEFAULT_CHAT_HIGHLIGHTS;
 
     public $logo = null;
 

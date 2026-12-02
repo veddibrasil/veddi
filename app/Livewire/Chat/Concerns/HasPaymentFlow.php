@@ -616,6 +616,14 @@ trait HasPaymentFlow
         return $order && app(\App\Services\Chat\ChatAccess::class)->canAccessOrder($order, $manage) ? $order : null;
     }
 
+    /** Dados da tela de acompanhamento; null quando o acesso ao pedido não existe ou foi revogado. */
+    public function getTrackingDetailsProperty(): ?array
+    {
+        $order = $this->findOwnOrder();
+
+        return $order ? \App\Support\Chat\OrderTracking::for($order) : null;
+    }
+
     private function checkoutBuyerData(): array
     {
         return [

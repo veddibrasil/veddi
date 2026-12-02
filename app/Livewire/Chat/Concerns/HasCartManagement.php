@@ -9,8 +9,21 @@ use RuntimeException;
 
 trait HasCartManagement
 {
+    /**
+     * Carrinho só muda escolhendo ou revisando itens. Depois disso há cupom, frete e cobrança
+     * calculados sobre ele; para mexer, o cliente volta ao cardápio (addMoreItems).
+     */
+    private function cartIsEditable(): bool
+    {
+        return in_array($this->step, ['MENU_BROWSE', 'CART_REVIEW'], true);
+    }
+
     public function addToCart(int $productId, int $quantity = 1): void
     {
+        if (! $this->cartIsEditable() || $quantity < 1) {
+            return;
+        }
+
         $this->cartError = null;
         $product = \App\Models\Product::findOrFail($productId);
 
@@ -46,6 +59,10 @@ trait HasCartManagement
      */
     public function addToCartWithOptions(int $productId, array $optionSelections): void
     {
+        if (! $this->cartIsEditable()) {
+            return;
+        }
+
         $this->cartError = null;
         $product = \App\Models\Product::with('optionGroups')->findOrFail($productId);
 
@@ -108,6 +125,10 @@ trait HasCartManagement
 
     public function removeFromCart(string $cartKey): void
     {
+        if (! $this->cartIsEditable()) {
+            return;
+        }
+
         $cart = $this->cart;
         unset($cart[$cartKey]);
         $this->cart = $cart;
@@ -155,6 +176,9 @@ trait HasCartManagement
             return;
         }
         $cart = $this->cart;
+        if (! $this->cartIsEditable() || ! isset($cart[$cartKey])) {
+            return;
+        }
         $cart[$cartKey]['qty'] = $qty;
         $this->cart = $cart;
     }
