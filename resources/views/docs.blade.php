@@ -41,27 +41,8 @@
             Menu
         </button>
     </div>
-    <nav id="mobile-nav" class="hidden lg:hidden border-t border-zinc-100 bg-white px-4 pb-4 pt-2 grid grid-cols-2 gap-1">
-        <a href="#visao-geral" class="nav-link">Visão Geral</a>
-        <a href="#onboarding" class="nav-link">Cadastro de Empresa</a>
-        <a href="#planos" class="nav-link">Planos</a>
-        <a href="#chat-pedidos" class="nav-link">Chat de Pedidos</a>
-        <a href="#painel-admin" class="nav-link">Dashboard & Pedidos</a>
-        <a href="#kanban" class="nav-link">Kanban de Pedidos</a>
-        <a href="#cardapio" class="nav-link">Cardápio</a>
-        <a href="#estoque" class="nav-link">Estoque</a>
-        <a href="#filiais" class="nav-link">Filiais & Entrega</a>
-        <a href="#impressora" class="nav-link">Impressora</a>
-        <a href="#cupons" class="nav-link">Cupons</a>
-        <a href="#relatorios" class="nav-link">Relatórios</a>
-        <a href="#pdv" class="nav-link">PDV</a>
-        <a href="#fiscal" class="nav-link">Notas Fiscais</a>
-        <a href="#carteira" class="nav-link">Carteira</a>
-        <a href="#faturamento" class="nav-link">Faturamento</a>
-        <a href="#usuarios" class="nav-link">Usuários & Papéis</a>
-        <a href="#configuracoes" class="nav-link">Configurações</a>
-        <a href="#whatsapp" class="nav-link">WhatsApp</a>
-        <a href="#pagamentos" class="nav-link">Pagamentos</a>
+    <nav id="mobile-nav" class="hidden lg:hidden border-t border-zinc-100 bg-white px-4 pb-4 pt-2 grid grid-cols-2 gap-1 max-h-[70vh] overflow-y-auto">
+        @include('docs._nav')
     </nav>
 </header>
 
@@ -69,37 +50,22 @@
 
     {{-- Sidebar (desktop) --}}
     <aside class="hidden lg:block shrink-0 w-56">
-        <nav class="sticky top-20 space-y-0.5">
-            <p class="text-xs font-bold text-zinc-400 uppercase tracking-widest px-3 mb-2">Geral</p>
-            <a href="#visao-geral" class="nav-link">Visão Geral</a>
-            <a href="#onboarding" class="nav-link">Cadastro de Empresa</a>
-            <a href="#planos" class="nav-link">Planos</a>
-            <a href="#chat-pedidos" class="nav-link">Chat de Pedidos</a>
-
-            <p class="text-xs font-bold text-zinc-400 uppercase tracking-widest px-3 mb-2 mt-4">Painel Admin</p>
-            <a href="#painel-admin" class="nav-link">Dashboard & Pedidos</a>
-            <a href="#kanban" class="nav-link">Kanban de Pedidos</a>
-            <a href="#cardapio" class="nav-link">Cardápio</a>
-            <a href="#estoque" class="nav-link">Estoque</a>
-            <a href="#filiais" class="nav-link">Filiais & Entrega</a>
-            <a href="#impressora" class="nav-link">Impressora</a>
-            <a href="#cupons" class="nav-link">Cupons</a>
-            <a href="#relatorios" class="nav-link">Relatórios</a>
-            <a href="#pdv" class="nav-link">PDV</a>
-            <a href="#fiscal" class="nav-link">Notas Fiscais</a>
-            <a href="#carteira" class="nav-link">Carteira</a>
-            <a href="#faturamento" class="nav-link">Faturamento</a>
-            <a href="#usuarios" class="nav-link">Usuários & Papéis</a>
-            <a href="#configuracoes" class="nav-link">Configurações</a>
-            <a href="#whatsapp" class="nav-link">WhatsApp</a>
-
-            <p class="text-xs font-bold text-zinc-400 uppercase tracking-widest px-3 mb-2 mt-4">Plataforma</p>
-            <a href="#pagamentos" class="nav-link">Pagamentos</a>
+        <nav class="sticky top-20 space-y-0.5 max-h-[calc(100vh-6rem)] overflow-y-auto pr-1">
+            @include('docs._nav')
         </nav>
     </aside>
 
     {{-- Content --}}
     <main class="flex-1 space-y-12 min-w-0">
+
+        <div>
+            <label for="docs-search" class="sr-only">Buscar na documentação</label>
+            <input id="docs-search" type="search" autocomplete="off" placeholder="Buscar na documentação (ex.: frete, impressora, nota)"
+                class="w-full rounded-xl border border-zinc-200 bg-white px-4 py-3 text-sm shadow-sm focus:border-purple-500 focus:outline-none">
+            <p id="docs-search-empty" class="hidden mt-2 text-sm text-zinc-500" role="status">Nada encontrado. Tente outra palavra.</p>
+        </div>
+
+        @include('docs.primeiros-passos')
 
         {{-- Visão Geral --}}
         <section id="visao-geral" class="scroll-mt-20">
@@ -134,7 +100,8 @@
                         <div class="grid flex-wrap gap-4 text-sm text-zinc-600 mt-1">
                             <span class="flex items-center gap-1.5"><span class="size-2 rounded-full bg-green-400 inline-block"></span><strong>Clientes</strong> — fazem pedidos pelo link público da loja</span>
                             <span class="flex items-center gap-1.5"><span class="size-2 rounded-full bg-purple-500 inline-block"></span><strong>Administradores</strong> — gerenciam todo o negócio pelo painel</span>
-                            <span class="flex items-center gap-1.5"><span class="size-2 rounded-full bg-indigo-400 inline-block"></span><strong>Gerentes de unidade</strong> — acompanham pedidos e estoque da sua filial</span>
+                            <span class="flex items-center gap-1.5"><span class="size-2 rounded-full bg-indigo-400 inline-block"></span><strong>Gerentes de unidade</strong> — acompanham pedidos, cardápio e estoque da sua filial</span>
+                            <span class="flex items-center gap-1.5"><span class="size-2 rounded-full bg-amber-400 inline-block"></span><strong>Equipe da loja</strong> — caixa, cozinha, bar, entregador e garçom, cada um com a própria tela</span>
                             <span class="flex items-center gap-1.5"><span class="size-2 rounded-full bg-red-400 inline-block"></span><strong>Equipe Veddi</strong> — administra a plataforma como um todo</span>
                         </div>
                     </div>
@@ -175,7 +142,7 @@
                         <span class="step-num">1</span>
                         <div>
                             <p class="font-semibold text-sm text-zinc-700">Preencha o formulário de cadastro</p>
-                            <p class="text-sm text-zinc-500 mt-0.5">Informe nome e dados da empresa, endereço da sua primeira unidade, crie uma senha de acesso e escolha o plano desejado (Grátis, Essencial ou PRO).</p>
+                            <p class="text-sm text-zinc-500 mt-0.5">Informe o nome da empresa, o endereço da loja (slug), nome e telefone da filial principal, seu nome, e-mail e senha (mínimo 8 caracteres, com letras e números), CPF ou CNPJ do responsável e o plano (Grátis, Essencial ou PRO). O endereço completo da filial é preenchido depois, no painel: veja <a href="#primeiros-passos" class="text-purple-700 underline">Primeiros passos</a>.</p>
                         </div>
                     </div>
                     <div class="flex gap-3 items-start">
@@ -244,7 +211,7 @@
                             <li>{!! $feeLabel($free) !!} ({{ $percent($overLimitFee) }} depois do limite)</li>
                             <li><strong>{{ $branchesLabel($free) }}</strong></li>
                             <li>Sem mensalidade e sem taxa de ativação</li>
-                            <li>Sem personalização de cores e logo</li>
+                            <li>Logo da loja; cores e destaques só nos planos pagos</li>
                         </ul>
                     </div>
                     <div class="info-box border-purple-200 bg-purple-50">
@@ -305,231 +272,231 @@
             </div>
         </section>
 
-        {{-- Chat de Pedidos --}}
-        <section id="chat-pedidos" class="scroll-mt-20">
+        {{-- Configurações --}}
+        <section id="configuracoes" class="scroll-mt-20">
             <div class="section-card">
                 <div class="section-head">
-                    <div class="p-2.5 rounded-xl bg-blue-100 shrink-0">
-                        <svg class="size-6 text-blue-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 0 1 .865-.501 48.172 48.172 0 0 0 3.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0 0 12 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018Z"/>
+                    <div class="p-2.5 rounded-xl bg-zinc-200 shrink-0">
+                        <svg class="size-6 text-zinc-600" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 0 1 0 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.94-1.11.94h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 0 1 0-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28Z"/>
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/>
                         </svg>
                     </div>
                     <div>
-                        <h2 class="text-xl font-bold text-zinc-900">Chat Público de Pedidos</h2>
-                        <p class="mt-1 text-sm text-zinc-500">Como o cliente final realiza um pedido <span class="font-mono text-purple-700 text-xs">/{slug-da-empresa}</span></p>
+                        <h2 class="text-xl font-bold text-zinc-900">Configurações da Empresa</h2>
+                        <div class="flex gap-2 mt-1">
+                            <span class="badge bg-purple-100 text-purple-700">company_admin</span>
+                        </div>
                     </div>
                 </div>
-
-                <div class="mt-5 space-y-4">
-                    <p class="text-sm text-zinc-600">O fluxo de pedido é guiado passo a passo em formato de chat. O cliente nunca precisa criar conta — basta informar o telefone. Cada etapa só avança após validação no servidor.</p>
-
+                <div class="mt-5 space-y-3">
                     <div class="grid sm:grid-cols-2 gap-3">
                         <div class="info-box">
-                            <p class="sub-title">1. Identificação do cliente</p>
+                            <p class="sub-title">Identidade <span class="font-mono text-purple-700 text-xs font-normal">/admin/settings</span></p>
                             <ul class="list">
-                                <li>O cliente informa o <strong>telefone</strong> (10 ou 11 dígitos)</li>
-                                <li>Se já fez pedido antes, é reconhecido automaticamente</li>
-                                <li>Se for novo: informa nome e e-mail para cadastro</li>
-                                <li>Para entrega: endereço completo com CEP</li>
+                                <li><strong>Nome da empresa:</strong> exibido no painel e no chat do cliente</li>
+                                <li><strong>Slug (endereço):</strong> o sufixo do link público da sua loja (ex: veddi.com.br/<strong>minha-loja</strong>). É escolhido no cadastro e não muda por esta tela</li>
+                                <li><strong>Slogan:</strong> frase curta que aparece no chat do cliente</li>
+                                <li><strong>Texto do rodapé:</strong> informação que aparece no rodapé do chat</li>
+                                <li><strong>Prefixo do pedido:</strong> código inicial de cada número de pedido (ex: ORD, MCX). Máx. 10 letras maiúsculas ou números</li>
+                                <li><strong>E-mail da empresa:</strong> o mesmo da conta Vindi. Sem ele o repasse fica retido</li>
                             </ul>
                         </div>
                         <div class="info-box">
-                            <p class="sub-title">2. Seleção de unidade e cardápio</p>
+                            <p class="sub-title">Visual da loja</p>
                             <ul class="list">
-                                <li>Se houver mais de uma filial aberta, o cliente escolhe qual unidade quer</li>
-                                <li>Se apenas uma estiver aberta, a seleção é automática</li>
-                                <li>O cardápio exibe categorias e produtos da filial escolhida</li>
-                                <li>Cada produto pode ter <strong>opcionais e complementos</strong> para o cliente personalizar</li>
-                            </ul>
-                        </div>
-                        <div class="info-box">
-                            <p class="sub-title">3. Carrinho e cupom</p>
-                            <ul class="list">
-                                <li>O cliente adiciona itens ao carrinho com suas opções</li>
-                                <li>Pode aplicar um <strong>código de cupom</strong> de desconto</li>
-                                <li>O sistema valida o cupom em tempo real: verifica validade, limite de usos, valor mínimo e escopo</li>
-                                <li>O valor do desconto é exibido antes da confirmação</li>
-                            </ul>
-                        </div>
-                        <div class="info-box">
-                            <p class="sub-title">4. Tipo de pedido</p>
-                            <ul class="list">
-                                <li><strong>Entrega:</strong> o cliente confirma o endereço. A taxa de entrega é calculada automaticamente conforme configuração da filial</li>
-                                <li><strong>Retirada:</strong> o cliente retira no local. Sem taxa de entrega, sem etapa de endereço</li>
-                            </ul>
-                        </div>
-                        <div class="info-box">
-                            <p class="sub-title">5. Pagamento</p>
-                            <ul class="list">
-                                <li><strong>PIX:</strong> o sistema gera QR Code e código copia e cola. O cliente paga pelo app do banco e a confirmação acontece automaticamente</li>
-                                <li><strong>Cartão de crédito:</strong> o cliente informa os dados do cartão diretamente no chat. Pagamento processado de forma transparente</li>
-                                <li>O sistema exibe o detalhamento de taxas antes de confirmar</li>
-                                <li>O pagamento PIX expira em 30 minutos</li>
-                            </ul>
-                        </div>
-                        <div class="info-box">
-                            <p class="sub-title">6. Após o pedido</p>
-                            <ul class="list">
-                                <li>O status do pedido é atualizado em tempo real na tela do cliente</li>
-                                <li>O cliente pode acompanhar: aguardando pagamento → pago → em preparo → pronto → entregue</li>
-                                <li>Se o cliente tiver e-mail cadastrado, recebe um e-mail de confirmação do pedido</li>
+                                <li>Upload do <strong>logotipo</strong>, em qualquer plano (substitui a versão anterior)</li>
+                                <li><strong>Essencial / PRO:</strong> paleta de <strong>6 cores</strong> para personalizar a identidade visual do chat e do painel (cor principal, escura, clara, secundária, clara secundária e destaque)</li>
+                                <li>Cada cor deve ser um código hexadecimal válido (#RRGGBB)</li>
+                                <li>Plano Grátis não personaliza cores nem destaques</li>
                             </ul>
                         </div>
                     </div>
-
-                    <div class="info-box-blue">
-                        <p class="sub-title text-blue-800">Validações do servidor</p>
-                        <p class="text-sm text-zinc-600">Todos os preços, disponibilidade de produtos, validade de cupons e cálculo de frete são verificados no servidor no momento da criação do pedido. O valor exibido na tela é sempre o valor cobrado — o cliente nunca é surpreendido.</p>
-                    </div>
-
                     <div class="info-box">
-                        <p class="sub-title">Persistência da sessão</p>
-                        <p class="text-sm text-zinc-600">O estado do chat (itens no carrinho, dados do cliente) fica salvo durante a navegação. Se o cliente fechar e reabrir a página, o carrinho é recuperado automaticamente.</p>
+                        <p class="sub-title">Destaques do chat <span class="badge bg-purple-100 text-purple-700 ml-1">Essencial / PRO</span></p>
+                        <p class="text-sm text-zinc-600 mb-2">Adicione até <strong>6 destaques</strong> que aparecem na tela inicial do chat do cliente (antes de começar o pedido). Cada destaque tem:</p>
+                        <ul class="list">
+                            <li><strong>Ícone:</strong> emoji ou símbolo (máx. 10 caracteres)</li>
+                            <li><strong>Título:</strong> texto principal (máx. 60 caracteres)</li>
+                            <li><strong>Descrição:</strong> texto de apoio (máx. 120 caracteres)</li>
+                        </ul>
+                        <p class="text-sm text-zinc-500 mt-2">Exemplo: "🚀 Entrega rápida — Pedidos entregues em até 40 minutos!"</p>
+                    </div>
+                    <div class="info-box">
+                        <p class="sub-title">Operação</p>
+                        <ul class="list">
+                            <li><strong>Prazo para aceitar pedidos do chat:</strong> cancela sozinho o que não for aceito (de 1 a 1440 minutos)</li>
+                            <li><strong>Agendamento de pedidos:</strong> vem ligado com 60 minutos de antecedência. O cliente marca data e hora, respeitando a antecedência mínima e o horário da filial</li>
+                            <li><strong>PDV:</strong> permitir desconto manual e escolher quanto do cartão o operador preenche (Básico, Com bandeira ou Completo com NSU)</li>
+                            <li><strong>Pixels de rastreamento:</strong> Meta Pixel, Google Analytics (GA4) e Google Ads, opcionais</li>
+                        </ul>
+                    </div>
+                    <div class="info-box">
+                        <p class="sub-title">Absorção de taxas de pagamento</p>
+                        <p class="text-sm text-zinc-600 mb-1">Defina quem paga as taxas dos meios de pagamento:</p>
+                        <ul class="list">
+                            <li><strong>Taxa PIX (R$ 0,50):</strong> se a empresa absorver, o cliente não paga — o custo fica com a empresa</li>
+                            <li><strong>Taxa cartão (1% a 5,33%, conforme a bandeira):</strong> se a empresa absorver, o cliente paga o valor do pedido sem acréscimo</li>
+                            <li>Se não absorver, o acréscimo correspondente é somado ao total antes de confirmar o pagamento</li>
+                        </ul>
                     </div>
                 </div>
 
                     <div class="doc-media">
-                    @php $media = $docMedia('chat.mov') @endphp
+                    @php $media = $docMedia('configuracoes.mov') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
                             <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
                         @else
-                            <img src="{{ $media['url'] }}" alt="Chat público de pedidos" class="doc-img">
+                            <img src="{{ $media['url'] }}" alt="Configurações da empresa" class="doc-img">
                         @endif
                     @else
                         <div class="doc-img-placeholder">
                             <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
-                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/chat.mov</code></p>
+                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/configuracoes.mov</code></p>
                         </div>
                     @endif
                     </div>
             </div>
         </section>
 
-        {{-- Dashboard e Pedidos --}}
-        <section id="painel-admin" class="scroll-mt-20">
+        {{-- Filiais --}}
+        <section id="filiais" class="scroll-mt-20">
             <div class="section-card">
                 <div class="section-head">
-                    <div class="p-2.5 rounded-xl bg-purple-100 shrink-0">
-                        <svg class="size-6 text-purple-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 17.25v1.007a3 3 0 0 1-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0 1 15 18.257V17.25m6-12V15a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 15V5.25m18 0A2.25 2.25 0 0 0 18.75 3H5.25A2.25 2.25 0 0 0 3 5.25m18 0H3"/>
+                    <div class="p-2.5 rounded-xl bg-sky-100 shrink-0">
+                        <svg class="size-6 text-sky-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/>
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z"/>
                         </svg>
                     </div>
                     <div>
-                        <h2 class="text-xl font-bold text-zinc-900">Dashboard e Pedidos</h2>
-                        <div class="flex gap-2 mt-1">
-                            <span class="badge bg-purple-100 text-purple-700">company_admin</span>
-                            <span class="badge bg-indigo-100 text-indigo-700">branch_manager</span>
-                        </div>
+                        <h2 class="text-xl font-bold text-zinc-900">Filiais e Configurações de Entrega</h2>
+                        <p class="mt-1 text-sm text-zinc-500">Gerencimento de unidades <span class="font-mono text-purple-700 text-xs">/admin/branches</span></p>
                     </div>
                 </div>
                 <div class="mt-5 space-y-3">
-                    <div class="info-box">
-                        <p class="sub-title">Dashboard <span class="font-mono text-purple-700 text-xs font-normal">/admin/dashboard</span></p>
-                        <ul class="list">
-                            <li>Painel inicial com resumo do dia: total de pedidos, receita e saldo disponível na carteira</li>
-                            <li>Quantos pedidos estão pendentes neste momento</li>
-                            <li>Empresas no plano Grátis visualizam quanto do limite mensal de {{ $freeLimit }} pedidos já foi utilizado</li>
-                            <li>Os números são atualizados automaticamente — sem precisar recarregar a página</li>
-                            <li>Gerentes de unidade visualizam apenas os dados da sua filial</li>
-                        </ul>
+                    <div class="grid sm:grid-cols-2 gap-3">
+                        <div class="info-box">
+                            <p class="sub-title">Dados da filial</p>
+                            <ul class="list">
+                                <li><strong>Obrigatórios:</strong> nome, rua, cidade, UF, CEP e ao menos um dia de funcionamento com horários</li>
+                                <li><strong>Opcionais:</strong> telefone, número, bairro, complemento e iniciais dos pedidos (só letras e números, únicas na empresa)</li>
+                                <li>Horário de abertura e fechamento é definido para cada dia da semana</li>
+                                <li>Ative ou pause uma filial sem precisar excluí-la</li>
+                                <li>Ao criar uma filial, copie os produtos e categorias de outra filial da empresa — o estoque não é copiado e começa zerado</li>
+                                <li>O número máximo de filiais depende do plano (Grátis: {{ $free->maxBranches() }}, Essencial: {{ $essencial->maxBranches() }}, PRO: até {{ $pro->maxBranches() }})</li>
+                                <li>A empresa precisa ter ao menos 1 filial ativa — a exclusão da última é bloqueada</li>
+                            </ul>
+                        </div>
+                        <div class="info-box">
+                            <p class="sub-title">Horário de funcionamento</p>
+                            <p class="text-sm text-zinc-600">O sistema verifica o horário de abertura e fechamento em tempo real. Se a filial estiver fechada quando o cliente acessar o link da loja, ele verá uma mensagem informando o horário de reabertura — sem conseguir fazer pedidos.</p>
+                        </div>
                     </div>
+
                     <div class="info-box">
-                        <p class="sub-title">Lista de Pedidos <span class="font-mono text-purple-700 text-xs font-normal">/admin/orders</span></p>
-                        <ul class="list">
-                            <li>Veja todos os pedidos com busca por número do pedido ou nome do cliente</li>
-                            <li>Filtre por status: pendente, aguardando pagamento, pago, em preparo, pronto, entregue, cancelado, reembolsado</li>
-                            <li>Os pedidos mais recentes aparecem primeiro</li>
-                            <li>Clique em qualquer pedido para ver os detalhes completos</li>
-                        </ul>
-                    </div>
-                    <div class="info-box">
-                        <p class="sub-title">Detalhes do Pedido <span class="font-mono text-purple-700 text-xs font-normal">/admin/orders/{id}</span></p>
-                        <ul class="list">
-                            <li>Visualize todos os itens pedidos, valores, forma de pagamento e dados do cliente</li>
-                            <li>Avance o status do pedido pelo ciclo: pendente → pago → em preparo → pronto → entregue</li>
-                            <li>Cancele o pedido quando necessário — o estoque é restaurado automaticamente</li>
-                            <li>Para pedidos pagos cancelados: o reembolso é processado automaticamente</li>
-                            <li>Histórico de mudanças de status e todas as ações realizadas no pedido</li>
-                            <li>Chat interno entre admin e cliente para comunicação sobre o pedido</li>
-                            <li>Imprima ou salve o comprovante do pedido em PDF <span class="font-mono text-purple-700 text-xs">/admin/orders/{id}/receipt</span></li>
-                        </ul>
-                    </div>
-                    <div class="info-box-amber">
-                        <p class="text-xs text-amber-700"><strong>Regra de cancelamento:</strong> Apenas pedidos com status "pago" ou "em preparo" podem ser cancelados pelo painel. Pedidos cancelados com pagamento já processado geram reembolso automático para o cliente.</p>
+                        <p class="sub-title">Configurações de entrega <span class="font-mono text-purple-700 text-xs font-normal">/admin/branches/{id}/delivery</span></p>
+                        <p class="text-sm text-zinc-600 mb-3">Disponível em todos os planos. Defina como a taxa de entrega da filial é calculada:</p>
+                        <div class="grid sm:grid-cols-2 gap-2">
+                            <div class="bg-white rounded-lg border border-zinc-200 p-3">
+                                <p class="font-semibold text-xs text-zinc-700 mb-1">Taxa fixa</p>
+                                <p class="text-xs text-zinc-500">Um único valor de frete para todos os pedidos, independente da distância ou localização.</p>
+                            </div>
+                            <div class="bg-white rounded-lg border border-zinc-200 p-3">
+                                <p class="font-semibold text-xs text-zinc-700 mb-1">Por bairro</p>
+                                <p class="text-xs text-zinc-500">Taxas diferentes para cada bairro. Você cadastra os bairros atendidos e o valor de frete de cada um.</p>
+                            </div>
+                            <div class="bg-white rounded-lg border border-zinc-200 p-3">
+                                <p class="font-semibold text-xs text-zinc-700 mb-1">Por distância (km)</p>
+                                <p class="text-xs text-zinc-500">Faixas de distância com taxas diferentes. Posicione a filial no mapa e defina o valor por faixa; deixe "Até" vazio na última faixa.</p>
+                            </div>
+                            <div class="bg-white rounded-lg border border-zinc-200 p-3">
+                                <p class="font-semibold text-xs text-zinc-700 mb-1">Por área no mapa</p>
+                                <p class="text-xs text-zinc-500">Desenhe no mapa as áreas atendidas e defina o nome e o valor de frete de cada uma.</p>
+                            </div>
+                        </div>
+                        <div class="mt-3 space-y-1">
+                            <p class="text-sm text-zinc-600">Além do tipo de taxa, você também pode configurar:</p>
+                            <ul class="list">
+                                <li><strong>Valor mínimo de pedido:</strong> pedidos abaixo desse valor não aceitam entrega</li>
+                                <li><strong>Frete grátis acima de:</strong> pedidos que ultrapassem esse valor não pagam frete</li>
+                                <li><strong>Não faz entrega:</strong> desligue "Sim, oferecer entrega no chat" e o cliente só poderá retirar</li>
+                                <li><strong>Ativar a configuração de frete:</strong> a entrega só aparece no chat com o frete configurado e ativo. Para entregar de graça, use taxa fixa R$ 0,00</li>
+                            </ul>
+                        </div>
                     </div>
                 </div>
 
                     <div class="doc-media">
-                    @php $media = $docMedia('dashboard.png') @endphp
+                    @php $media = $docMedia('filial.mov') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
                             <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
                         @else
-                            <img src="{{ $media['url'] }}" alt="Dashboard e pedidos" class="doc-img">
+                            <img src="{{ $media['url'] }}" alt="Gestão de filiais e entrega" class="doc-img">
                         @endif
                     @else
                         <div class="doc-img-placeholder">
                             <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
-                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/dashboard.png</code></p>
+                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/filial.mov</code></p>
                         </div>
                     @endif
                     </div>
             </div>
         </section>
 
-        {{-- Kanban de Pedidos --}}
-        <section id="kanban" class="scroll-mt-20">
+        @include('docs.loja')
+
+        {{-- Impressora --}}
+        <section id="impressora" class="scroll-mt-20">
             <div class="section-card">
                 <div class="section-head">
-                    <div class="p-2.5 rounded-xl bg-lime-100 shrink-0">
-                        <svg class="size-6 text-lime-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125Z"/>
+                    <div class="p-2.5 rounded-xl bg-slate-200 shrink-0">
+                        <svg class="size-6 text-slate-600" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0 1 10.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0 .229 2.523a1.125 1.125 0 0 1-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0 0 21 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 0 0-1.913-.247M6.34 18H5.25A2.25 2.25 0 0 1 3 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 0 1 1.913-.247m10.5 0a48.536 48.536 0 0 0-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5Zm-3 0h.008v.008H15V10.5Z"/>
                         </svg>
                     </div>
                     <div>
-                        <h2 class="text-xl font-bold text-zinc-900">Kanban de Pedidos</h2>
-                        <div class="flex gap-2 mt-1">
-                            <span class="badge bg-purple-100 text-purple-700">company_admin</span>
-                            <span class="badge bg-indigo-100 text-indigo-700">branch_manager</span>
-                        </div>
+                        <h2 class="text-xl font-bold text-zinc-900">Impressora</h2>
+                        <p class="mt-1 text-sm text-zinc-500">Configuração por filial <span class="font-mono text-purple-700 text-xs">/admin/branches/{id}/printer</span></p>
                     </div>
                 </div>
                 <div class="mt-5 space-y-3">
-                    <div class="info-box">
-                        <p class="sub-title">Alternar entre Lista e Kanban <span class="font-mono text-purple-700 text-xs font-normal">/admin/orders?viewMode=kanban</span></p>
-                        <p class="text-sm text-zinc-600">Na tela de pedidos, um botão alterna entre a visão em lista (tradicional) e a visão em quadro Kanban. A escolha fica salva na URL — se você atualizar a página ou compartilhar o link, a visão selecionada é mantida.</p>
+                    <div class="grid sm:grid-cols-2 gap-3">
+                        <div class="info-box">
+                            <p class="sub-title">Dados da impressora</p>
+                            <ul class="list">
+                                <li><strong>Estação:</strong> geral, cozinha, bar ou entrega</li>
+                                <li><strong>Conexão:</strong> rede (endereço IP e porta, padrão 9100) ou USB (nome da impressora)</li>
+                                <li><strong>Largura do papel:</strong> 58mm ou 80mm</li>
+                                <li><strong>Impressão automática</strong> e <strong>imprimir nota fiscal</strong>, por impressora</li>
+                                <li>Ative ou desative sem remover a configuração</li>
+                            </ul>
+                        </div>
+                        <div class="info-box">
+                            <p class="sub-title">Teste de conexão</p>
+                            <p class="text-sm text-zinc-600">Antes de salvar, use o botão de teste para confirmar que o sistema consegue se conectar à impressora pelo IP e porta informados. Cada filial pode ter várias impressoras, uma por estação. O computador que imprime precisa do programa <strong>QZ Tray</strong> instalado e aberto.</p>
+                        </div>
                     </div>
                     <div class="info-box">
-                        <p class="sub-title">Colunas por status</p>
-                        <p class="text-sm text-zinc-600 mb-2">Cada coluna representa um status do pedido, na ordem do fluxo operacional:</p>
-                        <ul class="list">
-                            <li>Agendado → Pendente → Aguardando pagamento → Pago → Em preparo → Pronto → Entregue → Cancelado</li>
-                            <li>Cada coluna mostra a contagem de pedidos e carrega <strong>15 pedidos por vez</strong> — use "Carregar mais" para ver os próximos</li>
-                        </ul>
-                    </div>
-                    <div class="info-box">
-                        <p class="sub-title">Arrastar e soltar (drag-and-drop)</p>
-                        <ul class="list">
-                            <li>Arraste o cartão de um pedido para outra coluna para mudar seu status</li>
-                            <li>O sistema valida a transição no servidor — movimentos inválidos são revertidos automaticamente</li>
-                            <li>Ao mover um pedido para "Cancelado", o estoque dos itens é restaurado, igual ao cancelamento pela lista</li>
-                        </ul>
+                        <p class="sub-title">Onde é usada</p>
+                        <p class="text-sm text-zinc-600">As impressoras são usadas no recibo e nas vias de produção dos pedidos e no <a href="#pdv" class="text-purple-700 underline">PDV</a>, inclusive no relatório de fechamento de caixa.</p>
                     </div>
                 </div>
 
                     <div class="doc-media">
-                    @php $media = $docMedia('kanban.png') @endphp
+                    @php $media = $docMedia('impressora.png') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
                             <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
                         @else
-                            <img src="{{ $media['url'] }}" alt="Kanban de pedidos" class="doc-img">
+                            <img src="{{ $media['url'] }}" alt="Configuração de impressora" class="doc-img">
                         @endif
                     @else
                         <div class="doc-img-placeholder">
                             <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
-                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/kanban.png</code></p>
+                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/impressora.png</code></p>
                         </div>
                     @endif
                     </div>
@@ -560,6 +527,7 @@
                             <ul class="list">
                                 <li>Organize os produtos em grupos (ex: Lanches, Bebidas, Sobremesas)</li>
                                 <li>Defina a ordem de exibição no cardápio por prioridade numérica</li>
+                                <li>Escolha a estação (cozinha ou bar) para separar a fila e a impressão</li>
                                 <li>Edição inline — sem sair da página</li>
                                 <li>Exclua categorias que não têm mais produtos</li>
                                 <li>Você também pode criar uma categoria nova diretamente na tela de produto</li>
@@ -568,7 +536,9 @@
                         <div class="info-box">
                             <p class="sub-title">Produtos <span class="font-mono text-purple-700 text-xs font-normal">/admin/products</span></p>
                             <ul class="list">
-                                <li>Cadastre cada item com nome (máx. 150 caracteres), descrição (máx. 500), preço e foto</li>
+                                <li><strong>Obrigatórios:</strong> categoria, nome (máx. 150, ou 100 com iFood) e preço maior que zero</li>
+                                <li><strong>Opcionais:</strong> descrição, foto (até 2 MB), preço promocional (valor ou percentual) e ordem</li>
+                                <li><strong>Canais:</strong> PDV, Delivery (chat), Totem, iFood, 99Food e Keeta</li>
                                 <li>Fotos são armazenadas de forma segura e entregues por CDN</li>
                                 <li>Ative ou desative produtos sem excluí-los</li>
                                 <li>Defina a ordem de exibição dentro de cada categoria</li>
@@ -581,7 +551,8 @@
                         <p class="sub-title">Opcionais e complementos (grupos de opções)</p>
                         <p class="text-sm text-zinc-600 mb-2">Cada produto pode ter grupos de personalização, por exemplo: "Ponto da carne", "Adicionais", "Tamanho". Dentro de cada grupo você define as opções individuais.</p>
                         <ul class="list">
-                            <li>Nome do grupo (ex: "Tamanho") e quantidade total de escolhas permitidas</li>
+                            <li>Nome do grupo (ex: "Tamanho"), quantidade mínima e máxima de escolhas e quantidade fixa quando fizer sentido</li>
+                            <li>Um grupo pode ser reaproveitado em vários produtos: alterar o grupo muda todos eles</li>
                             <li>Cada opção tem nome, quantidade padrão selecionada e preço adicional (pode ser R$ 0)</li>
                             <li>O cliente vê as opções no chat e personaliza o pedido antes de adicionar ao carrinho</li>
                             <li>Os preços das opções são somados ao valor base do produto</li>
@@ -615,6 +586,8 @@
                     </div>
             </div>
         </section>
+
+        @include('docs.pausar-produtos')
 
         {{-- Estoque --}}
         <section id="estoque" class="scroll-mt-20">
@@ -692,145 +665,6 @@
             </div>
         </section>
 
-        {{-- Filiais --}}
-        <section id="filiais" class="scroll-mt-20">
-            <div class="section-card">
-                <div class="section-head">
-                    <div class="p-2.5 rounded-xl bg-sky-100 shrink-0">
-                        <svg class="size-6 text-sky-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/>
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z"/>
-                        </svg>
-                    </div>
-                    <div>
-                        <h2 class="text-xl font-bold text-zinc-900">Filiais e Configurações de Entrega</h2>
-                        <p class="mt-1 text-sm text-zinc-500">Gerencimento de unidades <span class="font-mono text-purple-700 text-xs">/admin/branches</span></p>
-                    </div>
-                </div>
-                <div class="mt-5 space-y-3">
-                    <div class="grid sm:grid-cols-2 gap-3">
-                        <div class="info-box">
-                            <p class="sub-title">Dados da filial</p>
-                            <ul class="list">
-                                <li>Nome, endereço, cidade e telefone de contato</li>
-                                <li>Horário de funcionamento: hora de abertura e fechamento</li>
-                                <li>Ative ou pause uma filial sem precisar excluí-la</li>
-                                <li>Ao criar uma filial, copie os produtos e categorias de outra filial da empresa — o estoque não é copiado e começa zerado</li>
-                                <li>O número máximo de filiais depende do plano (Grátis: {{ $free->maxBranches() }}, Essencial: {{ $essencial->maxBranches() }}, PRO: até {{ $pro->maxBranches() }})</li>
-                                <li>A empresa precisa ter ao menos 1 filial ativa — a exclusão da última é bloqueada</li>
-                            </ul>
-                        </div>
-                        <div class="info-box">
-                            <p class="sub-title">Horário de funcionamento</p>
-                            <p class="text-sm text-zinc-600">O sistema verifica o horário de abertura e fechamento em tempo real. Se a filial estiver fechada quando o cliente acessar o link da loja, ele verá uma mensagem informando o horário de reabertura — sem conseguir fazer pedidos.</p>
-                        </div>
-                    </div>
-
-                    <div class="info-box">
-                        <p class="sub-title">Configurações de entrega <span class="font-mono text-purple-700 text-xs font-normal">/admin/branches/{id}/delivery</span></p>
-                        <p class="text-sm text-zinc-600 mb-3">Disponível em todos os planos. Defina como a taxa de entrega da filial é calculada:</p>
-                        <div class="grid sm:grid-cols-2 gap-2">
-                            <div class="bg-white rounded-lg border border-zinc-200 p-3">
-                                <p class="font-semibold text-xs text-zinc-700 mb-1">Taxa fixa</p>
-                                <p class="text-xs text-zinc-500">Um único valor de frete para todos os pedidos, independente da distância ou localização.</p>
-                            </div>
-                            <div class="bg-white rounded-lg border border-zinc-200 p-3">
-                                <p class="font-semibold text-xs text-zinc-700 mb-1">Por bairro</p>
-                                <p class="text-xs text-zinc-500">Taxas diferentes para cada bairro. Você cadastra os bairros atendidos e o valor de frete de cada um.</p>
-                            </div>
-                            <div class="bg-white rounded-lg border border-zinc-200 p-3">
-                                <p class="font-semibold text-xs text-zinc-700 mb-1">Por distância (km)</p>
-                                <p class="text-xs text-zinc-500">Faixas de distância com taxas diferentes. Informe as coordenadas GPS da filial e defina o valor por faixa de km.</p>
-                            </div>
-                            <div class="bg-white rounded-lg border border-zinc-200 p-3">
-                                <p class="font-semibold text-xs text-zinc-700 mb-1">Por área no mapa</p>
-                                <p class="text-xs text-zinc-500">Desenhe no mapa as áreas atendidas e defina o nome e o valor de frete de cada uma.</p>
-                            </div>
-                        </div>
-                        <div class="mt-3 space-y-1">
-                            <p class="text-sm text-zinc-600">Além do tipo de taxa, você também pode configurar:</p>
-                            <ul class="list">
-                                <li><strong>Valor mínimo de pedido:</strong> pedidos abaixo desse valor não aceitam entrega</li>
-                                <li><strong>Frete grátis acima de:</strong> pedidos que ultrapassem esse valor não pagam frete</li>
-                                <li><strong>Ativar ou desativar a entrega</strong> da filial com um único toggle</li>
-                            </ul>
-                        </div>
-                    </div>
-                </div>
-
-                    <div class="doc-media">
-                    @php $media = $docMedia('filial.mov') @endphp
-                    @if($media)
-                        @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
-                        @else
-                            <img src="{{ $media['url'] }}" alt="Gestão de filiais e entrega" class="doc-img">
-                        @endif
-                    @else
-                        <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
-                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/filial.mov</code></p>
-                        </div>
-                    @endif
-                    </div>
-            </div>
-        </section>
-
-        {{-- Impressora --}}
-        <section id="impressora" class="scroll-mt-20">
-            <div class="section-card">
-                <div class="section-head">
-                    <div class="p-2.5 rounded-xl bg-slate-200 shrink-0">
-                        <svg class="size-6 text-slate-600" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0 1 10.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0 .229 2.523a1.125 1.125 0 0 1-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0 0 21 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 0 0-1.913-.247M6.34 18H5.25A2.25 2.25 0 0 1 3 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 0 1 1.913-.247m10.5 0a48.536 48.536 0 0 0-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5Zm-3 0h.008v.008H15V10.5Z"/>
-                        </svg>
-                    </div>
-                    <div>
-                        <h2 class="text-xl font-bold text-zinc-900">Impressora</h2>
-                        <p class="mt-1 text-sm text-zinc-500">Configuração por filial <span class="font-mono text-purple-700 text-xs">/admin/branches/{id}/printer</span></p>
-                    </div>
-                </div>
-                <div class="mt-5 space-y-3">
-                    <div class="grid sm:grid-cols-2 gap-3">
-                        <div class="info-box">
-                            <p class="sub-title">Dados da impressora</p>
-                            <ul class="list">
-                                <li><strong>Endereço IP</strong> e <strong>porta</strong> (padrão 9100) da impressora térmica na rede da filial</li>
-                                <li><strong>Largura do papel:</strong> 58mm ou 80mm</li>
-                                <li><strong>Nome:</strong> identificação opcional, útil quando há mais de um terminal</li>
-                                <li><strong>Impressão automática:</strong> imprime o recibo sem precisar clicar em imprimir a cada venda</li>
-                                <li>Ative ou desative a impressora sem remover a configuração</li>
-                            </ul>
-                        </div>
-                        <div class="info-box">
-                            <p class="sub-title">Teste de conexão</p>
-                            <p class="text-sm text-zinc-600">Antes de salvar, use o botão de teste para confirmar que o sistema consegue se conectar à impressora pelo IP e porta informados. Cada filial pode ter sua própria impressora configurada de forma independente.</p>
-                        </div>
-                    </div>
-                    <div class="info-box">
-                        <p class="sub-title">Onde é usada</p>
-                        <p class="text-sm text-zinc-600">A impressora configurada aqui é usada pelo <a href="#pdv" class="text-purple-700 underline">PDV</a> para imprimir o recibo de cada venda e o relatório de fechamento de caixa via protocolo ESC-POS.</p>
-                    </div>
-                </div>
-
-                    <div class="doc-media">
-                    @php $media = $docMedia('impressora.png') @endphp
-                    @if($media)
-                        @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
-                        @else
-                            <img src="{{ $media['url'] }}" alt="Configuração de impressora" class="doc-img">
-                        @endif
-                    @else
-                        <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
-                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/impressora.png</code></p>
-                        </div>
-                    @endif
-                    </div>
-            </div>
-        </section>
-
         {{-- Cupons --}}
         <section id="cupons" class="scroll-mt-20">
             <div class="section-card">
@@ -884,13 +718,14 @@
                                 <li><strong>Total de usos:</strong> quantas vezes o cupom pode ser usado no total (por todos os clientes)</li>
                                 <li><strong>Usos por cliente:</strong> quantas vezes o mesmo cliente pode usar o cupom (padrão: 1)</li>
                                 <li><strong>Valor mínimo:</strong> pedidos abaixo desse valor não aceitam o cupom</li>
+                                <li><strong>Forma de pagamento:</strong> opcionalmente só dinheiro, PIX ou cartão</li>
                             </ul>
                         </div>
                     </div>
                     <div class="info-box">
                         <p class="sub-title">Gerenciamento</p>
                         <ul class="list">
-                            <li>Códigos de cupom são sempre em letras maiúsculas e únicos por empresa</li>
+                            <li>Informe um código (maiúsculo e único por empresa) e um nome interno</li>
                             <li>Ative ou pause qualquer cupom sem precisar excluí-lo</li>
                             <li>Filtre a lista por status (ativo/inativo) e tipo de cupom</li>
                             <li>O contador de usos é exibido na listagem</li>
@@ -917,17 +752,119 @@
             </div>
         </section>
 
-        {{-- Relatórios --}}
-        <section id="relatorios" class="scroll-mt-20">
+        {{-- Chat de Pedidos --}}
+        <section id="chat-pedidos" class="scroll-mt-20">
             <div class="section-card">
                 <div class="section-head">
-                    <div class="p-2.5 rounded-xl bg-violet-100 shrink-0">
-                        <svg class="size-6 text-violet-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z"/>
+                    <div class="p-2.5 rounded-xl bg-blue-100 shrink-0">
+                        <svg class="size-6 text-blue-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 0 1 .865-.501 48.172 48.172 0 0 0 3.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0 0 12 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018Z"/>
                         </svg>
                     </div>
                     <div>
-                        <h2 class="text-xl font-bold text-zinc-900">Relatórios</h2>
+                        <h2 class="text-xl font-bold text-zinc-900">Chat Público de Pedidos</h2>
+                        <p class="mt-1 text-sm text-zinc-500">Como o cliente final realiza um pedido <span class="font-mono text-purple-700 text-xs">/{slug-da-empresa}</span></p>
+                    </div>
+                </div>
+
+                <div class="mt-5 space-y-4">
+                    <p class="text-sm text-zinc-600">O fluxo de pedido é guiado passo a passo em formato de chat. O cliente não precisa criar conta e pode comprar como visitante. Cada etapa só avança após validação no servidor.</p>
+
+                    <div class="grid sm:grid-cols-2 gap-3">
+                        <div class="info-box">
+                            <p class="sub-title">1. Identificação do cliente</p>
+                            <ul class="list">
+                                <li>O cliente informa o <strong>telefone</strong></li>
+                                <li>Dados lembrados no próprio aparelho permitem continuar sem digitar de novo</li>
+                                <li>Para usar um cadastro salvo, confirma um código enviado a ele</li>
+                                <li>Para entrega: endereço completo, com o ponto no mapa quando o frete depende de distância ou área</li>
+                            </ul>
+                        </div>
+                        <div class="info-box">
+                            <p class="sub-title">2. Seleção de unidade e cardápio</p>
+                            <ul class="list">
+                                <li>Se houver mais de uma filial aberta, o cliente escolhe qual unidade quer</li>
+                                <li>Se apenas uma estiver aberta, a seleção é automática</li>
+                                <li>O cardápio exibe categorias e produtos da filial escolhida</li>
+                                <li>Cada produto pode ter <strong>opcionais e complementos</strong> para o cliente personalizar</li>
+                            </ul>
+                        </div>
+                        <div class="info-box">
+                            <p class="sub-title">3. Carrinho e cupom</p>
+                            <ul class="list">
+                                <li>O cliente adiciona itens ao carrinho com suas opções</li>
+                                <li>Pode aplicar um <strong>código de cupom</strong> de desconto</li>
+                                <li>O sistema valida o cupom em tempo real: verifica validade, limite de usos, valor mínimo e escopo</li>
+                                <li>O valor do desconto é exibido antes da confirmação</li>
+                            </ul>
+                        </div>
+                        <div class="info-box">
+                            <p class="sub-title">4. Tipo de pedido</p>
+                            <ul class="list">
+                                <li><strong>Entrega:</strong> o cliente confirma o endereço. A taxa de entrega é calculada automaticamente conforme configuração da filial</li>
+                                <li><strong>Retirada:</strong> o cliente retira no local. Sem taxa de entrega, sem etapa de endereço</li>
+                            </ul>
+                        </div>
+                        <div class="info-box">
+                            <p class="sub-title">5. Pagamento</p>
+                            <ul class="list">
+                                <li><strong>Online:</strong> PIX com QR Code e copia e cola (vale 30 minutos) ou cartão de crédito</li>
+                                <li><strong>Ao receber:</strong> dinheiro, cartão na maquininha ou PIX direto para a loja</li>
+                                <li>Só aparecem as formas que a filial deixou ligadas</li>
+                                <li>Se o agendamento estiver ligado, o cliente escolhe receber agora ou marcar data e hora</li>
+                            </ul>
+                        </div>
+                        <div class="info-box">
+                            <p class="sub-title">6. Após o pedido</p>
+                            <ul class="list">
+                                <li>O status do pedido é atualizado em tempo real na tela do cliente</li>
+                                <li>O cliente pode acompanhar: aguardando pagamento → pago → preparando → pronto → a caminho → entregue</li>
+                                <li>Link de acompanhamento: <span class="font-mono text-xs">/{slug}/acompanhar</span></li>
+                                <li>Se o cliente tiver e-mail cadastrado, recebe um e-mail de confirmação do pedido</li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <div class="info-box-blue">
+                        <p class="sub-title text-blue-800">Validações do servidor</p>
+                        <p class="text-sm text-zinc-600">Todos os preços, disponibilidade de produtos, validade de cupons e cálculo de frete são verificados no servidor no momento da criação do pedido. O valor exibido na tela é sempre o valor cobrado — o cliente nunca é surpreendido.</p>
+                    </div>
+
+                    <div class="info-box">
+                        <p class="sub-title">Persistência da sessão</p>
+                        <p class="text-sm text-zinc-600">O estado do chat (itens no carrinho, dados do cliente) fica salvo durante a navegação. Se o cliente fechar e reabrir a página, o carrinho é recuperado automaticamente.</p>
+                    </div>
+                </div>
+
+                    <div class="doc-media">
+                    @php $media = $docMedia('chat.mov') @endphp
+                    @if($media)
+                        @if($media['type'] === 'video')
+                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                        @else
+                            <img src="{{ $media['url'] }}" alt="Chat público de pedidos" class="doc-img">
+                        @endif
+                    @else
+                        <div class="doc-img-placeholder">
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/chat.mov</code></p>
+                        </div>
+                    @endif
+                    </div>
+            </div>
+        </section>
+
+        {{-- Dashboard e Pedidos --}}
+        <section id="painel-admin" class="scroll-mt-20">
+            <div class="section-card">
+                <div class="section-head">
+                    <div class="p-2.5 rounded-xl bg-purple-100 shrink-0">
+                        <svg class="size-6 text-purple-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 17.25v1.007a3 3 0 0 1-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0 1 15 18.257V17.25m6-12V15a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 15V5.25m18 0A2.25 2.25 0 0 0 18.75 3H5.25A2.25 2.25 0 0 0 3 5.25m18 0H3"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h2 class="text-xl font-bold text-zinc-900">Dashboard e Pedidos</h2>
                         <div class="flex gap-2 mt-1">
                             <span class="badge bg-purple-100 text-purple-700">company_admin</span>
                             <span class="badge bg-indigo-100 text-indigo-700">branch_manager</span>
@@ -935,49 +872,116 @@
                     </div>
                 </div>
                 <div class="mt-5 space-y-3">
-                    <div class="grid sm:grid-cols-2 gap-3">
-                        <div class="info-box">
-                            <p class="sub-title">Filtros disponíveis <span class="font-mono text-purple-700 text-xs font-normal">/admin/orders/report</span></p>
-                            <ul class="list">
-                                <li>Período de datas (início e fim) — padrão: mês atual</li>
-                                <li>Filial específica ou todas as filiais</li>
-                                <li>Status dos pedidos</li>
-                                <li>Forma de pagamento (PIX, cartão, dinheiro)</li>
-                                <li>Tipo de pedido (entrega ou retirada)</li>
-                            </ul>
-                        </div>
-                        <div class="info-box">
-                            <p class="sub-title">Métricas calculadas</p>
-                            <ul class="list">
-                                <li>Total de pedidos no período</li>
-                                <li>Receita total (excluindo cancelados e reembolsados)</li>
-                                <li>Ticket médio por pedido</li>
-                                <li>Forma de pagamento mais utilizada pelos clientes</li>
-                                <li>Número de filiais com pedidos no período</li>
-                            </ul>
-                        </div>
+                    <div class="info-box">
+                        <p class="sub-title">Dashboard <span class="font-mono text-purple-700 text-xs font-normal">/admin/dashboard</span></p>
+                        <ul class="list">
+                            <li>Painel inicial com resumo do dia: total de pedidos e receita; o saldo aparece para o administrador</li>
+                            <li>Quantos pedidos estão pendentes neste momento</li>
+                            <li>Empresas no plano Grátis visualizam quanto do limite mensal de {{ $freeLimit }} pedidos já foi utilizado</li>
+                            <li>Os números são atualizados automaticamente — sem precisar recarregar a página</li>
+                            <li>Gerentes de unidade visualizam apenas os dados da sua filial</li>
+                        </ul>
                     </div>
                     <div class="info-box">
-                        <p class="sub-title">Exportação</p>
+                        <p class="sub-title">Lista de Pedidos <span class="font-mono text-purple-700 text-xs font-normal">/admin/orders</span></p>
                         <ul class="list">
-                            <li><strong>CSV:</strong> exporta os dados filtrados em formato planilha. Inclui número do pedido, cliente, filial, data, método de pagamento, tipo, status e total</li>
-                            <li><strong>PDF:</strong> relatório formatado com o logo e nome da sua empresa para guardar ou compartilhar <span class="font-mono text-purple-700 text-xs">/admin/orders/report/pdf</span></li>
+                            <li>Veja todos os pedidos com busca por número do pedido ou nome do cliente</li>
+                            <li>Filtre por status: pendente, aguardando pagamento, agendado, pago, preparando, pronto, a caminho, entregue, cancelado, reembolsado</li>
+                            <li>Os pedidos mais recentes aparecem primeiro</li>
+                            <li>Clique em qualquer pedido para ver os detalhes completos</li>
+                        </ul>
+                    </div>
+                    <div class="info-box">
+                        <p class="sub-title">Detalhes do Pedido <span class="font-mono text-purple-700 text-xs font-normal">/admin/orders/{id}</span></p>
+                        <ul class="list">
+                            <li>Visualize todos os itens pedidos, valores, forma de pagamento e dados do cliente</li>
+                            <li>Avance o status pelo ciclo: pago → preparando → pronto → a caminho (só entrega) → entregue</li>
+                            <li>Enquanto o pedido está em aberto, dá para corrigir endereço e itens (menos em marketplaces)</li>
+                            <li>Pagar ao receber: confirme o recebimento no painel quando o dinheiro entrar</li>
+                            <li>Cancele o pedido quando necessário — o estoque é restaurado automaticamente</li>
+                            <li>Para pedidos pagos cancelados: o reembolso é processado automaticamente</li>
+                            <li>Histórico de mudanças de status e todas as ações realizadas no pedido</li>
+                                                        <li>Imprima ou salve o comprovante do pedido em PDF <span class="font-mono text-purple-700 text-xs">/admin/orders/{id}/receipt</span></li>
+                        </ul>
+                    </div>
+                    <div class="info-box-amber">
+                        <p class="text-xs text-amber-700"><strong>Cancelamento:</strong> o motivo é obrigatório e fica no histórico com o nome de quem cancelou. Pedido cancelado ou reembolsado não reabre. Quando há pagamento online confirmado, confira no pedido se o estorno foi concluído.</p>
+                    </div>
+                </div>
+
+                    <div class="doc-media">
+                    @php $media = $docMedia('dashboard.png') @endphp
+                    @if($media)
+                        @if($media['type'] === 'video')
+                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                        @else
+                            <img src="{{ $media['url'] }}" alt="Dashboard e pedidos" class="doc-img">
+                        @endif
+                    @else
+                        <div class="doc-img-placeholder">
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/dashboard.png</code></p>
+                        </div>
+                    @endif
+                    </div>
+            </div>
+        </section>
+
+        @include('docs.aceite')
+
+        {{-- Kanban de Pedidos --}}
+        <section id="kanban" class="scroll-mt-20">
+            <div class="section-card">
+                <div class="section-head">
+                    <div class="p-2.5 rounded-xl bg-lime-100 shrink-0">
+                        <svg class="size-6 text-lime-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125Z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h2 class="text-xl font-bold text-zinc-900">Kanban de Pedidos</h2>
+                        <div class="flex gap-2 mt-1">
+                            <span class="badge bg-purple-100 text-purple-700">company_admin</span>
+                            <span class="badge bg-indigo-100 text-indigo-700">branch_manager</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-5 space-y-3">
+                    <div class="info-box">
+                        <p class="sub-title">Alternar entre Lista e Kanban <span class="font-mono text-purple-700 text-xs font-normal">/admin/orders?viewMode=kanban</span></p>
+                        <p class="text-sm text-zinc-600">Na tela de pedidos, um botão alterna entre a visão em lista (tradicional) e a visão em quadro Kanban. A escolha fica salva na URL — se você atualizar a página ou compartilhar o link, a visão selecionada é mantida.</p>
+                    </div>
+                    <div class="info-box">
+                        <p class="sub-title">Colunas por status</p>
+                        <p class="text-sm text-zinc-600 mb-2">Cada coluna representa um status do pedido, na ordem do fluxo operacional:</p>
+                        <ul class="list">
+                            <li>As colunas seguem o fluxo do pedido; os que esperam aceite, de qualquer canal, ficam juntos em uma coluna própria</li>
+                            <li>Cozinha, bar e entregador usam uma fila em cartões no lugar do quadro</li>
+                            <li>Cada coluna mostra a contagem de pedidos e carrega <strong>15 pedidos por vez</strong> — use "Carregar mais" para ver os próximos</li>
+                        </ul>
+                    </div>
+                    <div class="info-box">
+                        <p class="sub-title">Arrastar e soltar (drag-and-drop)</p>
+                        <ul class="list">
+                            <li>Arraste o cartão de um pedido para outra coluna para mudar seu status</li>
+                            <li>O sistema valida a transição no servidor — movimentos inválidos são revertidos automaticamente</li>
+                            <li>Ao mover um pedido para "Cancelado", o estoque dos itens é restaurado, igual ao cancelamento pela lista</li>
                         </ul>
                     </div>
                 </div>
 
                     <div class="doc-media">
-                    @php $media = $docMedia('relatorios.png') @endphp
+                    @php $media = $docMedia('kanban.png') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
                             <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
                         @else
-                            <img src="{{ $media['url'] }}" alt="Relatório de pedidos" class="doc-img">
+                            <img src="{{ $media['url'] }}" alt="Kanban de pedidos" class="doc-img">
                         @endif
                     @else
                         <div class="doc-img-placeholder">
                             <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
-                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/relatorios.png</code></p>
+                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/kanban.png</code></p>
                         </div>
                     @endif
                     </div>
@@ -1004,7 +1008,7 @@
                 <div class="mt-5 space-y-3">
                     <div class="info-box">
                         <p class="sub-title">O que é</p>
-                        <p class="text-sm text-zinc-600">Terminal de venda presencial para vender no balcão ou em mesas/comandas, sem depender do chat público. É um <strong>módulo pago opcional</strong> (R$ 99/mês, somado à mensalidade do plano atual) — ative ou cancele em <a href="#faturamento" class="text-purple-700 underline">Faturamento</a>. Só opera quem tiver a permissão <code class="text-purple-700 font-normal">pdv.operate</code>.</p>
+                        <p class="text-sm text-zinc-600">Terminal de venda presencial para vender no balcão ou em mesas/comandas, sem depender do chat público. É um <strong>módulo pago opcional</strong> (R$ {{ number_format(\App\Services\Company\AddonModulePricing::price('pdv'), 2, ',', '.') }}/mês, somado à mensalidade do plano atual) — ative ou cancele em <a href="#faturamento" class="text-purple-700 underline">Faturamento</a>. Operam o caixa e o administrador; a cozinha pode fazer venda direta e o garçom (módulo Garçom) usa só mesas e comandas.</p>
                     </div>
                     <div class="info-box">
                         <p class="sub-title">Fluxo de venda</p>
@@ -1044,6 +1048,7 @@
                                 <li><strong>Cartão (maquininha):</strong> registrado como pago manualmente, sem cobrança pelo Vindi</li>
                                 <li><strong>PIX manual:</strong> conferido visualmente pelo operador, também sem cobrança pelo Vindi</li>
                                 <li>Desconto manual (fixo ou percentual) só fica disponível se a empresa habilitar essa opção</li>
+                                <li><strong>Consumo de funcionário:</strong> quando ligado na filial, só no balcão; não é venda e não emite nota</li>
                             </ul>
                         </div>
                     </div>
@@ -1052,8 +1057,9 @@
                         <ul class="list">
                             <li>Cada operador tem sua própria sessão de caixa por filial (suporte a múltiplos terminais)</li>
                             <li>Registre suprimentos (entrada de dinheiro) e sangrias (retirada) durante o turno, sempre com motivo</li>
-                            <li>Ao fechar o caixa, informe o valor contado — diferenças acima de R$ 5,00 exigem justificativa</li>
-                            <li>O relatório de fechamento mostra valor de abertura, vendas em dinheiro, suprimentos, sangrias e o valor esperado</li>
+                            <li><strong>Fechamento cego:</strong> o operador informa só o valor contado, sem ver o valor esperado</li>
+                            <li>Valor esperado, vendas e diferença ficam para o administrador, nos relatórios de fechamento e no Relatório PDV</li>
+                            <li>Feche o caixa no fim do turno: caixa esquecido aberto não entra no relatório como fechado</li>
                             <li>Histórico de sessões fechadas e pedidos cancelados, com restauração automática de estoque</li>
                         </ul>
                     </div>
@@ -1077,348 +1083,7 @@
             </div>
         </section>
 
-        {{-- Notas Fiscais --}}
-        <section id="fiscal" class="scroll-mt-20">
-            <div class="section-card">
-                <div class="section-head">
-                    <div class="p-2.5 rounded-xl bg-red-100 shrink-0">
-                        <svg class="size-6 text-red-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z"/>
-                        </svg>
-                    </div>
-                    <div>
-                        <h2 class="text-xl font-bold text-zinc-900">Notas Fiscais — NFC-e</h2>
-                        <p class="mt-1 text-sm text-zinc-500">Emissão fiscal dos pedidos <span class="font-mono text-purple-700 text-xs">/admin/fiscal/notas</span></p>
-                    </div>
-                </div>
-                <div class="mt-5 space-y-3">
-                    <div class="info-box">
-                        <p class="sub-title">O que é</p>
-                        <p class="text-sm text-zinc-600">Emissão de Nota Fiscal de Consumidor Eletrônica (NFC-e) para os pedidos, integrada com a Focus NFe. Quem visualiza precisa da permissão <code class="text-purple-700 font-normal">fiscal.view</code>; quem emite ou cancela precisa de <code class="text-purple-700 font-normal">fiscal.issue</code>; quem configura precisa de <code class="text-purple-700 font-normal">fiscal.settings</code>.</p>
-                    </div>
-                    <div class="info-box">
-                        <p class="sub-title">Quando a nota é emitida</p>
-                        <p class="text-sm text-zinc-600">No PDV, marque <strong>Emitir e imprimir nota fiscal</strong> antes de confirmar o pagamento: a nota é emitida e impressa assim que autorizada. Logo abaixo informe o <strong>CPF/CNPJ na nota</strong> (opcional); com CNPJ, razão social e endereço da empresa são buscados automaticamente para você conferir. Os demais pedidos pagos ficam em <span class="font-mono text-purple-700 text-xs">/admin/fiscal/controle</span> (Controle de notas), onde você filtra, seleciona quantos quiser e emite em lote. A nota emitida depois sai com a data da emissão.</p>
-                    </div>
-                    <div class="info-box">
-                        <p class="sub-title">Emissão automática de NFC-e</p>
-                        <p class="text-sm text-zinc-600">Em <span class="font-mono text-purple-700 text-xs">/admin/fiscal/configuracoes</span>, ligue <strong>Emitir NFC-e automaticamente nesta filial</strong>. A partir daí, pedidos do chat e do PDV recebem a NFC-e sozinhos assim que a loja aceita o pedido e o pagamento é recebido (venda a receber ou agendada recebe quando for paga). No PDV a opção <strong>Emitir e imprimir nota fiscal</strong> já vem marcada; desmarque se aquela venda não deve ter nota. Pedidos feitos antes de ligar não são emitidos. Ficam para o Controle de notas: CNPJ (NF-e), iFood, 99Food e Keeta, brinde sem valor e qualquer pendência de cadastro. Se o pedido for cancelado, a nota é cancelada junto dentro do prazo da SEFAZ; fora do prazo, você recebe um aviso e o pedido aparece no filtro <strong>Pedido cancelado com nota ativa</strong>. Falhas aparecem num aviso único por hora. Se várias notas seguidas forem rejeitadas, a emissão automática da filial é pausada até você corrigir e clicar em <strong>Já corrigi, retomar</strong>.</p>
-                    </div>
-                    <div class="grid sm:grid-cols-2 gap-3">
-                        <div class="info-box">
-                            <p class="sub-title">Status da nota</p>
-                            <ul class="list">
-                                <li><strong>Emitida:</strong> nota gerada e autorizada, com chave de acesso disponível</li>
-                                <li><strong>Pendente:</strong> aguardando retorno da Focus NFe</li>
-                                <li><strong>Cancelada:</strong> emissão cancelada, com justificativa registrada</li>
-                            </ul>
-                        </div>
-                        <div class="info-box">
-                            <p class="sub-title">Busca e consulta</p>
-                            <p class="text-sm text-zinc-600">Encontre uma nota pela chave de acesso, pela referência do provedor (Focus NFe) ou pelo número do pedido. Filtre a lista por status.</p>
-                        </div>
-                    </div>
-                    <div class="info-box">
-                        <p class="sub-title">Cancelamento</p>
-                        <p class="text-sm text-zinc-600">Só é possível cancelar notas ainda ativas. É obrigatório informar uma justificativa com no mínimo 15 caracteres antes de confirmar.</p>
-                    </div>
-                    <div class="info-box">
-                        <p class="sub-title">Configurações (<span class="font-mono text-purple-700 text-xs">/admin/settings</span>)</p>
-                        <p class="text-sm text-zinc-600">Cada empresa define seu regime tributário (CRT), inscrição estadual, série da NFC-e e ambiente (homologação/produção). Opcionalmente, a empresa pode informar seu próprio token Focus NFe; se deixado em branco, a emissão usa o token da plataforma.</p>
-                    </div>
-                </div>
-
-                    <div class="doc-media">
-                    @php $media = $docMedia('fiscal.png') @endphp
-                    @if($media)
-                        @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
-                        @else
-                            <img src="{{ $media['url'] }}" alt="Notas fiscais — NFC-e" class="doc-img">
-                        @endif
-                    @else
-                        <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
-                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/fiscal.png</code></p>
-                        </div>
-                    @endif
-                    </div>
-            </div>
-        </section>
-
-        {{-- Carteira --}}
-        <section id="carteira" class="scroll-mt-20">
-            <div class="section-card">
-                <div class="section-head">
-                    <div class="p-2.5 rounded-xl bg-emerald-100 shrink-0">
-                        <svg class="size-6 text-emerald-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a2.25 2.25 0 0 0-2.25-2.25H15a3 3 0 1 1-6 0H5.25A2.25 2.25 0 0 0 3 12m18 0v6a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 18v-6m18 0V9M3 12V9m18 0a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 9m18 0V6a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 6v3"/>
-                        </svg>
-                    </div>
-                    <div>
-                        <h2 class="text-xl font-bold text-zinc-900">Carteira e Financeiro</h2>
-                        <div class="flex gap-2 mt-1">
-                            <span class="badge bg-purple-100 text-purple-700">company_admin</span>
-                        </div>
-                    </div>
-                </div>
-                <div class="mt-5 space-y-3">
-                    <div class="info-box">
-                        <p class="sub-title">Histórico de movimentações <span class="font-mono text-purple-700 text-xs font-normal">/admin/wallet</span></p>
-                        <ul class="list">
-                            <li>Lista os lançamentos da carteira: créditos de pedidos, saques e estornos</li>
-                            <li>Cada crédito mostra as taxas descontadas (gateway e plataforma) e o valor líquido que você recebe</li>
-                            <li>Em um estorno, a devolução das taxas aparece como entrada (+), já que volta para você</li>
-                            <li>A lista é paginada e atualizada em tempo real quando um novo lançamento ocorre</li>
-                        </ul>
-                    </div>
-                    <div class="info-box">
-                        <p class="sub-title">Saldo e saque</p>
-                        <ul class="list">
-                            <li>O botão <strong>"Ver Saldo"</strong> redireciona para o painel da Vindi (abre em nova aba)</li>
-                            <li>Consulta de saldo disponível, valor em carência e solicitação de saque agora são feitos diretamente no painel da Vindi, fora do admin</li>
-                        </ul>
-                    </div>
-                    <div class="info-box-blue">
-                        <p class="text-xs text-blue-800"><strong>Como o dinheiro chega à carteira:</strong> Após a confirmação do pagamento, o valor líquido é creditado automaticamente. No PIX, primeiro é descontada a taxa do gateway (0,99% — repasse Vindi + margem da plataforma) e, sobre o que resta (sem contar a taxa de entrega, que fica inteira com a empresa), é aplicada a taxa da plataforma do seu plano. No cartão, a taxa da bandeira (1% a 5,33%, conforme o cartão usado) é descontada da mesma forma. O valor fica em carência até o prazo de liberação (PIX D+1, cartão e boleto D+2) e depois pode ser sacado pelo painel da Vindi.</p>
-                    </div>
-                </div>
-
-                    <div class="doc-media">
-                    @php $media = $docMedia('carteira.png') @endphp
-                    @if($media)
-                        @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
-                        @else
-                            <img src="{{ $media['url'] }}" alt="Carteira financeira" class="doc-img">
-                        @endif
-                    @else
-                        <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
-                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/carteira.png</code></p>
-                        </div>
-                    @endif
-                    </div>
-            </div>
-        </section>
-
-        {{-- Faturamento --}}
-        <section id="faturamento" class="scroll-mt-20">
-            <div class="section-card">
-                <div class="section-head">
-                    <div class="p-2.5 rounded-xl bg-amber-100 shrink-0">
-                        <svg class="size-6 text-amber-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 14.25l6-6m4.5-3.493V21.75l-3.75-1.5-3.75 1.5-3.75-1.5-3.75 1.5V4.757c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0 1 11.186 0c1.1.128 1.907 1.077 1.907 2.185Z"/>
-                        </svg>
-                    </div>
-                    <div>
-                        <h2 class="text-xl font-bold text-zinc-900">Faturamento e Plano</h2>
-                        <div class="flex gap-2 mt-1">
-                            <span class="badge bg-purple-100 text-purple-700">company_admin</span>
-                        </div>
-                    </div>
-                </div>
-                <div class="mt-5 space-y-3">
-                    <div class="grid sm:grid-cols-2 gap-3">
-                        <div class="info-box">
-                            <p class="sub-title">Seu plano atual <span class="font-mono text-purple-700 text-xs font-normal">/admin/billing</span></p>
-                            <ul class="list">
-                                <li>Veja o plano atual, status da conta e próxima data de vencimento</li>
-                                <li>Histórico de cobranças realizadas pelo Veddi</li>
-                                <li>Esta área fica acessível mesmo que sua conta esteja temporariamente bloqueada</li>
-                            </ul>
-                        </div>
-                        <div class="info-box">
-                            <p class="sub-title">Status da conta</p>
-                            <ul class="list">
-                                <li><strong>Ativo:</strong> tudo funcionando normalmente</li>
-                                <li><strong>Pagamento pendente:</strong> aguardando o pagamento da taxa de ativação</li>
-                                <li><strong>Em atraso:</strong> mensalidade não paga — funcionalidades podem ser limitadas</li>
-                                <li><strong>Bloqueado:</strong> conta suspensa por inadimplência</li>
-                            </ul>
-                        </div>
-                    </div>
-                    <div class="info-box">
-                        <p class="sub-title">Mudar de plano</p>
-                        <ul class="list">
-                            <li><strong>Upgrade (Grátis → pago):</strong> cobra a taxa de ativação + primeiro mês pelo cartão. A assinatura recorrente começa no mês seguinte</li>
-                            <li><strong>Troca entre planos pagos:</strong> cria a assinatura do novo plano, cobra o 1º mês dele na hora pelo cartão e cancela a anterior. Sem nova taxa de ativação</li>
-                            <li><strong>Downgrade para Grátis:</strong> cancela a assinatura recorrente. A conta permanece ativa</li>
-                        </ul>
-                    </div>
-                    <div class="info-box">
-                        <p class="sub-title">Pagamento pelo cartão de crédito</p>
-                        <ul class="list">
-                            <li>Informe número do cartão, validade, CVV, nome do titular e CPF/CNPJ</li>
-                            <li>O pagamento é processado de forma segura via Asaas (checkout transparente)</li>
-                            <li>É necessário aceitar os termos de uso antes de confirmar</li>
-                            <li>Um feedback de sucesso ou erro é exibido imediatamente após o processamento</li>
-                        </ul>
-                    </div>
-                </div>
-
-                    <div class="doc-media">
-                    @php $media = $docMedia('assinatura.png') @endphp
-                    @if($media)
-                        @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
-                        @else
-                            <img src="{{ $media['url'] }}" alt="Faturamento e plano" class="doc-img">
-                        @endif
-                    @else
-                        <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
-                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/assinatura.png</code></p>
-                        </div>
-                    @endif
-                    </div>
-            </div>
-        </section>
-
-        {{-- Usuários e Papéis --}}
-        <section id="usuarios" class="scroll-mt-20">
-            <div class="section-card">
-                <div class="section-head">
-                    <div class="p-2.5 rounded-xl bg-rose-100 shrink-0">
-                        <svg class="size-6 text-rose-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z"/>
-                        </svg>
-                    </div>
-                    <div>
-                        <h2 class="text-xl font-bold text-zinc-900">Usuários e Papéis</h2>
-                        <div class="flex gap-2 mt-1">
-                            <span class="badge bg-purple-100 text-purple-700">company_admin</span>
-                        </div>
-                    </div>
-                </div>
-                <div class="mt-5 space-y-3">
-                    <div class="grid sm:grid-cols-2 gap-3">
-                        <div class="info-box">
-                            <p class="sub-title">Tipos de acesso padrão</p>
-                            <ul class="list">
-                                <li><strong>Administrador (company_admin):</strong> acesso completo — pedidos, cardápio, estoque, financeiro, configurações, usuários e papéis</li>
-                                <li><strong>Gerente de unidade (branch_manager):</strong> acesso a pedidos, cardápio e estoque apenas da filial à qual está vinculado. Sem acesso a financeiro, configurações e usuários</li>
-                            </ul>
-                        </div>
-                        <div class="info-box">
-                            <p class="sub-title">Gerenciar usuários <span class="font-mono text-purple-700 text-xs font-normal">/admin/users</span></p>
-                            <ul class="list">
-                                <li>Crie um novo usuário informando nome, e-mail e papel. O sistema envia um e-mail de boas-vindas com a senha temporária</li>
-                                <li>Vincule um usuário que já existe na plataforma informando o e-mail dele</li>
-                                <li>Altere o papel de qualquer usuário da equipe</li>
-                                <li>Para gerentes de unidade, defina a qual filial ele pertence</li>
-                                <li>Remova um usuário da empresa (a conta dele continua existindo, apenas perde o acesso à sua empresa)</li>
-                                <li>Ajuste permissões individuais de cada usuário em <span class="font-mono text-purple-700 text-xs">/admin/users/{id}/permissions</span></li>
-                            </ul>
-                        </div>
-                    </div>
-                    <div class="info-box">
-                        <p class="sub-title">Papéis personalizados <span class="font-mono text-purple-700 text-xs font-normal">/admin/roles</span></p>
-                        <ul class="list">
-                            <li>Crie papéis customizados com conjuntos de permissões específicos para sua operação</li>
-                            <li>Selecione permissões individuais por grupo (pedidos, cardápio, estoque, financeiro, etc.)</li>
-                            <li>Atribua um papel personalizado a qualquer usuário informando o e-mail</li>
-                            <li>Ao editar as permissões de um papel, todos os usuários com aquele papel são atualizados automaticamente</li>
-                            <li>Papéis do sistema (administrador, gerente) não podem ser editados ou excluídos</li>
-                        </ul>
-                    </div>
-                </div>
-
-                    <div class="doc-media">
-                    @php $media = $docMedia('usuarios.png') @endphp
-                    @if($media)
-                        @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
-                        @else
-                            <img src="{{ $media['url'] }}" alt="Usuários e papéis" class="doc-img">
-                        @endif
-                    @else
-                        <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
-                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/usuarios.png</code></p>
-                        </div>
-                    @endif
-                    </div>
-            </div>
-        </section>
-
-        {{-- Configurações --}}
-        <section id="configuracoes" class="scroll-mt-20">
-            <div class="section-card">
-                <div class="section-head">
-                    <div class="p-2.5 rounded-xl bg-zinc-200 shrink-0">
-                        <svg class="size-6 text-zinc-600" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 0 1 0 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.94-1.11.94h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 0 1 0-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28Z"/>
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/>
-                        </svg>
-                    </div>
-                    <div>
-                        <h2 class="text-xl font-bold text-zinc-900">Configurações da Empresa</h2>
-                        <div class="flex gap-2 mt-1">
-                            <span class="badge bg-purple-100 text-purple-700">company_admin</span>
-                        </div>
-                    </div>
-                </div>
-                <div class="mt-5 space-y-3">
-                    <div class="grid sm:grid-cols-2 gap-3">
-                        <div class="info-box">
-                            <p class="sub-title">Identidade <span class="font-mono text-purple-700 text-xs font-normal">/admin/settings</span></p>
-                            <ul class="list">
-                                <li><strong>Nome da empresa:</strong> exibido no painel e no chat do cliente</li>
-                                <li><strong>Slug (endereço):</strong> o sufixo do link público da sua loja (ex: veddi.com.br/<strong>minha-loja</strong>). Só letras minúsculas, números e hífens</li>
-                                <li><strong>Slogan:</strong> frase curta que aparece no chat do cliente</li>
-                                <li><strong>Texto do rodapé:</strong> informação que aparece no rodapé do chat</li>
-                                <li><strong>Prefixo do pedido:</strong> código inicial de cada número de pedido (ex: ORD, MCX). Máx. 10 caracteres</li>
-                            </ul>
-                        </div>
-                        <div class="info-box">
-                            <p class="sub-title">Visual da loja <span class="badge bg-purple-100 text-purple-700 ml-1">Essencial / PRO</span></p>
-                            <ul class="list">
-                                <li>Upload do <strong>logotipo</strong> (substituição automática da versão anterior)</li>
-                                <li>Paleta de <strong>6 cores</strong> para personalizar a identidade visual do chat e do painel (cor principal, escura, clara, secundária, clara secundária e destaque)</li>
-                                <li>Cada cor deve ser um código hexadecimal válido (#RRGGBB)</li>
-                                <li>Plano Grátis não pode personalizar cores e logo</li>
-                            </ul>
-                        </div>
-                    </div>
-                    <div class="info-box">
-                        <p class="sub-title">Destaques do chat <span class="badge bg-purple-100 text-purple-700 ml-1">Essencial / PRO</span></p>
-                        <p class="text-sm text-zinc-600 mb-2">Adicione até <strong>6 destaques</strong> que aparecem na tela inicial do chat do cliente (antes de começar o pedido). Cada destaque tem:</p>
-                        <ul class="list">
-                            <li><strong>Ícone:</strong> emoji ou símbolo (máx. 10 caracteres)</li>
-                            <li><strong>Título:</strong> texto principal (máx. 60 caracteres)</li>
-                            <li><strong>Descrição:</strong> texto de apoio (máx. 120 caracteres)</li>
-                        </ul>
-                        <p class="text-sm text-zinc-500 mt-2">Exemplo: "🚀 Entrega rápida — Pedidos entregues em até 40 minutos!"</p>
-                    </div>
-                    <div class="info-box">
-                        <p class="sub-title">Absorção de taxas de pagamento</p>
-                        <p class="text-sm text-zinc-600 mb-1">Defina quem paga as taxas dos meios de pagamento:</p>
-                        <ul class="list">
-                            <li><strong>Taxa PIX (R$ 0,50):</strong> se a empresa absorver, o cliente não paga — o custo fica com a empresa</li>
-                            <li><strong>Taxa cartão (1% a 5,33%, conforme a bandeira):</strong> se a empresa absorver, o cliente paga o valor do pedido sem acréscimo</li>
-                            <li>Se não absorver, o acréscimo correspondente é somado ao total antes de confirmar o pagamento</li>
-                        </ul>
-                    </div>
-                </div>
-
-                    <div class="doc-media">
-                    @php $media = $docMedia('configuracoes.mov') @endphp
-                    @if($media)
-                        @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
-                        @else
-                            <img src="{{ $media['url'] }}" alt="Configurações da empresa" class="doc-img">
-                        @endif
-                    @else
-                        <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
-                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/configuracoes.mov</code></p>
-                        </div>
-                    @endif
-                    </div>
-            </div>
-        </section>
+        @include('docs.canais')
 
         {{-- WhatsApp --}}
         <section id="whatsapp" class="scroll-mt-20">
@@ -1435,6 +1100,10 @@
                     </div>
                 </div>
                 <div class="mt-5 space-y-3">
+                    <div class="info-box-amber">
+                        <p class="text-xs text-amber-700"><strong>Em liberação:</strong> a tela de WhatsApp ainda não aparece para todas as lojas e a opção de consentimento no chat está temporariamente desligada, por isso novos clientes ainda não recebem avisos. Fale com o suporte antes de contratar ou configurar a conta na Meta. O texto abaixo descreve como o recurso funciona.</p>
+                    </div>
+
                     <div class="info-box">
                         <p class="sub-title">O que é</p>
                         <p class="text-sm text-zinc-600">Cada restaurante conecta o <strong>próprio número de WhatsApp</strong>. A partir daí, o Veddi envia ao cliente mensagens pré-aprovadas pela Meta (dona do WhatsApp) sempre que o pedido muda de etapa: recebido, em preparo, saiu para entrega e assim por diante. A tela fica em Configurações &gt; WhatsApp e só o administrador da empresa consegue conectar, desconectar e ligar as notificações.</p>
@@ -1567,6 +1236,298 @@
             </div>
         </section>
 
+        {{-- Relatórios --}}
+        <section id="relatorios" class="scroll-mt-20">
+            <div class="section-card">
+                <div class="section-head">
+                    <div class="p-2.5 rounded-xl bg-violet-100 shrink-0">
+                        <svg class="size-6 text-violet-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h2 class="text-xl font-bold text-zinc-900">Relatórios</h2>
+                        <div class="flex gap-2 mt-1">
+                            <span class="badge bg-purple-100 text-purple-700">company_admin</span>
+                            <span class="badge bg-indigo-100 text-indigo-700">branch_manager</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-5 space-y-3">
+                    <div class="grid sm:grid-cols-2 gap-3">
+                        <div class="info-box">
+                            <p class="sub-title">Filtros disponíveis <span class="font-mono text-purple-700 text-xs font-normal">/admin/orders/report</span></p>
+                            <ul class="list">
+                                <li>Período de datas (início e fim) — padrão: mês atual</li>
+                                <li>Filial específica ou todas as filiais</li>
+                                <li>Status dos pedidos</li>
+                                <li>Forma de pagamento (PIX, cartão, dinheiro)</li>
+                                <li>Tipo de pedido (entrega ou retirada)</li>
+                            </ul>
+                        </div>
+                        <div class="info-box">
+                            <p class="sub-title">Métricas calculadas</p>
+                            <ul class="list">
+                                <li>Total de pedidos no período</li>
+                                <li>Receita total (excluindo cancelados e reembolsados)</li>
+                                <li>Ticket médio por pedido</li>
+                                <li>Forma de pagamento mais utilizada pelos clientes</li>
+                                <li>Número de filiais com pedidos no período</li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="info-box">
+                        <p class="sub-title">Exportação</p>
+                        <ul class="list">
+                            <li><strong>CSV:</strong> exporta os dados filtrados em formato planilha. Inclui número do pedido, cliente, filial, data, método de pagamento, tipo, status e total</li>
+                            <li><strong>PDF:</strong> relatório formatado com o logo e nome da sua empresa para guardar ou compartilhar <span class="font-mono text-purple-700 text-xs">/admin/orders/report/pdf</span></li>
+                        </ul>
+                    </div>
+                    <div class="info-box">
+                        <p class="sub-title">Itens vendidos <span class="font-mono text-purple-700 text-xs font-normal">/admin/reports/sold-items</span></p>
+                        <ul class="list">
+                            <li>Somente o administrador da empresa</li>
+                            <li>Filtre por período, filial, canal e categoria para ver o que mais e o que menos vende</li>
+                            <li>Sugestões de venda chegam pelo sino do painel</li>
+                        </ul>
+                    </div>
+                </div>
+
+                    <div class="doc-media">
+                    @php $media = $docMedia('relatorios.png') @endphp
+                    @if($media)
+                        @if($media['type'] === 'video')
+                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                        @else
+                            <img src="{{ $media['url'] }}" alt="Relatório de pedidos" class="doc-img">
+                        @endif
+                    @else
+                        <div class="doc-img-placeholder">
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/relatorios.png</code></p>
+                        </div>
+                    @endif
+                    </div>
+            </div>
+        </section>
+
+        {{-- Notas Fiscais --}}
+        <section id="fiscal" class="scroll-mt-20">
+            <div class="section-card">
+                <div class="section-head">
+                    <div class="p-2.5 rounded-xl bg-red-100 shrink-0">
+                        <svg class="size-6 text-red-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h2 class="text-xl font-bold text-zinc-900">Notas Fiscais — NFC-e</h2>
+                        <p class="mt-1 text-sm text-zinc-500">Módulo Fiscal (R$ {{ number_format(\App\Services\Company\AddonModulePricing::price('fiscal'), 2, ',', '.') }}/mês) <span class="font-mono text-purple-700 text-xs">/admin/fiscal/notas</span></p>
+                    </div>
+                </div>
+                <div class="mt-5 space-y-3">
+                    <div class="info-box">
+                        <p class="sub-title">O que é</p>
+                        <p class="text-sm text-zinc-600">Emissão de Nota Fiscal de Consumidor Eletrônica (NFC-e) para os pedidos, integrada com a Focus NFe. Quem visualiza precisa da permissão <code class="text-purple-700 font-normal">fiscal.view</code>; quem emite ou cancela precisa de <code class="text-purple-700 font-normal">fiscal.issue</code>; quem configura precisa de <code class="text-purple-700 font-normal">fiscal.settings</code>.</p>
+                    </div>
+                    <div class="info-box">
+                        <p class="sub-title">Quando a nota é emitida</p>
+                        <p class="text-sm text-zinc-600">No PDV, marque <strong>Emitir e imprimir nota fiscal</strong> antes de confirmar o pagamento: a nota é emitida e impressa assim que autorizada. Logo abaixo informe o <strong>CPF/CNPJ na nota</strong> (opcional); com CNPJ, razão social e endereço da empresa são buscados automaticamente para você conferir. Os demais pedidos pagos ficam em <span class="font-mono text-purple-700 text-xs">/admin/fiscal/controle</span> (Controle de notas), onde você filtra, seleciona quantos quiser e emite em lote. A nota emitida depois sai com a data da emissão.</p>
+                    </div>
+                    <div class="info-box">
+                        <p class="sub-title">Emissão automática de NFC-e</p>
+                        <p class="text-sm text-zinc-600">Em <span class="font-mono text-purple-700 text-xs">/admin/fiscal/configuracoes</span>, ligue <strong>Emitir NFC-e automaticamente nesta filial</strong>. A partir daí, pedidos do chat e do PDV recebem a NFC-e sozinhos assim que a loja aceita o pedido e o pagamento é recebido (venda a receber ou agendada recebe quando for paga). No PDV a opção <strong>Emitir e imprimir nota fiscal</strong> já vem marcada; desmarque se aquela venda não deve ter nota. Pedidos feitos antes de ligar não são emitidos. Ficam para o Controle de notas: CNPJ (NF-e), iFood, 99Food e Keeta, brinde sem valor e qualquer pendência de cadastro. Se o pedido for cancelado, a nota é cancelada junto dentro do prazo da SEFAZ; fora do prazo, você recebe um aviso e o pedido aparece no filtro <strong>Pedido cancelado com nota ativa</strong>. Falhas aparecem num aviso único por hora. Se várias notas seguidas forem rejeitadas, a emissão automática da filial é pausada até você corrigir e clicar em <strong>Já corrigi, retomar</strong>.</p>
+                    </div>
+                    <div class="grid sm:grid-cols-2 gap-3">
+                        <div class="info-box">
+                            <p class="sub-title">Status da nota</p>
+                            <ul class="list">
+                                <li><strong>Emitida:</strong> nota gerada e autorizada, com chave de acesso disponível</li>
+                                <li><strong>Pendente:</strong> aguardando retorno da Focus NFe</li>
+                                <li><strong>Cancelada:</strong> emissão cancelada, com justificativa registrada</li>
+                            </ul>
+                        </div>
+                        <div class="info-box">
+                            <p class="sub-title">Busca e consulta</p>
+                            <p class="text-sm text-zinc-600">Encontre uma nota pela chave de acesso, pela referência do provedor (Focus NFe) ou pelo número do pedido. Filtre a lista por status.</p>
+                        </div>
+                    </div>
+                    <div class="info-box">
+                        <p class="sub-title">Cancelamento</p>
+                        <p class="text-sm text-zinc-600">Só é possível cancelar notas ainda ativas. É obrigatório informar uma justificativa com no mínimo 15 caracteres antes de confirmar.</p>
+                    </div>
+                    <div class="info-box">
+                        <p class="sub-title">Dados fiscais <span class="font-mono text-purple-700 text-xs font-normal">/admin/fiscal/configuracoes</span></p>
+                        <ul class="list">
+                            <li>Preenchidos <strong>por filial</strong>: razão social, CNPJ, endereço, e-mail e telefone</li>
+                            <li>Inscrição Estadual (e Municipal, se houver) e regime tributário (CRT)</li>
+                            <li>Certificado digital A1 (.pfx ou .p12, até 2 MB) e a senha dele</li>
+                            <li>CSC de produção e ID do token CSC, obtidos na SEFAZ do seu estado</li>
+                            <li>Ambiente (homologação para testes, produção para valer), série da NFC-e e da NF-e</li>
+                        </ul>
+                    </div>
+                    <div class="info-box">
+                        <p class="sub-title">Dados fiscais dos produtos</p>
+                        <p class="text-sm text-zinc-600">No cadastro do produto informe NCM, CFOP, situação do ICMS, origem, unidade e, quando exigido, CEST, PIS e COFINS. Há um cadastro geral e exceções por filial. Para preencher muitos produtos de uma vez, use <strong>Fiscal › Tributação em lote</strong>. Confirme os códigos com o seu contador.</p>
+                    </div>
+                </div>
+
+                    <div class="doc-media">
+                    @php $media = $docMedia('fiscal.png') @endphp
+                    @if($media)
+                        @if($media['type'] === 'video')
+                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                        @else
+                            <img src="{{ $media['url'] }}" alt="Notas fiscais — NFC-e" class="doc-img">
+                        @endif
+                    @else
+                        <div class="doc-img-placeholder">
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/fiscal.png</code></p>
+                        </div>
+                    @endif
+                    </div>
+            </div>
+        </section>
+
+        {{-- Carteira --}}
+        <section id="carteira" class="scroll-mt-20">
+            <div class="section-card">
+                <div class="section-head">
+                    <div class="p-2.5 rounded-xl bg-emerald-100 shrink-0">
+                        <svg class="size-6 text-emerald-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a2.25 2.25 0 0 0-2.25-2.25H15a3 3 0 1 1-6 0H5.25A2.25 2.25 0 0 0 3 12m18 0v6a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 18v-6m18 0V9M3 12V9m18 0a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 9m18 0V6a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 6v3"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h2 class="text-xl font-bold text-zinc-900">Carteira e Financeiro</h2>
+                        <div class="flex gap-2 mt-1">
+                            <span class="badge bg-purple-100 text-purple-700">company_admin</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-5 space-y-3">
+                    <div class="info-box">
+                        <p class="sub-title">Histórico de movimentações <span class="font-mono text-purple-700 text-xs font-normal">/admin/wallet</span></p>
+                        <ul class="list">
+                            <li>Lista os lançamentos da carteira: créditos de pedidos, saques e estornos</li>
+                            <li>Cada crédito mostra as taxas descontadas (gateway e plataforma) e o valor líquido que você recebe</li>
+                            <li>Em um estorno, a devolução das taxas aparece como entrada (+), já que volta para você</li>
+                            <li>A lista é paginada e atualizada em tempo real quando um novo lançamento ocorre</li>
+                        </ul>
+                    </div>
+                    <div class="info-box">
+                        <p class="sub-title">Saldo e saque</p>
+                        <ul class="list">
+                            <li>O botão <strong>"Ver Saldo"</strong> redireciona para o painel da Vindi (abre em nova aba)</li>
+                            <li>Consulta de saldo disponível, valor em carência e solicitação de saque agora são feitos diretamente no painel da Vindi, fora do admin</li>
+                        </ul>
+                    </div>
+                    <div class="info-box-blue">
+                        <p class="text-xs text-blue-800"><strong>Como o dinheiro chega à carteira:</strong> Após a confirmação do pagamento, o valor líquido é creditado automaticamente. No PIX, primeiro é descontada a taxa do gateway (0,99% — repasse Vindi + margem da plataforma) e, sobre o que resta (sem contar a taxa de entrega, que fica inteira com a empresa), é aplicada a taxa da plataforma do seu plano. No cartão, a taxa da bandeira (1% a 5,33%, conforme o cartão usado) é descontada da mesma forma. O valor fica em carência até o prazo de liberação (PIX D+1, cartão e boleto D+2) e depois pode ser sacado pelo painel da Vindi.</p>
+                    </div>
+                </div>
+
+                    <div class="doc-media">
+                    @php $media = $docMedia('carteira.png') @endphp
+                    @if($media)
+                        @if($media['type'] === 'video')
+                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                        @else
+                            <img src="{{ $media['url'] }}" alt="Carteira financeira" class="doc-img">
+                        @endif
+                    @else
+                        <div class="doc-img-placeholder">
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/carteira.png</code></p>
+                        </div>
+                    @endif
+                    </div>
+            </div>
+        </section>
+
+        {{-- Faturamento --}}
+        <section id="faturamento" class="scroll-mt-20">
+            <div class="section-card">
+                <div class="section-head">
+                    <div class="p-2.5 rounded-xl bg-amber-100 shrink-0">
+                        <svg class="size-6 text-amber-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 14.25l6-6m4.5-3.493V21.75l-3.75-1.5-3.75 1.5-3.75-1.5-3.75 1.5V4.757c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0 1 11.186 0c1.1.128 1.907 1.077 1.907 2.185Z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h2 class="text-xl font-bold text-zinc-900">Faturamento e Plano</h2>
+                        <div class="flex gap-2 mt-1">
+                            <span class="badge bg-purple-100 text-purple-700">company_admin</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-5 space-y-3">
+                    <div class="grid sm:grid-cols-2 gap-3">
+                        <div class="info-box">
+                            <p class="sub-title">Seu plano atual <span class="font-mono text-purple-700 text-xs font-normal">/admin/billing</span></p>
+                            <ul class="list">
+                                <li>Veja o plano atual, status da conta e próxima data de vencimento</li>
+                                <li>Histórico de cobranças realizadas pelo Veddi</li>
+                                <li>Esta área fica acessível mesmo que sua conta esteja temporariamente bloqueada</li>
+                            </ul>
+                        </div>
+                        <div class="info-box">
+                            <p class="sub-title">Status da conta</p>
+                            <ul class="list">
+                                <li><strong>Ativo:</strong> tudo funcionando normalmente</li>
+                                <li><strong>Pagamento pendente:</strong> aguardando o pagamento da taxa de ativação</li>
+                                <li><strong>Em atraso:</strong> mensalidade não paga — funcionalidades podem ser limitadas</li>
+                                <li><strong>Bloqueado:</strong> conta suspensa por inadimplência</li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="info-box">
+                        <p class="sub-title">Módulos adicionais</p>
+                        <ul class="list">
+                            @foreach (\App\Services\Company\AddonModulePricing::MODULES as $module => $definition)
+                                <li><strong>{{ $definition['label'] }}:</strong> {{ $money(\App\Services\Company\AddonModulePricing::price($module)) }}/mês</li>
+                            @endforeach
+                            <li>São cobrados na mesma fatura da assinatura</li>
+                        </ul>
+                    </div>
+                    <div class="info-box">
+                        <p class="sub-title">Mudar de plano</p>
+                        <ul class="list">
+                            <li><strong>Upgrade (Grátis → pago):</strong> cobra a taxa de ativação + primeiro mês pelo cartão. A assinatura recorrente começa no mês seguinte</li>
+                            <li><strong>Troca entre planos pagos:</strong> cria a assinatura do novo plano, cobra o 1º mês dele na hora pelo cartão e cancela a anterior. Sem nova taxa de ativação</li>
+                            <li><strong>Downgrade para Grátis:</strong> cancela a assinatura recorrente. A conta permanece ativa</li>
+                        </ul>
+                    </div>
+                    <div class="info-box">
+                        <p class="sub-title">Pagamento pelo cartão de crédito</p>
+                        <ul class="list">
+                            <li>Informe número do cartão, validade, CVV, nome do titular e CPF/CNPJ</li>
+                            <li>O pagamento é processado de forma segura via Asaas (checkout transparente)</li>
+                            <li>É necessário aceitar os termos de uso antes de confirmar</li>
+                            <li>Um feedback de sucesso ou erro é exibido imediatamente após o processamento</li>
+                        </ul>
+                    </div>
+                </div>
+
+                    <div class="doc-media">
+                    @php $media = $docMedia('assinatura.png') @endphp
+                    @if($media)
+                        @if($media['type'] === 'video')
+                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                        @else
+                            <img src="{{ $media['url'] }}" alt="Faturamento e plano" class="doc-img">
+                        @endif
+                    @else
+                        <div class="doc-img-placeholder">
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/assinatura.png</code></p>
+                        </div>
+                    @endif
+                    </div>
+            </div>
+        </section>
+
         {{-- Pagamentos e Integrações --}}
         <section id="pagamentos" class="scroll-mt-20">
             <div class="section-card">
@@ -1599,7 +1560,7 @@
                                 <li>Gera o QR Code e código copia e cola do PIX para cada pedido</li>
                                 <li>Processa o pagamento por cartão de crédito do cliente no checkout do chat</li>
                                 <li>Gerencia o split, a carteira, o saldo e as transações de cada empresa</li>
-                                <li>Processa as solicitações de saque da carteira (PIX e TED)</li>
+                                <li>Saldo e saque são consultados e pedidos no portal da Vindi</li>
                                 <li>Confirma o pagamento em tempo real via webhook — o pedido é atualizado automaticamente</li>
                                 <li>O PIX de cada pedido expira em 30 minutos</li>
                             </ul>
@@ -1662,9 +1623,84 @@
             </div>
         </section>
 
+        {{-- Usuários e Papéis --}}
+        <section id="usuarios" class="scroll-mt-20">
+            <div class="section-card">
+                <div class="section-head">
+                    <div class="p-2.5 rounded-xl bg-rose-100 shrink-0">
+                        <svg class="size-6 text-rose-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h2 class="text-xl font-bold text-zinc-900">Usuários e Papéis</h2>
+                        <div class="flex gap-2 mt-1">
+                            <span class="badge bg-purple-100 text-purple-700">company_admin</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-5 space-y-3">
+                    <div class="grid sm:grid-cols-2 gap-3">
+                        <div class="info-box">
+                            <p class="sub-title">Tipos de acesso padrão</p>
+                            <ul class="list">
+                                <li><strong>Administrador:</strong> acesso completo, inclusive financeiro, configurações e equipe</li>
+                                <li><strong>Gerente de filial:</strong> pedidos, relatório, cardápio e estoque da filial; consulta a filial e as notas</li>
+                                <li><strong>Caixa:</strong> PDV, pedidos e pausa de produtos; entra direto no PDV</li>
+                                <li><strong>Cozinha:</strong> fila de pedidos (preparando, pronto, saiu para entrega), venda direta e pausa de produtos</li>
+                                <li><strong>Bar:</strong> fila de pedidos (preparando, pronto) e pausa de produtos</li>
+                                <li><strong>Entrega:</strong> só as entregas (a caminho e entregue)</li>
+                                <li><strong>Garçom:</strong> só mesas e comandas (módulo Garçom)</li>
+                            </ul>
+                        </div>
+                        <div class="info-box">
+                            <p class="sub-title">Gerenciar usuários <span class="font-mono text-purple-700 text-xs font-normal">/admin/users</span></p>
+                            <ul class="list">
+                                <li>Crie um usuário informando nome, e-mail, senha (mínimo 8 caracteres), tipo e, quando for o caso, a filial</li>
+                                <li>Vincule um usuário que já existe na plataforma informando o e-mail dele</li>
+                                <li>Altere o papel de qualquer usuário da equipe</li>
+                                <li>Para gerentes de unidade, defina a qual filial ele pertence</li>
+                                <li>Atenção ao excluir: a conta sai da plataforma, inclusive de outras empresas vinculadas</li>
+                                <li>Ajuste permissões individuais de cada usuário em <span class="font-mono text-purple-700 text-xs">/admin/users/{id}/permissions</span></li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="info-box">
+                        <p class="sub-title">Papéis personalizados <span class="font-mono text-purple-700 text-xs font-normal">/admin/roles</span></p>
+                        <ul class="list">
+                            <li>Crie papéis customizados com conjuntos de permissões específicos para sua operação</li>
+                            <li>Selecione permissões individuais por grupo (pedidos, cardápio, estoque, financeiro, etc.)</li>
+                            <li>Atribua um papel personalizado a qualquer usuário informando o e-mail</li>
+                            <li>Ao editar as permissões de um papel, todos os usuários com aquele papel são atualizados automaticamente</li>
+                            <li>Tipos do sistema não podem ser editados ou excluídos</li>
+                            <li>Usuários, Tipos de Usuário, Empresa, Assinatura e Carteira são exclusivos do administrador</li>
+                        </ul>
+                    </div>
+                </div>
+
+                    <div class="doc-media">
+                    @php $media = $docMedia('usuarios.png') @endphp
+                    @if($media)
+                        @if($media['type'] === 'video')
+                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                        @else
+                            <img src="{{ $media['url'] }}" alt="Usuários e papéis" class="doc-img">
+                        @endif
+                    @else
+                        <div class="doc-img-placeholder">
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/usuarios.png</code></p>
+                        </div>
+                    @endif
+                    </div>
+            </div>
+        </section>
+
+        @include('docs.problemas')
+
         {{-- Footer --}}
         <footer class="pt-4 pb-8 text-center text-xs text-zinc-400">
-            Veddi &mdash; Documentação interna &bull; <a href="/" class="hover:text-purple-600 transition-colors">Voltar ao início</a>
+            Veddi &mdash; Documentação &bull; <a href="/" class="hover:text-purple-600 transition-colors">Voltar ao início</a>
         </footer>
 
     </main>
@@ -1685,5 +1721,30 @@
     }, { rootMargin: '-20% 0px -70% 0px' });
 
     sections.forEach(section => observer.observe(section));
+
+    // Busca: mostra só as seções que contêm o termo, ignorando acentos.
+    const fold = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const index = Array.from(sections, (section) => [section, fold(section.textContent)]);
+
+    document.getElementById('docs-search').addEventListener('input', (event) => {
+        const term = fold(event.target.value.trim());
+        let visible = 0;
+
+        index.forEach(([section, text]) => {
+            const match = text.includes(term);
+            section.classList.toggle('hidden', !match);
+            visible += match ? 1 : 0;
+        });
+
+        document.getElementById('docs-search-empty').classList.toggle('hidden', visible > 0);
+    });
+
+    // Link do menu sempre abre a seção, mesmo escondida pela busca.
+    navLinks.forEach(link => link.addEventListener('click', () => {
+        const search = document.getElementById('docs-search');
+        search.value = '';
+        search.dispatchEvent(new Event('input'));
+        document.getElementById('mobile-nav').classList.add('hidden');
+    }));
 </script>
 </x-layouts::docs>
