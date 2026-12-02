@@ -366,3 +366,17 @@ test('os opcionais ficam juntos em um único item do guia', function () {
         ->call('skip')
         ->assertRedirect(route('admin.setup', ['passo' => 'opcionais', 'filial' => $branch->id]));
 });
+
+test('sem pagamento online o chat abre sem o e-mail da Vindi; com online ele continua exigindo', function () {
+    $company = sgCompany(['status' => 'ACTIVE']);
+    $branch = sgComplete($company);
+    $company->update(['email' => null]);
+
+    expect($company->fresh()->lacksPayoutEmail())->toBeFalse();
+    $this->get(route('chat.company', $company->slug))->assertOk()->assertDontSee('Atendimento indisponível');
+
+    $branch->update(['payment_methods' => ['chat' => ['delivery' => ['cash', 'pix_online'], 'pickup' => ['cash']]]]);
+
+    expect($company->fresh()->lacksPayoutEmail())->toBeTrue();
+    $this->get(route('chat.company', $company->slug))->assertOk()->assertSee('Atendimento indisponível');
+});

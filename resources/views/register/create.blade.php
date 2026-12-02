@@ -21,7 +21,7 @@
 <div class="flex min-h-screen">
 
     {{-- ───── LEFT PANEL (branding) ───── --}}
-    <div class="hidden lg:flex lg:w-[48%] xl:w-[44%] flex-col relative overflow-hidden"
+    <div class="hidden lg:flex lg:w-[48%] xl:w-[44%] lg:sticky lg:top-0 lg:h-screen flex-col relative overflow-hidden"
          style="background: linear-gradient(145deg, #3d0066 0%, #5c0079 35%, #7A00A3 70%, #9b00cc 100%);">
 
         {{-- Decorative blobs --}}

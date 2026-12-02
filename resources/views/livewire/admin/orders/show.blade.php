@@ -971,7 +971,8 @@
                                     <div class="flex items-center justify-between gap-2 mb-1">
                                         <span class="text-sm font-medium text-neutral-800 dark:text-neutral-100">
                                             @if ($history->from_status)
-                                                {{ \App\Models\Order::statusLabel($history->from_status) }} →
+                                                {{-- Pagar ao receber nunca "aguardou pagamento" para a loja: aguardava o aceite. --}}
+                                                {{ $order->payment_on_delivery && $history->from_status === 'awaiting_payment' ? 'Aguardando aceite' : \App\Models\Order::statusLabel($history->from_status) }} →
                                             @endif
                                             {{ \App\Models\Order::statusLabel($history->to_status) }}
                                         </span>
@@ -1129,7 +1130,7 @@
                         @if ($order->channel === 'totem')
                             <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Senha <strong>{{ str_pad((string) $order->pickup_code, 3, '0', STR_PAD_LEFT) }}</strong> · {{ 'R$ '.number_format((float) $order->total, 2, ',', '.') }}. Como você recebeu?</p>
                         @else
-                            <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Confirmar que o pagamento foi recebido na entrega?</p>
+                            <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Confirmar que o pagamento foi recebido {{ $order->order_type === 'pickup' ? 'na retirada' : 'na entrega' }}?</p>
                         @endif
                     </div>
                 </div>

@@ -113,8 +113,6 @@
                 <p class="text-sm text-neutral-600 dark:text-neutral-400">{{ $intros[$step] }}</p>
             </div>
 
-            <x-admin.flash-status />
-
             @if ($branchStep && $branches->count() > 1)
                 <div class="flex flex-wrap items-center gap-2 text-sm">
                     <span class="text-neutral-500">Filial:</span>
@@ -133,8 +131,8 @@
                     <span class="font-semibold">Passo concluído.</span>
                     @if ($insideHub)
                         <flux:button size="sm" icon="arrow-left" :href="$this->stepUrl('opcionais')">Voltar aos opcionais</flux:button>
-                    @elseif ($nextStep)
-                        <flux:button size="sm" variant="primary" icon-trailing="arrow-right" :href="$this->stepUrl($nextStep)">Próximo: {{ $flow[$nextStep]['title'] }}</flux:button>
+                    @elseif ($forwardStep)
+                        <flux:button size="sm" variant="primary" icon-trailing="arrow-right" :href="$this->stepUrl($forwardStep)">Próximo: {{ $flow[$forwardStep]['title'] }}</flux:button>
                     @endif
                 </div>
             @else
@@ -149,19 +147,22 @@
                 </div>
             @endif
 
+            {{-- Abaixo do "Passo concluído": este some sozinho e não pode mover o botão "Próximo". --}}
+            <x-admin.flash-status />
+
             {{-- Uma explicação só sobre a Vindi, com a saída para quem não vai receber online. --}}
             @if ($step === 'empresa' && blank($company->email))
                 <div class="space-y-2 rounded-lg border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-neutral-300">
                     <p><strong>Vai receber Pix ou cartão pelo chat?</strong> Quem processa e repassa o dinheiro é a Vindi.
-                        <a href="https://pagamentos.vindi.com.br/criar-conta-v2/" target="_blank" rel="noopener noreferrer" class="font-semibold text-purple-600 underline">Crie sua conta na Vindi</a>
+                        <a href="https://pagamentos.vindi.com.br/criar-conta-v2/" target="_blank" rel="noopener noreferrer" class="font-semibold text-purple-600 underline dark:text-purple-300">Crie sua conta na Vindi</a>
                         e informe em "E-mail da empresa" exatamente o mesmo e-mail: e-mail errado retém o repasse.</p>
                     <p><strong>Só vai receber na entrega ou na retirada?</strong> Deixe o e-mail em branco e
-                        <a href="{{ $this->stepUrl('pagamentos') }}" class="font-semibold text-purple-600 underline">desligue o Pix online e o cartão online em Formas de pagamento</a>.</p>
+                        <a href="{{ $this->stepUrl('pagamentos') }}" class="font-semibold text-purple-600 underline dark:text-purple-300">desligue o Pix online e o cartão online em Formas de pagamento</a>.</p>
                 </div>
-            @elseif ($step === 'pagamentos' && blank($company->email))
+            @elseif ($step === 'pagamentos' && $company->lacksPayoutEmail())
                 <p class="text-sm text-neutral-600 dark:text-neutral-400">
                     "Pix online" e "Cartão de crédito online" exigem uma conta Vindi, informada em
-                    <a href="{{ $this->stepUrl('empresa') }}" class="font-semibold text-purple-600 underline">Dados da empresa</a>. Sem conta, desmarque as duas.
+                    <a href="{{ $this->stepUrl('empresa') }}" class="font-semibold text-purple-600 underline dark:text-purple-300">Dados da empresa</a>. Sem conta, desmarque as duas.
                 </p>
             @endif
 
@@ -230,8 +231,8 @@
                     @elseif (! $current['required'] && ! $current['done'])
                         <flux:button icon-trailing="forward" wire:click="skip">{{ $step === 'modulos' ? 'Seguir sem módulos' : 'Fazer depois' }}</flux:button>
                     @endif
-                    @if ($step !== 'opcionais' && ! $insideHub && $current['done'] && $nextStep)
-                        <flux:button variant="primary" icon-trailing="arrow-right" :href="$this->stepUrl($nextStep)">Continuar</flux:button>
+                    @if ($step !== 'opcionais' && ! $insideHub && $current['done'] && $forwardStep)
+                        <flux:button variant="primary" icon-trailing="arrow-right" :href="$this->stepUrl($forwardStep)">Continuar</flux:button>
                     @elseif ($step !== 'opcionais' && ! $insideHub && $ready)
                         <flux:button :href="route('admin.dashboard')">Ir para o painel</flux:button>
                     @elseif (! $insideHub && $current['required'] && ! $current['done'] && $nextStep)

@@ -115,6 +115,9 @@ class Wizard extends Component
             'position' => $position + 1,
             'previousStep' => $keys[$position - 1] ?? null,
             'nextStep' => $keys[$position + 1] ?? null,
+            // Quem pulou a ordem volta para o primeiro obrigatório em aberto, não para o vizinho já feito.
+            'forwardStep' => $required->first(fn (array $step) => ! $step['done'] && $step['key'] !== $navKey)['key']
+                ?? $keys[$position + 1] ?? null,
             'requiredDone' => $required->where('done', true)->count(),
             'requiredTotal' => $required->count(),
             'ready' => $progress->isReady($steps),

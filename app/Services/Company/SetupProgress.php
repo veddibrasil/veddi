@@ -31,8 +31,6 @@ use Illuminate\Support\Facades\Cache;
  */
 class SetupProgress
 {
-    private const ONLINE_METHODS = ['pix_online', 'card_online'];
-
     private const ACCEPTED_STATUSES = ['preparing', 'ready', 'out_for_delivery', 'delivered'];
 
     /** @return Collection<int, Branch> */
@@ -63,7 +61,7 @@ class SetupProgress
         $noBranch = ['Cadastrar uma filial'];
 
         $steps = [
-            'empresa' => ['Dados da empresa', true, $this->companyMissing($company, $branch)],
+            'empresa' => ['Dados da empresa', true, $this->companyMissing($company)],
             'filial' => ['Filial, endereço e horários', true, $branch ? $this->branchMissing($branch) : $noBranch],
             'entrega' => ['Entrega', true, $branch ? $this->deliveryMissing($branch) : $noBranch],
             'pagamentos' => ['Formas de pagamento', true, match (true) {
@@ -161,17 +159,13 @@ class SetupProgress
     }
 
     /** @return array<int, string> */
-    private function companyMissing(Company $company, ?Branch $branch): array
+    private function companyMissing(Company $company): array
     {
-        $online = ! $branch || array_intersect(self::ONLINE_METHODS, [
-            ...$branch->paymentMethodsFor('chat', 'delivery'),
-            ...$branch->paymentMethodsFor('chat', 'pickup'),
-        ]) !== [];
-
         return array_values(array_filter([
             blank($company->name) ? 'Nome da empresa' : null,
             blank($company->order_prefix) ? 'Prefixo dos pedidos' : null,
-            $online && blank($company->email) ? 'E-mail da conta Vindi (necessário para receber pagamentos online)' : null,
+            // Mesma regra que tira o chat do ar (Company::lacksPayoutEmail).
+            $company->lacksPayoutEmail() ? 'E-mail da conta Vindi (necessário para receber pagamentos online)' : null,
         ]));
     }
 

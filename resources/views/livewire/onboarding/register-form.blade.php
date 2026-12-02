@@ -103,6 +103,7 @@
         <form wire:submit="nextStep" class="flex flex-col gap-5" novalidate>
             <flux:input
                 wire:model="branchName"
+                x-init="$nextTick(() => $el.focus())"
                 label="Nome da filial principal"
                 placeholder="Ex: Loja Centro"
                 required
@@ -156,6 +157,7 @@
         <form wire:submit="nextStep" class="flex flex-col gap-5" novalidate>
             <flux:input
                 wire:model="userName"
+                x-init="$nextTick(() => $el.focus())"
                 label="Seu nome completo"
                 placeholder="João Silva"
                 required
@@ -489,6 +491,7 @@
                     </button>
                 </span>
             </label>
+            <p x-show="! termsAccepted" class="-mt-4 pl-7 text-xs text-zinc-500">Marque o aceite para liberar o botão de criar conta.</p>
             @error('termsAccepted') <p class="text-xs text-red-600" role="alert">{{ $message }}</p> @enderror
             @endif
 
@@ -525,7 +528,7 @@
                     wire:loading.attr="disabled"
                     wire:loading.class="opacity-75 cursor-not-allowed"
                     :disabled="{{ $plan !== 'free' ? 'true' : 'false' }} && !termsAccepted"
-                    :class="{{ $plan !== 'free' ? 'true' : 'false' }} && !termsAccepted ? 'opacity-50 cursor-not-allowed' : ''"
+                    :class="{ 'opacity-50 cursor-not-allowed': {{ $plan !== 'free' ? 'true' : 'false' }} && !termsAccepted }"
                     class="flex-1 flex items-center justify-center gap-2 rounded-xl px-6 py-2.5 text-sm font-bold text-white shadow-sm transition-all duration-200 disabled:opacity-75"
                     style="background: linear-gradient(135deg, #5c0079, #7A00A3);"
                 >

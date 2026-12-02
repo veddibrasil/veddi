@@ -156,6 +156,23 @@ class Company extends Model
         return $this->hasMany(Branch::class);
     }
 
+    /** Alguma filial ativa oferece Pix ou cartão online no chat. Sem filial, assume que sim. */
+    public function offersOnlinePayment(): bool
+    {
+        $branches = Branch::withoutGlobalScopes()->where('company_id', $this->id)->where('active', true)->get();
+
+        return $branches->isEmpty() || $branches->contains(fn (Branch $branch) => array_intersect(['pix_online', 'card_online'], [
+            ...$branch->paymentMethodsFor('chat', 'delivery'),
+            ...$branch->paymentMethodsFor('chat', 'pickup'),
+        ]) !== []);
+    }
+
+    /** Pagamento online sem e-mail da conta Vindi não tem para onde repassar. */
+    public function lacksPayoutEmail(): bool
+    {
+        return blank($this->email) && $this->offersOnlinePayment();
+    }
+
     public function productCategories(): HasMany
     {
         return $this->hasMany(ProductCategory::class);
