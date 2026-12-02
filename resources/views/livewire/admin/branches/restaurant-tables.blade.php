@@ -20,7 +20,6 @@
                     <flux:input wire:model="newCount" type="number" min="1" max="200"
                         label="Quantidade de mesas"
                         placeholder="Ex: 30" />
-                    @error('newCount') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 <flux:button wire:click="generate" variant="primary">Gerar mesas 1..N</flux:button>
             </div>

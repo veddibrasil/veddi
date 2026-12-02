@@ -118,6 +118,6 @@ class Dashboard extends Component
             'todayOrders', 'todayRevenue', 'pendingOrders', 'totalOrders', 'isCaixa',
             'canViewOrders', 'canViewBranches', 'canViewProducts', 'canSettings',
             'monthlyOrderCount', 'monthlyOrderLimit'
-        ) + ['currentCompany' => $company])->layout('layouts.app', ['title' => 'Dashboard Admin']);
+        ) + ['currentCompany' => $company])->layout('layouts.app', ['title' => 'Dashboard']);
     }
 }

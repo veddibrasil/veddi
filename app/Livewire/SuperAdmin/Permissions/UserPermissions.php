@@ -9,9 +9,11 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\UserPermission;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Title;
 use Livewire\Component;
 
 #[Layout('layouts.app')]
+#[Title('Super Admin — Permissões do usuário')]
 class UserPermissions extends Component
 {
     use RequiresSuperAdmin;

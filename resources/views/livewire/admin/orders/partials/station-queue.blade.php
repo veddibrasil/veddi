@@ -27,7 +27,7 @@
         <h1 class="text-xl font-bold text-neutral-800 dark:text-neutral-100">{{ $stationEmoji }} Minha fila · {{ $stationLabel }}</h1>
     </div>
 
-    <flux:input wire:model.live.debounce.400ms="search" icon="magnifying-glass" clearable placeholder="Buscar nº do pedido, iFood/99/Keeta, cliente ou telefone" />
+    <flux:input aria-label="Buscar pedido" wire:model.live.debounce.400ms="search" icon="magnifying-glass" clearable placeholder="Buscar nº do pedido, iFood/99/Keeta, cliente ou telefone" />
 
     @unless ($searching)
         <div class="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label="Filtrar pedidos">

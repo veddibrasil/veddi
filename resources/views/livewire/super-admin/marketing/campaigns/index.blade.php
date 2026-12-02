@@ -37,7 +37,7 @@
 
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-1 flex-wrap gap-3">
-            <flux:input wire:model.live.debounce.300ms="search" placeholder="Buscar por nome ou assunto..." class="max-w-sm" icon="magnifying-glass" />
+            <flux:input aria-label="Buscar campanha" wire:model.live.debounce.300ms="search" placeholder="Buscar por nome ou assunto..." class="max-w-sm" icon="magnifying-glass" />
             <flux:select wire:model.live="status" class="max-w-52" aria-label="Filtrar por status">
                 <flux:select.option value="">Todos os status</flux:select.option>
                 @foreach($statuses as $value => $label)
@@ -49,7 +49,7 @@
     </div>
 
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
-        <table class="w-full text-sm">
+        <table class="table-stack w-full text-sm">
             <thead class="bg-neutral-50 text-neutral-500 text-xs uppercase tracking-wide dark:bg-zinc-700/50 dark:text-neutral-400">
                 <tr>
                     <th class="px-4 py-3 text-left">Campanha</th>
@@ -65,19 +65,19 @@
             <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                 @forelse($campaigns as $campaign)
                     <tr wire:key="campaign-{{ $campaign->id }}" class="hover:bg-neutral-50 transition dark:hover:bg-zinc-700/50">
-                        <td class="px-4 py-3">
+                        <td data-label="Campanha" class="px-4 py-3">
                             <a href="{{ $campaign->status->isEditable() ? route('superadmin.marketing.campaigns.edit', $campaign) : route('superadmin.marketing.campaigns.show', $campaign) }}" wire:navigate class="font-medium text-neutral-800 hover:text-amber-600 dark:text-neutral-100 dark:hover:text-amber-400">
                                 {{ $campaign->name }}
                             </a>
                             <p class="text-xs text-neutral-400 dark:text-neutral-500 truncate max-w-xs">{{ $campaign->subject ?: 'Sem assunto' }}</p>
                         </td>
-                        <td class="px-4 py-3 text-center">
+                        <td data-label="Status" class="px-4 py-3 text-center">
                             <flux:badge size="sm" :color="$campaign->status->color()">{{ $campaign->status->label() }}</flux:badge>
                         </td>
-                        <td class="px-4 py-3 text-neutral-600 dark:text-neutral-300 max-w-56">
+                        <td data-label="Público" class="px-4 py-3 text-neutral-600 dark:text-neutral-300 max-w-56">
                             <span class="line-clamp-2 text-xs">{{ $campaign->segment?->name ?? implode(' · ', $campaign->audienceFilter()->describe()) }}</span>
                         </td>
-                        <td class="px-4 py-3 text-xs text-neutral-600 dark:text-neutral-300 whitespace-nowrap">
+                        <td data-label="Quando" class="px-4 py-3 text-xs text-neutral-600 dark:text-neutral-300 whitespace-nowrap">
                             @if($campaign->finished_at)
                                 {{ $campaign->finished_at->timezone('America/Sao_Paulo')->format('d/m/Y H:i') }}
                             @elseif($campaign->scheduled_at && $campaign->status === \App\Enums\EmailCampaignStatus::Scheduled)
@@ -88,11 +88,11 @@
                                 —
                             @endif
                         </td>
-                        <td class="px-4 py-3 text-right tabular-nums text-neutral-700 dark:text-neutral-200">
+                        <td data-label="Enviados" class="px-4 py-3 text-right tabular-nums text-neutral-700 dark:text-neutral-200">
                             {{ number_format($campaign->sent_count, 0, ',', '.') }}@if($campaign->recipients_count)<span class="text-neutral-400">/{{ number_format($campaign->recipients_count, 0, ',', '.') }}</span>@endif
                         </td>
-                        <td class="px-4 py-3 text-right tabular-nums text-neutral-700 dark:text-neutral-200">{{ $campaign->sent_count ? number_format($campaign->rate('opened_count'), 1, ',', '.').'%' : '—' }}</td>
-                        <td class="px-4 py-3 text-right tabular-nums text-neutral-700 dark:text-neutral-200">{{ $campaign->sent_count ? number_format($campaign->rate('clicked_count'), 1, ',', '.').'%' : '—' }}</td>
+                        <td data-label="Abertura" class="px-4 py-3 text-right tabular-nums text-neutral-700 dark:text-neutral-200">{{ $campaign->sent_count ? number_format($campaign->rate('opened_count'), 1, ',', '.').'%' : '—' }}</td>
+                        <td data-label="Clique" class="px-4 py-3 text-right tabular-nums text-neutral-700 dark:text-neutral-200">{{ $campaign->sent_count ? number_format($campaign->rate('clicked_count'), 1, ',', '.').'%' : '—' }}</td>
                         <td class="px-4 py-3 text-right">
                             <flux:dropdown position="bottom" align="end">
                                 <flux:button size="sm" variant="ghost" icon="ellipsis-horizontal" aria-label="Ações da campanha" />

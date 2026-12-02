@@ -16,6 +16,7 @@
         \App\Models\WhatsAppConnection::STATUS_DISCONNECTED => 'zinc',
     ];
     $qualityColors = ['GREEN' => 'green', 'YELLOW' => 'amber', 'RED' => 'red'];
+    $qualityLabels = ['GREEN' => 'Alta', 'YELLOW' => 'Média', 'RED' => 'Baixa'];
 @endphp
 
 <div class="space-y-6">
@@ -31,8 +32,8 @@
     @endif
 
     <div class="flex flex-wrap gap-3">
-        <flux:input wire:model.live.debounce.300ms="search" placeholder="Buscar empresa ou número..." class="max-w-sm" />
-        <flux:select wire:model.live="status" class="max-w-52">
+        <flux:input aria-label="Buscar empresa ou número" wire:model.live.debounce.300ms="search" placeholder="Buscar empresa ou número..." class="max-w-sm" />
+        <flux:select aria-label="Filtrar por status" wire:model.live="status" class="max-w-52">
             <flux:select.option value="">Todos os status</flux:select.option>
             @foreach($statusLabels as $value => $label)
                 <flux:select.option value="{{ $value }}">{{ $label }}</flux:select.option>
@@ -41,7 +42,7 @@
     </div>
 
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
-        <table class="w-full text-sm">
+        <table class="table-stack w-full text-sm">
             <thead class="bg-neutral-50 text-neutral-500 text-xs uppercase tracking-wide dark:bg-zinc-700/50 dark:text-neutral-400">
                 <tr>
                     <th class="px-4 py-3 text-left">Empresa</th>
@@ -57,7 +58,7 @@
             <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                 @forelse($connections as $connection)
                     <tr wire:key="connection-{{ $connection->id }}" class="hover:bg-neutral-50 transition dark:hover:bg-zinc-700/50">
-                        <td class="px-4 py-3 font-medium text-neutral-800 dark:text-neutral-100">
+                        <td data-label="Empresa" class="px-4 py-3 font-medium text-neutral-800 dark:text-neutral-100">
                             @if($connection->company)
                                 <a href="{{ route('superadmin.companies.show', $connection->company_id) }}" class="hover:text-amber-600 dark:hover:text-amber-400">
                                     {{ $connection->company->name }}
@@ -66,29 +67,29 @@
                                 <span class="text-neutral-400">Empresa #{{ $connection->company_id }}</span>
                             @endif
                         </td>
-                        <td class="px-4 py-3 text-neutral-700 dark:text-neutral-300">
+                        <td data-label="Número" class="px-4 py-3 text-neutral-700 dark:text-neutral-300">
                             <p>{{ $connection->display_phone_number ?: '—' }}</p>
                             @if($connection->verified_name)
                                 <p class="text-xs text-neutral-400 dark:text-neutral-500">{{ $connection->verified_name }}</p>
                             @endif
                         </td>
-                        <td class="px-4 py-3 text-center">
+                        <td data-label="Status" class="px-4 py-3 text-center">
                             <flux:badge size="sm" :color="$statusColors[$connection->status] ?? 'zinc'">{{ $statusLabels[$connection->status] ?? $connection->status }}</flux:badge>
                         </td>
-                        <td class="px-4 py-3 text-center">
+                        <td data-label="Qualidade" class="px-4 py-3 text-center">
                             @if($connection->quality_rating)
-                                <flux:badge size="sm" :color="$qualityColors[$connection->quality_rating] ?? 'zinc'">{{ $connection->quality_rating }}</flux:badge>
+                                <flux:badge size="sm" :color="$qualityColors[$connection->quality_rating] ?? 'zinc'">{{ $qualityLabels[$connection->quality_rating] ?? $connection->quality_rating }}</flux:badge>
                             @else
                                 <span class="text-neutral-400">—</span>
                             @endif
                         </td>
-                        <td class="px-4 py-3 text-neutral-700 dark:text-neutral-300">
+                        <td data-label="Tipo" class="px-4 py-3 text-neutral-700 dark:text-neutral-300">
                             {{ $connection->isCoexistence() ? 'Coexistência' : 'Número novo' }}
                         </td>
-                        <td class="px-4 py-3 text-center text-neutral-700 dark:text-neutral-300">
+                        <td data-label="Templates" class="px-4 py-3 text-center text-neutral-700 dark:text-neutral-300">
                             {{ $connection->approved_templates_count }}/{{ $requiredTemplates }}
                         </td>
-                        <td class="px-4 py-3 text-xs text-neutral-500 max-w-xs dark:text-neutral-400">
+                        <td data-label="Último erro" class="px-4 py-3 text-xs text-neutral-500 max-w-xs dark:text-neutral-400">
                             @if($connection->last_error)
                                 <span title="{{ $connection->last_error }}" class="line-clamp-2">{{ $connection->last_error }}</span>
                             @else

@@ -24,7 +24,6 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <flux:input wire:model="legalName" label="Razão social do emitente" :disabled="!$canManage" />
-                    @error('legalName') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <flux:input value="{{ $companyEmail ?: '—' }}" label="E-mail" disabled />
@@ -40,7 +39,6 @@
                         <flux:input wire:model="branchCnpj" label="CNPJ da filial" placeholder="Só números" :disabled="!$canManage" />
                         <p class="text-xs text-yellow-600 dark:text-yellow-400 mt-1">Campo obrigatório e ainda não cadastrado — necessário para habilitar a emissão fiscal desta filial.</p>
                     @endif
-                    @error('branchCnpj') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     @if(count($branchOptions) > 1)
@@ -56,7 +54,7 @@
 
             @if(count($branchOptions) > 1)
                 <div class="flex items-center gap-3">
-                    <flux:switch wire:model="isDefault" :disabled="!$canManage" />
+                    <flux:switch aria-label="Abrir esta filial por padrão" wire:model="isDefault" :disabled="!$canManage" />
                     <span class="text-sm text-neutral-600 dark:text-neutral-300">Abrir esta filial por padrão nas configurações. Cada filial precisa de configuração própria para emitir.</span>
                 </div>
                 @error('isDefault') <p class="text-red-500 text-xs">{{ $message }}</p> @enderror
@@ -104,7 +102,6 @@
                 </div>
                 <div>
                     <flux:input wire:model="inscricaoMunicipal" label="Inscrição Municipal" placeholder="Deixe em branco se não possuir" :disabled="!$canManage" />
-                    @error('inscricaoMunicipal') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
             </div>
 
@@ -113,11 +110,9 @@
                     <flux:input wire:model="cscNfceProducao" label="CSC de Produção" type="password"
                         placeholder="{{ $hasCscNfceProducao ? 'CSC já configurado — deixe em branco para manter' : 'Código de Segurança do Contribuinte (obtido no portal da SEFAZ)' }}"
                         :disabled="!$canManage" />
-                    @error('cscNfceProducao') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <flux:input wire:model="idTokenNfceProducao" label="ID do Token CSC" placeholder="Ex: 000001" :disabled="!$canManage" />
-                    @error('idTokenNfceProducao') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
             </div>
             <p class="text-xs text-neutral-600 dark:text-neutral-400">
@@ -130,7 +125,7 @@
             <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Emissão de NF-e e NFC-e</h2>
 
             <div class="flex items-center gap-3">
-                <flux:switch wire:model="enabled" :disabled="!$canManage" />
+                <flux:switch aria-label="Habilitar emissão fiscal para esta filial" wire:model="enabled" :disabled="!$canManage" />
                 <span class="text-sm text-neutral-600 dark:text-neutral-300">Habilitar emissão fiscal para esta filial</span>
             </div>
             @error('enabled') <p class="text-red-500 text-xs">{{ $message }}</p> @enderror
@@ -141,7 +136,6 @@
                 <option value="producao">Produção</option>
             </flux:select>
             <p class="text-xs text-neutral-500">Use homologação para validar esta filial antes de emitir notas com valor fiscal. Fora do servidor de produção, as emissões permanecem em homologação.</p>
-            @error('emissionEnvironment') <p class="text-red-500 text-xs">{{ $message }}</p> @enderror
 
             @if($focusNfeCompanyId)
                 <p class="text-xs text-green-600 dark:text-green-400">
@@ -160,23 +154,19 @@
                         <option value="2">2 - Simples Nacional — Excesso de Sublimite</option>
                         <option value="3">3 - Regime Normal</option>
                     </flux:select>
-                    @error('crt') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <flux:input wire:model="inscricaoEstadual" label="Inscrição Estadual" placeholder="Deixe em branco se isento" :disabled="!$canManage" />
-                    @error('inscricaoEstadual') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <flux:input wire:model="nfeSerie" label="Série NF-e" type="number" min="1" max="999" :disabled="!$canManage" />
-                    @error('nfeSerie') <p class="text-red-500 text-xs">{{ $message }}</p> @enderror
                     <p class="text-xs text-neutral-500">CPF pode receber NFC-e ou NF-e, conforme a operação e a escolha do comprador. CNPJ recebe NF-e, salvo quando a opção abaixo permitir NFC-e.</p>
                 </div>
                 <div>
                     <flux:input wire:model="nfceSerie" label="Série NFC-e" type="number" min="1" :disabled="!$canManage" />
-                    @error('nfceSerie') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
             </div>
 
@@ -217,7 +207,6 @@
                 <flux:input wire:model="providerToken" label="Token manual (avançado)" type="password"
                     placeholder="{{ $hasProviderToken ? 'Token já configurado — deixe em branco para manter' : 'Só preencha se precisar sobrescrever o token obtido automaticamente' }}"
                     :disabled="!$canManage" />
-                @error('providerToken') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         </div>
 
@@ -232,7 +221,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Arquivo do Certificado</label>
-                    <input type="file" wire:model="certificateFile" accept=".pfx,.p12" @disabled(!$canManage)
+                    <input type="file" aria-label="Arquivo do certificado digital" wire:model="certificateFile" accept=".pfx,.p12" @disabled(!$canManage)
                         class="block w-full text-sm text-neutral-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-purple-50 file:text-purple-700 hover:file:bg-purple-100 dark:text-neutral-400">
                     @error('certificateFile') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
@@ -240,7 +229,6 @@
                     <flux:input wire:model="certificatePassword" label="Senha do Certificado" type="password"
                         placeholder="{{ $hasCertificate ? 'Senha já configurada — deixe em branco para manter' : 'Senha do arquivo .pfx' }}"
                         :disabled="!$canManage" />
-                    @error('certificatePassword') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
             </div>
         </div>

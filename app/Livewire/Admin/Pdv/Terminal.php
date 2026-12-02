@@ -341,6 +341,6 @@ class Terminal extends Component
     public function render()
     {
         return view('livewire.admin.pdv.terminal')
-            ->layout('layouts.app.pdv');
+            ->layout('layouts.app.pdv', ['title' => 'Terminal PDV']);
     }
 }

@@ -145,7 +145,11 @@ class Index extends Component
             ->orderBy('name')
             ->get();
 
-        return view('livewire.super-admin.users.index', compact('users', 'companies'))
+        // Nome do papel por empresa: tipos criados por uma empresa podem repetir o slug de outra.
+        $roleNames = \App\Models\Role::query()->get(['name', 'slug', 'company_id'])
+            ->mapWithKeys(fn ($role) => [($role->company_id ?? 0).':'.$role->slug => $role->name]);
+
+        return view('livewire.super-admin.users.index', compact('users', 'companies', 'roleNames'))
             ->layout('layouts.app', ['title' => 'Super Admin — Usuários']);
     }
 }

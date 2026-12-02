@@ -272,7 +272,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
                 <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Tipo de cálculo de frete</label>
-                <flux:select wire:model.live="fee_type" x-model="feeType">
+                <flux:select aria-label="Tipo de cálculo de frete" wire:model.live="fee_type" x-model="feeType">
                     <option value="flat">Taxa fixa</option>
                     <option value="neighborhood">Por bairro</option>
                     <option value="distance">Por distância (km)</option>
@@ -291,13 +291,11 @@
                 <flux:input wire:model="minimum_order_value" type="number" step="0.01" min="0"
                     label="Pedido mínimo para entrega (R$)"
                     placeholder="0,00 = sem mínimo" />
-                @error('minimum_order_value') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
                 <flux:input wire:model="free_delivery_above" type="number" step="0.01" min="0"
                     label="Frete grátis acima de (R$)"
                     placeholder="Deixe em branco para não usar" />
-                @error('free_delivery_above') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
                 <flux:input wire:model="service_radius_km" type="number" step="0.01" min="0"
@@ -306,7 +304,6 @@
                 <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
                     Distância máxima de entrega a partir desta filial.
                 </p>
-                @error('service_radius_km') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         </div>
 
@@ -318,7 +315,6 @@
             <div class="max-w-xs">
                 <flux:input wire:model="flat_fee" type="number" step="0.01" min="0"
                     label="Valor do frete (R$)" placeholder="Ex: 5,00" />
-                @error('flat_fee') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         </x-admin.form-card>
     </div>
@@ -376,12 +372,10 @@
                 <div>
                     <flux:input wire:model="branch_latitude" type="number" step="any"
                         label="Latitude da filial" placeholder="Ex: -23.5505" />
-                    @error('branch_latitude') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <flux:input wire:model="branch_longitude" type="number" step="any"
                         label="Longitude da filial" placeholder="Ex: -46.6333" />
-                    @error('branch_longitude') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
             </div>
 

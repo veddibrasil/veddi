@@ -203,7 +203,7 @@ class Form extends Component
         return [
             'company_id.required' => 'Selecione uma empresa.',
             'product_category_id.required' => 'Selecione uma categoria.',
-            'product_category_id.exists' => 'Categoria inválida.',
+            'product_category_id.exists' => 'Selecione uma categoria.',
             'name.required' => 'Informe o nome do produto.',
             'price.required' => 'Informe o preço base do produto.',
             'price.numeric' => 'Preço inválido.',

@@ -39,7 +39,6 @@
                 <div>
                     <flux:input wire:model.live.debounce.400ms="fiscalCustomerDocument" label="CPF ou CNPJ na nota" placeholder="Consumidor sem CPF"
                         maxlength="18" autocomplete="off" description="Aceita CNPJ com letras (alfanumérico)." />
-                    @error('fiscalCustomerDocument') <p role="alert" class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
                     <div wire:loading.flex wire:target="fiscalCustomerDocument" class="mt-1 items-center gap-1 text-xs text-neutral-500">
                         <flux:icon.loading class="size-3" /> Conferindo documento e consultando a empresa…
                     </div>

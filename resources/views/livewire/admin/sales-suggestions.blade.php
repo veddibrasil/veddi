@@ -8,7 +8,10 @@
      A raiz é sempre o mesmo elemento (Livewire). --}}
 <div class="min-w-0">
 @if (! $result['enough_data'])
-    <p class="text-xs text-neutral-500 dark:text-neutral-400">Faltam {{ max(0, config('sales_insights.min_orders') - $result['orders']) }} pedidos para aparecerem sugestões de venda (a partir de {{ config('sales_insights.min_orders') }}).</p>
+    <p x-data="{ hidden: localStorage.getItem('mc-sales-hint') === '1' }" x-show="! hidden" class="flex items-center gap-1 text-xs text-neutral-500 dark:text-neutral-400">
+        <span>Faltam {{ max(0, config('sales_insights.min_orders') - $result['orders']) }} pedidos para aparecerem sugestões de venda (a partir de {{ config('sales_insights.min_orders') }}).</span>
+        <button type="button" @click="hidden = true; localStorage.setItem('mc-sales-hint', '1')" aria-label="Não mostrar este aviso" class="shrink-0 rounded px-2 py-1 hover:bg-neutral-100 dark:hover:bg-zinc-700">✕</button>
+    </p>
 @else
 <section x-data="{ expanded: false }" class="min-w-0 rounded-xl border border-neutral-200 bg-white p-4 shadow-sm dark:border-zinc-700 dark:bg-zinc-800" aria-label="{{ $titles[$context] }}">
     <div class="flex flex-wrap items-start justify-between gap-3">

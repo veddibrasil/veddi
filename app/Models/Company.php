@@ -389,6 +389,17 @@ class Company extends Model
     }
 
     /** Módulo Totem de autoatendimento contratado (cartão ainda exige o módulo PDV: maquininha). */
+    public function statusLabel(): string
+    {
+        return match ($this->status) {
+            'ACTIVE' => 'Ativa',
+            'PENDING_PAYMENT' => 'Aguardando pagamento',
+            'OVERDUE' => 'Em atraso',
+            'BLOCKED' => 'Bloqueada',
+            default => (string) $this->status,
+        };
+    }
+
     public function canUseKiosk(): bool
     {
         return (bool) $this->kiosk_module_enabled;

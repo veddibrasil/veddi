@@ -14,7 +14,7 @@
     </div>
 
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
-        <table class="w-full text-sm">
+        <table class="table-stack w-full text-sm">
             <thead class="bg-neutral-50 text-neutral-500 text-xs uppercase tracking-wide dark:bg-zinc-700/50 dark:text-neutral-400">
                 <tr>
                     <th class="px-4 py-3 text-left">Automação</th>
@@ -29,18 +29,18 @@
             <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                 @forelse($automations as $automation)
                     <tr wire:key="automation-{{ $automation->id }}">
-                        <td class="px-4 py-3">
+                        <td data-label="Automação" class="px-4 py-3">
                             <a href="{{ route('superadmin.marketing.automations.edit', $automation) }}" wire:navigate class="font-medium text-neutral-800 hover:text-amber-600 dark:text-neutral-100 dark:hover:text-amber-400">{{ $automation->name }}</a>
                         </td>
-                        <td class="px-4 py-3 text-neutral-600 dark:text-neutral-300">
+                        <td data-label="Gatilho" class="px-4 py-3 text-neutral-600 dark:text-neutral-300">
                             {{ $automation->trigger->label() }}
                             <span class="text-xs text-neutral-400">({{ $automation->threshold() }} {{ $automation->trigger->thresholdUnit() }})</span>
                         </td>
-                        <td class="px-4 py-3 text-right tabular-nums">{{ $automation->steps_count }}</td>
-                        <td class="px-4 py-3 text-right tabular-nums">{{ $automation->active_count }}</td>
-                        <td class="px-4 py-3 text-right tabular-nums">{{ $automation->completed_count }}</td>
-                        <td class="px-4 py-3 text-right tabular-nums">{{ $automation->exited_count }}</td>
-                        <td class="px-4 py-3 text-center">
+                        <td data-label="E-mails" class="px-4 py-3 text-right tabular-nums">{{ $automation->steps_count }}</td>
+                        <td data-label="Na sequência" class="px-4 py-3 text-right tabular-nums">{{ $automation->active_count }}</td>
+                        <td data-label="Concluíram" class="px-4 py-3 text-right tabular-nums">{{ $automation->completed_count }}</td>
+                        <td data-label="Saíram" class="px-4 py-3 text-right tabular-nums">{{ $automation->exited_count }}</td>
+                        <td data-label="Ativa" class="px-4 py-3 text-center">
                             <flux:switch :checked="$automation->active" wire:click="toggle({{ $automation->id }})" aria-label="Ativar ou pausar {{ $automation->name }}" />
                         </td>
                     </tr>

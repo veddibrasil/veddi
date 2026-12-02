@@ -134,7 +134,6 @@
             <details class="rounded-lg border p-3 dark:border-zinc-700">
                 <summary class="cursor-pointer text-sm font-medium">Campos adicionais (avançado)</summary>
                 <flux:textarea wire:model="taxes" rows="3" class="mt-2" label="JSON da Focus NFe" placeholder='{"icms_aliquota": 18}' />
-                @error('taxes') <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
             </details>
             <flux:textarea wire:model="notes" rows="3" label="Observações (fonte, quem aprovou)" />
             <div class="flex justify-end gap-2">

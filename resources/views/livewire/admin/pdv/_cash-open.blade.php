@@ -13,7 +13,7 @@
             <div class="space-y-2">
                 <flux:label>Nome do terminal (opcional)</flux:label>
                 <flux:input
-                    wire:model="terminalName"
+                    aria-label="Nome do terminal" wire:model="terminalName"
                     placeholder="Ex: Caixa 1, PDV Balcão..."
                 />
                 <p class="text-xs text-neutral-500 dark:text-neutral-400">Útil quando há múltiplos caixas na mesma filial.</p>
@@ -22,7 +22,7 @@
             <div class="space-y-2">
                 <flux:label>Valor de abertura (troco inicial)</flux:label>
                 <flux:input
-                    wire:model="openingAmountInput"
+                    aria-label="Valor de abertura" wire:model="openingAmountInput"
                     wire:keydown.enter="openCashSession"
                     placeholder="R$ 0,00"
                     type="number"

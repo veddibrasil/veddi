@@ -1,5 +1,7 @@
 <div class="space-y-6">
 
+    <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Dashboard</h1>
+
     {{-- ══════════════ CHECKLIST DE CONFIGURAÇÃO INICIAL ══════════════ --}}
     {{-- Passos levam a Configurações, Filiais, Categorias e Produtos: só para quem abre Configurações (administrador). --}}
     @if($canSettings)
@@ -71,6 +73,106 @@
                onmouseover="this.style.background='#5c0079'" onmouseout="this.style.background='#7A00A3'">
                 🚀 Fazer upgrade
             </a>
+        </div>
+    @endif
+
+    @if (session('status'))
+        <div class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
+            {{ session('status') }}
+        </div>
+    @endif
+
+    @if(isset($currentCompany) && $currentCompany->plan && $canSettings)
+        <a href="{{ route('admin.billing') }}"
+           class="flex items-center justify-between bg-white border rounded-xl p-4 shadow-sm hover:border-purple-300 transition-colors dark:bg-zinc-800 dark:border-zinc-700 dark:hover:border-purple-700">
+            <div>
+                <p class="text-xs text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Plano atual</p>
+                <p class="text-xl font-bold mt-1
+                    {{ $currentCompany->isPro() ? 'text-amber-600 dark:text-amber-400' :
+                       ($currentCompany->isEssencial() ? 'text-purple-700 dark:text-purple-400' :
+                       'text-neutral-600 dark:text-neutral-300') }}">
+                    {{ $currentCompany->plan->label() }}
+                </p>
+                @if(! $currentCompany->isPro())
+                    <p class="text-xs text-purple-600 dark:text-purple-400 mt-0.5">Ver planos →</p>
+                @endif
+            </div>
+            <div class="w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0
+                {{ $currentCompany->isPro() ? 'bg-amber-100 dark:bg-amber-900/30' :
+                   ($currentCompany->isEssencial() ? 'bg-purple-100 dark:bg-purple-900/30' :
+                   'bg-neutral-100 dark:bg-zinc-700') }}">
+                {{ $currentCompany->isPro() ? '⭐' : ($currentCompany->isEssencial() ? '📦' : '🆓') }}
+            </div>
+        </a>
+    @endif
+
+    {{-- @if($companyId !== 0)
+        <a href="{{ route('admin.wallet') }}"
+           class="flex items-center justify-between bg-white border rounded-xl p-4 shadow-sm hover:border-purple-300 transition-colors dark:bg-zinc-800 dark:border-zinc-700 dark:hover:border-purple-700">
+            <div>
+                <p class="text-xs text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Disponível para saque</p>
+                <p class="text-2xl font-bold mt-1 {{ $availableBalance < 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400' }}">
+                    R$ {{ number_format($availableBalance, 2, ',', '.') }}
+                </p>
+            </div>
+            <div class="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center text-xl shrink-0">
+                💰
+            </div>
+        </a>
+    @endif --}}
+
+    @if($canViewOrders)
+        <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <div class="bg-white border rounded-xl p-4 shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
+                <p class="text-xs text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Pedidos hoje</p>
+                <p class="text-3xl font-bold text-amber-600 mt-1 dark:text-amber-400">{{ $todayOrders->count() }}</p>
+            </div>
+            @unless ($isCaixa)
+                <div class="bg-white border rounded-xl p-4 shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
+                    <p class="text-xs text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Receita hoje</p>
+                    <p class="text-2xl font-bold text-green-600 mt-1 dark:text-green-400">R$ {{ number_format($todayRevenue, 2, ',', '.') }}</p>
+                </div>
+            @endunless
+            <div class="bg-white border rounded-xl p-4 shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
+                <p class="text-xs text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Em preparo</p>
+                <p class="text-3xl font-bold text-blue-600 mt-1 dark:text-blue-400">{{ $pendingOrders }}</p>
+            </div>
+            <div class="bg-white border rounded-xl p-4 shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
+                <p class="text-xs text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Total pedidos</p>
+                <p class="text-3xl font-bold text-neutral-800 mt-1 dark:text-neutral-100">{{ $totalOrders }}</p>
+            </div>
+        </div>
+
+        <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
+            <div class="px-4 py-3 border-b flex items-center justify-between dark:border-zinc-700">
+                <h2 class="font-semibold text-neutral-700 dark:text-neutral-200">Pedidos de hoje</h2>
+                <a href="{{ route('admin.orders.index') }}" class="text-xs text-amber-600 hover:underline dark:text-amber-400">Ver todos</a>
+            </div>
+            <div class="divide-y dark:divide-zinc-700">
+                @forelse ($todayOrders->sortByDesc('created_at')->take(10) as $order)
+                    <a href="{{ route('admin.orders.show', $order) }}"
+                        class="flex items-center justify-between px-4 py-3 hover:bg-neutral-50 transition-colors dark:hover:bg-zinc-700/50">
+                        <div>
+                            <p class="font-mono text-sm font-semibold dark:text-neutral-100">{{ $order->order_number }}</p>
+                            <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $order->customer->name ?? '—' }}</p>
+                        </div>
+                        <div class="text-right">
+                            @unless ($isCaixa)
+                                <p class="text-sm font-bold text-neutral-800 dark:text-neutral-100">R$ {{ number_format($order->total, 2, ',', '.') }}</p>
+                            @endunless
+                            <span class="text-xs px-2 py-0.5 rounded-full
+                                @if($order->status === 'paid') bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-400
+                                @elseif($order->status === 'preparing') bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-400
+                                @elseif($order->status === 'cancelled') bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-400
+                                @else bg-neutral-100 text-neutral-600 dark:bg-zinc-700 dark:text-neutral-300 @endif">
+                                {{ $order->status_label }}
+                            </span>
+                        </div>
+                    </a>
+                @empty
+                    <p class="px-4 py-6 text-sm text-neutral-500 dark:text-neutral-400 text-center">Nenhum pedido hoje.</p>
+                @endforelse
+            </div>
         </div>
     @endif
 
@@ -177,108 +279,6 @@
             </div>
         </div>
     </div>
-
-    <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Dashboard</h1>
-
-    @if (session('status'))
-        <div class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
-            {{ session('status') }}
-        </div>
-    @endif
-
-    @if(isset($currentCompany) && $currentCompany->plan && $canSettings)
-        <a href="{{ route('admin.billing') }}"
-           class="flex items-center justify-between bg-white border rounded-xl p-4 shadow-sm hover:border-purple-300 transition-colors dark:bg-zinc-800 dark:border-zinc-700 dark:hover:border-purple-700">
-            <div>
-                <p class="text-xs text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Plano atual</p>
-                <p class="text-xl font-bold mt-1
-                    {{ $currentCompany->isPro() ? 'text-amber-600 dark:text-amber-400' :
-                       ($currentCompany->isEssencial() ? 'text-purple-700 dark:text-purple-400' :
-                       'text-neutral-600 dark:text-neutral-300') }}">
-                    {{ $currentCompany->plan->label() }}
-                </p>
-                @if(! $currentCompany->isPro())
-                    <p class="text-xs text-purple-600 dark:text-purple-400 mt-0.5">Ver planos →</p>
-                @endif
-            </div>
-            <div class="w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0
-                {{ $currentCompany->isPro() ? 'bg-amber-100 dark:bg-amber-900/30' :
-                   ($currentCompany->isEssencial() ? 'bg-purple-100 dark:bg-purple-900/30' :
-                   'bg-neutral-100 dark:bg-zinc-700') }}">
-                {{ $currentCompany->isPro() ? '⭐' : ($currentCompany->isEssencial() ? '📦' : '🆓') }}
-            </div>
-        </a>
-    @endif
-
-    {{-- @if($companyId !== 0)
-        <a href="{{ route('admin.wallet') }}"
-           class="flex items-center justify-between bg-white border rounded-xl p-4 shadow-sm hover:border-purple-300 transition-colors dark:bg-zinc-800 dark:border-zinc-700 dark:hover:border-purple-700">
-            <div>
-                <p class="text-xs text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Disponível para saque</p>
-                <p class="text-2xl font-bold mt-1 {{ $availableBalance < 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400' }}">
-                    R$ {{ number_format($availableBalance, 2, ',', '.') }}
-                </p>
-            </div>
-            <div class="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center text-xl shrink-0">
-                💰
-            </div>
-        </a>
-    @endif --}}
-
-    @if($canViewOrders)
-        <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            <div class="bg-white border rounded-xl p-4 shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
-                <p class="text-xs text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Pedidos hoje</p>
-                <p class="text-3xl font-bold text-amber-600 mt-1 dark:text-amber-400">{{ $todayOrders->count() }}</p>
-            </div>
-            @unless ($isCaixa)
-                <div class="bg-white border rounded-xl p-4 shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
-                    <p class="text-xs text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Receita hoje</p>
-                    <p class="text-2xl font-bold text-green-600 mt-1 dark:text-green-400">R$ {{ number_format($todayRevenue, 2, ',', '.') }}</p>
-                </div>
-            @endunless
-            <div class="bg-white border rounded-xl p-4 shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
-                <p class="text-xs text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Em preparo</p>
-                <p class="text-3xl font-bold text-blue-600 mt-1 dark:text-blue-400">{{ $pendingOrders }}</p>
-            </div>
-            <div class="bg-white border rounded-xl p-4 shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
-                <p class="text-xs text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Total pedidos</p>
-                <p class="text-3xl font-bold text-neutral-800 mt-1 dark:text-neutral-100">{{ $totalOrders }}</p>
-            </div>
-        </div>
-
-        <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
-            <div class="px-4 py-3 border-b flex items-center justify-between dark:border-zinc-700">
-                <h2 class="font-semibold text-neutral-700 dark:text-neutral-200">Pedidos de hoje</h2>
-                <a href="{{ route('admin.orders.index') }}" class="text-xs text-amber-600 hover:underline dark:text-amber-400">Ver todos</a>
-            </div>
-            <div class="divide-y dark:divide-zinc-700">
-                @forelse ($todayOrders->sortByDesc('created_at')->take(10) as $order)
-                    <a href="{{ route('admin.orders.show', $order) }}"
-                        class="flex items-center justify-between px-4 py-3 hover:bg-neutral-50 transition-colors dark:hover:bg-zinc-700/50">
-                        <div>
-                            <p class="font-mono text-sm font-semibold dark:text-neutral-100">{{ $order->order_number }}</p>
-                            <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $order->customer->name ?? '—' }}</p>
-                        </div>
-                        <div class="text-right">
-                            @unless ($isCaixa)
-                                <p class="text-sm font-bold text-neutral-800 dark:text-neutral-100">R$ {{ number_format($order->total, 2, ',', '.') }}</p>
-                            @endunless
-                            <span class="text-xs px-2 py-0.5 rounded-full
-                                @if($order->status === 'paid') bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-400
-                                @elseif($order->status === 'preparing') bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-400
-                                @elseif($order->status === 'cancelled') bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-400
-                                @else bg-neutral-100 text-neutral-600 dark:bg-zinc-700 dark:text-neutral-300 @endif">
-                                {{ $order->status_label }}
-                            </span>
-                        </div>
-                    </a>
-                @empty
-                    <p class="px-4 py-6 text-sm text-neutral-500 dark:text-neutral-400 text-center">Nenhum pedido hoje.</p>
-                @endforelse
-            </div>
-        </div>
-    @endif
 
     @if($companyId !== 0)
         {{-- Broadcast: atualiza saldo da carteira em tempo real --}}

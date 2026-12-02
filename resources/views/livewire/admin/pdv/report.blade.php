@@ -80,7 +80,7 @@
                     <p class="text-xs text-neutral-500 dark:text-neutral-400">Fora do Total PDV, do caixa e da nota fiscal. Débito de cada funcionário no período.</p>
                 </div>
                 <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Consumo de funcionários no período">
-                    <table class="w-full text-sm">
+                    <table class="table-stack w-full text-sm">
                         <thead>
                             <tr class="border-b text-xs text-neutral-500 dark:border-zinc-700 dark:text-neutral-400">
                                 <th class="px-4 py-2 text-left">Funcionário</th>
@@ -93,10 +93,10 @@
                         <tbody class="divide-y dark:divide-zinc-700">
                             @foreach ($staffRows as $row)
                                 <tr wire:key="staff-row-{{ $row['user_id'] }}">
-                                    <td class="px-4 py-3 font-medium text-neutral-800 dark:text-neutral-100">{{ $row['name'] }}</td>
-                                    <td class="px-4 py-3 text-right text-neutral-600 dark:text-neutral-300">{{ $row['orders'] }}</td>
-                                    <td class="px-4 py-3 text-right font-semibold {{ $row['pending'] > 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-400' }}">R$ {{ number_format($row['pending'], 2, ',', '.') }}</td>
-                                    <td class="px-4 py-3 text-right text-neutral-600 dark:text-neutral-300">R$ {{ number_format($row['settled'], 2, ',', '.') }}</td>
+                                    <td data-label="Funcionário" class="px-4 py-3 font-medium text-neutral-800 dark:text-neutral-100">{{ $row['name'] }}</td>
+                                    <td data-label="Pedidos" class="px-4 py-3 text-right text-neutral-600 dark:text-neutral-300">{{ $row['orders'] }}</td>
+                                    <td data-label="Em aberto" class="px-4 py-3 text-right font-semibold {{ $row['pending'] > 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-400' }}">R$ {{ number_format($row['pending'], 2, ',', '.') }}</td>
+                                    <td data-label="Acertado" class="px-4 py-3 text-right text-neutral-600 dark:text-neutral-300">R$ {{ number_format($row['settled'], 2, ',', '.') }}</td>
                                     <td class="px-4 py-3 text-center">
                                         @if ($row['pending'] > 0 && auth()->user()->canManageClosing(app('current.company')))
                                             <flux:button size="xs" wire:click="settleStaffConsumption({{ $row['user_id'] }})" wire:confirm="Marcar R$ {{ number_format($row['pending'], 2, ',', '.') }} de {{ $row['name'] }} como acertado (descontado/pago)?">Marcar como acertado</flux:button>
@@ -120,7 +120,7 @@
             <div class="p-6 text-center text-sm text-neutral-500 dark:text-neutral-400">Nenhuma sessão no período.</div>
         @else
             <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Sessões de caixa no período">
-                <table class="w-full text-sm">
+                <table class="table-stack w-full text-sm">
                     <thead>
                         <tr class="border-b text-xs text-neutral-500 dark:border-zinc-700 dark:text-neutral-400">
                             <th class="px-4 py-2 text-left">Filial</th>
@@ -149,12 +149,12 @@
                                 $diffSeverity = $diff === null ? null : (abs($diff) <= 0.01 ? 'ok' : (abs($diff) <= 5.0 ? 'warn' : 'alert'));
                             @endphp
                             <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/50">
-                                <td class="px-4 py-3 text-neutral-800 dark:text-neutral-100">{{ $session->branch?->name ?? '—' }}</td>
-                                <td class="px-4 py-3 text-neutral-500 dark:text-neutral-400 text-xs">
+                                <td data-label="Filial" class="px-4 py-3 text-neutral-800 dark:text-neutral-100">{{ $session->branch?->name ?? '—' }}</td>
+                                <td data-label="Terminal" class="px-4 py-3 text-neutral-500 dark:text-neutral-400 text-xs">
                                     {{ $session->terminal_name ?? '—' }}
                                 </td>
-                                <td class="px-4 py-3 text-neutral-600 dark:text-neutral-300">{{ $session->user?->name ?? '—' }}</td>
-                                <td class="px-4 py-3 text-neutral-500 dark:text-neutral-400 text-xs">
+                                <td data-label="Operador" class="px-4 py-3 text-neutral-600 dark:text-neutral-300">{{ $session->user?->name ?? '—' }}</td>
+                                <td data-label="Abertura" class="px-4 py-3 text-neutral-500 dark:text-neutral-400 text-xs">
                                     {{ $session->created_at->format('d/m/Y H:i') }}
                                     @if ($session->closed_at)
                                         <span class="text-neutral-300 dark:text-neutral-600">→</span>
@@ -162,7 +162,7 @@
                                     @endif
                                 </td>
                                 @unless ($isCaixa)
-                                    <td class="px-4 py-3 text-right font-medium text-neutral-700 dark:text-neutral-200">
+                                    <td data-label="Esperado" class="px-4 py-3 text-right font-medium text-neutral-700 dark:text-neutral-200">
                                         @if ($session->closed_at)
                                             R$ {{ number_format($session->expected_amount, 2, ',', '.') }}
                                         @elseif ($liveExpected->has($session->id))
@@ -173,7 +173,7 @@
                                         @endif
                                     </td>
                                 @endunless
-                                <td class="px-4 py-3 text-right font-medium text-neutral-700 dark:text-neutral-200">
+                                <td data-label="Contado" class="px-4 py-3 text-right font-medium text-neutral-700 dark:text-neutral-200">
                                     @if ($session->closed_at)
                                         R$ {{ number_format($session->closing_amount, 2, ',', '.') }}
                                     @else
@@ -181,7 +181,7 @@
                                     @endif
                                 </td>
                                 @unless ($isCaixa)
-                                    <td class="px-4 py-3 text-right font-medium">
+                                    <td data-label="Diferença" class="px-4 py-3 text-right font-medium">
                                         @if ($diff !== null)
                                             @if ($diffSeverity === 'ok')
                                                 <span class="text-green-600 dark:text-green-400">OK</span>
@@ -204,7 +204,7 @@
                                         @endif
                                     </td>
                                 @endunless
-                                <td class="px-4 py-3 text-center">
+                                <td data-label="Status" class="px-4 py-3 text-center">
                                     @if ($session->closed_at)
                                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-neutral-100 text-neutral-600 dark:bg-zinc-700 dark:text-neutral-300">
                                             Fechado
@@ -259,7 +259,7 @@
             <div class="p-6 text-center text-sm text-neutral-500 dark:text-neutral-400">Nenhum pedido no período.</div>
         @else
             <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Pedidos PDV no período">
-                <table class="w-full text-sm">
+                <table class="table-stack w-full text-sm">
                     <thead>
                         <tr class="border-b text-xs text-neutral-500 dark:border-zinc-700 dark:text-neutral-400">
                             <th class="px-4 py-2 text-left">Número</th>
@@ -279,12 +279,12 @@
                                 $orderDiscount = ($order->discount ?? 0) + ($order->manual_discount ?? 0);
                             @endphp
                             <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/50">
-                                <td class="px-4 py-3 font-mono text-xs text-purple-600 dark:text-purple-400">{{ $order->order_number }}</td>
-                                <td class="px-4 py-3 text-neutral-700 dark:text-neutral-200">{{ $order->customer?->name ?? '—' }}</td>
-                                <td class="px-4 py-3 text-neutral-500 dark:text-neutral-400">{{ $order->branch?->name ?? '—' }}</td>
-                                <td class="px-4 py-3 text-neutral-500 dark:text-neutral-400">{{ $order->attendant?->name ?? '—' }}</td>
-                                <td class="px-4 py-3 text-neutral-500 dark:text-neutral-400 text-xs">{{ $order->created_at->format('d/m/Y H:i') }}</td>
-                                <td class="px-4 py-3 text-neutral-600 dark:text-neutral-300">
+                                <td data-label="Número" class="px-4 py-3 font-mono text-xs text-purple-600 dark:text-purple-400">{{ $order->order_number }}</td>
+                                <td data-label="Cliente" class="px-4 py-3 text-neutral-700 dark:text-neutral-200">{{ $order->customer?->name ?? '—' }}</td>
+                                <td data-label="Filial" class="px-4 py-3 text-neutral-500 dark:text-neutral-400">{{ $order->branch?->name ?? '—' }}</td>
+                                <td data-label="Atendente" class="px-4 py-3 text-neutral-500 dark:text-neutral-400">{{ $order->attendant?->name ?? '—' }}</td>
+                                <td data-label="Data" class="px-4 py-3 text-neutral-500 dark:text-neutral-400 text-xs">{{ $order->created_at->format('d/m/Y H:i') }}</td>
+                                <td data-label="Pagamento" class="px-4 py-3 text-neutral-600 dark:text-neutral-300">
                                     @php
                                         $methodLabel = match(strtolower($order->payment_method ?? '')) {
                                             'pix' => 'PIX',
@@ -297,7 +297,7 @@
                                     @endphp
                                     {{ $methodLabel }}
                                 </td>
-                                <td class="px-4 py-3">
+                                <td data-label="Status" class="px-4 py-3">
                                     <span class="text-xs font-medium px-2 py-0.5 rounded-full
                                         @if(in_array($order->status, ['cancelled', 'refunded'])) bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400
                                         @elseif($order->status === 'paid' || $order->status === 'delivered') bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400
@@ -305,14 +305,14 @@
                                         {{ $order->status_label ?? $order->status }}
                                     </span>
                                 </td>
-                                <td class="px-4 py-3 text-right text-xs {{ $orderDiscount > 0 ? 'text-green-600 dark:text-green-400' : 'text-neutral-400' }}">
+                                <td data-label="Desconto" class="px-4 py-3 text-right text-xs {{ $orderDiscount > 0 ? 'text-green-600 dark:text-green-400' : 'text-neutral-400' }}">
                                     @if ($orderDiscount > 0)
                                         − R$ {{ number_format($orderDiscount, 2, ',', '.') }}
                                     @else
                                         —
                                     @endif
                                 </td>
-                                <td class="px-4 py-3 text-right font-semibold text-neutral-800 dark:text-neutral-100">
+                                <td data-label="Total" class="px-4 py-3 text-right font-semibold text-neutral-800 dark:text-neutral-100">
                                     R$ {{ number_format($order->total, 2, ',', '.') }}
                                 </td>
                             </tr>

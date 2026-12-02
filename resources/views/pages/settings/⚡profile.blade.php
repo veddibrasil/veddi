@@ -75,7 +75,7 @@ new #[Title('Configurações de perfil')] class extends Component {
         $user = Auth::user();
 
         if ($user->hasVerifiedEmail()) {
-            $this->redirectIntended(default: route('dashboard', absolute: false));
+            $this->redirectIntended(default: route($user->homeRouteName(), absolute: false));
 
             return;
         }

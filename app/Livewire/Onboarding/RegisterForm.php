@@ -322,9 +322,9 @@ class RegisterForm extends Component
         return match ($step) {
             1 => [
                 'companyName.required' => 'Informe o nome da empresa.',
-                'slug.required' => 'Informe o endereço da empresa.',
-                'slug.unique' => 'Este endereço já está em uso.',
-                'slug.regex' => 'O endereço só pode conter letras minúsculas, números e hífens.',
+                'slug.required' => 'Informe o link da sua loja.',
+                'slug.unique' => 'Este link já está em uso.',
+                'slug.regex' => 'O link só pode conter letras minúsculas, números e hífens.',
             ],
             2 => [
                 'branchName.required' => 'Informe o nome da filial.',

@@ -24,21 +24,18 @@
                             <flux:select.option value="{{ $company->id }}">{{ $company->name }}</flux:select.option>
                         @endforeach
                     </flux:select>
-                    @error('company_id') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 @endif
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <flux:input wire:model="name" label="Nome do produto" placeholder="Ex: Coxinha de Frango" />
-                        @error('name') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
 
                     @if (!$isVariant)
                     <div>
                         <flux:input wire:model="price" type="number" step="0.01" min="0.01" label="Preço base (R$)" placeholder="0,00"
                             x-on:input="$dispatch('base-price-changed', { price: parseFloat($event.target.value) || 0 })" />
-                        @error('price') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                     @endif
                 </div>
@@ -94,7 +91,6 @@
                                     <flux:select.option value="fixed">Valor fixo (R$)</flux:select.option>
                                     <flux:select.option value="percentage">Porcentagem (%)</flux:select.option>
                                 </flux:select>
-                                @error('promo_price_type') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                             </div>
                             <div>
                                 <flux:input
@@ -105,7 +101,6 @@
                                     label="{{ $promo_price_type === 'percentage' ? 'Desconto (%)' : 'Preço promocional (R$)' }}"
                                     placeholder="{{ $promo_price_type === 'percentage' ? 'Ex: 20' : '0,00' }}"
                                 />
-                                @error('promo_price_value') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                             </div>
                         </div>
                     @endif
@@ -116,7 +111,7 @@
                          x-init="$watch(() => $wire.showCategoryModal, val => val ? $flux.modal('create-category').show() : $flux.modal('create-category').close())">
                         <flux:label class="block mb-1">Categoria</flux:label>
                         <div class="relative">
-                            <flux:select wire:model="product_category_id">
+                            <flux:select aria-label="Categoria" wire:model="product_category_id">
                                 <flux:select.option value="0">Selecione...</flux:select.option>
                                 @foreach ($categories as $cat)
                                     <flux:select.option value="{{ $cat->id }}">{{ $cat->name }}</flux:select.option>
@@ -141,7 +136,6 @@
                                 </div>
                                 <div>
                                     <flux:input wire:model="newCategoryName" label="Nome da categoria" placeholder="Ex: Salgados" autofocus />
-                                    @error('newCategoryName') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                                 </div>
                                 <div class="flex justify-end gap-2 pt-1">
                                     <flux:button type="button" variant="ghost" x-on:click="$flux.modal('create-category').close()">
@@ -161,7 +155,6 @@
                 </div>
                 <div>
                     <flux:textarea wire:model="description" label="Descrição (opcional)" placeholder="Descrição do produto. Aceita HTML simples (b, i, u, br, p, ul, ol, li, a)." rows="10" />
-                    @error('description') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
 
                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
@@ -755,7 +748,6 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <flux:input wire:model="initialQuantity" type="number" min="0" label="Quantidade inicial" placeholder="0" />
-                        @error('initialQuantity') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <flux:input wire:model="minQuantity" type="number" min="0" label="Quantidade mínima (alerta)" placeholder="0" />
@@ -806,7 +798,6 @@
         </div>
         <div class="mt-3">
             <flux:textarea wire:model="fiscalTaxes" label="Campos tributários adicionais (JSON Focus NFe)" rows="3" />
-            @error('fiscalTaxes') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
         </div>
         <div class="mt-5 space-y-4">
             <h3 class="font-semibold">Exceções por filial</h3>

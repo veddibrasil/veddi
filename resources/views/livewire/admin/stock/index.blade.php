@@ -27,7 +27,7 @@
             {{-- Filial --}}
             <div class="flex-1 min-w-40">
                 <label class="block text-xs font-medium text-neutral-500 mb-1 dark:text-neutral-400">Filial</label>
-                <flux:select wire:model.live="branchFilter" placeholder="Todas as filiais">
+                <flux:select aria-label="Filial" wire:model.live="branchFilter" placeholder="Todas as filiais">
                     <flux:select.option value="">Todas as filiais</flux:select.option>
                     @foreach ($branches as $branch)
                         <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
@@ -38,7 +38,7 @@
             {{-- Busca --}}
             <div class="flex-1 min-w-40">
                 <label class="block text-xs font-medium text-neutral-500 mb-1 dark:text-neutral-400">Buscar produto</label>
-                <flux:input wire:model.live.debounce.300ms="search" placeholder="Nome do produto..." />
+                <flux:input aria-label="Buscar produto" wire:model.live.debounce.300ms="search" placeholder="Nome do produto..." />
             </div>
 
             {{-- Apenas estoque baixo --}}
@@ -53,7 +53,7 @@
 
     {{-- Tabela --}}
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
-        <div class="grid min-w-[640px] grid-cols-12 px-4 py-2 border-b bg-neutral-50 dark:bg-zinc-700/50 dark:border-zinc-700 text-xs font-medium text-neutral-400 uppercase tracking-wide">
+        <div class="hidden sm:grid min-w-[640px] grid-cols-12 px-4 py-2 border-b bg-neutral-50 dark:bg-zinc-700/50 dark:border-zinc-700 text-xs font-medium text-neutral-400 uppercase tracking-wide">
             <div class="col-span-4">Produto</div>
             <div class="col-span-2 text-center">Rastrear</div>
             <div class="col-span-2 text-center">Quantidade</div>
@@ -68,7 +68,7 @@
                     $isLow = $item->track_stock && $item->quantity <= $item->min_quantity && $item->quantity > 0;
                     $isEmpty = $item->track_stock && $item->quantity === 0;
                 @endphp
-                <div class="grid min-w-[640px] grid-cols-12 items-center px-4 py-3 @if($isLow) bg-amber-50 dark:bg-amber-900/10 @elseif($isEmpty) bg-red-50 dark:bg-red-900/10 @endif">
+                <div class="grid grid-cols-4 gap-y-2 items-center px-4 py-3 sm:min-w-[640px] sm:grid-cols-12 sm:gap-y-0 @if($isLow) bg-amber-50 dark:bg-amber-900/10 @elseif($isEmpty) bg-red-50 dark:bg-red-900/10 @endif">
                     {{-- Produto --}}
                     <div class="col-span-4">
                         <p class="font-semibold text-sm text-neutral-800 dark:text-neutral-100">{{ $item->product_name }}</p>
@@ -79,10 +79,12 @@
                     </div>
 
                     {{-- Toggle rastrear --}}
-                    <div class="col-span-2 flex justify-center">
+                    <div class="col-span-1 sm:col-span-2 flex flex-col items-center sm:flex-row sm:justify-center">
+                        <span class="block text-[11px] uppercase text-neutral-400 sm:hidden">Rastrear</span>
                         @if($canToggle)
                         <button
                             wire:click="toggleTracking({{ $item->product_id }}, {{ $item->branch_id }})"
+                            role="switch" aria-checked="{{ $item->track_stock ? 'true' : 'false' }}" aria-label="Rastrear estoque de {{ $item->product_name }}"
                             wire:loading.attr="disabled"
                             class="relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus:outline-none
                                 {{ $item->track_stock ? 'bg-amber-500' : 'bg-neutral-300 dark:bg-zinc-600' }}">
@@ -98,7 +100,8 @@
                     </div>
 
                     {{-- Quantidade --}}
-                    <div class="col-span-2 text-center">
+                    <div class="col-span-1 sm:col-span-2 text-center">
+                        <span class="block text-[11px] uppercase text-neutral-400 sm:hidden">Qtd.</span>
                         @if ($item->track_stock)
                             <span class="font-bold text-sm @if($isEmpty) text-red-600 dark:text-red-400 @elseif($isLow) text-amber-600 dark:text-amber-400 @else text-neutral-800 dark:text-neutral-100 @endif">
                                 {{ $item->quantity }}
@@ -109,7 +112,8 @@
                     </div>
 
                     {{-- Mínimo --}}
-                    <div class="col-span-2 text-center">
+                    <div class="col-span-1 sm:col-span-2 text-center">
+                        <span class="block text-[11px] uppercase text-neutral-400 sm:hidden">Mínimo</span>
                         @if ($item->track_stock)
                             <span class="text-sm text-neutral-600 dark:text-neutral-400">{{ $item->min_quantity }}</span>
                         @else
@@ -139,10 +143,10 @@
                     </div>
 
                     {{-- Ações --}}
-                    <div class="col-span-1 flex justify-center">
+                    <div class="col-span-3 flex justify-end sm:col-span-1 sm:justify-center">
                         @if ($item->track_stock && $canAdjust)
                             <div class="relative group">
-                                <button
+                                <button aria-label="Ajustar estoque"
                                     wire:click="openAdjustModal({{ $item->product_id }}, {{ $item->branch_id }})"
                                     class="inline-flex items-center justify-center p-1.5 rounded text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/20 transition-colors">
                                     <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">

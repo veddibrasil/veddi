@@ -17,7 +17,7 @@
     @endif
 
     <div class="flex flex-wrap gap-3">
-        <flux:input wire:model.live.debounce.300ms="search" placeholder="Buscar empresa, filial ou loja..." class="max-w-sm" />
+        <flux:input aria-label="Buscar empresa, filial ou loja" wire:model.live.debounce.300ms="search" placeholder="Buscar empresa, filial ou loja..." class="max-w-sm" />
         <flux:select wire:model.live="channel" class="max-w-40" aria-label="Canal">
             <flux:select.option value="">Todos os canais</flux:select.option>
             <flux:select.option value="ifood">iFood</flux:select.option>
@@ -33,7 +33,7 @@
     </div>
 
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
-        <table class="w-full text-sm">
+        <table class="table-stack w-full text-sm">
             <thead class="bg-neutral-50 text-neutral-500 text-xs uppercase tracking-wide dark:bg-zinc-700/50 dark:text-neutral-400">
                 <tr>
                     <th class="px-4 py-3 text-left">Empresa</th>
@@ -48,22 +48,22 @@
             <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                 @forelse($connections as $connection)
                     <tr wire:key="{{ $connection['key'] }}" class="hover:bg-neutral-50 transition dark:hover:bg-zinc-700/50">
-                        <td class="px-4 py-3 font-medium text-neutral-800 dark:text-neutral-100">
+                        <td data-label="Empresa" class="px-4 py-3 font-medium text-neutral-800 dark:text-neutral-100">
                             <a href="{{ route('superadmin.companies.show', $connection['company_id']) }}" class="hover:text-amber-600 dark:hover:text-amber-400">{{ $connection['company'] }}</a>
                         </td>
-                        <td class="px-4 py-3 text-neutral-700 dark:text-neutral-300">{{ $connection['branch'] }}</td>
-                        <td class="px-4 py-3 text-neutral-700 dark:text-neutral-300">{{ $connection['channel_label'] }}</td>
-                        <td class="px-4 py-3 text-neutral-700 dark:text-neutral-300">
+                        <td data-label="Filial" class="px-4 py-3 text-neutral-700 dark:text-neutral-300">{{ $connection['branch'] }}</td>
+                        <td data-label="Canal" class="px-4 py-3 text-neutral-700 dark:text-neutral-300">{{ $connection['channel_label'] }}</td>
+                        <td data-label="Loja" class="px-4 py-3 text-neutral-700 dark:text-neutral-300">
                             <p>{{ $connection['store'] }}</p>
                             @if($connection['store_id'] !== '')
                                 <p class="font-mono text-xs text-neutral-400 dark:text-neutral-500">{{ $connection['store_id'] }}</p>
                             @endif
                         </td>
-                        <td class="px-4 py-3 text-center">
+                        <td data-label="Situação" class="px-4 py-3 text-center">
                             <flux:badge size="sm" :color="$stateColors[$connection['state']]">{{ $stateLabels[$connection['state']] }}</flux:badge>
                         </td>
-                        <td class="px-4 py-3 text-neutral-700 dark:text-neutral-300">{{ $connection['last_event_at']?->timezone($tz)->format('d/m/Y H:i') ?? '—' }}</td>
-                        <td class="px-4 py-3 text-neutral-700 dark:text-neutral-300">{{ $connection['token_expires_at']?->timezone($tz)->format('d/m/Y H:i') ?? '—' }}</td>
+                        <td data-label="Último evento" class="px-4 py-3 text-neutral-700 dark:text-neutral-300">{{ $connection['last_event_at']?->timezone($tz)->format('d/m/Y H:i') ?? '—' }}</td>
+                        <td data-label="Acesso até" class="px-4 py-3 text-neutral-700 dark:text-neutral-300">{{ $connection['token_expires_at']?->timezone($tz)->format('d/m/Y H:i') ?? '—' }}</td>
                     </tr>
                 @empty
                     <tr>

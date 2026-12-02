@@ -452,6 +452,6 @@ class TabTerminal extends Component
     public function render()
     {
         return view('livewire.admin.pdv.tab-terminal')
-            ->layout('layouts.app.pdv');
+            ->layout('layouts.app.pdv', ['title' => 'Mesas e comandas']);
     }
 }

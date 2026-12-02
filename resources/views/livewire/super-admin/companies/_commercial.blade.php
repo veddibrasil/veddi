@@ -118,7 +118,7 @@
                 </div>
                 <div>
                     <dt class="text-neutral-500 dark:text-neutral-400">Situação de cobrança</dt>
-                    <dd class="mt-1 font-medium text-neutral-800 dark:text-neutral-100">{{ $company->status }}{{ $company->overdue_since ? ' · em atraso desde '.$company->overdue_since->format('d/m/Y') : '' }}</dd>
+                    <dd class="mt-1 font-medium text-neutral-800 dark:text-neutral-100">{{ $company->statusLabel() }}{{ $company->overdue_since ? ' · em atraso desde '.$company->overdue_since->format('d/m/Y') : '' }}</dd>
                 </div>
             </dl>
             <p class="mt-4 text-xs text-neutral-500 dark:text-neutral-400">Nos últimos 30 dias: {{ $usage['pdv_orders'] }} pedido(s) de PDV · {{ $usage['ifood_orders'] }} do iFood · {{ $usage['food99_orders'] ?? 0 }} da 99Food. Mesas ativas cadastradas: {{ $usage['tables'] }}.</p>

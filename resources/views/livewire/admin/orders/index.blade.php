@@ -41,7 +41,7 @@
         <span class="text-xs font-medium px-2 py-1 rounded-full bg-neutral-100 text-neutral-500 dark:bg-zinc-700 dark:text-neutral-400">{{ $orders->total() }}</span>
     </div>
 
-    <flux:input wire:model.live.debounce.400ms="search" placeholder="Buscar por número ou cliente..." />
+    <flux:input aria-label="Buscar pedido" wire:model.live.debounce.400ms="search" placeholder="Buscar por número ou cliente..." />
 
     <div class="flex gap-2">
         <button wire:click="$set('statusFilter', '')"
@@ -196,7 +196,7 @@
 
     <div class="flex flex-wrap gap-2">
         <div class="flex-1 min-w-[12rem]">
-            <flux:input wire:model.live="search" placeholder="Buscar por número ou cliente..." />
+            <flux:input aria-label="Buscar pedido" wire:model.live="search" placeholder="Buscar por número ou cliente..." />
         </div>
         @if(auth()->user()->isSuperAdmin())
         <flux:select wire:model.live="companyFilter" placeholder="Todas as empresas" class="w-full sm:w-48 shrink-0">
@@ -207,7 +207,7 @@
         </flux:select>
         @endif
         {{-- Chat do VEDDI e PDV separados das integrações; opções dentro de optgroup precisam do tema escuro explícito (o Flux só pinta option filho direto). --}}
-        <flux:select wire:model.live="channelFilter" placeholder="Todos os canais" class="w-full sm:w-44 shrink-0 dark:[&_optgroup]:bg-zinc-700 dark:[&_optgroup]:text-white dark:[&_option]:bg-zinc-700 dark:[&_option]:text-white">
+        <flux:select aria-label="Filtrar por canal" wire:model.live="channelFilter" placeholder="Todos os canais" class="w-full sm:w-44 shrink-0 dark:[&_optgroup]:bg-zinc-700 dark:[&_optgroup]:text-white dark:[&_option]:bg-zinc-700 dark:[&_option]:text-white">
             <flux:select.option value="">Todos os canais</flux:select.option>
             <optgroup label="VEDDI">
                 <flux:select.option value="chat">Chat VEDDI</flux:select.option>
@@ -230,7 +230,7 @@
             </optgroup>
         </flux:select>
         @if($viewMode === 'list')
-        <flux:select wire:model.live="statusFilter" placeholder="Todos os status" class="w-full sm:w-44 shrink-0">
+        <flux:select aria-label="Filtrar por status" wire:model.live="statusFilter" placeholder="Todos os status" class="w-full sm:w-44 shrink-0">
             <flux:select.option value="">Todos os status</flux:select.option>
             <flux:select.option value="awaiting_acceptance">Aguardando aceite</flux:select.option>
             <flux:select.option value="pending">Pendente</flux:select.option>
@@ -363,7 +363,7 @@
     @endphp
     <div
         x-data="ordersKanban('{{ $this->getId() }}', @js($canUpdate))"
-        class="flex gap-4 overflow-x-auto pb-4"
+        class="flex gap-3 overflow-x-auto pb-4"
         style="min-height: 60vh"
     >
         @foreach($kanbanColumns as $status => $col)
@@ -375,12 +375,13 @@
                 'dot' => 'bg-neutral-400',
             ];
         @endphp
-        <div wire:key="kanban-col-{{ $status }}" class="flex-none w-72">
+        @php($collapsed = $col['total'] === 0 && count($col['orders']) === 0)
+        <div wire:key="kanban-col-{{ $status }}" title="{{ $meta['label'] }}" @class(['flex-none flex flex-col', 'w-64' => ! $collapsed, 'w-12' => $collapsed])>
             {{-- Column header --}}
-            <div class="flex items-center gap-2 mb-3 px-1">
+            <div @class(['flex items-center gap-2 mb-3 px-1', 'flex-col' => $collapsed])>
                 <span class="w-2 h-2 rounded-full {{ $meta['dot'] }} shrink-0"></span>
-                <span class="text-sm font-semibold text-neutral-700 dark:text-neutral-200">{{ $meta['label'] }}</span>
-                <span class="ml-auto text-xs font-medium px-1.5 py-0.5 rounded-full {{ $meta['bg'] }} {{ $meta['text'] }}">
+                <span @class(['text-sm font-semibold text-neutral-700 dark:text-neutral-200', 'order-last [writing-mode:vertical-rl] whitespace-nowrap' => $collapsed])>{{ $meta['label'] }}</span>
+                <span @class(['ml-auto' => ! $collapsed]) class="text-xs font-medium px-1.5 py-0.5 rounded-full {{ $meta['bg'] }} {{ $meta['text'] }}">
                     {{ $col['total'] }}
                 </span>
             </div>
@@ -388,7 +389,7 @@
             {{-- Drop zone --}}
             <div
                 data-kanban-col="{{ $status }}"
-                class="rounded-xl p-2 min-h-24 space-y-2 {{ $meta['bg'] }} transition-colors"
+                @class(['rounded-xl space-y-2 transition-colors', $meta['bg'], 'p-2 min-h-24' => ! $collapsed, 'flex-1 min-h-48' => $collapsed])
             >
                 @forelse($col['orders'] as $order)
                 <div
@@ -442,7 +443,7 @@
                     @endif
                 </div>
                 @empty
-                <div class="flex items-center justify-center h-16 text-xs text-neutral-400 dark:text-neutral-500">
+                <div @class(['flex items-center justify-center h-16 text-xs text-neutral-400 dark:text-neutral-500', 'sr-only' => $collapsed])>
                     Nenhum pedido
                 </div>
                 @endforelse

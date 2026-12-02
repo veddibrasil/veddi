@@ -7,9 +7,11 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Services\Company\UserPermissionService;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Title;
 use Livewire\Component;
 
 #[Layout('layouts.app')]
+#[Title('Super Admin — Permissões por tipo')]
 class Index extends Component
 {
     use RequiresSuperAdmin;

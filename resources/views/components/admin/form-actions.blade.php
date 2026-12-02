@@ -9,7 +9,7 @@
 ])
 
 <div class="flex flex-wrap items-center gap-3 {{ $sticky
-    ? 'sticky bottom-0 z-20 -mx-1 border-t border-neutral-200 bg-[#f8f8fb]/95 px-1 py-3 backdrop-blur dark:border-zinc-700 dark:bg-[#0d1825]/95'
+    ? 'sticky bottom-0 z-0 lg:z-20 -mx-1 border-t border-neutral-200 bg-[#f8f8fb]/95 px-1 py-3 backdrop-blur dark:border-zinc-700 dark:bg-[#0d1825]/95'
     : 'pb-8' }}">
     @if ($canSave)
         <flux:button

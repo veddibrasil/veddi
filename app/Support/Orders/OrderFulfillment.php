@@ -163,6 +163,21 @@ final class OrderFulfillment
         ];
     }
 
+    /** Nome da forma de pagamento para tela, aceitando o código em qualquer caixa. */
+    public static function methodName(?string $method): string
+    {
+        return match (strtolower((string) $method)) {
+            'pix', 'pix_manual' => 'PIX',
+            'cash' => 'Dinheiro',
+            'card_machine' => 'Maquininha',
+            'card', 'credit_card' => 'Cartão',
+            'split' => 'Dividido',
+            'staff' => 'Consumo de funcionário',
+            '' => 'Não informado',
+            default => ucfirst((string) $method),
+        };
+    }
+
     private function methodLabel(): string
     {
         $order = $this->order;

@@ -37,7 +37,7 @@
                     {{ $company->status === 'ACTIVE' ? 'bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-400'
                        : ($company->status === 'PENDING_PAYMENT' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-400'
                        : 'bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-400') }}">
-                    {{ $company->status }}
+                    {{ $company->statusLabel() }}
                 </span>
             </p>
             <p class="text-xs text-neutral-500 mt-1 dark:text-neutral-400">{{ $company->active ? 'Ativa' : 'Inativa' }}</p>
@@ -132,7 +132,7 @@
                 <div class="px-4 py-3 border-b dark:border-zinc-700">
                     <h3 class="font-semibold text-sm text-neutral-700 dark:text-neutral-200">Histórico (últimos 6 meses)</h3>
                 </div>
-                <table class="w-full text-sm">
+                <table class="table-stack w-full text-sm">
                     <thead class="bg-neutral-50 text-neutral-500 text-xs uppercase tracking-wide dark:bg-zinc-700/50 dark:text-neutral-400">
                         <tr>
                             <th class="px-4 py-2 text-left">Mês</th>
@@ -143,9 +143,9 @@
                     <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                         @foreach($monthlyHistory as $row)
                             <tr>
-                                <td class="px-4 py-2 text-neutral-700 dark:text-neutral-300">{{ \Carbon\Carbon::createFromFormat('Y-m', $row->month)->translatedFormat('M/Y') }}</td>
-                                <td class="px-4 py-2 text-center text-neutral-700 dark:text-neutral-300">{{ $row->orders_count }}</td>
-                                <td class="px-4 py-2 text-right font-medium text-neutral-800 dark:text-neutral-100">R$ {{ number_format($row->revenue, 2, ',', '.') }}</td>
+                                <td data-label="Mês" class="px-4 py-2 text-neutral-700 dark:text-neutral-300">{{ \Carbon\Carbon::createFromFormat('Y-m', $row->month)->translatedFormat('M/Y') }}</td>
+                                <td data-label="Pedidos" class="px-4 py-2 text-center text-neutral-700 dark:text-neutral-300">{{ $row->orders_count }}</td>
+                                <td data-label="Receita" class="px-4 py-2 text-right font-medium text-neutral-800 dark:text-neutral-100">R$ {{ number_format($row->revenue, 2, ',', '.') }}</td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -180,7 +180,7 @@
     <div>
         <h2 class="text-lg font-semibold text-neutral-700 dark:text-neutral-200 mb-3">Usuários ({{ $users->count() }})</h2>
         <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
-            <table class="w-full text-sm">
+            <table class="table-stack w-full text-sm">
                 <thead class="bg-neutral-50 text-neutral-500 text-xs uppercase tracking-wide dark:bg-zinc-700/50 dark:text-neutral-400">
                     <tr>
                         <th class="px-4 py-2 text-left">Nome</th>
@@ -191,9 +191,9 @@
                 <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                     @forelse($users as $user)
                         <tr>
-                            <td class="px-4 py-2 font-medium text-neutral-800 dark:text-neutral-100">{{ $user->name }}</td>
-                            <td class="px-4 py-2 text-neutral-500 dark:text-neutral-400">{{ $user->email }}</td>
-                            <td class="px-4 py-2 text-neutral-700 dark:text-neutral-300">{{ $user->pivot->role }}</td>
+                            <td data-label="Nome" class="px-4 py-2 font-medium text-neutral-800 dark:text-neutral-100">{{ $user->name }}</td>
+                            <td data-label="E-mail" class="px-4 py-2 text-neutral-500 dark:text-neutral-400">{{ $user->email }}</td>
+                            <td data-label="Papel" class="px-4 py-2 text-neutral-700 dark:text-neutral-300">{{ $user->pivot->role }}</td>
                         </tr>
                     @empty
                         <tr>

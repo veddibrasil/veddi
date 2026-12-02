@@ -43,7 +43,7 @@
 
             <div class="flex-1 min-w-48">
                 <label class="block text-xs font-medium text-neutral-500 mb-1 dark:text-neutral-400">Buscar produto</label>
-                <flux:input wire:model.live.debounce.300ms="search" placeholder="Nome do produto..." icon="magnifying-glass" />
+                <flux:input aria-label="Buscar produto" wire:model.live.debounce.300ms="search" placeholder="Nome do produto..." icon="magnifying-glass" />
             </div>
 
             <flux:radio.group wire:model.live="filter" variant="segmented" size="sm">

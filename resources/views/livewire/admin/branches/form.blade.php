@@ -31,14 +31,12 @@
                             <flux:select.option value="{{ $company->id }}">{{ $company->name }}</flux:select.option>
                         @endforeach
                     </flux:select>
-                    @error('company_id') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
             @endif
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <flux:input wire:model="name" label="Nome da filial" placeholder="Ex: Filial Centro" />
-                    @error('name') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <flux:input
@@ -47,7 +45,6 @@
                         label="Telefone (opcional)"
                         placeholder="(44) 99999-9999"
                     />
-                    @error('phone') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
             </div>
 
@@ -63,7 +60,6 @@
                     Ex.: pedido <strong>{{ $order_prefix ?: ($companyOrderPrefix ?: 'ORD') }}-{{ now()->year }}-0001</strong>.
                     Vazio usa o prefixo da empresa{{ $companyOrderPrefix ? " ({$companyOrderPrefix})" : '' }}.
                 </p>
-                @error('order_prefix') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
 
             <div>
@@ -111,15 +107,12 @@
                             placeholder="00000-000"
                             x-on:input.debounce.400ms="lookupCep($event.target.value)"
                         />
-                        @error('cep') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div class="sm:col-span-2">
                         <flux:input wire:model="address" label="Rua" placeholder="Ex: Av. Brasil" />
-                        @error('address') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <flux:input wire:model="number" label="Número" placeholder="123" />
-                        @error('number') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                 </div>
 
@@ -129,11 +122,9 @@
                 <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
                     <div class="sm:col-span-2">
                         <flux:input wire:model="neighborhood" label="Bairro" placeholder="Centro" />
-                        @error('neighborhood') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <flux:input wire:model="city" label="Cidade" placeholder="Maringá" />
-                        @error('city') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <flux:select wire:model="state" label="UF" placeholder="Selecione">
@@ -141,13 +132,11 @@
                                 <flux:select.option value="{{ $uf }}">{{ $uf }} — {{ $stateName }}</flux:select.option>
                             @endforeach
                         </flux:select>
-                        @error('state') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                 </div>
 
                 <div>
                     <flux:input wire:model="complement" label="Complemento (opcional)" placeholder="Apto 12, Bloco B..." />
-                    @error('complement') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
             </div>
         </x-admin.form-card>
@@ -178,7 +167,6 @@
                             </flux:select.option>
                         @endforeach
                     </flux:select>
-                    @error('copyMenuFromBranchId') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
 
                 <p class="text-xs text-neutral-600 dark:text-neutral-400">

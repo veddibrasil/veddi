@@ -22,21 +22,17 @@
                 <div class="grid grid-cols-2 gap-2">
                     <div>
                         <flux:input wire:model="starts_date" type="date" label="Data de início" />
-                        @error('starts_date') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <flux:input wire:model="starts_time" type="time" label="Horário (opcional)" />
-                        @error('starts_time') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                 </div>
                 <div class="grid grid-cols-2 gap-2">
                     <div>
                         <flux:input wire:model="ends_date" type="date" label="Data de término" />
-                        @error('ends_date') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <flux:input wire:model="ends_time" type="time" label="Horário (opcional)" />
-                        @error('ends_time') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                 </div>
             </div>
@@ -46,7 +42,6 @@
 
             <div>
                 <flux:input wire:model="reason" label="Motivo (opcional)" placeholder="Ex: Natal, reforma, férias..." />
-                @error('reason') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
 
             <div>

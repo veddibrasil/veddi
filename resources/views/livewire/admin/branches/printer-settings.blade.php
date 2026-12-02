@@ -106,7 +106,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
                 <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Estação</label>
-                <flux:select wire:model="station">
+                <flux:select aria-label="Estação" wire:model="station">
                     @if ($editingId)
                         <option value="{{ $station }}">{{ ucfirst($station) }}</option>
                     @endif
@@ -118,13 +118,12 @@
             </div>
             <div>
                 <flux:input wire:model="name" label="Nome (opcional)" placeholder="Ex: Impressora cozinha" />
-                @error('name') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         </div>
 
         <div>
             <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Tipo de conexão</label>
-            <flux:select wire:model.live="connectionType">
+            <flux:select aria-label="Tipo de conexão" wire:model.live="connectionType">
                 <option value="network">Rede (IP)</option>
                 <option value="usb">USB (impressora instalada no computador do caixa)</option>
             </flux:select>
@@ -138,18 +137,15 @@
                     Use exatamente o nome como aparece na lista de impressoras do Windows/Mac do computador do caixa
                     (o QZ Tray precisa estar instalado e a impressora, com driver instalado nesse computador).
                 </p>
-                @error('printerName') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         @else
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <flux:input wire:model="ipAddress" label="Endereço IP" placeholder="Ex: 192.168.0.50" />
-                    @error('ipAddress') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <flux:input wire:model="port" type="number" min="1" max="65535"
                         label="Porta" placeholder="9100" />
-                    @error('port') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
             </div>
         @endif
@@ -157,7 +153,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
                 <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Largura do papel</label>
-                <flux:select wire:model="paperWidth">
+                <flux:select aria-label="Largura do papel" wire:model="paperWidth">
                     <option value="58">58mm</option>
                     <option value="80">80mm</option>
                 </flux:select>

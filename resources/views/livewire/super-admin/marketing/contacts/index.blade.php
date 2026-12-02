@@ -11,7 +11,7 @@
     </div>
 
     <div class="overflow-x-auto rounded-xl border bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-800">
-        <table class="w-full text-sm">
+        <table class="table-stack w-full text-sm">
             <thead class="bg-neutral-50 text-left text-xs uppercase tracking-wide text-neutral-500 dark:bg-zinc-700/50 dark:text-neutral-400">
                 <tr>
                     <th class="px-4 py-3">Lista e origem</th>
@@ -23,12 +23,12 @@
             <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                 @forelse($lists as $list)
                     <tr wire:key="contact-list-{{ $list->id }}">
-                        <td class="px-4 py-3">
+                        <td data-label="Lista e origem" class="px-4 py-3">
                             <a href="{{ route('superadmin.marketing.contacts.show', $list) }}" wire:navigate class="font-medium text-neutral-800 hover:underline dark:text-neutral-100">{{ $list->name }}</a>
                             <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{{ $list->source }}</p>
                         </td>
-                        <td class="px-4 py-3 text-right tabular-nums">{{ number_format($list->contacts_count, 0, ',', '.') }}</td>
-                        <td class="whitespace-nowrap px-4 py-3 text-neutral-500 dark:text-neutral-400">{{ $list->created_at->format('d/m/Y') }}</td>
+                        <td data-label="Contatos" class="px-4 py-3 text-right tabular-nums">{{ number_format($list->contacts_count, 0, ',', '.') }}</td>
+                        <td data-label="Criada em" class="whitespace-nowrap px-4 py-3 text-neutral-500 dark:text-neutral-400">{{ $list->created_at->format('d/m/Y') }}</td>
                         <td class="whitespace-nowrap px-4 py-3 text-right">
                             <flux:button size="sm" :href="route('superadmin.marketing.contacts.show', $list)" wire:navigate>Gerenciar contatos</flux:button>
                             <flux:button size="sm" :href="route('superadmin.marketing.campaigns.create', ['lista' => $list->id])" wire:navigate>Criar campanha</flux:button>

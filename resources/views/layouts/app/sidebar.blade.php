@@ -1,8 +1,8 @@
-@props(['bodyClass' => 'min-h-screen', 'orderNotifications' => true])
+@props(['bodyClass' => 'min-h-screen', 'orderNotifications' => true, 'title' => null])
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>
-        @include('partials.head')
+        @include('partials.head', ['title' => $title])
     </head>
     @php
         $company = app()->bound('current.company') ? app('current.company') : null;
@@ -86,6 +86,9 @@
                         </flux:sidebar.item>
                         <flux:sidebar.item icon="users" :href="route('superadmin.users.index')" :current="request()->routeIs('superadmin.users.*')" wire:navigate>
                             Usuários
+                        </flux:sidebar.item>
+                        <flux:sidebar.item icon="key" :href="route('superadmin.permissions.index')" :current="request()->routeIs('superadmin.permissions.*')" wire:navigate>
+                            Permissões
                         </flux:sidebar.item>
                         <flux:sidebar.item icon="chat-bubble-left-ellipsis" :href="route('superadmin.whatsapp.index')" :current="request()->routeIs('superadmin.whatsapp.*')" wire:navigate>
                             WhatsApp
@@ -305,7 +308,7 @@
                             </flux:sidebar.item>
                             {{-- Rota só de company_admin, como a do WhatsApp: papel customizado com company.settings levaria 403. --}}
                             @if($company?->canUseIfoodIntegration() && $user?->isCompanyAdmin($company))
-                                <flux:sidebar.item icon="link" :href="route('admin.integrations.index')" :current="request()->routeIs('admin.integrations.*') || request()->routeIs('admin.settings.ifood') || request()->routeIs('admin.settings.99food')" wire:navigate>
+                                <flux:sidebar.item icon="link" :href="route('admin.integrations.index')" :current="request()->routeIs('admin.integrations.*') || request()->routeIs('admin.settings.ifood') || request()->routeIs('admin.settings.99food') || request()->routeIs('admin.settings.keeta*')" wire:navigate>
                                     Integrações
                                 </flux:sidebar.item>
                             @endif
@@ -331,6 +334,15 @@
             </flux:sidebar.nav>
 
             <flux:spacer />
+
+            {{-- No celular o suporte fica aqui; o botão flutuante cobria os botões das telas. --}}
+            @if(in_array($roleSlug, ['company_admin', 'branch_manager'], true) && config('services.support.whatsapp_number'))
+                <flux:sidebar.nav class="lg:hidden">
+                    <flux:sidebar.item icon="chat-bubble-left-right" href="https://wa.me/{{ config('services.support.whatsapp_number') }}" target="_blank" rel="noopener noreferrer">
+                        Suporte via WhatsApp
+                    </flux:sidebar.item>
+                </flux:sidebar.nav>
+            @endif
 
             {{-- Theme toggle --}}
             <div x-data class="px-3 pb-2">

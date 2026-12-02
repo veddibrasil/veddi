@@ -68,6 +68,6 @@ class Selector extends Component
     public function render()
     {
         return view('livewire.admin.pdv.selector')
-            ->layout('layouts.app.pdv');
+            ->layout('layouts.app.pdv', ['title' => 'PDV']);
     }
 }

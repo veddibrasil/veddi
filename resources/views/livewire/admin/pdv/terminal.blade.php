@@ -409,7 +409,7 @@
                     <div class="flex flex-col lg:flex-row gap-2">
                         <flux:input
                             id="pdv-product-search"
-                            wire:model.live.debounce.300ms="search"
+                            aria-label="Buscar produto" wire:model.live.debounce.300ms="search"
                             placeholder="Buscar produto por nome..."
                             icon="magnifying-glass"
                             class="flex-1"

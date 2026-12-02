@@ -39,7 +39,7 @@
     </div>
 
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
-        <table class="w-full text-sm">
+        <table class="table-stack w-full text-sm">
             <thead class="bg-neutral-50 text-neutral-500 text-xs uppercase tracking-wide dark:bg-zinc-700/50 dark:text-neutral-400">
                 <tr>
                     <th class="px-4 py-3 text-left">Empresa</th>
@@ -54,7 +54,7 @@
             <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                 @forelse($companies as $company)
                     <tr class="hover:bg-neutral-50 transition dark:hover:bg-zinc-700/50">
-                        <td class="px-4 py-3 font-medium text-neutral-800 dark:text-neutral-100">
+                        <td data-label="Empresa" class="px-4 py-3 font-medium text-neutral-800 dark:text-neutral-100">
                             <a href="{{ route('superadmin.companies.show', $company) }}" class="flex items-center gap-2 hover:text-amber-600 dark:hover:text-amber-400">
                                 @if($company->logo_path)
                                     <img src="{{ $company->logo_url }}" alt="" class="w-7 h-7 rounded-full object-cover">
@@ -67,14 +67,14 @@
                                 {{ $company->name }}
                             </a>
                         </td>
-                        <td class="px-4 py-3 text-neutral-700 dark:text-neutral-300">
+                        <td data-label="Plano e mensalidade" class="px-4 py-3 text-neutral-700 dark:text-neutral-300">
                             <p class="font-medium">{{ $company->plan?->label() ?? 'Sem plano' }}</p>
                             <p class="whitespace-nowrap text-xs text-neutral-500 dark:text-neutral-400">R$ {{ number_format(($company->plan?->monthlyPrice() ?? 0) + \App\Services\Company\AddonModulePricing::extraFor($company)['amount'], 2, ',', '.') }}/mês de referência</p>
                             @if($company->pending_plan)
                                 <p class="text-xs text-amber-700 dark:text-amber-400">Troca pendente: {{ $company->pending_plan->label() }}</p>
                             @endif
                         </td>
-                        <td class="px-4 py-3">
+                        <td data-label="Módulos ativos" class="px-4 py-3">
                             <div class="flex flex-wrap gap-1">
                                 @forelse(collect(\App\Services\Company\AddonModulePricing::MODULES)->filter(fn ($module) => $company->{$module['column']}) as $module)
                                     <span class="whitespace-nowrap rounded-full bg-emerald-50 px-2 py-1 text-xs text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">{{ $module['label'] }}</span>
@@ -83,17 +83,19 @@
                                 @endforelse
                             </div>
                         </td>
-                        <td class="px-4 py-3 text-center text-neutral-700 dark:text-neutral-300">{{ $company->branches_count }} / {{ $company->plan?->maxBranches() ?? '—' }}</td>
-                        <td class="px-4 py-3 text-center text-neutral-700 dark:text-neutral-300">
+                        <td data-label="Filiais" class="px-4 py-3 text-center text-neutral-700 dark:text-neutral-300">{{ $company->branches_count }} / {{ $company->plan?->maxBranches() ?? '—' }}</td>
+                        <td data-label="Pedidos" class="px-4 py-3 text-center text-neutral-700 dark:text-neutral-300">
                             <p>{{ $company->orders_count }} no total</p>
                             <p class="whitespace-nowrap text-xs text-neutral-500 dark:text-neutral-400">{{ $company->confirmed_orders_this_month }} confirmados/mês{{ $company->plan?->maxOrdersPerMonth() !== null ? ' · faixa de '.$company->plan->maxOrdersPerMonth() : '' }}</p>
                         </td>
-                        <td class="px-4 py-3 text-center">
+                        <td data-label="Status" class="px-4 py-3 text-center">
                             <button wire:click="toggleActive({{ $company->id }})"
                                 class="px-2 py-0.5 rounded-full text-xs font-medium {{ $company->active ? 'bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-400' : 'bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-400' }}">
                                 {{ $company->active ? 'Ativa' : 'Inativa' }}
                             </button>
-                            <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{{ $company->status }}</p>
+                            @if($company->status !== 'ACTIVE')
+                                <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{{ $company->statusLabel() }}</p>
+                            @endif
                         </td>
                         <td class="px-4 py-3 text-right">
                             <a href="{{ route('superadmin.companies.show', $company) }}"

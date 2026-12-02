@@ -10,9 +10,11 @@ use App\Services\Company\UserPermissionService;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Title;
 use Livewire\Component;
 
 #[Layout('layouts.app')]
+#[Title('Tipos de Usuário')]
 class Index extends Component
 {
     public string $name = '';
@@ -233,19 +235,6 @@ class Index extends Component
             'customRoles' => $customRoles,
             'permissions' => $permissions,
             'adminOnlyPermissions' => Role::ADMIN_ONLY_PERMISSIONS,
-            'groupLabels' => [
-                'branches' => 'Filiais',
-                'categories' => 'Categorias',
-                'company' => 'Empresa',
-                'coupons' => 'Cupons',
-                'fiscal' => 'Fiscal',
-                'orders' => 'Pedidos',
-                'pdv' => 'PDV',
-                'products' => 'Produtos',
-                'roles' => 'Tipos de usuário',
-                'stock' => 'Estoque',
-                'users' => 'Usuários',
-            ],
             'memberCounts' => $memberCounts,
         ]);
     }

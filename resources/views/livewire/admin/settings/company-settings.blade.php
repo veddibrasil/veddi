@@ -22,22 +22,18 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
                 <flux:input wire:model="name" label="Nome da empresa" placeholder="Ex: Minha Lanchonete" />
-                @error('name') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
                 <flux:input wire:model="slug" label="Link da loja (não muda aqui)" placeholder="minha-lanchonete" disabled />
-                @error('slug') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
                 <flux:input wire:model="tagline" label="Slogan" placeholder="O melhor da cidade!" />
-                @error('tagline') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
                 <flux:input wire:model="footer_text" label="Texto do rodapé" placeholder="© 2026 Minha Empresa" />
-                @error('footer_text') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         </div>
 
@@ -45,12 +41,10 @@
             <div>
                 <flux:input wire:model="order_prefix" label="Prefixo dos pedidos" placeholder="ORD" />
                 <p class="text-xs text-neutral-600 mt-1 dark:text-neutral-400">Ex: MXC → pedido MXC-2026-00001. Somente letras e números maiúsculos.</p>
-                @error('order_prefix') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
                 <flux:input wire:model="email" type="email" label="E-mail da empresa" placeholder="empresa@exemplo.com" />
                 <p class="text-xs text-neutral-600 mt-1 dark:text-neutral-400">Necessário para o pagamento ser aplicado nos pedidos. Sem e-mail, o repasse fica retido.</p>
-                @error('email') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         </div>
 
@@ -76,17 +70,14 @@
             <div>
                 <flux:input wire:model="facebook_pixel_id" label="Meta / Facebook Pixel ID" placeholder="123456789012345" />
                 <p class="text-xs text-neutral-600 mt-1 dark:text-neutral-400">Somente números.</p>
-                @error('facebook_pixel_id') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
                 <flux:input wire:model="google_analytics_id" label="Google Analytics (GA4)" placeholder="G-XXXXXXXXXX" />
                 <p class="text-xs text-neutral-600 mt-1 dark:text-neutral-400">ID de medição, começa com "G-".</p>
-                @error('google_analytics_id') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
                 <flux:input wire:model="google_ads_id" label="Google Ads" placeholder="AW-XXXXXXXXX" />
                 <p class="text-xs text-neutral-600 mt-1 dark:text-neutral-400">ID de conversão, começa com "AW-".</p>
-                @error('google_ads_id') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         </div>
     </div>
@@ -166,16 +157,16 @@
                 @foreach($chat_highlights as $i => $highlight)
                     <div class="flex items-start gap-3 p-3 bg-neutral-50 rounded-lg border border-neutral-100 dark:bg-zinc-700/50 dark:border-zinc-600">
                         <div class="w-20 shrink-0">
-                            <flux:input wire:model="chat_highlights.{{ $i }}.icon" placeholder="🥟" />
+                            <flux:input aria-label="Ícone do destaque" wire:model="chat_highlights.{{ $i }}.icon" placeholder="🥟" />
                             @error("chat_highlights.{$i}.icon") <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                         </div>
                         <div class="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2">
                             <div>
-                                <flux:input wire:model="chat_highlights.{{ $i }}.title" placeholder="Título" />
+                                <flux:input aria-label="Título do destaque" wire:model="chat_highlights.{{ $i }}.title" placeholder="Título" />
                                 @error("chat_highlights.{$i}.title") <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                             </div>
                             <div>
-                                <flux:input wire:model="chat_highlights.{{ $i }}.description" placeholder="Descrição curta" />
+                                <flux:input aria-label="Descrição do destaque" wire:model="chat_highlights.{{ $i }}.description" placeholder="Descrição curta" />
                                 @error("chat_highlights.{$i}.description") <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                             </div>
                         </div>
@@ -209,7 +200,7 @@
             <label class="relative inline-flex items-center cursor-pointer shrink-0 mt-1">
                 <flux:field variant="inline">
 
-                    <flux:switch wire:model.live="pixFeeAbsorbedByCompany" />
+                    <flux:switch aria-label="Empresa absorve a taxa do PIX" wire:model.live="pixFeeAbsorbedByCompany" />
 
                     <flux:error name="pixFeeAbsorbedByCompany" />
                 </flux:field>
@@ -240,7 +231,7 @@
             </div>
             <label class="relative inline-flex items-center cursor-pointer shrink-0 mt-1">
                 <flux:field variant="inline">
-                    <flux:switch wire:model.live="cardFeeAbsorbedByCompany" />
+                    <flux:switch aria-label="Empresa absorve a taxa do cartão" wire:model.live="cardFeeAbsorbedByCompany" />
                     <flux:error name="cardFeeAbsorbedByCompany" />
                 </flux:field>
             </label>
@@ -271,7 +262,7 @@
                 </div>
                 <label class="relative inline-flex items-center cursor-pointer shrink-0 mt-1">
                     <flux:field variant="inline">
-                        <flux:switch wire:model.live="pdvManualDiscountEnabled" />
+                        <flux:switch aria-label="Permitir desconto manual no PDV" wire:model.live="pdvManualDiscountEnabled" />
                         <flux:error name="pdvManualDiscountEnabled" />
                     </flux:field>
                 </label>
@@ -283,7 +274,6 @@
                     <flux:select.option value="brand">Com bandeira</flux:select.option>
                     <flux:select.option value="full">Completo (NSU obrigatório)</flux:select.option>
                 </flux:select>
-                <flux:error name="pdvCardDetailsMode" />
             </div>
         </div>
     @endif
@@ -311,7 +301,7 @@
             </div>
             <label class="relative inline-flex items-center cursor-pointer shrink-0 mt-1">
                 <flux:field variant="inline">
-                    <flux:switch wire:model.live="schedulingEnabled" />
+                    <flux:switch aria-label="Permitir agendamento de pedidos" wire:model.live="schedulingEnabled" />
                     <flux:error name="schedulingEnabled" />
                 </flux:field>
             </label>
@@ -334,7 +324,6 @@
                         <a href="{{ route('admin.branches.index') }}" class="font-medium underline underline-offset-2">Filiais › Dados e horários</a>.
                     @endif
                 </p>
-                @error('scheduleMinAdvanceMinutes') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         @endif
     </div>

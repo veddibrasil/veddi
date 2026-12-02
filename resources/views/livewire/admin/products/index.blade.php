@@ -109,7 +109,7 @@
             @endforeach
         </flux:select>
         @endif
-        <flux:select wire:model.live="categoryFilter" placeholder="Todas as categorias" class="w-full sm:w-48 shrink-0">
+        <flux:select aria-label="Filtrar por categoria" wire:model.live="categoryFilter" placeholder="Todas as categorias" class="w-full sm:w-48 shrink-0">
             <flux:select.option value="">Todas as categorias</flux:select.option>
             @foreach ($categories as $cat)
                 <flux:select.option value="{{ $cat->id }}">{{ $cat->name }}</flux:select.option>
@@ -117,7 +117,7 @@
         </flux:select>
     </div>
     <div class="mt-3 flex">
-        <flux:select wire:model.live="sort" class="w-full sm:w-56 shrink-0">
+        <flux:select aria-label="Ordenar produtos" wire:model.live="sort" class="w-full sm:w-56 shrink-0">
             <flux:select.option value="menu">Ordenar: Cardápio</flux:select.option>
             <flux:select.option value="price_desc">Ordenar: Maior preço</flux:select.option>
             <flux:select.option value="price_asc">Ordenar: Menor preço</flux:select.option>

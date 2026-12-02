@@ -45,12 +45,12 @@
 
                 <div>
                     <label class="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1">Data inicial</label>
-                    <flux:input wire:model.live="dateStart" type="date" />
+                    <flux:input aria-label="Data inicial" wire:model.live="dateStart" type="date" />
                 </div>
 
                 <div>
                     <label class="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1">Data final</label>
-                    <flux:input wire:model.live="dateEnd" type="date" />
+                    <flux:input aria-label="Data final" wire:model.live="dateEnd" type="date" />
                 </div>
 
                 <div>

@@ -13,10 +13,12 @@ use App\Services\Company\UserPermissionService;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 
 #[Layout('layouts.app')]
+#[Title('Usuários')]
 class Index extends Component
 {
     use WithPagination;

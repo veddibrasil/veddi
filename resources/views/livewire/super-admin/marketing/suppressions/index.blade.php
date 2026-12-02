@@ -76,7 +76,7 @@
     </div>
 
     <div class="flex flex-wrap gap-3">
-        <flux:input wire:model.live.debounce.300ms="search" placeholder="Buscar e-mail..." class="max-w-sm" icon="magnifying-glass" />
+        <flux:input aria-label="Buscar e-mail" wire:model.live.debounce.300ms="search" placeholder="Buscar e-mail..." class="max-w-sm" icon="magnifying-glass" />
         <flux:select wire:model.live="reason" class="max-w-52" aria-label="Filtrar por motivo">
             <flux:select.option value="">Todos os motivos</flux:select.option>
             @foreach($reasons as $value => $label)
@@ -86,7 +86,7 @@
     </div>
 
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
-        <table class="w-full text-sm">
+        <table class="table-stack w-full text-sm">
             <thead class="bg-neutral-50 text-neutral-500 text-xs uppercase tracking-wide dark:bg-zinc-700/50 dark:text-neutral-400">
                 <tr>
                     <th class="px-4 py-3 text-left">E-mail</th>
@@ -99,12 +99,12 @@
             <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                 @forelse($suppressions as $suppression)
                     <tr wire:key="suppression-{{ $suppression->id }}">
-                        <td class="px-4 py-3 text-neutral-800 dark:text-neutral-100">{{ $suppression->email }}</td>
-                        <td class="px-4 py-3 text-center"><flux:badge size="sm" :color="$suppression->reason->color()">{{ $suppression->reason->label() }}</flux:badge></td>
-                        <td class="px-4 py-3 text-xs text-neutral-500 dark:text-neutral-400">
+                        <td data-label="E-mail" class="px-4 py-3 text-neutral-800 dark:text-neutral-100">{{ $suppression->email }}</td>
+                        <td data-label="Motivo" class="px-4 py-3 text-center"><flux:badge size="sm" :color="$suppression->reason->color()">{{ $suppression->reason->label() }}</flux:badge></td>
+                        <td data-label="Origem" class="px-4 py-3 text-xs text-neutral-500 dark:text-neutral-400">
                             {{ $suppression->sourceCampaign?->name ?? $suppression->note ?? ($suppression->creator ? 'por '.$suppression->creator->name : '—') }}
                         </td>
-                        <td class="px-4 py-3 text-xs text-neutral-500 dark:text-neutral-400">{{ $suppression->created_at->timezone('America/Sao_Paulo')->format('d/m/Y H:i') }}</td>
+                        <td data-label="Desde" class="px-4 py-3 text-xs text-neutral-500 dark:text-neutral-400">{{ $suppression->created_at->timezone('America/Sao_Paulo')->format('d/m/Y H:i') }}</td>
                         <td class="px-4 py-3 text-right">
                             <flux:button size="sm" variant="ghost" wire:click="confirmRemove({{ $suppression->id }})">Remover</flux:button>
                         </td>
@@ -141,7 +141,6 @@
             </div>
             <div>
                 <flux:textarea wire:model="removalReason" label="Motivo (fica registrado)" rows="2" />
-                @error('removalReason') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div class="flex justify-end gap-3">
                 <flux:modal.close><flux:button variant="ghost">Cancelar</flux:button></flux:modal.close>

@@ -1238,11 +1238,9 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <flux:input wire:model="quickWaiterName" label="Nome" placeholder="Nome completo" />
-                    @error('quickWaiterName') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <flux:input wire:model="quickWaiterEmail" label="E-mail" type="email" placeholder="garcom@empresa.com" />
-                    @error('quickWaiterEmail') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <flux:select wire:model="quickWaiterBranchId" label="Filial">

@@ -74,7 +74,7 @@
 
     {{-- Table --}}
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
-        <table class="min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
+        <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
             <thead class="bg-neutral-50 dark:bg-zinc-900">
                 <tr>
                     <th class="px-4 py-3 text-left text-xs font-medium text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Pedido</th>
@@ -103,7 +103,7 @@
                         ];
                     @endphp
                     <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-750 transition-colors">
-                        <td class="px-4 py-3 text-sm text-neutral-700 dark:text-neutral-200">
+                        <td data-label="Pedido" class="px-4 py-3 text-sm text-neutral-700 dark:text-neutral-200">
                             @if($note->order && $canOpenOrders)
                                 <a href="{{ route('admin.orders.show', $note->order) }}" class="font-medium hover:underline" wire:navigate>
                                     {{ $note->order->order_number }} · {{ $note->model_label }}
@@ -115,15 +115,15 @@
                                 <span class="text-neutral-400">—</span>
                             @endif
                         </td>
-                        <td class="px-4 py-3">
+                        <td data-label="Status" class="px-4 py-3">
                             <span class="px-2 py-1 rounded-full text-xs font-medium {{ $statusColors[$note->status] ?? '' }}">
                                 {{ $statusLabels[$note->status] ?? $note->status }}
                             </span>
                         </td>
-                        <td class="px-4 py-3 text-xs text-neutral-500 dark:text-neutral-400 font-mono">
+                        <td data-label="Chave de Acesso" class="px-4 py-3 text-xs text-neutral-500 dark:text-neutral-400 font-mono">
                             <span class="block max-w-48 truncate" title="{{ $note->access_key }}">{{ $note->access_key ?? '—' }}</span>
                         </td>
-                        <td class="px-4 py-3 text-sm text-neutral-500 dark:text-neutral-400">
+                        <td data-label="Emitida em" class="px-4 py-3 text-sm text-neutral-500 dark:text-neutral-400">
                             {{ $note->created_at->format('d/m/Y H:i') }}
                         </td>
                         <td class="px-4 py-3 text-right text-sm">
@@ -275,7 +275,6 @@
                 <h2 class="font-semibold">Carta de correção da NF-e</h2>
                 <p class="text-xs text-neutral-500">Use apenas para alterações permitidas. Mudanças de valores, impostos e identidade do destinatário exigem outro procedimento fiscal.</p>
                 <flux:textarea wire:model="correctionText" label="Correção" rows="4" />
-                @error('correctionText') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
                 <flux:button wire:click="$set('showCorrectionModal', false)">Voltar</flux:button>
                 <flux:button wire:click="confirmCorrection" wire:loading.attr="disabled" variant="primary">Enviar correção</flux:button>
             </div>
@@ -289,7 +288,6 @@
                     <option value="">Selecione</option>
                     @foreach($emitterConfigs as $emitter)<option value="{{ $emitter->id }}">{{ $emitter->branch?->name }} · {{ $emitter->branch?->cnpj }}</option>@endforeach
                 </flux:select>
-                @error('invalidationConfigId') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
                 @foreach(['serie' => 'Série', 'numero_inicial' => 'Número inicial', 'numero_final' => 'Número final', 'justificativa' => 'Justificativa'] as $field => $label)
                     <flux:input wire:model="invalidation.{{ $field }}" :label="$label" />
                     @error($field) <p class="text-xs text-red-600">{{ $message }}</p> @enderror
@@ -309,7 +307,6 @@
                     Informe a justificativa do cancelamento (mínimo 15 caracteres, conforme exigência da SEFAZ).
                 </p>
                 <flux:textarea wire:model="cancelJustification" label="Justificativa" rows="3" placeholder="Descreva o motivo do cancelamento..." />
-                @error('cancelJustification') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 <div class="flex justify-end gap-3 mt-4">
                     <flux:button wire:click="closeCancelModal" variant="ghost">Voltar</flux:button>
                     <flux:button wire:click="confirmCancel" variant="danger">Confirmar Cancelamento</flux:button>

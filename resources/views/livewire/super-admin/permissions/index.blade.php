@@ -1,4 +1,4 @@
-<div class="max-w-5xl mx-auto py-8 px-4 space-y-6">
+<div class="max-w-5xl space-y-6">
 
     <div class="flex items-center justify-between">
         <div>
@@ -13,11 +13,11 @@
         </div>
     @endif
 
-    <div class="bg-white border rounded-xl shadow-sm dark:bg-zinc-800 dark:border-zinc-700 overflow-hidden">
+    <div class="bg-white border rounded-xl shadow-sm dark:bg-zinc-800 dark:border-zinc-700 overflow-x-auto">
         <table class="w-full text-sm">
             <thead class="bg-neutral-50 dark:bg-zinc-700/50">
                 <tr>
-                    <th class="text-left px-6 py-3 font-medium text-neutral-600 dark:text-neutral-300 w-1/2">Permissão</th>
+                    <th class="sticky left-0 z-10 bg-neutral-50 dark:bg-zinc-700 text-left px-4 sm:px-6 py-3 font-medium text-neutral-600 dark:text-neutral-300 sm:w-1/2">Permissão</th>
                     @foreach($systemRoles as $role)
                         <th class="text-center px-4 py-3 font-medium text-neutral-600 dark:text-neutral-300">
                             {{ $role->name }}
@@ -30,15 +30,14 @@
                     <tr class="bg-neutral-50/60 dark:bg-zinc-700/20">
                         <td colspan="{{ $systemRoles->count() + 1 }}" class="px-6 py-2">
                             <span class="text-xs font-semibold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">
-                                {{ ucfirst($group) }}
+                                {{ \App\Models\Permission::groupLabel($group) }}
                             </span>
                         </td>
                     </tr>
                     @foreach($groupPermissions as $permission)
                         <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/30">
-                            <td class="px-6 py-3 text-neutral-700 dark:text-neutral-300">
+                            <td class="sticky left-0 bg-white dark:bg-zinc-800 min-w-36 px-4 sm:px-6 py-3 text-neutral-700 dark:text-neutral-300">
                                 {{ $permission->label }}
-                                <span class="ml-2 text-xs text-neutral-400 dark:text-neutral-500 font-mono">{{ $permission->name }}</span>
                             </td>
                             @foreach($systemRoles as $role)
                                 <td class="px-4 py-3 text-center">
@@ -47,6 +46,8 @@
                                     @endphp
                                     <button
                                         wire:click="toggle('{{ $role->slug }}', '{{ $permission->name }}')"
+                                        aria-label="{{ $permission->label }}: {{ $role->name }}"
+                                        aria-pressed="{{ $hasPermission ? 'true' : 'false' }}"
                                         wire:loading.attr="disabled"
                                         class="w-6 h-6 rounded flex items-center justify-center mx-auto transition-colors
                                             {{ $hasPermission

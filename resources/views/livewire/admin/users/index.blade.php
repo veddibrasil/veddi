@@ -1,7 +1,7 @@
-<div class="max-w-5xl mx-auto py-8 px-4 space-y-6"
+<div class="max-w-5xl space-y-6"
     x-init="$watch(() => $wire.removingUserId, val => val ? $flux.modal('confirm-remove-user').show() : $flux.modal('confirm-remove-user').close())">
 
-    <div class="flex items-center justify-between">
+    <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
             <h1 class="text-xl font-semibold text-neutral-900 dark:text-neutral-100">Usuários</h1>
             <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Gerencie os usuários da sua empresa.</p>
@@ -36,15 +36,12 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <flux:input wire:model="newName" label="Nome" placeholder="Nome completo" />
-                    @error('newName') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <flux:input wire:model="newEmail" label="E-mail" type="email" placeholder="usuario@empresa.com" />
-                    @error('newEmail') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <flux:input wire:model="newPassword" label="Senha" type="password" placeholder="Mínimo 8 caracteres" viewable />
-                    @error('newPassword') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <flux:select wire:model.live="newRole" label="Tipo de usuário">
@@ -58,7 +55,6 @@
                             </flux:select.option>
                         @endforeach
                     </flux:select>
-                    @error('newRole') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 @if(in_array($newRole, ['branch_manager', 'cozinha', 'caixa', 'garcom']))
                     <div>
@@ -96,7 +92,6 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <flux:input wire:model="linkEmail" label="E-mail do usuário" type="email" placeholder="usuario@empresa.com" />
-                    @error('linkEmail') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <flux:select wire:model.live="linkRole" label="Tipo de usuário">
@@ -110,7 +105,6 @@
                             </flux:select.option>
                         @endforeach
                     </flux:select>
-                    @error('linkRole') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 @if(in_array($linkRole, ['branch_manager', 'cozinha', 'caixa', 'garcom']))
                     <div>
@@ -141,11 +135,11 @@
     @endif
 
     {{-- Busca --}}
-    <flux:input wire:model.live="search" placeholder="Buscar por nome ou e-mail..." class="max-w-sm" />
+    <flux:input aria-label="Buscar usuário" wire:model.live="search" placeholder="Buscar por nome ou e-mail..." class="max-w-sm" />
 
     {{-- Lista de usuários --}}
     <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
-        <table class="w-full text-sm">
+        <table class="table-stack w-full text-sm">
             <thead class="bg-neutral-50 text-neutral-500 text-xs uppercase tracking-wide dark:bg-zinc-700/50 dark:text-neutral-400">
                 <tr>
                     <th class="px-4 py-3 text-left">Usuário</th>
@@ -156,11 +150,11 @@
             <tbody class="divide-y dark:divide-zinc-700">
                 @forelse($users as $user)
                     <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/50">
-                        <td class="px-4 py-3">
+                        <td data-label="Usuário" class="px-4 py-3">
                             <div class="font-medium text-neutral-800 dark:text-neutral-100">{{ $user->name }}</div>
                             <div class="text-neutral-400 text-xs dark:text-neutral-500">{{ $user->email }}</div>
                         </td>
-                        <td class="px-4 py-3">
+                        <td data-label="Tipo" class="px-4 py-3">
                             @if($editUserId === $user->id)
                                 <div class="flex items-center gap-2">
                                     <flux:select wire:model.live="editRole">
@@ -195,7 +189,7 @@
                             <div class="flex items-center justify-end gap-1">
                                 {{-- Permissões --}}
                                 <div class="relative group">
-                                    <a href="{{ route('admin.users.permissions', $user) }}"
+                                    <a aria-label="Permissões" href="{{ route('admin.users.permissions', $user) }}"
                                         class="inline-flex items-center justify-center p-1.5 rounded text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-900/20 transition-colors"
                                         wire:navigate>
                                         <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -207,7 +201,7 @@
 
                                 {{-- Tipo --}}
                                 <div class="relative group">
-                                    <button wire:click="openEditRole({{ $user->id }})"
+                                    <button aria-label="Alterar tipo" wire:click="openEditRole({{ $user->id }})"
                                         class="inline-flex items-center justify-center p-1.5 rounded text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/20 transition-colors">
                                         <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-5 5a2 2 0 01-2.828 0l-7-7A2 2 0 013 8V5a2 2 0 012-2z" />
@@ -218,7 +212,7 @@
 
                                 {{-- Remover --}}
                                 <div class="relative group">
-                                    <button wire:click="confirmRemove({{ $user->id }})"
+                                    <button aria-label="Excluir" wire:click="confirmRemove({{ $user->id }})"
                                         class="inline-flex items-center justify-center p-1.5 rounded text-neutral-400 hover:text-red-600 hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-900/20 transition-colors">
                                         <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M13 7a4 4 0 11-8 0 4 4 0 018 0zM9 14a6 6 0 00-6 6v1h12v-1a6 6 0 00-6-6zm7-4h6" />

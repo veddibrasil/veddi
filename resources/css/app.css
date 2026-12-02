@@ -859,3 +859,47 @@ body.pdv-fullscreen [data-flux-header] { display: none !important; }
 /* Cobre o vão entre os toasts abertos pra pilha não fechar ao passar de um pro outro. */
 .notif-toast::after { content: ''; position: absolute; inset: 100% 0 auto 0; height: 8px; }
 .notif-stack:hover .notif-count { opacity: 0; }
+
+/* Listagens em tabela: no celular cada linha vira um cartão, sem rolar de lado para achar as ações. */
+@media (max-width: 639px) {
+    .table-stack,
+    .table-stack tbody,
+    .table-stack tr,
+    .table-stack td {
+        display: block;
+        width: 100%;
+        min-width: 0 !important;
+    }
+
+    .table-stack thead {
+        display: none;
+    }
+
+    .table-stack tr {
+        padding: 0.75rem 1rem;
+    }
+
+    .table-stack td {
+        padding: 0.25rem 0 !important;
+        text-align: left !important;
+        white-space: normal !important;
+        overflow-wrap: anywhere;
+    }
+
+    .table-stack td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        font-size: 0.6875rem;
+        text-transform: uppercase;
+        opacity: 0.6;
+    }
+
+    .table-stack td > .justify-end,
+    .table-stack td > .justify-center {
+        justify-content: flex-start;
+    }
+
+    .table-stack td > .mx-auto {
+        margin-inline: 0;
+    }
+}

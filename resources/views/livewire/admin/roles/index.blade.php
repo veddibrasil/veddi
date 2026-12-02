@@ -1,4 +1,4 @@
-<div class="max-w-5xl mx-auto py-8 px-4 space-y-6"
+<div class="max-w-5xl space-y-6"
     x-init="
         $watch(() => $wire.assignRoleId, val => val ? $flux.modal('assign-user-modal').show() : $flux.modal('assign-user-modal').close());
         $watch(() => $wire.deletingId, val => val ? $flux.modal('confirm-delete-role').show() : $flux.modal('confirm-delete-role').close());
@@ -32,11 +32,10 @@
                 <li class="px-6 py-4 flex items-center justify-between">
                     <div>
                         <span class="font-medium text-neutral-800 dark:text-neutral-200">{{ $role->name }}</span>
-                        <span class="ml-2 text-xs text-neutral-400 font-mono">{{ $role->slug }}</span>
                         <span class="ml-2 text-xs px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-500 dark:bg-zinc-700 dark:text-neutral-400">Sistema</span>
                     </div>
                     <div class="relative group">
-                        <button wire:click="openAssign({{ $role->id }})"
+                        <button aria-label="Atribuir usuário" wire:click="openAssign({{ $role->id }})"
                             class="inline-flex items-center justify-center p-1.5 rounded text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/20 transition-colors">
                             <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
@@ -57,9 +56,6 @@
 
         <div>
             <flux:input wire:model="name" label="Nome do tipo" placeholder="Ex: Atendente, Cozinheiro..." />
-            @error('name')
-                <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
-            @enderror
         </div>
 
         <div>
@@ -68,7 +64,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-8">
                 @foreach($permissions as $group => $groupPermissions)
                     <div class="space-y-1.5">
-                        <p class="text-xs font-semibold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">{{ $groupLabels[$group] ?? ucfirst($group) }}</p>
+                        <p class="text-xs font-semibold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">{{ \App\Models\Permission::groupLabel($group) }}</p>
                         @foreach($groupPermissions as $perm)
                             @if(in_array($perm->name, $adminOnlyPermissions))
                                 <label class="flex items-center gap-2 text-sm text-neutral-400 dark:text-neutral-500 cursor-not-allowed" data-test="admin-only-permission">
@@ -122,7 +118,6 @@
                         <div class="flex items-center justify-between">
                             <div>
                                 <span class="font-medium text-neutral-800 dark:text-neutral-200">{{ $role->name }}</span>
-                                <span class="ml-2 text-xs text-neutral-400 font-mono">{{ $role->slug }}</span>
                                 @php($total = (int) ($memberCounts[$role->slug] ?? 0))
                                 <span class="ml-2 text-xs text-neutral-500 dark:text-neutral-400" data-test="role-member-count">
                                     {{ $total }} {{ $total === 1 ? 'usuário' : 'usuários' }}
@@ -131,7 +126,7 @@
                             <div class="flex items-center gap-1">
                                 {{-- Atribuir usuário --}}
                                 <div class="relative group">
-                                    <button wire:click="openAssign({{ $role->id }})"
+                                    <button aria-label="Atribuir usuário" wire:click="openAssign({{ $role->id }})"
                                         class="inline-flex items-center justify-center p-1.5 rounded text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/20 transition-colors">
                                         <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
@@ -142,7 +137,7 @@
 
                                 {{-- Editar --}}
                                 <div class="relative group">
-                                    <button wire:click="edit({{ $role->id }})"
+                                    <button aria-label="Editar" wire:click="edit({{ $role->id }})"
                                         class="inline-flex items-center justify-center p-1.5 rounded text-neutral-500 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-zinc-700 transition-colors">
                                         <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
@@ -153,7 +148,7 @@
 
                                 {{-- Remover --}}
                                 <div class="relative group">
-                                    <button wire:click="confirmDelete({{ $role->id }})"
+                                    <button aria-label="Remover" wire:click="confirmDelete({{ $role->id }})"
                                         class="inline-flex items-center justify-center p-1.5 rounded text-neutral-400 hover:text-red-600 hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-900/20 transition-colors">
                                         <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -187,9 +182,6 @@
             </div>
             <div>
                 <flux:input wire:model="assignUserEmail" label="E-mail do usuário" type="email" placeholder="usuario@exemplo.com" />
-                @error('assignUserEmail')
-                    <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
-                @enderror
             </div>
             <div class="flex justify-end gap-3">
                 <flux:modal.close>

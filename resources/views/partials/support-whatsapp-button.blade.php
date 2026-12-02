@@ -9,7 +9,7 @@
         href="https://wa.me/{{ $supportWhatsappNumber }}"
         target="_blank"
         rel="noopener noreferrer"
-        class="fixed bottom-4 right-5 z-50 flex items-center gap-2 pl-3 pr-4 py-3 rounded-full bg-green-500 hover:bg-green-600 shadow-lg transition-colors"
+        class="max-lg:hidden fixed bottom-4 right-5 z-50 flex items-center gap-2 pl-3 pr-4 py-3 rounded-full bg-green-500 hover:bg-green-600 shadow-lg transition-colors"
         title="Suporte via WhatsApp"
     >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" class="w-6 h-6 fill-white shrink-0">

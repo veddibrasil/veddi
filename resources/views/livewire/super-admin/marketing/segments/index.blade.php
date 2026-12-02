@@ -12,7 +12,7 @@
     </div>
 
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
-        <table class="w-full text-sm">
+        <table class="table-stack w-full text-sm">
             <thead class="bg-neutral-50 text-neutral-500 text-xs uppercase tracking-wide dark:bg-zinc-700/50 dark:text-neutral-400">
                 <tr>
                     <th class="px-4 py-3 text-left">Segmento</th>
@@ -24,17 +24,17 @@
             <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                 @forelse($segments as $segment)
                     <tr wire:key="segment-{{ $segment->id }}">
-                        <td class="px-4 py-3">
+                        <td data-label="Segmento" class="px-4 py-3">
                             <p class="font-medium text-neutral-800 dark:text-neutral-100">{{ $segment->name }}</p>
                             <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ implode(' · ', $segment->filterData()->describe()) }}</p>
                         </td>
-                        <td class="px-4 py-3 text-right tabular-nums">
+                        <td data-label="Pessoas" class="px-4 py-3 text-right tabular-nums">
                             {{ $segment->last_count !== null ? number_format($segment->last_count, 0, ',', '.') : '—' }}
                             @if($segment->last_counted_at)
                                 <p class="text-[11px] text-neutral-400">{{ $segment->last_counted_at->diffForHumans() }}</p>
                             @endif
                         </td>
-                        <td class="px-4 py-3 text-right tabular-nums">{{ $segment->campaigns_count }}</td>
+                        <td data-label="Campanhas" class="px-4 py-3 text-right tabular-nums">{{ $segment->campaigns_count }}</td>
                         <td class="px-4 py-3 text-right whitespace-nowrap">
                             <flux:button size="sm" variant="ghost" icon="arrow-path" wire:click="recount({{ $segment->id }})" aria-label="Recontar" />
                             <flux:button size="sm" variant="ghost" icon="pencil-square" wire:click="edit({{ $segment->id }})" aria-label="Editar" />
@@ -59,7 +59,6 @@
             </div>
             <div>
                 <flux:input wire:model="name" label="Nome" placeholder="Ex.: PRO ativos com PDV" />
-                @error('name') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             @include('livewire.super-admin.marketing.partials.audience-filters')
             <div class="flex justify-end gap-3">

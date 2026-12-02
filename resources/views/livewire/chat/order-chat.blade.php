@@ -369,7 +369,7 @@
                         <div class="flex items-center justify-between">
                             <span class="text-xs text-gray-500">
                                 {{ $pendingOrderSummary['items_count'] }} {{ $pendingOrderSummary['items_count'] === 1 ? 'item' : 'itens' }}
-                                · {{ $pendingOrderSummary['payment_method'] }}
+                                · {{ \App\Support\Orders\OrderFulfillment::methodName($pendingOrderSummary['payment_method']) }}
                             </span>
                             <span class="text-sm font-bold mc-text-primary">
                                 R$ {{ number_format($pendingOrderSummary['total'], 2, ',', '.') }}
@@ -424,7 +424,7 @@
                                 <div class="flex items-center justify-between">
                                     <span class="text-xs text-gray-400">
                                         {{ $order['items_count'] }} {{ $order['items_count'] === 1 ? 'item' : 'itens' }}
-                                        · {{ $order['payment_method'] }}
+                                        · {{ \App\Support\Orders\OrderFulfillment::methodName($order['payment_method']) }}
                                         · {{ $order['order_type'] === 'pickup' ? 'Retirada' : 'Entrega' }}
                                     </span>
                                     <span class="text-sm font-bold mc-text-primary">

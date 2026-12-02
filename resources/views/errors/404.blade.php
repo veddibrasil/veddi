@@ -39,7 +39,7 @@
         </h1>
         <p class="text-zinc-500 dark:text-zinc-400 text-base mb-8 leading-relaxed">
             Oops! A página que você está procurando não existe ou foi movida.<br>
-            Verifique o endereço ou volte para o início.
+            Verifique o endereço digitado.
         </p>
 
         {{-- Ações --}}
@@ -54,7 +54,7 @@
                     </svg>
                     Ir para o início
                 </a>
-            @else
+            @elseif(request()->is('admin', 'admin/*', 'superadmin/*', 'settings/*'))
                 <a
                     href="{{ route('login') }}"
                     class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#7A00A3] hover:bg-[#5c0079] text-white font-semibold text-sm transition-colors shadow"

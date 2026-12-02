@@ -11,7 +11,6 @@
         <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Gatilho</h2>
         <div>
             <flux:input wire:model="name" label="Nome" placeholder="Ex.: Recuperar cadastro" />
-            @error('name') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -26,21 +25,17 @@
             </div>
             <div>
                 <flux:input type="number" min="1" wire:model="threshold" :label="$currentTrigger?->thresholdLabel() ?? 'Limite'" />
-                @error('threshold') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
                 <flux:input wire:model="fromName" label="Nome do remetente" />
-                @error('fromName') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
                 <flux:input wire:model="fromEmail" type="email" label="E-mail do remetente" />
-                @error('fromEmail') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
                 <flux:input wire:model="replyTo" type="email" label="Responder para" />
-                @error('replyTo') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         </div>
     </div>

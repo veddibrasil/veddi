@@ -8,9 +8,11 @@ use App\Models\User;
 use App\Models\UserPermission;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Title;
 use Livewire\Component;
 
 #[Layout('layouts.app')]
+#[Title('Permissões do usuário')]
 class Permissions extends Component
 {
     public User $user;

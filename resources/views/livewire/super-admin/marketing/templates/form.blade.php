@@ -9,15 +9,12 @@
             <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
                 <div>
                     <flux:input wire:model="name" label="Nome" placeholder="Ex.: Novidade do produto" />
-                    @error('name') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <flux:input wire:model="subjectDefault" label="Assunto padrão (opcional)" />
-                    @error('subjectDefault') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <flux:input wire:model.live.debounce.600ms="preheaderDefault" label="Pré-cabeçalho padrão (opcional)" />
-                    @error('preheaderDefault') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
             </div>
 

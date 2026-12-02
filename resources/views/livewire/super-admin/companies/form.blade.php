@@ -13,22 +13,18 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
                 <flux:input wire:model="name" label="Nome da empresa" placeholder="Ex: Minha Lanchonete" />
-                @error('name') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
                 <flux:input wire:model="slug" label="Slug" placeholder="minha-lanchonete" />
-                @error('slug') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
                 <flux:input wire:model="tagline" label="Slogan" placeholder="O melhor da cidade!" />
-                @error('tagline') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
                 <flux:input wire:model="footer_text" label="Texto do rodapé" placeholder="© 2026 Minha Empresa" />
-                @error('footer_text') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         </div>
 
@@ -36,11 +32,9 @@
             <div>
                 <flux:input wire:model="subdomain" label="Subdomínio (opcional)" placeholder="minha-lanchonete" />
                 <p class="text-xs text-neutral-400 mt-1 dark:text-neutral-500">Ex: empresa.seudominio.com.br</p>
-                @error('subdomain') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
                 <flux:input wire:model="order_prefix" label="Prefixo dos pedidos" placeholder="ORD" />
-                @error('order_prefix') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div class="flex items-end gap-4 pb-1">
                 <flux:checkbox wire:model="active" label="Empresa ativa" />
@@ -54,7 +48,6 @@
                     <flux:select.option value="essencial">Essencial</flux:select.option>
                     <flux:select.option value="pro">PRO</flux:select.option>
                 </flux:select>
-                @error('plan') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             @if($isEditing)
             <div>
@@ -63,7 +56,6 @@
                     <flux:select.option value="PENDING_PAYMENT">Aguardando pagamento</flux:select.option>
                     <flux:select.option value="BLOCKED">Bloqueado</flux:select.option>
                 </flux:select>
-                @error('status') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             @endif
         </div>
@@ -174,8 +166,8 @@
                 <div>
                     <label class="block text-sm font-medium text-neutral-700 mb-1 dark:text-neutral-300">{{ $label }}</label>
                     <div class="flex items-center gap-2">
-                        <input type="color" wire:model="{{ $field }}" class="h-9 w-14 cursor-pointer rounded border border-neutral-200 dark:border-zinc-600">
-                        <flux:input wire:model="{{ $field }}" placeholder="{{ $placeholder }}" class="font-mono text-sm" />
+                        <input type="color" aria-label="Escolher: {{ $label }}" wire:model="{{ $field }}" class="h-9 w-14 cursor-pointer rounded border border-neutral-200 dark:border-zinc-600">
+                        <flux:input aria-label="Código: {{ $label }}" wire:model="{{ $field }}" placeholder="{{ $placeholder }}" class="font-mono text-sm" />
                     </div>
                     @error($field) <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
@@ -196,7 +188,6 @@
                     class="font-mono text-sm"
                 />
                 <p class="text-xs text-neutral-400 mt-1 dark:text-neutral-500">Usado para saques e consultas de saldo.</p>
-                @error('vindi_affiliate_token') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
 
             <div>
@@ -207,7 +198,6 @@
                     placeholder="empresa@exemplo.com"
                 />
                 <p class="text-xs text-neutral-400 mt-1 dark:text-neutral-500">Usado para split de pagamento em PIX e cartão.</p>
-                @error('email') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         </div>
 
@@ -216,7 +206,7 @@
                 <label class="block text-sm font-medium text-neutral-700 mb-1 dark:text-neutral-300">ID Conta Parceira (Vindi Recorrência)</label>
                 <div class="flex items-center gap-2">
                     <flux:input
-                        wire:model="vindi_partner_id"
+                        aria-label="ID de parceiro Vindi" wire:model="vindi_partner_id"
                         placeholder="—"
                         class="font-mono text-sm"
                         readonly
@@ -254,11 +244,9 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
             <div class="sm:col-span-2">
                 <flux:input wire:model="manager_name" label="Nome completo" placeholder="João Silva" />
-                @error('manager_name') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
                 <flux:input wire:model="manager_email" label="E-mail" type="email" placeholder="joao@empresa.com" />
-                @error('manager_email') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div></div>
             <div class="sm:col-span-2">

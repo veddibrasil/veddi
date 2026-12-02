@@ -29,18 +29,15 @@
                     <flux:select.option value="{{ $company->id }}">{{ $company->name }}</flux:select.option>
                 @endforeach
             </flux:select>
-            @error('company_id') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
         </div>
         @endif
         {{-- Empilha no mobile: em 375px a linha única deixava o campo Nome com ~40px. --}}
         <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-2">
             <div class="sm:flex-1">
                 <flux:input wire:model="name" label="Nome" placeholder="Ex: Coxinhas" />
-                @error('name') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div class="sm:w-24">
                 <flux:input wire:model="sort_order" label="Ordem" type="number" placeholder="0" min="0" />
-                @error('sort_order') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div class="sm:w-40">
                 <flux:select wire:model="station" label="Estação">
@@ -48,7 +45,6 @@
                     <flux:select.option value="cozinha">Cozinha</flux:select.option>
                     <flux:select.option value="bar">Bar</flux:select.option>
                 </flux:select>
-                @error('station') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         </div>
         <div class="flex items-start gap-2">
