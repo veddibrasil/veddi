@@ -3,6 +3,8 @@
 namespace App\Http\Middleware;
 
 use App\Models\Branch;
+use App\Models\Company;
+use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -27,21 +29,11 @@ class CheckCompanyRole
             abort(403, 'Acesso não autorizado.');
         }
 
-        $userRole = $user->roleForCompany($company);
-
-        if (! $userRole || ! in_array($userRole, $roles)) {
-            // Aceitar roles customizados da empresa em rotas que permitem branch_manager
-            if ($userRole && in_array('branch_manager', $roles)) {
-                $isCustomRole = \App\Models\Role::where('slug', $userRole)
-                    ->where('company_id', $company->id)
-                    ->exists();
-                if (! $isCustomRole) {
-                    abort(403, 'Acesso não autorizado.');
-                }
-            } else {
-                abort(403, 'Acesso não autorizado.');
-            }
+        if (! self::allows($user, $company, $roles)) {
+            abort(403, 'Acesso não autorizado.');
         }
+
+        $userRole = $user->roleForCompany($company);
 
         // Papéis travados na própria filial: bind da filial no container
         if (in_array($userRole, ['branch_manager', 'cozinha', 'caixa', 'bar', 'entrega'])) {
@@ -52,5 +44,31 @@ class CheckCompanyRole
         }
 
         return $next($request);
+    }
+
+    /**
+     * O papel do usuário na empresa está entre os aceitos pela rota? Tipos criados pela empresa
+     * valem onde a rota aceita branch_manager (a permissão fina é conferida na própria tela).
+     * Compartilhado com a validação do destino pós-login (ver User::canReachUrl).
+     *
+     * @param  list<string>  $roles
+     */
+    public static function allows(User $user, Company $company, array $roles): bool
+    {
+        if ($user->isSuperAdmin()) {
+            return true;
+        }
+
+        $userRole = $user->roleForCompany($company);
+
+        if (! $userRole) {
+            return false;
+        }
+
+        if (in_array($userRole, $roles, true)) {
+            return true;
+        }
+
+        return in_array('branch_manager', $roles, true) && $user->isCustomRole($company);
     }
 }

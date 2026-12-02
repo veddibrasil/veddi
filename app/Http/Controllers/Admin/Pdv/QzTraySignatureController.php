@@ -39,8 +39,14 @@ class QzTraySignatureController extends Controller
     // imprimir): folga para rajada de pedidos, mas sem virar oráculo de assinatura.
     private const SIGN_MAX_PER_MINUTE = 120;
 
-    public function certificate()
+    public function certificate(Request $request)
     {
+        // Certificado é público por natureza, mas só quem imprime precisa dele (mesma regra da assinatura).
+        $user = $request->user();
+        $company = app()->bound('current.company') ? app('current.company') : null;
+
+        abort_unless($user && $company && $this->canSign($user, $company), 403);
+
         $certificate = $this->certificateContents();
 
         abort_unless($certificate !== null, 404);

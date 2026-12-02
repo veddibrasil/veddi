@@ -52,5 +52,31 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        // Telas de entrada que ficam abertas por horas (tablet da cozinha, balcão): a sessão/CSRF
+        // vence e o envio caía numa página "419 Page Expired" ou "429 Too Many Requests" seca, sem
+        // formulário nem saída. Volta ao login com aviso (Livewire trata o 419 dele no próprio JS).
+        $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\HttpException $e, \Illuminate\Http\Request $request) {
+            if ($request->expectsJson() || ! $request->routeIs('login.store', 'two-factor.login.store', 'logout')) {
+                return null;
+            }
+
+            if ($e->getStatusCode() === 419) {
+                $redirect = redirect()->route('login');
+
+                return $request->routeIs('logout')
+                    ? $redirect->with('status', 'Você saiu. Entre novamente quando quiser.')
+                    : $redirect->withInput($request->only('email'))
+                        ->withErrors(['email' => 'Sua sessão expirou. Tente entrar novamente.']);
+            }
+
+            if ($e->getStatusCode() === 429 && $request->routeIs('login.store')) {
+                $seconds = max(1, (int) ($e->getHeaders()['Retry-After'] ?? 60));
+
+                return redirect()->route('login')
+                    ->withInput($request->only('email'))
+                    ->withErrors(['email' => "Muitas tentativas de entrada. Tente de novo em {$seconds} segundos."]);
+            }
+
+            return null;
+        });
     })->create();

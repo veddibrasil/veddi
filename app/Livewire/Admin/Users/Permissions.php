@@ -6,7 +6,6 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\UserPermission;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -78,7 +77,7 @@ class Permissions extends Component
             }
         }
 
-        Cache::forget("user:{$this->user->id}:permissions:company:{$company->id}");
+        User::clearPermissionCache($this->user->id, $company->id);
 
         Log::channel('audit')->info('Permissões de usuário atualizadas', [
             'admin_id' => auth()->id(),

@@ -401,17 +401,16 @@ test('desabilitar módulo fiscal não chama Focus NFe e sempre salva', function 
     expect(CompanyFiscalConfig::where('company_id', $company->id)->first()->enabled)->toBeFalse();
 });
 
-test('usuário sem permissão fiscal.settings não consegue salvar', function () {
+test('usuário sem permissão fiscal.settings não abre a tela nem salva', function () {
     $company = fiscalConfigTestCompany();
     app()->instance('current.company', $company);
 
     $manager = User::factory()->create();
     $manager->companies()->attach($company->id, ['role' => 'branch_manager']);
 
+    // Antes abria em modo leitura pela URL; sem a permissão a tela nem monta (Dados fiscais some do menu).
     Livewire::actingAs($manager)
         ->test(Config::class)
-        ->assertSet('canManage', false)
-        ->call('save')
         ->assertForbidden();
 });
 

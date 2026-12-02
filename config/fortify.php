@@ -73,7 +73,9 @@ return [
     |
     */
 
-    'home' => '/admin/dashboard',
+    // '/' decide pelo papel (ver routes/web.php e User::homeRouteName): um destino fixo
+    // levaria cozinha/caixa/garçom a uma tela que o papel não pode abrir.
+    'home' => '/',
 
     /*
     |--------------------------------------------------------------------------

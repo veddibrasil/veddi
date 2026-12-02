@@ -6,7 +6,7 @@
     <body class="min-h-screen bg-[#D8DEE9] antialiased dark:bg-linear-to-b dark:from-[#0d1825] dark:to-[#1E2F4F]">
         <div class="bg-muted flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10">
             <div class="flex w-full max-w-md flex-col gap-6">
-                <a href="{{ route('admin.dashboard') }}" class="flex flex-col items-center gap-2 font-medium" wire:navigate>
+                <a href="{{ url('/') }}" class="flex flex-col items-center gap-2 font-medium" wire:navigate>
                     <img src="{{ asset('logo_roxa.png') }}" alt="{{ config('app.name') }}" class="size-10 object-contain" />
                     <span class="sr-only">{{ config('app.name') }}</span>
                 </a>
