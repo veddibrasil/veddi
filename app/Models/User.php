@@ -298,7 +298,8 @@ class User extends Authenticatable
             return false;
         }
 
-        $cacheKey = "user:{$this->id}:permissions:company:{$company->id}";
+        // O papel entra na chave: trocar o papel do usuário nunca devolve as permissões do papel antigo.
+        $cacheKey = self::permissionCacheKey($this->id, $company->id, $roleSlug);
         $userId = $this->id;
         $companyId = $company->id;
 
@@ -331,7 +332,22 @@ class User extends Authenticatable
 
     public static function clearPermissionCache(int $userId, int $companyId): void
     {
-        Cache::forget("user:{$userId}:permissions:company:{$companyId}");
+        // Troca a versão da chave: o cache de qualquer papel que o usuário teve nesta empresa morre
+        // junto (sem precisar saber quais papéis existem) e a próxima consulta recalcula.
+        Cache::forever(self::permissionVersionKey($userId, $companyId), hrtime(true));
+    }
+
+    private static function permissionVersionKey(int $userId, int $companyId): string
+    {
+        return "user:{$userId}:permissions:company:{$companyId}:version";
+    }
+
+    /** Papel e versão entram na chave: trocar o papel ou limpar o cache nunca devolve permissões antigas. */
+    private static function permissionCacheKey(int $userId, int $companyId, string $roleSlug): string
+    {
+        $version = Cache::get(self::permissionVersionKey($userId, $companyId), 0);
+
+        return "user:{$userId}:permissions:company:{$companyId}:v{$version}:role:{$roleSlug}";
     }
 
     /**

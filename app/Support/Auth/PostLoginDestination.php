@@ -47,6 +47,13 @@ class PostLoginDestination
             return false;
         }
 
+        // Só telas (componentes Livewire): endpoint de JSON, PDF ou impressão que uma aba velha
+        // chamou sem sessão não pode virar o destino do login.
+        $action = $route->getActionName();
+        if (! is_string($action) || ! is_subclass_of($action, \Livewire\Component::class)) {
+            return false;
+        }
+
         if ($user->isSuperAdmin()) {
             return true;
         }
