@@ -257,9 +257,15 @@
     <fieldset @disabled(! $canSave) class="min-w-0 space-y-6">
     <legend class="sr-only">Configurações de entrega</legend>
 
+    @if (! $branch->requires_delivery_config && $branch->offers_delivery !== false && ! $branch->hasActiveDeliverySetting())
+        <x-admin.alert variant="warning" icon="exclamation-triangle">
+            Esta filial está oferecendo entrega no chat com <strong>frete R$ 0,00</strong>. Configure o frete e salve, ou desligue a entrega.
+        </x-admin.alert>
+    @endif
+
     <x-admin.form-card title="Esta filial faz entrega?">
         <flux:switch wire:model="offers_delivery" label="Sim, oferecer entrega no chat" />
-        <p class="text-sm text-neutral-500 dark:text-neutral-400">Desligado, o cliente só pode retirar no local e as configurações de frete abaixo são ignoradas. Salve para aplicar.</p>
+        <p class="text-sm text-neutral-500 dark:text-neutral-400">Desligado, o cliente só pode retirar no local e as configurações de frete abaixo são ignoradas. Ligado, a entrega aparece no chat quando o frete estiver configurado e ativo. Salve para aplicar.</p>
     </x-admin.form-card>
 
     <x-admin.form-card title="Configurações gerais">

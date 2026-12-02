@@ -19,7 +19,7 @@ function autoIssueDefaultBranch(): array
         'order_prefix' => 'PNF',
         'active' => true,
         'status' => 'ACTIVE',
-        'owner_cpf_cnpj' => '12345678000100',
+        'owner_cpf_cnpj' => '12345678000195',
         'fiscal_notes_enabled' => true,
     ]);
     app()->instance('current.company', $company);

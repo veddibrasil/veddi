@@ -158,10 +158,10 @@ trait HasOrderFlow
         $this->continueWithOrderType();
     }
 
-    /** Filial marcada como "não faz entrega" só oferece retirada. */
+    /** Filial que não faz entrega (ou ainda sem frete) só oferece retirada. */
     public function getDeliveryOfferedProperty(): bool
     {
-        return (bool) (Branch::find($this->selectedBranchId)?->offers_delivery ?? true);
+        return Branch::find($this->selectedBranchId)?->canDeliver() ?? true;
     }
 
     private function refuseDelivery(): void

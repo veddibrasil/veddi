@@ -69,6 +69,7 @@ class OnboardingService
                 'address' => '',
                 'city' => '',
                 'active' => true,
+                'requires_delivery_config' => true,
             ]);
 
             $user = User::create([
@@ -88,6 +89,14 @@ class OnboardingService
             ]);
 
             UserPermissionService::assignRolePermissions($user, $company, 'company_admin');
+
+            if ($dto->termsAccepted) {
+                $company->forceFill([
+                    'terms_accepted_at' => now(),
+                    'terms_accepted_by_user_id' => $user->id,
+                    'terms_version' => now()->format('Y-m-d'),
+                ])->save();
+            }
 
             return $company;
         });

@@ -70,6 +70,9 @@ class RegisterForm extends Component
     // (Alpine lendo $wire.userPassword), a senha não vai ao servidor a cada tecla.
     public string $userPassword = '';
 
+    // Termos de Responsabilidade: obrigatórios nos planos pagos, conferidos no servidor.
+    public bool $termsAccepted = false;
+
     // Aceite de e-mail marketing (LGPD): opcional, desmarcado por padrão.
     public bool $marketingOptIn = false;
 
@@ -325,6 +328,7 @@ class RegisterForm extends Component
             ],
             4 => [
                 'plan' => ['required', 'in:'.implode(',', Plan::values())],
+                'termsAccepted' => Plan::tryFrom($this->plan) === Plan::Free ? ['boolean'] : ['accepted'],
                 'paymentMethod' => Plan::tryFrom($this->plan) === Plan::Free
                     ? ['nullable']
                     : ['required', 'in:CREDIT_CARD'],
@@ -366,6 +370,7 @@ class RegisterForm extends Component
             ],
             4 => [
                 'plan.required' => 'Selecione um plano.',
+                'termsAccepted.accepted' => 'Aceite os Termos de Responsabilidade para continuar.',
                 'plan.in' => 'Selecione um plano válido.',
                 'paymentMethod.required' => 'Selecione uma forma de pagamento.',
                 'paymentMethod.in' => 'Forma de pagamento inválida.',
@@ -431,6 +436,7 @@ class RegisterForm extends Component
                 userPassword: $this->userPassword,
                 paymentMethod: $this->paymentMethod,
                 marketingOptIn: $this->marketingOptIn,
+                termsAccepted: $this->termsAccepted && Plan::tryFrom($this->plan) !== Plan::Free,
             );
 
             $company = app(OnboardingService::class)->handle($dto);

@@ -20,6 +20,7 @@ function fillRegisterFormSteps($test)
         ->set('userPassword', 'SenhaForte1!')
         ->set('plan', 'essencial')
         ->set('paymentMethod', 'CREDIT_CARD')
+        ->set('termsAccepted', true)
         ->set('asaasCpfCnpj', '123.456.789-09');
 }
 

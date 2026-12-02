@@ -320,6 +320,12 @@ class Config extends Component
                 return;
             }
 
+            if (! \App\Helpers\Validation::isValidCnpj($digits)) {
+                $this->addError('branchCnpj', 'CNPJ inválido. Confira os dígitos.');
+
+                return;
+            }
+
             // Só persiste depois de validar e confirmar o cadastro no provedor.
             $branch->cnpj = $digits;
             $this->branchCnpj = $digits;

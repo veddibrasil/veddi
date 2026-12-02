@@ -116,14 +116,14 @@ test('botões Editar e Configurar têm o mesmo tamanho em todas as linhas, ativa
     expect(substr_count($html, 'w-full justify-center sm:w-36'))->toBe(6);
 });
 
-test('sem módulo PDV a lista não oferece impressora, taxa de serviço nem mesas', function () {
+test('sem módulo PDV a lista oferece impressora, mas não taxa de serviço nem mesas', function () {
     $company = bnCompany(['pdv_module_enabled' => false]);
     bnBranch($company);
 
     Livewire::actingAs(bnAdmin($company))
         ->test(Index::class)
         ->assertSee('Entrega')
-        ->assertDontSee('Impressoras')
+        ->assertSee('Impressoras')
         ->assertDontSee('Taxa de serviço e couvert')
         ->assertDontSee('Mesas e comandas');
 });
@@ -212,7 +212,7 @@ test('abas de PDV somem quando a empresa não tem o módulo PDV', function () {
     Livewire::actingAs(bnAdmin($company))
         ->test(Pauses::class, ['branch' => $branch])
         ->assertSee('Entrega')
-        ->assertDontSee('Impressoras')
+        ->assertSee('Impressoras')
         ->assertDontSee('Mesas e comandas');
 });
 

@@ -14,7 +14,8 @@
     <link rel="preconnect" href="https://fonts.bunny.net" crossorigin>
     <link href="https://fonts.bunny.net/css?family=nunito-sans:300,400,500,600,700,400i|montserrat:300,400,500,600,700&display=swap" rel="stylesheet">
 
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
+    {{-- Só CSS: sem Alpine/Livewire aqui, o app.js do painel quebrava com "Alpine is not defined". --}}
+    @vite(['resources/css/app.css'])
     @fluxAppearance
 </head>
 <body class="min-h-screen bg-[#f8f8fb] dark:bg-[#0d1825] flex items-center justify-center px-4">

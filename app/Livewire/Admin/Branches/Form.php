@@ -520,6 +520,7 @@ class Form extends Component
             return Branch::withoutGlobalScope(CompanyScope::class)->create($data);
         }
 
-        return Branch::create($data);
+        // Filial nova só oferece entrega depois de ter o frete configurado.
+        return Branch::create([...$data, 'requires_delivery_config' => true]);
     }
 }

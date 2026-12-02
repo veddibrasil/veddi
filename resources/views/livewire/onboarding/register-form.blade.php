@@ -1,4 +1,4 @@
-<div class="flex flex-col gap-8" x-data="{ showTerms: false, termsAccepted: false }">
+<div class="flex flex-col gap-8" x-data="{ showTerms: false, termsAccepted: @entangle('termsAccepted') }">
 
     {{-- ── Header ── --}}
     <div>
@@ -474,6 +474,7 @@
                     </button>
                 </span>
             </label>
+            @error('termsAccepted') <p class="text-xs text-red-600" role="alert">{{ $message }}</p> @enderror
             @endif
 
             {{-- Submit --}}

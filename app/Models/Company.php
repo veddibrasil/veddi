@@ -25,6 +25,13 @@ class Company extends Model
             }
         });
 
+        // Produto salvo sem o módulo nasce fora do PDV; sem isto o terminal abriria vazio na ativação.
+        static::updated(function (Company $company) {
+            if ($company->wasChanged('pdv_module_enabled') && $company->pdv_module_enabled) {
+                app(\App\Services\Company\PdvCatalogActivation::class)->handle($company);
+            }
+        });
+
         static::deleted(function (Company $company) {
             Cache::forget("company:slug:{$company->slug}");
             Cache::forget("company:subdomain:{$company->subdomain}");

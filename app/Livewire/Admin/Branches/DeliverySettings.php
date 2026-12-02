@@ -274,7 +274,7 @@ class DeliverySettings extends Component
 
         // Sem entrega não há o que calcular: grava só a escolha e preserva o frete já cadastrado.
         if (! $this->offers_delivery) {
-            $this->branch->update(['offers_delivery' => false]);
+            $this->branch->update(['offers_delivery' => false, 'requires_delivery_config' => true]);
             Cache::forget("branches:company:{$this->branch->company_id}");
             session()->flash('status', 'Filial marcada como sem entrega: o chat oferece só retirada.');
 
@@ -305,7 +305,8 @@ class DeliverySettings extends Component
 
         $settings = null;
         DB::transaction(function () use ($companyId, &$settings) {
-            $this->branch->update(['offers_delivery' => true]);
+            // Quem salva esta tela passa a valer pela regra atual: desativado, o chat não oferece entrega.
+            $this->branch->update(['offers_delivery' => true, 'requires_delivery_config' => true]);
 
             $settings = DeliverySetting::updateOrCreate(
                 ['branch_id' => $this->branch->id],

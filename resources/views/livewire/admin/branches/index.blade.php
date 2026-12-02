@@ -86,13 +86,13 @@
                                 <flux:menu.item icon="truck" :href="route('admin.branches.delivery', $branch)">Entrega</flux:menu.item>
                                 <flux:menu.item icon="credit-card" :href="route('admin.branches.payments', $branch)">Pagamentos</flux:menu.item>
                                 <flux:menu.item icon="calendar-days" :href="route('admin.branches.pauses', $branch)">Pausas e feriados</flux:menu.item>
+                                <flux:menu.item icon="printer" :href="route('admin.branches.printer', $branch)">Impressoras</flux:menu.item>
                                 @if($showPdv)
                                     <flux:menu.separator />
                                     <flux:menu.group heading="PDV">
                                         @if(auth()->user()?->isCompanyAdmin($branch->company))
                                             <flux:menu.item icon="credit-card" :href="route('admin.branches.card-terminals', $branch)">Maquininhas</flux:menu.item>
                                         @endif
-                                        <flux:menu.item icon="printer" :href="route('admin.branches.printer', $branch)">Impressoras</flux:menu.item>
                                         <flux:menu.item icon="currency-dollar" :href="route('admin.branches.service-charges', $branch)">Taxa de serviço e couvert</flux:menu.item>
                                         <flux:menu.item icon="table-cells" :href="route('admin.branches.tables', $branch)">Mesas e comandas</flux:menu.item>
                                     </flux:menu.group>

@@ -39,6 +39,7 @@ class Branch extends Model
         'scheduling_slots',
         'payment_methods',
         'offers_delivery',
+        'requires_delivery_config',
     ];
 
     /** O token do painel de senhas só sai pela tela de Totens (company_admin), nunca em serialização. */
@@ -47,6 +48,7 @@ class Branch extends Model
     protected $casts = [
         'active' => 'boolean',
         'offers_delivery' => 'boolean',
+        'requires_delivery_config' => 'boolean',
         'available_days' => 'array',
         'business_hours' => 'array',
         'scheduling_slots' => 'array',
@@ -201,6 +203,24 @@ class Branch extends Model
     public function deliverySetting(): HasOne
     {
         return $this->hasOne(DeliverySetting::class);
+    }
+
+    /**
+     * Se o chat pode oferecer entrega. Filial com `requires_delivery_config` só entrega com frete
+     * configurado e ativo; as anteriores a essa regra seguem entregando (frete R$ 0,00 sem configuração).
+     */
+    public function canDeliver(): bool
+    {
+        if ($this->offers_delivery === false) {
+            return false;
+        }
+
+        return ! $this->requires_delivery_config || $this->hasActiveDeliverySetting();
+    }
+
+    public function hasActiveDeliverySetting(): bool
+    {
+        return $this->deliverySetting()->withoutGlobalScope(\App\Models\Scopes\CompanyScope::class)->where('active', true)->exists();
     }
 
     public function paymentMethodsFor(string $channel, string $orderType): array

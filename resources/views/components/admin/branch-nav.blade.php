@@ -1,7 +1,7 @@
 @props(['branch', 'current'])
 
 @php
-    // Impressora, taxa de serviço e mesas só têm efeito no PDV.
+    // Maquininha, taxa de serviço e mesas só têm efeito no PDV; a impressora também imprime o pedido aceito.
     $showPdv = (bool) $branch->company?->pdv_module_enabled;
 
     $items = [
@@ -9,6 +9,7 @@
         'delivery' => ['Entrega', route('admin.branches.delivery', $branch), 'truck'],
         'payments' => ['Pagamentos', route('admin.branches.payments', $branch), 'credit-card'],
         'pauses' => ['Pausas e feriados', route('admin.branches.pauses', $branch), 'calendar-days'],
+        'printer' => ['Impressoras', route('admin.branches.printer', $branch), 'printer'],
     ];
 
     // Mesmo rótulo da sidebar: quem só enxerga a própria filial (gerente) não tem uma "lista de filiais".
@@ -18,7 +19,6 @@
         if (auth()->user()?->isCompanyAdmin($branch->company)) {
             $items['card-terminals'] = ['Maquininhas', route('admin.branches.card-terminals', $branch), 'credit-card'];
         }
-        $items['printer'] = ['Impressoras', route('admin.branches.printer', $branch), 'printer'];
         $items['service-charges'] = ['Taxa de serviço e couvert', route('admin.branches.service-charges', $branch), 'currency-dollar'];
         $items['tables'] = ['Mesas e comandas', route('admin.branches.tables', $branch), 'table-cells'];
     }
