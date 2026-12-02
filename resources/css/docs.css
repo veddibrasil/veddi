@@ -71,3 +71,19 @@
 .doc-img-placeholder {
     @apply w-full rounded-xl border-2 border-dashed border-zinc-200 bg-zinc-50 flex flex-col items-center justify-center gap-2 py-8;
 }
+
+img.doc-img {
+    @apply cursor-zoom-in focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-600;
+}
+
+.docs-zoom {
+    @apply m-auto max-w-none max-h-none overflow-visible bg-transparent p-0 backdrop:bg-black/80;
+}
+
+.docs-zoom img {
+    @apply block max-w-[95vw] max-h-[90vh] rounded-lg bg-white cursor-zoom-out;
+}
+
+.docs-zoom-close {
+    @apply fixed top-3 right-4 size-10 rounded-full bg-white text-2xl leading-none text-zinc-800 shadow cursor-pointer;
+}

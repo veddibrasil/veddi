@@ -36,6 +36,7 @@
             <li>Durante a pausa, a filial aparece fechada para o cliente</li>
         </ul>
     </div>
+    <x-docs.media file="funcionamento.png" alt="Formas de pagamento da filial" />
 </x-docs.section>
 
 <x-docs.section id="maquininha" title="Maquininha integrada" icon="device-phone-mobile"
@@ -60,4 +61,5 @@
     <div class="info-box-amber">
         <p class="text-xs text-amber-700"><strong>Cobrança sem confirmação:</strong> não cobre o cliente de novo antes de conferir na maquininha. Resolva em <strong>Financeiro › Conciliar maquininha</strong>.</p>
     </div>
+    <x-docs.media file="maquininha.png" alt="Tela de maquininhas da filial" />
 </x-docs.section>

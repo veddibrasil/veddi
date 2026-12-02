@@ -172,7 +172,7 @@
                 </div>
 
                     <div class="doc-media">
-                    @php $media = $docMedia('onboarding.mov') @endphp
+                    @php $media = $docMedia('onboarding.mp4') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
                             <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
@@ -182,7 +182,7 @@
                     @else
                         <div class="doc-img-placeholder">
                             <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
-                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/onboarding.png</code></p>
+                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/onboarding.mp4</code></p>
                         </div>
                     @endif
                     </div>
@@ -343,7 +343,7 @@
                 </div>
 
                     <div class="doc-media">
-                    @php $media = $docMedia('configuracoes.mov') @endphp
+                    @php $media = $docMedia('configuracoes.mp4') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
                             <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
@@ -353,7 +353,7 @@
                     @else
                         <div class="doc-img-placeholder">
                             <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
-                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/configuracoes.mov</code></p>
+                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/configuracoes.mp4</code></p>
                         </div>
                     @endif
                     </div>
@@ -429,7 +429,7 @@
                 </div>
 
                     <div class="doc-media">
-                    @php $media = $docMedia('filial.mov') @endphp
+                    @php $media = $docMedia('filial.mp4') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
                             <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
@@ -439,7 +439,7 @@
                     @else
                         <div class="doc-img-placeholder">
                             <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
-                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/filial.mov</code></p>
+                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/filial.mp4</code></p>
                         </div>
                     @endif
                     </div>
@@ -837,7 +837,7 @@
                 </div>
 
                     <div class="doc-media">
-                    @php $media = $docMedia('chat.mov') @endphp
+                    @php $media = $docMedia('chat.mp4') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
                             <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
@@ -847,7 +847,7 @@
                     @else
                         <div class="doc-img-placeholder">
                             <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
-                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/chat.mov</code></p>
+                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/chat.mp4</code></p>
                         </div>
                     @endif
                     </div>
@@ -1066,7 +1066,7 @@
                 </div>
 
                     <div class="doc-media">
-                    @php $media = $docMedia('pdv.mov') @endphp
+                    @php $media = $docMedia('pdv.mp4') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
                             <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
@@ -1076,7 +1076,7 @@
                     @else
                         <div class="doc-img-placeholder">
                             <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
-                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/pdv.mov</code></p>
+                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/pdv.mp4</code></p>
                         </div>
                     @endif
                     </div>
@@ -1679,7 +1679,7 @@
                 </div>
 
                     <div class="doc-media">
-                    @php $media = $docMedia('usuarios.png') @endphp
+                    @php $media = $docMedia('usuarios.mp4') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
                             <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
@@ -1689,7 +1689,7 @@
                     @else
                         <div class="doc-img-placeholder">
                             <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
-                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/usuarios.png</code></p>
+                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/usuarios.mp4</code></p>
                         </div>
                     @endif
                     </div>
@@ -1705,6 +1705,14 @@
 
     </main>
 </div>
+
+{{-- Foto ampliada: <dialog> nativo já fecha no Esc e devolve o foco. --}}
+<dialog id="docs-zoom" class="docs-zoom" aria-label="Foto ampliada">
+    <form method="dialog">
+        <button type="submit" class="docs-zoom-close" aria-label="Fechar">&times;</button>
+        <img id="docs-zoom-img" src="data:," alt="">
+    </form>
+</dialog>
 
 <script>
     const sections = document.querySelectorAll('section[id]');
@@ -1746,5 +1754,32 @@
         search.dispatchEvent(new Event('input'));
         document.getElementById('mobile-nav').classList.add('hidden');
     }));
+
+    // Clique (ou Enter/espaço) numa foto abre em tamanho grande.
+    const zoom = document.getElementById('docs-zoom');
+    const zoomImg = document.getElementById('docs-zoom-img');
+
+    document.querySelectorAll('img.doc-img').forEach(img => {
+        img.tabIndex = 0;
+        img.setAttribute('role', 'button');
+        img.title = 'Clique para ampliar';
+
+        const open = () => {
+            zoomImg.src = img.src;
+            zoomImg.alt = img.alt;
+            zoom.showModal();
+        };
+
+        img.addEventListener('click', open);
+        img.addEventListener('keydown', event => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                open();
+            }
+        });
+    });
+
+    // Qualquer clique fecha: no fundo, na própria foto ou no botão.
+    zoom.addEventListener('click', () => zoom.close());
 </script>
 </x-layouts::docs>

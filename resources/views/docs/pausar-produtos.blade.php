@@ -8,4 +8,5 @@
             <li>Use pausa para falta momentânea. Para retirar o produto de todas as filiais, desative-o no cadastro</li>
         </ul>
     </div>
+    <x-docs.media file="pausar-produtos.png" alt="Tela de pausar produtos" />
 </x-docs.section>

@@ -16,4 +16,5 @@
     <div class="info-box-amber">
         <p class="text-xs text-amber-700"><strong>Dica:</strong> deixe o painel aberto em um aparelho com o som ligado. O navegador só toca o alarme com a página aberta; clique na tela uma vez depois de abrir, para liberar o áudio.</p>
     </div>
+    <x-docs.media file="aceite.png" alt="Pedidos aguardando aceite" />
 </x-docs.section>

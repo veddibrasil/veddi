@@ -95,7 +95,7 @@
 <x-docs.section id="primeiros-passos" title="Primeiros passos" icon="rocket-launch"
     subtitle="O que cadastrar, em que ordem, para deixar a loja pronta para vender">
     <div class="info-box-blue">
-        <p class="text-sm text-blue-800">O painel tem um guia passo a passo com estes itens em <strong>/admin/primeiros-passos</strong> (só para o administrador). Ele abre no primeiro acesso, mostra o que falta e também pode ser aberto pelo cartão <strong>Configure sua conta</strong> do Dashboard.</p>
+        <p class="text-sm text-blue-800">O painel tem um guia passo a passo com estes itens em <strong>/admin/primeiros-passos</strong> (só para o administrador). Ele abre no primeiro acesso, mostra o que falta e também pode ser aberto pelo cartão <strong>Configure sua conta</strong> do Dashboard. No computador o menu lateral fica recolhido no guia (botão <strong>Mostrar menu</strong>). Os itens que não impedem de vender ficam juntos em <strong>Ajustes opcionais</strong>. O item <strong>Módulos extras</strong> explica PDV, Garçom, Nota fiscal e Totem, com preço e exemplo; nada é cobrado sem confirmar em Assinatura.</p>
     </div>
 
     <ol class="space-y-3">
@@ -136,6 +136,7 @@
             </li>
         @endforeach
     </ol>
+    <x-docs.media file="primeiros-passos.mp4" alt="Vídeo do guia de primeiros passos" />
 </x-docs.section>
 
 <x-docs.section id="mapa-do-menu" title="Onde fica cada coisa" icon="map" subtitle="Menu lateral do painel e para que serve cada item">

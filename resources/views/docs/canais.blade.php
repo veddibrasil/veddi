@@ -42,6 +42,8 @@
             </ul>
         </div>
     </div>
+    <x-docs.media file="totem.mp4" alt="Vídeo de um pedido no totem" />
+    <x-docs.media file="totem.png" alt="Cadastro de totens no painel" />
 </x-docs.section>
 
 <x-docs.section id="integracoes" title="iFood, 99Food e Keeta" icon="link"
@@ -86,4 +88,5 @@
             <li>Marque em cada produto em quais plataformas ele é vendido</li>
         </ul>
     </div>
+    <x-docs.media file="integracoes.png" alt="Tela de integrações" />
 </x-docs.section>
