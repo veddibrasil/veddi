@@ -4,14 +4,16 @@
     <div>
         <p class="text-xs font-semibold uppercase tracking-widest text-[#7A00A3] mb-2">Cadastro gratuito</p>
         <h2 class="text-2xl lg:text-3xl font-extrabold text-zinc-900 leading-tight" style="font-family: 'Montserrat', sans-serif;">
-            @if($currentStep === 1) Dados da empresa
+            @if($pendingCompanyId) Falta só o pagamento
+            @elseif($currentStep === 1) Dados da empresa
             @elseif($currentStep === 2) Sua primeira filial
             @elseif($currentStep === 3) Sua conta de acesso
             @else Escolha seu plano
             @endif
         </h2>
         <p class="mt-1 text-sm text-zinc-500">
-            @if($currentStep === 1) Como sua empresa será identificada na plataforma.
+            @if($pendingCompanyId) Sua conta foi criada e ativa assim que o pagamento for aprovado.
+            @elseif($currentStep === 1) Como sua empresa será identificada na plataforma.
             @elseif($currentStep === 2) Você pode adicionar mais filiais depois.
             @elseif($currentStep === 3) Esses são os dados para acessar o painel.
             @else Sem surpresas. Mude de plano quando quiser.
@@ -59,7 +61,7 @@
          STEP 1 — Company
     ════════════════════════════════════ --}}
     @if($currentStep === 1)
-        <div class="flex flex-col gap-5">
+        <form wire:submit="nextStep" class="flex flex-col gap-5" novalidate>
             <div>
                 <flux:input
                     wire:model.live.debounce.400ms="companyName"
@@ -73,33 +75,32 @@
             <div>
                 <flux:input
                     wire:model.blur="slug"
-                    label="Endereço da loja (slug)"
+                    label="Link da sua loja"
                     placeholder="hamburgueria-do-joao"
                     required
                 />
                 @if($slug)
-                    <p class="mt-2 flex items-center gap-1.5 text-xs text-zinc-500">
+                    <p class="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-zinc-500">
                         <svg class="h-3.5 w-3.5 text-[#7A00A3]" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244" />
                         </svg>
-                        Sua loja ficará em:
-                        <code class="font-mono font-medium text-[#5c0079] bg-purple-50 px-1.5 py-0.5 rounded">/{{ $slug }}</code>
+                        Seus clientes vão pedir em:
+                        <code class="font-mono font-medium text-[#5c0079] bg-purple-50 px-1.5 py-0.5 rounded break-all">{{ request()->getHost() }}/{{ $slug }}</code>
                     </p>
                 @endif
-                @error('slug') <p class="mt-1.5 text-xs text-red-600">{{ $message }}</p> @enderror
             </div>
 
-            <flux:button wire:click="nextStep" variant="primary" class="w-full bg-[#7A00A3]! hover:bg-[#5c0079]! text-white! mt-2">
+            <flux:button type="submit" variant="primary" class="w-full bg-[#7A00A3]! hover:bg-[#5c0079]! text-white! mt-2">
                Continuar →
             </flux:button>
-        </div>
+        </form>
     @endif
 
     {{-- ════════════════════════════════════
          STEP 2 — Branch
     ════════════════════════════════════ --}}
     @if($currentStep === 2)
-        <div class="flex flex-col gap-5">
+        <form wire:submit="nextStep" class="flex flex-col gap-5" novalidate>
             <flux:input
                 wire:model="branchName"
                 label="Nome da filial principal"
@@ -131,31 +132,28 @@
                         {{ $branchPhoneError }}
                     </p>
                 @endif
-                @error('branchPhone')
-                    <p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>
-                @enderror
             </div>
 
             <div class="flex gap-3 mt-2">
-                <button wire:click="prevStep"
+                <button type="button" wire:click="prevStep"
                     class="flex-1 flex items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-medium text-zinc-600 hover:bg-zinc-50 transition-colors">
                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
                     </svg>
                     Voltar
                 </button>
-                <flux:button wire:click="nextStep" variant="primary" class="flex-1 bg-[#7A00A3]! hover:bg-[#5c0079]! text-white!">
+                <flux:button type="submit" variant="primary" class="flex-1 bg-[#7A00A3]! hover:bg-[#5c0079]! text-white!">
                     Continuar →
                 </flux:button>
             </div>
-        </div>
+        </form>
     @endif
 
     {{-- ════════════════════════════════════
          STEP 3 — User
     ════════════════════════════════════ --}}
     @if($currentStep === 3)
-        <div class="flex flex-col gap-5">
+        <form wire:submit="nextStep" class="flex flex-col gap-5" novalidate>
             <flux:input
                 wire:model="userName"
                 label="Seu nome completo"
@@ -230,40 +228,59 @@
                     </ul>
                 </div>
 
-                @error('userPassword')
-                    <p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>
-                @enderror
             </div>
 
             {{-- LGPD: consentimento opcional e desmarcado; gravado com data em users.marketing_opt_in_at. --}}
             <flux:checkbox wire:model="marketingOptIn" label="Quero receber novidades, dicas e lançamentos da Veddi por e-mail" description="Opcional. Você pode sair a qualquer momento pelo link no e-mail." />
 
             <div class="flex gap-3 mt-2">
-                <button wire:click="prevStep"
+                <button type="button" wire:click="prevStep"
                     class="flex-1 flex items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-medium text-zinc-600 hover:bg-zinc-50 transition-colors">
                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
                     </svg>
                     Voltar
                 </button>
-                <flux:button wire:click="nextStep" variant="primary" class="flex-1 bg-[#7A00A3]! hover:bg-[#5c0079]! text-white!">
+                <flux:button type="submit" variant="primary" class="flex-1 bg-[#7A00A3]! hover:bg-[#5c0079]! text-white!">
                    Continuar →
                 </flux:button>
             </div>
-        </div>
+        </form>
     @endif
 
     {{-- ════════════════════════════════════
          STEP 4 — Plan Selection
     ════════════════════════════════════ --}}
-    @if($currentStep === 4)
+    @if($pendingCompanyId)
+        <div class="flex flex-col gap-4">
+            <div class="rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-sm text-zinc-700 space-y-2">
+                <div class="flex justify-between font-bold text-zinc-900">
+                    <span>A pagar agora</span>
+                    <span>R$ {{ number_format($this->firstPaymentTotal, 2, ',', '.') }}</span>
+                </div>
+                @if($this->planHasMonthly)
+                    <p class="text-xs text-zinc-500">Taxa de ativação + 1º mês. Depois, R$ {{ number_format($this->planMonthlyPrice, 2, ',', '.') }}/mês no mesmo cartão.</p>
+                @endif
+            </div>
+            <button type="button" x-data x-on:click="$dispatch('open-card-modal')"
+                class="w-full rounded-xl px-6 py-3 text-sm font-bold text-white shadow-sm"
+                style="background: linear-gradient(135deg, #5c0079, #7A00A3);">
+                Pagar com cartão de crédito
+            </button>
+            <p class="text-sm text-zinc-500">
+                Prefere pagar depois? <a href="{{ route('login') }}" class="font-medium text-[#7A00A3] hover:underline">Entre com {{ $userEmail }}</a>
+                e a sua senha: o pagamento fica na tela Assinatura.
+            </p>
+            <button type="button" wire:click="startOver" class="self-start text-xs text-zinc-500 underline hover:text-zinc-700">Cadastrar outra empresa</button>
+        </div>
+    @elseif($currentStep === 4)
         <div class="flex flex-col gap-6">
 
             {{-- Plan cards --}}
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3">
 
                 {{-- FREE --}}
-                <label class="relative flex flex-col cursor-pointer rounded-2xl border-2 p-5 transition-all duration-200 select-none
+                <label class="relative flex flex-col cursor-pointer rounded-2xl border-2 p-4 transition-all duration-200 select-none
                     {{ $plan === 'free'
                         ? 'border-[#7A00A3] shadow-md shadow-purple-100'
                         : 'border-zinc-200 bg-white hover:border-zinc-300 hover:shadow-sm' }}">
@@ -296,11 +313,12 @@
                             <svg class="h-4 w-4 text-amber-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" /></svg>
                             <span class="text-amber-700 font-medium">1% por pedido</span>
                         </div>
+                        <p class="text-xs text-zinc-500">Passou de 50 no mês, a loja segue vendendo com {{ (int) round(config('plans.free.fee_percentage_over_limit') * 100) }}% por pedido.</p>
                     </div>
                 </label>
 
                 {{-- ESSENCIAL --}}
-                <label class="relative flex flex-col cursor-pointer rounded-2xl border-2 p-5 transition-all duration-200 select-none
+                <label class="relative flex flex-col cursor-pointer rounded-2xl border-2 p-4 transition-all duration-200 select-none
                     {{ $plan === 'essencial'
                         ? 'border-[#7A00A3]  shadow-md shadow-purple-100'
                         : 'border-zinc-200 bg-white hover:border-purple-200 hover:shadow-sm' }}">
@@ -308,7 +326,7 @@
 
                     {{-- Recommended badge --}}
                     <div class="absolute -top-3 left-1/2 -translate-x-1/2">
-                        <span class="inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-xs font-bold text-white shadow-sm"
+                        <span class="inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white shadow-sm"
                               style="background: linear-gradient(90deg, #5c0079, #7A00A3);">
                             ⭐ Recomendado
                         </span>
@@ -345,7 +363,7 @@
                 </label>
 
                 {{-- PRO --}}
-                <label class="relative flex flex-col cursor-pointer rounded-2xl border-2 p-5 transition-all duration-200 select-none
+                <label class="relative flex flex-col cursor-pointer rounded-2xl border-2 p-4 transition-all duration-200 select-none
                     {{ $plan === 'pro'
                         ? 'border-[#7A00A3] shadow-md shadow-purple-100'
                         : 'border-zinc-200 bg-white hover:border-zinc-300 hover:shadow-sm' }}">
@@ -444,9 +462,6 @@
                         Necessário para processar pagamentos. Seus dados são protegidos.
                     </p>
                 @endif
-                @error('asaasCpfCnpj')
-                    <p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>
-                @enderror
             </div>
 
             {{-- Payment Method fixo em cartão de crédito --}}
@@ -457,7 +472,7 @@
                 </svg>
                 <div>
                     <p class="text-sm font-semibold text-[#5c0079]">Cartão de crédito</p>
-                    <p class="text-xs text-zinc-400">Pagamento processado com segurança via link</p>
+                    <p class="text-xs text-zinc-500">Você informa o cartão no próximo passo. Processado pelo Asaas.</p>
                 </div>
             </div>
             @endif
@@ -477,9 +492,27 @@
             @error('termsAccepted') <p class="text-xs text-red-600" role="alert">{{ $message }}</p> @enderror
             @endif
 
+            {{-- Dúvidas comuns antes de decidir --}}
+            @php $modulePrice = fn (string $module) => 'R$ '.number_format(\App\Services\Company\AddonModulePricing::price($module), 0, ',', '.'); @endphp
+            <div class="divide-y divide-zinc-100 rounded-xl border border-zinc-200 text-sm" wire:ignore>
+                <p class="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Dúvidas comuns</p>
+                @foreach ([
+                    'Como recebo o dinheiro dos pedidos?' => 'Dinheiro, maquininha e Pix direto: o cliente paga você na entrega ou retirada. Pix e cartão online pelo chat passam pela Vindi, que cobra as próprias taxas; a conta Vindi pode ser criada depois, no passo a passo.',
+                    'PDV, nota fiscal e totem estão incluídos?' => 'Não. São módulos opcionais, por mês, na mesma fatura: PDV '.$modulePrice('pdv').', nota fiscal '.$modulePrice('fiscal').', garçom '.$modulePrice('waiter').' (precisa do PDV) e totem '.$modulePrice('kiosk').'.',
+                    'Quando vem a próxima cobrança?' => 'Nos planos pagos, a mensalidade cai no mesmo cartão um mês depois do cadastro e se repete todo mês.',
+                    'Posso trocar de plano ou cancelar?' => 'Sim, a qualquer momento em Assinatura. Não há reembolso proporcional do período já pago.',
+                    'O que acontece depois do cadastro?' => 'Você entra direto no painel, num passo a passo: loja, endereço, entrega, pagamentos e cardápio.',
+                ] as $question => $answer)
+                    <details class="group px-4 py-2">
+                        <summary class="cursor-pointer py-1 font-medium text-zinc-700">{{ $question }}</summary>
+                        <p class="pb-2 text-zinc-500">{{ $answer }}</p>
+                    </details>
+                @endforeach
+            </div>
+
             {{-- Submit --}}
             <div class="flex gap-3 pt-2">
-                <button wire:click="prevStep"
+                <button type="button" wire:click="prevStep"
                     class="flex items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-5 py-2.5 text-sm font-medium text-zinc-600 hover:bg-zinc-50 transition-colors">
                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
@@ -515,12 +548,6 @@
                 </button>
             </div>
 
-            <p class="text-center text-xs text-zinc-400">
-                Ao criar sua conta, você concorda com nossos
-                <a href="{{ route('legal.terms') }}" target="_blank" rel="noopener" class="text-[#7A00A3] hover:underline font-medium">Termos de Uso</a>
-                e
-                <a href="{{ route('legal.privacy') }}" target="_blank" rel="noopener" class="text-[#7A00A3] hover:underline font-medium">Política de Privacidade</a>.
-            </p>
 
         </div>
     @endif
@@ -541,54 +568,8 @@
     style="display:none"
     class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
 >
-    {{-- Número, validade e CVV ficam só no Alpine (card) e vão como parâmetro de submitCard(): não viram propriedade do Livewire. --}}
-    <div
-        @click.outside="show = false"
-        x-data="{
-            card: { number: '', expiry: '', cvv: '' },
-            maskCardNumber(e) {
-                let v = e.target.value.replace(/\D/g, '').substring(0, 16);
-                v = v.replace(/(\d{4})(?=\d)/g, '$1 ');
-                e.target.value = v;
-                this.card.number = v;
-            },
-            maskExpiry(e) {
-                let v = e.target.value.replace(/\D/g, '').substring(0, 4);
-                if (v.length >= 3) v = v.substring(0, 2) + '/' + v.substring(2);
-                e.target.value = v;
-                this.card.expiry = v;
-            },
-            maskCvv(e) {
-                let v = e.target.value.replace(/\D/g, '').substring(0, 4);
-                e.target.value = v;
-                this.card.cvv = v;
-            },
-            maskCpfCnpj(e) {
-                let v = e.target.value.replace(/\D/g, '');
-                if (v.length <= 11) {
-                    v = v.substring(0, 11)
-                         .replace(/(\d{3})(\d)/, '$1.$2')
-                         .replace(/(\d{3})(\d)/, '$1.$2')
-                         .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
-                } else {
-                    v = v.substring(0, 14)
-                         .replace(/(\d{2})(\d)/, '$1.$2')
-                         .replace(/(\d{3})(\d)/, '$1.$2')
-                         .replace(/(\d{3})(\d)/, '$1/$2')
-                         .replace(/(\d{4})(\d{1,2})$/, '$1-$2');
-                }
-                e.target.value = v;
-                $wire.set('cardCpfCnpj', v);
-            },
-            maskCep(e) {
-                let v = e.target.value.replace(/\D/g, '').substring(0, 8);
-                if (v.length > 5) v = v.substring(0, 5) + '-' + v.substring(5);
-                e.target.value = v;
-                $wire.set('cardPostalCode', v);
-            },
-        }"
-        class="w-full max-w-2xl bg-white rounded-2xl shadow-2xl overflow-y-auto max-h-[90vh]"
-    >
+    {{-- Sem fechar ao clicar fora: um clique perdido escondia o pagamento. --}}
+    <div class="w-full max-w-2xl bg-white rounded-2xl shadow-2xl overflow-y-auto max-h-[90vh]">
 
         {{-- Header --}}
         <div class="flex items-center justify-between p-6 border-b border-zinc-100">
@@ -601,175 +582,21 @@
                     <p class="text-sm text-zinc-500 mt-0.5">Taxa única de ativação — R$ {{ number_format($this->firstPaymentTotal, 2, ',', '.') }}</p>
                 @endif
             </div>
-            <button @click="show = false" class="rounded-lg p-1.5 text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition-colors">
+            <button type="button" @click="show = false" aria-label="Fechar pagamento" class="rounded-lg p-1.5 text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition-colors">
                 <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
                 </svg>
             </button>
         </div>
 
-        {{-- Formulário --}}
-        <div class="p-6 space-y-5">
-
-            @if($cardSuccess)
-                <div class="flex flex-col items-center gap-3 py-8 text-center">
-                    <div class="flex h-14 w-14 items-center justify-center rounded-full bg-green-100">
-                        <svg class="h-7 w-7 text-green-600" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-                        </svg>
-                    </div>
-                    <p class="font-semibold text-zinc-800">Pagamento confirmado!</p>
-                    <p class="text-sm text-zinc-500">Redirecionando para o login...</p>
-                </div>
-            @else
-
-                {{-- Erro --}}
-                @if($cardError)
-                    <div class="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-                        <svg class="h-5 w-5 shrink-0 mt-0.5 text-red-500" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
-                        </svg>
-                        <span>{{ $cardError }}</span>
-                    </div>
-                @endif
-
-                {{-- Número do cartão --}}
-                <div>
-                    <flux:input
-                        name="cardNumber"
-                        x-on:input="maskCardNumber($event)"
-                        label="Número do cartão"
-                        placeholder="0000 0000 0000 0000"
-                        maxlength="19"
-                        inputmode="numeric"
-                        autocomplete="cc-number"
-                    />
-                    @error('cardNumber') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                </div>
-
-                {{-- Validade e CVV --}}
-                <div class="grid grid-cols-2 gap-4">
-                    <div>
-                        <flux:input
-                            name="cardExpiry"
-                            x-on:input="maskExpiry($event)"
-                            label="Validade"
-                            placeholder="MM/AA"
-                            maxlength="5"
-                            inputmode="numeric"
-                            autocomplete="cc-exp"
-                        />
-                        @error('cardExpiry') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                    </div>
-                    <div>
-                        <flux:input
-                            name="cardCvv"
-                            x-on:input="maskCvv($event)"
-                            label="CVV"
-                            placeholder="123"
-                            maxlength="4"
-                            inputmode="numeric"
-                            autocomplete="cc-csc"
-                            type="password"
-                            viewable
-                        />
-                        @error('cardCvv') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                    </div>
-                </div>
-
-                {{-- Nome no cartão --}}
-                <div>
-                    <flux:input
-                        wire:model="cardHolderName"
-                        x-on:input="$wire.set('cardHolderName', $event.target.value.toUpperCase()); $event.target.value = $event.target.value.toUpperCase()"
-                        label="Nome conforme no cartão"
-                        placeholder="NOME SOBRENOME"
-                        autocomplete="cc-name"
-                    />
-                    @error('cardHolderName') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                </div>
-
-                <hr class="border-zinc-100">
-                <p class="text-xs text-zinc-400 -mt-2">Dados do titular para cobrança</p>
-
-                {{-- CPF/CNPJ --}}
-                <div>
-                    <flux:input
-                        wire:model="cardCpfCnpj"
-                        x-on:input="maskCpfCnpj($event)"
-                        label="CPF ou CNPJ do titular"
-                        placeholder="000.000.000-00"
-                        maxlength="18"
-                        inputmode="numeric"
-                    />
-                    @error('cardCpfCnpj') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                </div>
-
-                {{-- CEP e Número --}}
-                <div class="grid grid-cols-2 gap-4">
-                    <div>
-                        <flux:input
-                            wire:model="cardPostalCode"
-                            x-on:input="maskCep($event)"
-                            label="CEP"
-                            placeholder="00000-000"
-                            maxlength="9"
-                            inputmode="numeric"
-                        />
-                        @error('cardPostalCode') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                    </div>
-                    <div>
-                        <flux:input
-                            wire:model="cardAddressNumber"
-                            label="Número"
-                            placeholder="123"
-                        />
-                        @error('cardAddressNumber') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                    </div>
-                </div>
-
-                {{-- Botão pagar --}}
-                <button
-                    type="button"
-                    x-on:click="$wire.submitCard({ number: card.number, expiry: card.expiry, cvv: card.cvv })"
-                    wire:target="submitCard"
-                    wire:loading.attr="disabled"
-                    wire:loading.class="opacity-75 cursor-not-allowed"
-                    @if($cardProcessing) disabled @endif
-                    class="w-full flex items-center justify-center gap-2 rounded-xl px-6 py-3 text-sm font-bold text-white shadow-sm transition-all duration-200 disabled:opacity-75"
-                    style="background: linear-gradient(135deg, #5c0079, #7A00A3);"
-                >
-                    <span wire:loading.remove wire:target="submitCard">
-                        <svg class="h-4 w-4 inline mr-1" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 0 0 2.25-2.25V6.75A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25v10.5A2.25 2.25 0 0 0 4.5 19.5Z" />
-                        </svg>
-                        Pagar R$ {{ number_format($this->firstPaymentTotal, 2, ',', '.') }}
-                    </span>
-                    <span wire:loading wire:target="submitCard" class="flex items-center gap-2">
-                        <svg class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
-                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V0C5.373 0 0 5.373 0 12h4z"/>
-                        </svg>
-                        Processando...
-                    </span>
-                </button>
-
-                @if($this->planHasMonthly)
-                    <p class="text-center text-xs text-zinc-500">
-                        A partir do 2º mês: R$ {{ number_format($this->planMonthlyPrice, 2, ',', '.') }}/mês
-                    </p>
-                @endif
-
-                <p class="text-center text-xs text-zinc-400 flex items-center justify-center gap-1">
-                    <svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
-                    </svg>
-                    Pagamento processado com segurança via Asaas
-                </p>
-
-            @endif
-
-        </div>
+        <x-onboarding.card-fields
+            class="p-6"
+            :total="$this->firstPaymentTotal"
+            :monthly="$this->planHasMonthly ? $this->planMonthlyPrice : 0"
+            :card-success="$cardSuccess"
+            :card-error="$cardError"
+            :card-processing="$cardProcessing"
+        />
     </div>
 </div>
 

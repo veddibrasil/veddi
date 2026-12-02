@@ -138,6 +138,15 @@ class Branch extends Model
         $this->pendingAddressData['complement'] = $value;
     }
 
+    /** Endereço para o cliente achar a loja: "Rua, número — Bairro, Cidade". */
+    public function displayAddress(): string
+    {
+        $street = implode(', ', array_filter([$this->address, $this->number], 'filled'));
+        $area = implode(', ', array_filter([$this->neighborhood, $this->city], 'filled'));
+
+        return implode(' — ', array_filter([$street, $area], 'filled'));
+    }
+
     public function getNeighborhoodAttribute(): ?string
     {
         return $this->addressRecord?->neighborhood;

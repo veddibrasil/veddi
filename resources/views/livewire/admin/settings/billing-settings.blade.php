@@ -79,9 +79,11 @@
         @if($status === 'PENDING_PAYMENT')
             <div class="bg-yellow-50 border border-yellow-200 rounded-lg px-4 py-3 text-sm text-yellow-800 dark:bg-yellow-900/20 dark:border-yellow-700/50 dark:text-yellow-300">
                 @if($setupFeePaidAt)
-                    Sua assinatura mensal está pendente de pagamento. Você receberá o link PIX por e-mail em instantes. Após o pagamento, sua conta será reativada automaticamente.
+                    Sua assinatura mensal está pendente de pagamento. Pague a cobrança em aberto em "Cobranças Recentes" para reativar a conta.
+                @elseif($activationInvoiceUrl)
+                    Sua taxa de ativação está pendente. <a href="{{ $activationInvoiceUrl }}" target="_blank" rel="noopener" class="font-semibold underline">Abrir a cobrança</a>. A conta é ativada assim que o pagamento for confirmado.
                 @else
-                    Sua taxa de ativação está pendente. Você receberá o link PIX por e-mail em instantes. Após o pagamento, sua conta será ativada automaticamente.
+                    Sua taxa de ativação está pendente. Pague abaixo com cartão de crédito.
                 @endif
             </div>
         @endif
@@ -165,12 +167,18 @@
             <div class="pt-1 border-t dark:border-zinc-700">
                 <button wire:click="confirmChangePlan('free')"
                         class="text-sm text-neutral-600 hover:text-red-500 dark:text-neutral-400 dark:hover:text-red-400 transition-colors">
-                    Voltar ao plano gratuito
+                    {{ $awaitingActivation ? 'Prefiro o plano Grátis (sem taxa de ativação)' : 'Voltar ao plano gratuito' }}
                 </button>
             </div>
         @endif
     </div>
 
+    @if ($awaitingActivation && ! $activationInvoiceUrl)
+        <livewire:admin.settings.activation-payment />
+    @endif
+
+    {{-- Sem pagar a ativação não há o que contratar: módulos e upgrade ficam para depois. --}}
+    @unless ($awaitingActivation)
     {{-- Módulo PDV (addon independente do plano) --}}
     <div id="modulo-pdv" class="scroll-mt-20 bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
         <div class="flex items-center justify-between flex-wrap gap-4">
@@ -372,6 +380,8 @@
         </div>
     @endforeach
 
+    @endunless
+
     {{-- Cobranças Recentes --}}
     @if(in_array($plan, ['essencial', 'pro']) && $asaasSubscriptionId)
         <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
@@ -406,13 +416,21 @@
                                                 'OVERDUE'   => ['label' => 'Vencido',    'class' => 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400'],
                                             ];
                                             $s = $statusMap[$payment['status']] ?? ['label' => $payment['status'], 'class' => 'bg-neutral-100 text-neutral-600 dark:bg-zinc-700 dark:text-neutral-300'];
+                                            // Mensalidade futura no cartão cai sozinha: "Pendente / Pagar" parecia dívida.
+                                            $scheduled = $subscriptionOnCard && $payment['status'] === 'PENDING'
+                                                && \Carbon\Carbon::parse($payment['dueDate'])->isAfter(today());
+                                            if ($scheduled) {
+                                                $s = ['label' => 'Agendada', 'class' => 'bg-neutral-100 text-neutral-600 dark:bg-zinc-700 dark:text-neutral-300'];
+                                            }
                                         @endphp
                                         <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold {{ $s['class'] }}">
                                             {{ $s['label'] }}
                                         </span>
                                     </td>
                                     <td class="py-3">
-                                        @if(in_array($payment['status'], ['PENDING', 'OVERDUE']) && !empty($payment['invoiceUrl']))
+                                        @if($scheduled)
+                                            <span class="text-xs text-neutral-600 dark:text-neutral-400">Cobrança automática no cartão</span>
+                                        @elseif(in_array($payment['status'], ['PENDING', 'OVERDUE']) && !empty($payment['invoiceUrl']))
                                             <a href="{{ $payment['invoiceUrl'] }}" target="_blank" rel="noopener"
                                                class="text-xs font-medium text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300 underline underline-offset-2">
                                                 Pagar
@@ -1894,7 +1912,20 @@
                     {{ $planChangeError }}
                 </div>
             @endif
-            @if($targetPlan === 'free')
+            @if($targetPlan === 'free' && $awaitingActivation)
+                <div>
+                    <flux:heading size="lg">Ficar no plano Grátis?</flux:heading>
+                    <flux:subheading class="mt-1">
+                        Nada será cobrado e a conta é ativada agora. O plano Grátis tem <strong>1% por pedido</strong> até 50 pedidos no mês; acima disso, {{ (int) round(config('plans.free.fee_percentage_over_limit') * 100) }}%.
+                    </flux:subheading>
+                </div>
+                <div class="flex justify-end gap-3 pt-1">
+                    <flux:modal.close>
+                        <flux:button variant="ghost" wire:click="cancelPlanChange">Voltar</flux:button>
+                    </flux:modal.close>
+                    <flux:button wire:click="changePlan" variant="primary">Ativar no Grátis</flux:button>
+                </div>
+            @elseif($targetPlan === 'free')
                 <div class="flex items-start gap-4">
                     <div class="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center shrink-0">
                         <svg class="w-5 h-5 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">

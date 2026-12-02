@@ -25,7 +25,7 @@
                 @error('name') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
-                <flux:input wire:model="slug" label="Slug (URL)" placeholder="minha-lanchonete" disabled />
+                <flux:input wire:model="slug" label="Link da loja (não muda aqui)" placeholder="minha-lanchonete" disabled />
                 @error('slug') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         </div>
@@ -54,7 +54,8 @@
             </div>
         </div>
 
-        <div class="flex items-start gap-3 p-4 bg-amber-50 border border-amber-200 rounded-lg dark:bg-amber-900/20 dark:border-amber-700">
+        {{-- No guia a explicação da Vindi já está acima do formulário. --}}
+        <div data-setup-hide class="flex items-start gap-3 p-4 bg-amber-50 border border-amber-200 rounded-lg dark:bg-amber-900/20 dark:border-amber-700">
             <svg class="w-5 h-5 text-amber-500 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3.75h.008v.008H12v-.008ZM21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
             </svg>
@@ -65,7 +66,7 @@
     </div>
 
         {{-- Pixels de Rastreamento --}}
-    <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
+    <div data-setup-hide class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
         <div>
             <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Pixels de Rastreamento</h2>
             <p class="text-xs text-neutral-600 mt-0.5 dark:text-neutral-400">Usados para medir tráfego e conversões no chat público da sua empresa. Deixe em branco o que não usar.</p>
@@ -90,7 +91,7 @@
         </div>
     </div>
     {{-- Cores da marca --}}
-    <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
+    <div data-setup-hide class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
         <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Cores da Marca</h2>
 
         @if($isFree)
@@ -137,7 +138,7 @@
     </div>
 
     {{-- Diferenciais do Chat --}}
-    <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
+    <div data-setup-hide class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
         <div class="flex items-center justify-between">
             <div>
                 <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Diferenciais do Chat</h2>
@@ -287,7 +288,7 @@
         </div>
     @endif
 
-    <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
+    <div data-setup-hide class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
         <h2 class="font-semibold text-sm uppercase tracking-wide">Prazo para aceitar pedidos do chat</h2>
         <flux:switch wire:model.live="chatAcceptanceEnabled" label="Cancelar automaticamente pedidos não aceitos no prazo" />
         <p class="text-xs text-neutral-600 dark:text-neutral-400">Aceite o pedido passando para Preparando. O prazo começa após o pagamento online ou a criação de pedidos para pagar ao receber. Em pedidos agendados, começa no horário marcado. Sem aceite, o cliente é avisado do cancelamento e o pagamento online é estornado.</p>
@@ -297,7 +298,7 @@
     </div>
 
     {{-- Agendamento de Pedidos --}}
-    <div id="agendamento" class="bg-white border rounded-xl shadow-sm p-6 space-y-4 scroll-mt-4 dark:bg-zinc-800 dark:border-zinc-700">
+    <div data-setup-hide id="agendamento" class="bg-white border rounded-xl shadow-sm p-6 space-y-4 scroll-mt-4 dark:bg-zinc-800 dark:border-zinc-700">
         <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Agendamento de Pedidos</h2>
 
         <div class="flex items-start justify-between gap-4">
@@ -343,7 +344,7 @@
     {{-- Nota Fiscal --}}
     @php $fiscalCompany = app('current.company'); @endphp
     @unless($fiscalCompany?->canUseFiscalNotes())
-        <div class="bg-blue-50 border border-blue-200 rounded-xl p-5 dark:bg-blue-900/20 dark:border-blue-800">
+        <div data-setup-hide class="bg-blue-50 border border-blue-200 rounded-xl p-5 dark:bg-blue-900/20 dark:border-blue-800">
             <div class="flex items-start gap-3">
                 <svg class="w-5 h-5 text-blue-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>

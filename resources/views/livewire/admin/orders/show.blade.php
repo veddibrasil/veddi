@@ -136,7 +136,7 @@
                 <x-admin.form-card padding="p-4">
                     <p class="text-xs text-neutral-400 uppercase tracking-wide mb-2 dark:text-neutral-500">Filial</p>
                     <p class="font-semibold text-neutral-800 dark:text-neutral-100">{{ $order->branch->name }}</p>
-                    <p class="text-sm text-neutral-500 dark:text-neutral-400">{{ $order->branch->address }}</p>
+                    <p class="text-sm text-neutral-500 dark:text-neutral-400">{{ $order->branch->displayAddress() }}</p>
                     <p class="text-xs text-neutral-400 mt-2 dark:text-neutral-500">Pedido em {{ $order->created_at->format('d/m/Y \à\s H:i') }}</p>
                 </x-admin.form-card>
             </div>
@@ -340,7 +340,7 @@
                         <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 text-lg">🏪</span>
                         <div>
                             <p class="font-semibold text-neutral-800 dark:text-neutral-100">Retirada no local</p>
-                            <p class="text-sm text-neutral-500 dark:text-neutral-400">{{ $order->branch->name }} — {{ $order->branch->address }}</p>
+                            <p class="text-sm text-neutral-500 dark:text-neutral-400">{{ $order->branch->name }} — {{ $order->branch->displayAddress() }}</p>
                         </div>
                     </div>
                 </x-admin.form-card>
@@ -801,7 +801,14 @@
                 @else
                 <div class="flex flex-wrap gap-2">
                     @foreach ($this->visibleStatusMap as $status => $meta)
-                        <button wire:click="updateStatus('{{ $status }}')"
+                        {{-- Voltar etapa reabre a fila e avisa o cliente de novo: pede confirmação.
+                             "Pago" em pedido a receber é recebimento, não retrocesso. --}}
+                        @php
+                            $stepBack = $status !== 'cancelled' && $order->isStepBackTo($status)
+                                && ! ($status === 'paid' && $order->needsPdvPaymentConfirmation());
+                        @endphp
+                        <button wire:key="status-{{ $status }}-{{ $order->status }}" wire:click="updateStatus('{{ $status }}')"
+                            @if ($stepBack) wire:confirm="Este pedido já passou dessa etapa. Voltar para &quot;{{ $meta['label'] }}&quot;? Ele volta para a fila e o cliente pode ser avisado de novo." @endif
                             class="px-4 py-2 rounded-lg text-sm font-medium transition-colors {{ $order->status === $status ? $meta['active'] : $meta['inactive'] }}">
                             {{ $meta['label'] }}
                         </button>

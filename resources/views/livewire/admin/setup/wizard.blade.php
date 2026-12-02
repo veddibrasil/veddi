@@ -1,8 +1,8 @@
 @php
     $intros = [
-        'empresa' => 'Nome, prefixo dos pedidos e o e-mail que recebe os pagamentos. O logo é opcional; cores e destaques são dos planos pagos.',
+        'empresa' => 'Confira o nome e o prefixo dos pedidos. Logo e frases são opcionais.',
         'filial' => 'Endereço completo e horários. Mesmo que os horários já pareçam certos, salve para confirmar.',
-        'entrega' => 'Diga se a filial entrega e quanto cobra. Se não entrega, desligue a opção e salve.',
+        'entrega' => 'Diga se a filial entrega e quanto cobra (valor 0 = entrega grátis). Se não entrega, desligue a opção e salve.',
         'pagamentos' => 'Escolha o que você aceita em cada modalidade e salve. Sem salvar, tudo fica ligado.',
         'categorias' => 'Crie os grupos do cardápio, por exemplo Lanches e Bebidas.',
         'produtos' => 'Cadastre ao menos um produto com preço, categoria e esta filial marcada.',
@@ -74,8 +74,14 @@
     </div>
 
     <div class="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] items-start">
-        <nav aria-label="Passos" class="rounded-xl border bg-white p-2 dark:bg-zinc-800 dark:border-zinc-700">
-            <ol class="space-y-0.5">
+        <nav aria-label="Passos" x-data="{ open: false }" class="rounded-xl border bg-white p-2 dark:bg-zinc-800 dark:border-zinc-700">
+            {{-- No celular a lista inteira empurrava o formulário para fora da primeira tela. --}}
+            <button type="button" x-on:click="open = ! open" x-bind:aria-expanded="open.toString()"
+                class="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-sm font-medium text-neutral-700 lg:hidden dark:text-neutral-300">
+                <span>Todos os passos</span>
+                <flux:icon.chevron-down class="size-4" x-bind:class="open && 'rotate-180'" />
+            </button>
+            <ol class="space-y-0.5 max-lg:hidden" x-bind:class="open && 'max-lg:!block'">
                 @foreach ($flow as $item)
                     <li>
                         <a href="{{ $this->stepUrl($item['key']) }}" @if ($item['key'] === $navKey) aria-current="step" @endif
@@ -122,7 +128,15 @@
             @if (in_array($step, ['modulos', 'opcionais'], true))
                 {{-- Vitrine e lista de opcionais: nada "falta" aqui, então sem caixa de pendência. --}}
             @elseif ($current['done'])
-                <div role="status" class="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 dark:border-green-700 dark:bg-green-900/30 dark:text-green-300">Passo concluído.</div>
+                {{-- Salvar fica no meio da tela: o caminho adiante precisa estar visível sem rolar até o rodapé. --}}
+                <div role="status" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 dark:border-green-700 dark:bg-green-900/30 dark:text-green-300">
+                    <span class="font-semibold">Passo concluído.</span>
+                    @if ($insideHub)
+                        <flux:button size="sm" icon="arrow-left" :href="$this->stepUrl('opcionais')">Voltar aos opcionais</flux:button>
+                    @elseif ($nextStep)
+                        <flux:button size="sm" variant="primary" icon-trailing="arrow-right" :href="$this->stepUrl($nextStep)">Próximo: {{ $flow[$nextStep]['title'] }}</flux:button>
+                    @endif
+                </div>
             @else
                 {{-- yellow, não amber: o tema remapeia amber para o roxo da marca. --}}
                 <div class="rounded-lg border border-yellow-300 bg-yellow-50 px-4 py-3 text-sm text-yellow-800 dark:border-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300">
@@ -135,11 +149,25 @@
                 </div>
             @endif
 
+            {{-- Uma explicação só sobre a Vindi, com a saída para quem não vai receber online. --}}
             @if ($step === 'empresa' && blank($company->email))
+                <div class="space-y-2 rounded-lg border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-neutral-300">
+                    <p><strong>Vai receber Pix ou cartão pelo chat?</strong> Quem processa e repassa o dinheiro é a Vindi.
+                        <a href="https://pagamentos.vindi.com.br/criar-conta-v2/" target="_blank" rel="noopener noreferrer" class="font-semibold text-purple-600 underline">Crie sua conta na Vindi</a>
+                        e informe em "E-mail da empresa" exatamente o mesmo e-mail: e-mail errado retém o repasse.</p>
+                    <p><strong>Só vai receber na entrega ou na retirada?</strong> Deixe o e-mail em branco e
+                        <a href="{{ $this->stepUrl('pagamentos') }}" class="font-semibold text-purple-600 underline">desligue o Pix online e o cartão online em Formas de pagamento</a>.</p>
+                </div>
+            @elseif ($step === 'pagamentos' && blank($company->email))
                 <p class="text-sm text-neutral-600 dark:text-neutral-400">
-                    Ainda não tem conta? <a href="https://pagamentos.vindi.com.br/criar-conta-v2/" target="_blank" rel="noopener noreferrer" class="font-semibold text-purple-600 underline">Criar conta na Vindi</a>
-                    e informe abaixo exatamente o mesmo e-mail. Confira letra por letra: e-mail errado retém o repasse.
+                    "Pix online" e "Cartão de crédito online" exigem uma conta Vindi, informada em
+                    <a href="{{ $this->stepUrl('empresa') }}" class="font-semibold text-purple-600 underline">Dados da empresa</a>. Sem conta, desmarque as duas.
                 </p>
+            @endif
+
+            @if ($step === 'empresa')
+                <p class="text-sm text-neutral-500 dark:text-neutral-400">Cores, pixels, prazo de aceite e agendamento (já vem ligado) ficam em
+                    <a href="{{ route('admin.settings') }}" class="font-semibold underline">Configurações › Empresa</a>, quando quiser.</p>
             @endif
 
             <div class="setup-embedded space-y-4">
@@ -178,7 +206,7 @@
                             <li>Confira frete, formas de pagamento e total</li>
                             <li>Aceite o pedido no painel e avance até "Entregue", ou cancele</li>
                         </ol>
-                        <p class="text-sm text-neutral-500 dark:text-neutral-400">O pedido de teste aparece nos relatórios e conta no limite do plano Grátis. Cancele depois de conferir.</p>
+                        <p class="text-sm text-neutral-500 dark:text-neutral-400">O pedido de teste aparece nos relatórios{{ $company->isFree() ? ' e conta no limite do plano Grátis' : '' }}. Cancele depois de conferir.</p>
                         <flux:button variant="primary" :href="route('admin.orders.index')">Ver pedidos</flux:button>
                     </x-admin.form-card>
                 @else
@@ -206,6 +234,9 @@
                         <flux:button variant="primary" icon-trailing="arrow-right" :href="$this->stepUrl($nextStep)">Continuar</flux:button>
                     @elseif ($step !== 'opcionais' && ! $insideHub && $ready)
                         <flux:button :href="route('admin.dashboard')">Ir para o painel</flux:button>
+                    @elseif (! $insideHub && $current['required'] && ! $current['done'] && $nextStep)
+                        {{-- Quem espera um dado (conta Vindi, CEP) segue sem travar; o passo continua pendente. --}}
+                        <flux:button variant="ghost" icon-trailing="arrow-right" :href="$this->stepUrl($nextStep)">Preencher depois</flux:button>
                     @endif
                 </div>
             </nav>

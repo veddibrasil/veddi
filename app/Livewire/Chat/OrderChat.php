@@ -479,7 +479,7 @@ class OrderChat extends Component
     {
         $branch = $this->branches->firstWhere('id', $this->selectedBranchId);
 
-        return $branch ? trim("{$branch->address}, {$branch->city}", ', ') : null;
+        return $branch?->displayAddress() ?: null;
     }
 
     #[Computed]

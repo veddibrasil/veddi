@@ -54,7 +54,7 @@
         <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300 mb-4">Histórico de Movimentações</h2>
 
         @if($entries->isEmpty())
-            <p class="text-sm text-neutral-400 dark:text-neutral-500 text-center py-8">Nenhuma movimentação ainda.</p>
+            <p class="text-sm text-neutral-400 dark:text-neutral-500 text-center py-8">Nenhuma movimentação ainda. Os pedidos pagos online (Pix ou cartão pelo chat) aparecem aqui; dinheiro e maquininha vão direto para você.</p>
         @else
             <div class="space-y-2">
                 @foreach($entries as $entry)

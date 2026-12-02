@@ -280,7 +280,8 @@
                 </flux:select>
                 @error('fee_type') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
-            <div class="flex items-end sm:pb-2.5">
+            {{-- No guia, o interruptor "Esta filial faz entrega?" já responde; este só aparece se estiver desligado. --}}
+            <div class="flex items-end sm:pb-2.5" @if ($setupStep && $active) data-setup-hide @endif>
                 <flux:checkbox wire:model="active" label="Entrega ativa para esta filial" />
             </div>
         </div>

@@ -33,7 +33,7 @@
     <div class="center bold brand" style="font-size: 13px;">{{ $company?->name ?? config('app.name') }}</div>
     <div class="center muted" style="margin-top: 2px;">{{ $order->branch->name }}</div>
     @if ($order->branch->address)
-        <div class="center sm muted">{{ $order->branch->address }}</div>
+        <div class="center sm muted">{{ $order->branch->displayAddress() }}</div>
     @endif
 
     <div class="divider"></div>

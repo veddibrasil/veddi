@@ -5,6 +5,8 @@
         // No guia e no Dashboard o progresso já está na tela; no PDV nada pode empurrar o caixa.
         && ! request()->routeIs('admin.setup', 'admin.dashboard', 'admin.pdv*')
         && $user->isCompanyAdmin($company)
+        // Antes de pagar a ativação o guia redireciona de volta para a Assinatura.
+        && $company->status !== 'PENDING_PAYMENT'
         && app(\App\Services\Company\SetupProgress::class)->shouldWarn($company);
 @endphp
 

@@ -388,7 +388,14 @@ class Show extends Component
         // sai "NAO PAGO") e o fechamento de caixa conta a venda no TOTAL VENDAS mas não em
         // nenhuma forma de pagamento. Não depende do status anterior: agendado costuma passar
         // por "Entregue"/"Preparando" antes de alguém marcar "Pago".
-        if ($status === 'paid' && $this->order->needsPdvPaymentConfirmation()) {
+        $confirmsPayment = $status === 'paid' && $this->order->needsPdvPaymentConfirmation();
+
+        // Clicar na etapa atual não é mudança: sem histórico repetido nem aviso ao cliente.
+        if ($status === $previousStatus && ! $confirmsPayment) {
+            return;
+        }
+
+        if ($confirmsPayment) {
             app(PaymentOrchestrator::class)->confirmDeliveryPayment($this->order);
         }
 
@@ -1121,6 +1128,11 @@ class Show extends Component
 
         if (! $this->order->isDeliveryOrder()) {
             unset($map['out_for_delivery']);
+        }
+
+        // Pagar ao receber não tem etapa de pagamento: o recebimento é o "Confirmar pagamento".
+        if ($this->order->payment_on_delivery) {
+            unset($map['awaiting_payment'], $map['paid']);
         }
 
         return $map;

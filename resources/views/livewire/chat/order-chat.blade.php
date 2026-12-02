@@ -526,7 +526,7 @@
                                     @endif
                                     <span class="branch-nearest-badge hidden text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700">📍 Mais próxima</span>
                                 </div>
-                                <p class="text-xs text-gray-500 truncate">{{ $branch->address }}, {{ $branch->city }}</p>
+                                <p class="text-xs text-gray-500 truncate">{{ $branch->displayAddress() }}</p>
                                 @if ($branch->phone)
                                     <p class="text-xs text-gray-400 mt-0.5">📞 {{ $branch->phone }}</p>
                                 @endif

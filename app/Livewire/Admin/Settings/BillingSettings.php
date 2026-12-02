@@ -11,7 +11,9 @@ use App\Exceptions\SubscriptionBillingException;
 use App\Jobs\CreateAsaasSubscription;
 use App\Models\Company;
 use App\Models\Subscription;
+use App\Services\Company\ActivationPaymentService;
 use App\Services\Company\AddonModulePricing;
+use App\Services\Company\CompanyService;
 use App\Services\Company\SubscriptionBillingService;
 use App\Services\Company\UserPermissionService;
 use Illuminate\Support\Carbon;
@@ -41,6 +43,13 @@ class BillingSettings extends Component
 
     #[Locked]
     public ?string $setupFeePaidAt = null;
+
+    /** Conta criada e ainda sem pagar a ativação: a tela só oferece o pagamento. */
+    #[Locked]
+    public bool $awaitingActivation = false;
+
+    #[Locked]
+    public ?string $activationInvoiceUrl = null;
 
     #[Locked]
     public ?float $amount = null;
@@ -225,6 +234,8 @@ class BillingSettings extends Component
         $this->status = $company->status ?? 'ACTIVE';
         $this->asaasSubscriptionId = $company->asaas_subscription_id;
         $this->setupFeePaidAt = $company->setup_fee_paid_at?->format('d/m/Y');
+        $this->awaitingActivation = ActivationPaymentService::isAwaitingActivation($company);
+        $this->activationInvoiceUrl = $company->asaas_setup_invoice_url;
         $this->pdvModuleEnabled = (bool) $company->pdv_module_enabled;
         $this->pdvAddonAmount = AddonModulePricing::price('pdv');
         $this->fiscalModuleEnabled = (bool) $company->fiscal_notes_enabled;
@@ -294,6 +305,13 @@ class BillingSettings extends Component
         }
 
         $goingToFree = $targetPlan === Plan::Free;
+
+        if (! $goingToFree && ActivationPaymentService::isAwaitingActivation($company)) {
+            $this->confirmingPlanChange = false;
+            session()->flash('error', 'Pague a ativação da conta antes de trocar de plano.');
+
+            return;
+        }
 
         if (! $goingToFree && ! $this->acceptedTerms) {
             session()->flash('error', 'Você precisa aceitar os Termos de Responsabilidade para continuar.');
@@ -612,6 +630,13 @@ class BillingSettings extends Component
             return false;
         }
 
+        // Quem nunca pagou a ativação não está fazendo downgrade: é a primeira ativação da conta.
+        if (ActivationPaymentService::isAwaitingActivation($company)) {
+            $this->activateOnFreePlan($company);
+
+            return true;
+        }
+
         // Downgrade to free: cancel subscription, keep ACTIVE (setup fee already paid)
         if ($company->asaas_subscription_id) {
             $this->cancelCurrentSubscription($asaasService, $company);
@@ -640,6 +665,28 @@ class BillingSettings extends Component
         $this->combinedMonthlyAmount = AddonModulePricing::extraFor($company)['amount'];
 
         return true;
+    }
+
+    /**
+     * Mesmo caminho do cadastro no plano Grátis: CompanyService::activate() dispara
+     * CompanyActivated (e-mail de boas-vindas e conta Vindi).
+     */
+    private function activateOnFreePlan(Company $company): void
+    {
+        $company->update([
+            'plan' => 'free',
+            'pending_plan' => null,
+            'setup_fee_paid_at' => now(),
+        ]);
+
+        app(CompanyService::class)->activate($company);
+
+        $this->plan = 'free';
+        $this->status = 'ACTIVE';
+        $this->awaitingActivation = false;
+
+        session()->flash('status', 'Conta ativada no plano Grátis.');
+        $this->redirectRoute('admin.dashboard');
     }
 
     /**
@@ -745,6 +792,12 @@ class BillingSettings extends Component
     {
         $company = app('current.company');
 
+        if (ActivationPaymentService::isAwaitingActivation($company)) {
+            session()->flash('error', 'Pague a ativação da conta antes de contratar módulos.');
+
+            return;
+        }
+
         try {
             $quote = app(SubscriptionBillingService::class)->quoteModuleActivation($company, $module);
 
@@ -794,6 +847,12 @@ class BillingSettings extends Component
     private function activateModule(string $module, SubscriptionBillingService $billing): void
     {
         $company = app('current.company');
+
+        if (ActivationPaymentService::isAwaitingActivation($company)) {
+            $this->{"{$module}Error"} = 'Pague a ativação da conta antes de contratar módulos.';
+
+            return;
+        }
 
         if ($module === 'waiter' && ! $company->pdv_module_enabled) {
             $this->waiterError = 'Ative o módulo PDV antes de ativar o módulo Garçom.';

@@ -428,7 +428,14 @@ class Index extends Component
         // e o fechamento de caixa conta a venda no TOTAL VENDAS mas não em nenhuma forma de
         // pagamento (ver CashClosingReportService). Não depende do status anterior: agendado
         // costuma passar por "Entregue"/"Preparando" antes de alguém marcar "Pago".
-        if ($newStatus === 'paid' && $order->needsPdvPaymentConfirmation()) {
+        $confirmsPayment = $newStatus === 'paid' && $order->needsPdvPaymentConfirmation();
+
+        // Soltar o card na mesma coluna não é mudança: sem histórico repetido nem aviso ao cliente.
+        if ($newStatus === $previousStatus && ! $confirmsPayment) {
+            return;
+        }
+
+        if ($confirmsPayment) {
             app(PaymentOrchestrator::class)->confirmDeliveryPayment($order);
         }
 

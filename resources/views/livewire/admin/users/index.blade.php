@@ -187,7 +187,7 @@
                             @else
                                 @php $pivot = $user->companies->first()?->pivot @endphp
                                 <span class="text-xs px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-600 dark:bg-zinc-700 dark:text-neutral-300">
-                                    {{ $pivot?->role ?? '—' }}
+                                    {{ $roles->firstWhere('slug', $pivot?->role)?->name ?? $pivot?->role ?? '—' }}
                                 </span>
                             @endif
                         </td>

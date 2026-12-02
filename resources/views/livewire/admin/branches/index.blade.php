@@ -61,7 +61,7 @@
                         @if($isSuperAdmin && $branch->company)
                             <p class="text-xs font-medium text-amber-700 dark:text-amber-400">{{ $branch->company->name }}</p>
                         @endif
-                        <p class="text-sm text-neutral-600 dark:text-neutral-400">{{ $branch->address }}, {{ $branch->city }}</p>
+                        <p class="text-sm text-neutral-600 dark:text-neutral-400">{{ $branch->displayAddress() }}</p>
                         <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $branch->opens_at }} – {{ $branch->closes_at }}
                             @if ($branch->phone) · {{ $branch->phone }} @endif
                         </p>

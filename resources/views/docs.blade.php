@@ -156,19 +156,19 @@
                         <span class="step-num">3</span>
                         <div>
                             <p class="font-semibold text-sm text-zinc-700">Plano Grátis: acesso imediato</p>
-                            <p class="text-sm text-zinc-500 mt-0.5">No plano gratuito, sua empresa é ativada na hora. Você já pode entrar no painel e configurar sua loja.</p>
+                            <p class="text-sm text-zinc-500 mt-0.5">No plano gratuito, sua empresa é ativada na hora e você entra direto no painel, no passo a passo de configuração.</p>
                         </div>
                     </div>
                     <div class="flex gap-3 items-start">
                         <span class="step-num">4</span>
                         <div>
                             <p class="font-semibold text-sm text-zinc-700">Planos pagos: pagamento no cartão</p>
-                            <p class="text-sm text-zinc-500 mt-0.5">Ao escolher Essencial ou PRO, a tela de pagamento abre logo depois do cadastro: taxa de ativação + 1º mês ({{ $money($essencial->setupFee() + $essencial->monthlyPrice()) }} no Essencial, {{ $money($pro->setupFee() + $pro->monthlyPrice()) }} no PRO), no cartão de crédito. Com o pagamento aprovado, a empresa é ativada na hora.</p>
+                            <p class="text-sm text-zinc-500 mt-0.5">Ao escolher Essencial ou PRO, a tela de pagamento abre logo depois do cadastro: taxa de ativação + 1º mês ({{ $money($essencial->setupFee() + $essencial->monthlyPrice()) }} no Essencial, {{ $money($pro->setupFee() + $pro->monthlyPrice()) }} no PRO), no cartão de crédito. Com o pagamento aprovado, a empresa é ativada na hora e você entra direto no painel.</p>
                         </div>
                     </div>
                 </div>
                 <div class="mt-4 info-box-amber">
-                    <p class="text-xs text-amber-700"><strong>Atenção:</strong> A taxa de ativação é cobrada uma única vez. Downgrades para o plano Grátis não recebem reembolso dessa taxa. Se o pagamento não for concluído, a empresa fica com o status <strong>Pagamento pendente</strong>: fale com a equipe Veddi para concluir a ativação.</p>
+                    <p class="text-xs text-amber-700"><strong>Atenção:</strong> A taxa de ativação é cobrada uma única vez. Downgrades para o plano Grátis não recebem reembolso dessa taxa. Se o pagamento não for concluído, a empresa fica com o status <strong>Pagamento pendente</strong>: entre com o seu e-mail e senha e pague na tela <strong>Assinatura</strong>.</p>
                 </div>
 
                     <div class="doc-media">
