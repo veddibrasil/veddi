@@ -7,6 +7,12 @@
         </div>
     @endif
 
+    @if(session('error'))
+        <div class="bg-red-50 border border-red-200 text-red-700 rounded-lg px-4 py-3 text-sm dark:bg-red-900/30 dark:border-red-700 dark:text-red-400">
+            {{ session('error') }}
+        </div>
+    @endif
+
     <flux:input wire:model.live="search" placeholder="Buscar por nome ou e-mail..." class="max-w-sm" />
 
     <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
