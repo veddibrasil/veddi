@@ -95,6 +95,7 @@ class Company extends Model
 
     protected $casts = [
         'active' => 'boolean',
+        'setup_state' => 'array',
         'pix_fee_absorbed_by_company' => 'boolean',
         'card_fee_absorbed_by_company' => 'boolean',
         'fiscal_notes_enabled' => 'boolean',

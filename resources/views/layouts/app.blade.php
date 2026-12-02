@@ -5,6 +5,8 @@
              ignorando o padding do flux:main (que só se aplica ao conteúdo da página). --}}
         @include('partials.overdue-banner', ['wrapperClass' => '-mx-6 lg:-mx-8 -mt-6 lg:-mt-8 mb-6 lg:mb-8'])
 
+        <x-admin.setup-banner />
+
         {{ $slot }}
     </flux:main>
 </x-layouts::app.sidebar>

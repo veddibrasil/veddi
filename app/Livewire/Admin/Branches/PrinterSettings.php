@@ -11,6 +11,8 @@ use Livewire\Component;
 
 class PrinterSettings extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
+
     public Branch $branch;
 
     #[Locked]
@@ -193,6 +195,7 @@ class PrinterSettings extends Component
 
         session()->flash('status', 'Impressora salva.');
         $this->resetForm();
+        $this->returnToSetup($this->branch->id);
     }
 
     public function delete(int $printerId): void

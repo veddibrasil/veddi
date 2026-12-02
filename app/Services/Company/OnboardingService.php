@@ -57,6 +57,9 @@ class OnboardingService
                 'owner_cpf_cnpj' => preg_replace('/\D/', '', $dto->asaasCpfCnpj),
             ]);
 
+            // Leva o administrador ao guia de configuração no primeiro acesso (Dashboard).
+            $company->forceFill(['setup_state' => ['redirect' => true]])->save();
+
             // withoutGlobalScopes() prevents CompanyScope from filtering the create call,
             // since app('current.company') is null during onboarding.
             Branch::withoutGlobalScopes()->create([

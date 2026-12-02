@@ -653,13 +653,15 @@
         @elseif ($step === 'CHECKOUT_ORDER_TYPE')
             <div class="space-y-3">
                 <p class="text-sm font-semibold text-gray-700 text-center">Como deseja receber seu pedido?</p>
-                <button wire:click="selectOrderType('delivery')" class="w-full flex items-center gap-3 p-4 rounded-xl mc-card-hover">
-                    <span class="text-2xl" aria-hidden="true">🛵</span>
-                    <div class="text-left">
-                        <p class="font-bold text-gray-800">Entrega</p>
-                        <p class="text-sm text-gray-600">Receba no seu endereço</p>
-                    </div>
-                </button>
+                @if ($this->deliveryOffered)
+                    <button wire:click="selectOrderType('delivery')" class="w-full flex items-center gap-3 p-4 rounded-xl mc-card-hover">
+                        <span class="text-2xl" aria-hidden="true">🛵</span>
+                        <div class="text-left">
+                            <p class="font-bold text-gray-800">Entrega</p>
+                            <p class="text-sm text-gray-600">Receba no seu endereço</p>
+                        </div>
+                    </button>
+                @endif
                 <button wire:click="selectOrderType('pickup')" class="w-full flex items-center gap-3 p-4 rounded-xl mc-card-hover">
                     <span class="text-2xl" aria-hidden="true">🏪</span>
                     <div class="text-left min-w-0">

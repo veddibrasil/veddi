@@ -9,6 +9,7 @@ use Livewire\WithFileUploads;
 
 class CompanySettings extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
     use WithFileUploads;
 
     public string $name = '';
@@ -169,7 +170,9 @@ class CompanySettings extends Component
         $company->update($data);
 
         session()->flash('status', 'Configurações salvas com sucesso.');
-        $this->redirect(route('admin.settings'));
+        if (! $this->returnToSetup()) {
+            $this->redirect(route('admin.settings'));
+        }
     }
 
     public function addHighlight(): void

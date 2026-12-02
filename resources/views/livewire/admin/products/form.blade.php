@@ -1,5 +1,5 @@
 <div class="w-full space-y-6">
-    <div class="flex items-center gap-3">
+    <div data-setup-hide class="flex items-center gap-3">
         <a href="{{ route('admin.products.index') }}" class="text-neutral-400 hover:text-neutral-600 dark:text-neutral-500 dark:hover:text-neutral-300">←</a>
         <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">
             {{ $isEditing ? 'Editar Produto' : 'Novo Produto' }}

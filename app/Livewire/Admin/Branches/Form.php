@@ -15,6 +15,8 @@ use Livewire\Component;
 
 class Form extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
+
     public const STATES = [
         'AC' => 'Acre', 'AL' => 'Alagoas', 'AP' => 'Amapá', 'AM' => 'Amazonas', 'BA' => 'Bahia',
         'CE' => 'Ceará', 'DF' => 'Distrito Federal', 'ES' => 'Espírito Santo', 'GO' => 'Goiás',
@@ -201,6 +203,13 @@ class Form extends Component
 
         Cache::forget("branches:company:{$companyId}");
         Cache::forget("open_branches:company:{$companyId}");
+
+        if ($this->setupStep !== null) {
+            session()->flash('status', 'Filial salva.');
+            $this->returnToSetup($branch->id);
+
+            return;
+        }
 
         if ($this->isEditing) {
             // Fica na tela: as abas da filial levam direto à próxima configuração.

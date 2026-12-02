@@ -4,6 +4,7 @@
     <div class="flex items-center justify-between mb-4">
         <div>
             <h2 class="font-semibold text-neutral-800 dark:text-neutral-100">Configure sua conta</h2>
+            <a href="{{ route('admin.setup') }}" class="text-sm font-semibold text-purple-600 underline dark:text-purple-400">Abrir o guia de primeiros passos</a>
             <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">
                 {{ $doneCount }} de {{ count($steps) }} {{ count($steps) === 1 ? 'passo concluído' : 'passos concluídos' }}
             </p>

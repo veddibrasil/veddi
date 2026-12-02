@@ -1,7 +1,7 @@
 <div class="space-y-4"
     x-data="{}"
     x-init="$watch(() => $wire.deletingId, val => val ? $flux.modal('confirm-delete-category').show() : $flux.modal('confirm-delete-category').close())">
-    <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Categorias</h1>
+    <h1 data-setup-hide class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Categorias</h1>
 
     @if (session('status'))
         <div role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">

@@ -416,6 +416,12 @@ trait HasPaymentFlow
                 'cep' => ['required', 'regex:/^\d{5}-?\d{3}$/'],
             ] : []),
         ]);
+        // Vale a configuração de agora: a filial pode ter desligado a entrega com o chat aberto.
+        if ($this->orderType === 'delivery' && ! $this->deliveryOffered) {
+            $this->refuseDelivery();
+
+            return;
+        }
         $orderNotes = $this->notesWithCashChange();
         $identity = $this->verifiedCustomer();
         $this->customerId = $this->useSavedProfile && $identity?->phone === $this->phone ? $identity?->id : null;

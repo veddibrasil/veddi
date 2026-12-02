@@ -38,6 +38,7 @@ class Branch extends Model
         'business_hours',
         'scheduling_slots',
         'payment_methods',
+        'offers_delivery',
     ];
 
     /** O token do painel de senhas só sai pela tela de Totens (company_admin), nunca em serialização. */
@@ -45,6 +46,7 @@ class Branch extends Model
 
     protected $casts = [
         'active' => 'boolean',
+        'offers_delivery' => 'boolean',
         'available_days' => 'array',
         'business_hours' => 'array',
         'scheduling_slots' => 'array',

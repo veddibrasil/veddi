@@ -1,6 +1,6 @@
 @props(['backRoute' => null, 'title', 'titleClass' => '', 'backLabel' => 'Voltar', 'description' => null])
 
-<div class="flex flex-wrap items-center justify-between gap-3">
+<div data-setup-hide class="flex flex-wrap items-center justify-between gap-3">
     <div class="flex min-w-0 items-center gap-2">
         @if ($backRoute)
             <a

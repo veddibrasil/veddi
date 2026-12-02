@@ -257,6 +257,11 @@
     <fieldset @disabled(! $canSave) class="min-w-0 space-y-6">
     <legend class="sr-only">Configurações de entrega</legend>
 
+    <x-admin.form-card title="Esta filial faz entrega?">
+        <flux:switch wire:model="offers_delivery" label="Sim, oferecer entrega no chat" />
+        <p class="text-sm text-neutral-500 dark:text-neutral-400">Desligado, o cliente só pode retirar no local e as configurações de frete abaixo são ignoradas. Salve para aplicar.</p>
+    </x-admin.form-card>
+
     <x-admin.form-card title="Configurações gerais">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>

@@ -11,6 +11,8 @@ use Livewire\Component;
 
 class PaymentSettings extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
+
     #[Locked]
     public Branch $branch;
 
@@ -55,6 +57,7 @@ class PaymentSettings extends Component
         $this->branch->update(['payment_methods' => $validated['methods']]);
         Cache::forget("branches:company:{$this->branch->company_id}");
         session()->flash('status', 'Formas de pagamento salvas.');
+        $this->returnToSetup($this->branch->id);
     }
 
     private function authorizeAccess(string $permission): void

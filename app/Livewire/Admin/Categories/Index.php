@@ -13,6 +13,7 @@ use Livewire\WithPagination;
 
 class Index extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
     use WithPagination;
 
     public string $name = '';
@@ -122,6 +123,7 @@ class Index extends Component
         app(MenuCache::class)->forgetCompany((int) $companyId);
 
         $this->resetForm();
+        $this->returnToSetup();
     }
 
     public function edit(int $id): void

@@ -29,6 +29,7 @@ use Livewire\WithFileUploads;
 
 class Form extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
     use WithFileUploads;
 
     public ?Product $product = null;
@@ -1190,6 +1191,13 @@ class Form extends Component
         $mergedNotice = $mergedNames === [] ? '' : ' Sem diferença do cadastro geral, '.implode(', ', $mergedNames).' ficou sem perfil fiscal próprio e usa o cadastro geral.';
         if ($mergedNotice !== '') {
             session()->flash('status', session('status').$mergedNotice);
+        }
+
+        if ($this->setupStep !== null) {
+            session()->flash('status', 'Produto salvo.'.$mergedNotice);
+            $this->returnToSetup();
+
+            return;
         }
 
         if ($this->returnTo) {

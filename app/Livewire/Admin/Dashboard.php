@@ -21,6 +21,12 @@ class Dashboard extends Component
         if ($company && ! $user?->isSuperAdmin() && $user?->hasPermission('company.settings', $company)) {
             $this->companyId = $company->id;
             $this->availableBalance = app(BalanceService::class)->calculateBalance($company)['available_balance'];
+
+            // Primeiro acesso de empresa nova: leva ao guia uma única vez.
+            if ($company->setup_state['redirect'] ?? false) {
+                $company->forceFill(['setup_state' => [...$company->setup_state, 'redirect' => false]])->save();
+                $this->redirectRoute('admin.setup');
+            }
         }
     }
 

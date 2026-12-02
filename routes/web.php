@@ -219,6 +219,7 @@ Route::middleware(['auth', 'verified', 'company.active'])
         // Gestão completa: só company_admin
         Route::middleware('company.role:company_admin')->group(function () {
             Route::get('/settings', \App\Livewire\Admin\Settings\CompanySettings::class)->name('settings');
+            Route::get('/primeiros-passos', \App\Livewire\Admin\Setup\Wizard::class)->name('setup');
             Route::get('/settings/whatsapp', \App\Livewire\Admin\Settings\WhatsAppSettings::class)->name('settings.whatsapp');
             Route::get('/kiosks', \App\Livewire\Admin\Kiosks\Index::class)->name('kiosks.index');
             // Links antigos e Assinatura levam à escolha da filial; o vínculo sempre pertence a ela.

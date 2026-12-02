@@ -24,7 +24,7 @@
     }
 @endphp
 
-<div class="space-y-2">
+<div data-setup-hide class="space-y-2">
     <nav aria-label="Localização">
         <ol class="flex items-center gap-1.5 text-sm text-neutral-500 dark:text-neutral-400">
             <li>

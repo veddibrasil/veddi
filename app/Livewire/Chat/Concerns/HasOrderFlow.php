@@ -145,15 +145,42 @@ trait HasOrderFlow
     public function selectOrderType(string $type): void
     {
         abort_unless(in_array($type, ['delivery', 'pickup'], true), 422);
+
+        if ($type === 'delivery' && ! $this->deliveryOffered) {
+            $this->refuseDelivery();
+
+            return;
+        }
+
         $this->orderType = $type;
         $this->orderTypeChosen = true;
         $this->addMessage('user', $type === 'pickup' ? 'Retirada no local' : 'Entrega');
         $this->continueWithOrderType();
     }
 
+    /** Filial marcada como "não faz entrega" só oferece retirada. */
+    public function getDeliveryOfferedProperty(): bool
+    {
+        return (bool) (Branch::find($this->selectedBranchId)?->offers_delivery ?? true);
+    }
+
+    private function refuseDelivery(): void
+    {
+        $this->orderTypeChosen = false;
+        $this->addMessage('bot', 'Esta loja não faz entrega no momento. Você pode retirar no local.');
+        $this->transitionTo('CHECKOUT_ORDER_TYPE');
+    }
+
     /** Segue para a próxima etapa do tipo já escolhido, sem repetir a escolha no histórico. */
     private function continueWithOrderType(): void
     {
+        // Entrega escolhida antes (sessão ou outra filial) numa filial que não entrega.
+        if ($this->orderType === 'delivery' && ! $this->deliveryOffered) {
+            $this->refuseDelivery();
+
+            return;
+        }
+
         if (! $this->checkoutReady) {
             $this->addMessage('bot', 'Qual é o seu telefone com DDD?');
             $this->transitionTo('IDENTIFY_PHONE');
