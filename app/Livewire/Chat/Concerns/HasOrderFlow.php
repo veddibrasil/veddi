@@ -12,6 +12,7 @@ use App\Services\Order\DeliveryService;
 use App\Services\Order\GeocodingService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 
 trait HasOrderFlow
 {
@@ -44,6 +45,16 @@ trait HasOrderFlow
 
         if ($code === '') {
             $this->couponError = 'Informe um código de cupom.';
+
+            return;
+        }
+
+        // Chat público: limita só as tentativas que erram, para o código de cupom não ser
+        // adivinhado por tentativa e erro. Quem acerta de primeira nunca é afetado.
+        $failKey = "chat-coupon-fail:{$this->companyId}:".request()->ip();
+
+        if (RateLimiter::tooManyAttempts($failKey, 10)) {
+            $this->couponError = 'Muitas tentativas de cupom. Aguarde alguns minutos e tente novamente.';
 
             return;
         }
@@ -103,6 +114,7 @@ trait HasOrderFlow
                 'cart_total' => $this->cartTotal,
             ]);
         } catch (CouponException $e) {
+            RateLimiter::hit($failKey, 600);
             $this->couponError = $e->getMessage();
 
             Log::channel('chat')->info('Cupom rejeitado', [
