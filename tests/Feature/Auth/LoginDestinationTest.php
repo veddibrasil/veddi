@@ -130,7 +130,8 @@ test('tipo da empresa vai para a primeira tela que as permissões liberam', func
     'só garçom' => [['pdv.waiter_operate'], 'admin.pdv.tabs'],
     'só produtos' => [['products.view'], 'admin.products.index'],
     'só estoque' => [['stock.view'], 'admin.stock.index'],
-    'só pausar produto' => [['products.pause'], 'admin.products.pauses'],
+    // Pausar é só de caixa, cozinha e bar: tipo da empresa com essa permissão não tem tela para abrir.
+    'só pausar produto' => [['products.pause'], 'admin.no-access'],
     'só cupons' => [['coupons.view'], 'admin.coupons.index'],
 ]);
 

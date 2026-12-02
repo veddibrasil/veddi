@@ -78,6 +78,11 @@ class PostLoginDestination
             }
         }
 
+        // Pausar produtos é só de caixa, cozinha e bar: o grupo de rotas é mais largo que a tela.
+        if ($route->getName() === 'admin.products.pauses' && (! $company || ! $user->canPauseProducts($company))) {
+            return false;
+        }
+
         if ($route->getName() === 'admin.dashboard' && (! $company || ! $user->canAccessDashboard($company))) {
             return false;
         }

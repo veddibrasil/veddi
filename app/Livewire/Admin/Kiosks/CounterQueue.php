@@ -14,6 +14,20 @@ use Livewire\Component;
  */
 class CounterQueue extends Component
 {
+    /**
+     * Quem recebe no balcão: mesma regra do "Confirmar pagamento" do pedido (atualiza pedidos e
+     * não é estação). A rota fica no grupo de pedidos, que também deixa cozinha, bar e entrega.
+     */
+    public function boot(): void
+    {
+        $user = auth()->user();
+        $company = app()->bound('current.company') ? app('current.company') : null;
+
+        abort_unless($user && ($user->isSuperAdmin() || ($company
+            && ! in_array($user->roleForCompany($company), ['cozinha', 'bar', 'entrega'], true)
+            && $user->hasPermission('orders.update', $company))), 403);
+    }
+
     #[Computed]
     public function orders(): Collection
     {

@@ -82,7 +82,7 @@ dataset('papeis e telas permitidas', function () {
     return [
         'branch_manager' => ['branch_manager', [
             'admin.dashboard', ...$orders, 'admin.orders.report', 'admin.orders.report.pdf', 'admin.orders.fiscal-receipt',
-            'admin.stock.index', 'admin.products.pauses', 'admin.categories.index',
+            'admin.stock.index', 'admin.kiosks.counter', 'admin.categories.index',
             'admin.products.index', 'admin.products.create', 'admin.products.edit',
             'admin.fiscal.templates', 'admin.fiscal.control', 'admin.fiscal.notes',
             'admin.branches.index', 'admin.branches.edit', 'admin.branches.delivery',
@@ -96,7 +96,7 @@ dataset('papeis e telas permitidas', function () {
             'admin.pdv.print.receipt', 'admin.pdv.print.fiscal-note',
         ]],
         'caixa' => ['caixa', [
-            ...$orders, 'admin.orders.fiscal-receipt', 'admin.products.pauses',
+            ...$orders, 'admin.orders.fiscal-receipt', 'admin.products.pauses', 'admin.kiosks.counter',
             'admin.pdv', 'admin.pdv.checkout', 'admin.pdv.tabs', 'admin.pdv.report', 'admin.pdv.qz-certificate',
             'admin.pdv.print.receipt', 'admin.pdv.print.fiscal-note',
         ]],
@@ -138,7 +138,8 @@ test('papel só abre as telas que tem; todas as outras respondem 403', function 
         ->and($blocked)->toBe([], 'telas do papel que deram 403');
 })->with('papeis e telas permitidas');
 
-test('company_admin não recebe 403 em nenhuma tela do painel', function () {
+// Exceção de produto: "Pausar produtos" é só de caixa, cozinha e bar.
+test('company_admin não recebe 403 em nenhuma tela do painel além da pausa de produtos', function () {
     $w = matrixWorld();
     $admin = matrixUser($w['company'], $w['branch'], 'company_admin');
 
@@ -149,7 +150,7 @@ test('company_admin não recebe 403 em nenhuma tela do painel', function () {
         }
     }
 
-    expect($forbidden)->toBe([]);
+    expect($forbidden)->toBe(['admin.products.pauses']);
 });
 
 test('visitante sem login é mandado ao login em toda tela do painel', function () {

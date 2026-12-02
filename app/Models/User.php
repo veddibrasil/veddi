@@ -265,7 +265,6 @@ class User extends Authenticatable
             ['products.view', 'admin.products.index', true],
             ['categories.view', 'admin.categories.index', true],
             ['stock.view', 'admin.stock.index', true],
-            ['products.pause', 'admin.products.pauses', true],
             ['coupons.view', 'admin.coupons.index', true],
             ['branches.view', 'admin.branches.index', true],
             ['orders.report', 'admin.orders.report', true],
