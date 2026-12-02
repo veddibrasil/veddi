@@ -133,6 +133,16 @@ Implicacoes praticas:
 - cuidado para nao vazar dados entre empresas em consultas, listeners, jobs e testes;
 - existe cobertura de teste para isolamento por empresa em `tests/Feature/CustomerMultiTenancyTest.php`.
 
+### Login, destino e acesso por papel
+
+Depois de autenticar (login e 2FA: `FortifyServiceProvider`), o usuario vai para `PostLoginDestination`: o link guardado (`url.intended`) so vale se o papel puder abri-lo; senao, a tela principal do papel (`User::homeRouteName()`): `company_admin`/`branch_manager` -> dashboard, `cozinha`/`bar`/`entrega` -> pedidos, `caixa` -> PDV, `garcom` -> mesas/comandas, tipo da empresa -> primeira tela que as permissoes liberam, sem nada -> `admin.no-access`. `fortify.home` e `/` (decide pelo papel).
+
+Regras que nao podem quebrar:
+
+- dashboard e so do painel administrativo (`User::canAccessDashboard`): papel operacional nunca abre; tela sem a permissao de ver responde 403 no `mount`, nunca abre em modo leitura;
+- rota nova do painel entra em `tests/Feature/Auth/RouteAccessMatrixTest.php` (papel x tela); fora da lista de um papel, o teste exige 403;
+- nao fixar `admin.dashboard` em redirect/link: use `url('/')` ou `homeRouteName()`.
+
 ### Planos e faturamento
 
 Os planos ficam em `app/Enums/Plan.php`.

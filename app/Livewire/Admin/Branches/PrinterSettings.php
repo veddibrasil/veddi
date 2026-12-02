@@ -82,6 +82,8 @@ class PrinterSettings extends Component
         } elseif (app()->bound('current.company')) {
             $company = app('current.company');
             $this->canSave = $user->hasPermission('branches.update', $company);
+            // Sem ver filiais a tela nem abre (antes abria em modo leitura pela URL).
+            abort_unless($this->canSave || $user->hasPermission('branches.view', $company), 403);
 
             if ($user->isBranchScoped($company) && $user->branchIdForCompany($company) !== $branch->id) {
                 abort(403);

@@ -64,7 +64,7 @@ test('caixa não recebe notificações fora do PDV mesmo com pedido aguardando a
         ->assertDontSeeLivewire(NotificationBell::class)
         ->assertDontSeeLivewire(OrderAcceptanceAlarm::class)
         ->assertDontSee('orderAcceptanceAlarm()', false);
-})->with(['admin.orders.index', 'admin.dashboard']);
+})->with(['admin.orders.index']);
 
 test('alarme desabilitado para caixa não consulta fila, escuta eventos ou permite ação direta', function () {
     $ctx = flowAuditContext();

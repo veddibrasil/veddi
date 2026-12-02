@@ -16,6 +16,12 @@ class SecurityHeaders
         $response->headers->remove('X-Powered-By');
         header_remove('X-Powered-By');
 
+        // Telas de entrada nunca vão para o cache do navegador: um formulário de login antigo,
+        // reaberto pelo "voltar", leva CSRF vencido e dava "419 Page Expired" no envio.
+        if ($request->routeIs('login', 'two-factor.login', 'password.request', 'password.reset')) {
+            $response->headers->set('Cache-Control', 'no-store, private');
+        }
+
         $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         // Rotas com token na URL (painel de senhas) definem a própria política: não sobrescrever.

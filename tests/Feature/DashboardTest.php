@@ -81,7 +81,7 @@ test('contagem mensal de pedidos do plano Free é cacheada e usa intervalo sarg�
     Livewire::test(Dashboard::class)->assertSee('1/');
 });
 
-test('caixa não vê receita nem valor dos pedidos na dashboard', function () {
+test('caixa não abre o dashboard (nem vê receita ou valor dos pedidos)', function () {
     $company = Company::create([
         'name' => 'Dashboard Teste',
         'slug' => 'dashboard-'.uniqid(),
@@ -126,8 +126,7 @@ test('caixa não vê receita nem valor dos pedidos na dashboard', function () {
 
     $this->actingAs($caixa);
 
-    Livewire::test(Dashboard::class)
-        ->assertDontSee('Receita hoje')
-        ->assertDontSee('R$ 42,00')
-        ->assertSee($order->order_number);
+    // Dashboard é do painel administrativo: caixa abre o PDV e nunca chega nele.
+    Livewire::test(Dashboard::class)->assertForbidden();
+    $this->get(route('admin.dashboard'))->assertForbidden();
 });

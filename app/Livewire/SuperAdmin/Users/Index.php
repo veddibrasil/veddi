@@ -29,6 +29,7 @@ class Index extends Component
 
     public int $assignBranchId = 0;
 
+    #[\Livewire\Attributes\Locked]
     public ?int $togglingSuperAdminId = null;
 
     public ?int $grantAllUserId = null;
@@ -112,6 +113,15 @@ class Index extends Component
     public function toggleSuperAdmin(): void
     {
         $user = User::findOrFail($this->togglingSuperAdminId);
+
+        // Ninguém tira o próprio acesso: sem outro super admin ativo a plataforma ficaria sem governança.
+        if ($user->is(auth()->user())) {
+            $this->togglingSuperAdminId = null;
+            session()->flash('error', 'Você não pode alterar o seu próprio privilégio de super admin.');
+
+            return;
+        }
+
         $granted = ! $user->is_super_admin;
 
         $user->update(['is_super_admin' => $granted]);

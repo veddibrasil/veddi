@@ -4,7 +4,9 @@ namespace App\Providers;
 
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
+use App\Support\Auth\PostLoginDestination;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\RateLimiter;
@@ -14,6 +16,7 @@ use Laravel\Fortify\Contracts\FailedPasswordResetLinkRequestResponse;
 use Laravel\Fortify\Contracts\LoginResponse;
 use Laravel\Fortify\Contracts\LogoutResponse;
 use Laravel\Fortify\Contracts\SuccessfulPasswordResetLinkRequestResponse;
+use Laravel\Fortify\Contracts\TwoFactorLoginResponse;
 use Laravel\Fortify\Fortify;
 
 class FortifyServiceProvider extends ServiceProvider
@@ -23,16 +26,25 @@ class FortifyServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // Login e desafio de 2FA terminam no mesmo destino: o intended só vale se o papel do
+        // usuário puder abri-lo; senão, a tela principal do papel (ver PostLoginDestination).
+        // Não usa app('current.company'): o IdentifyCompany roda antes do Auth::login() desta
+        // mesma request, então a empresa resolvida pode não ser a do usuário.
         $this->app->instance(LoginResponse::class, new class implements LoginResponse
         {
             public function toResponse($request)
             {
-                $user = $request->user();
+                return redirect(PostLoginDestination::for($request->user(), $request));
+            }
+        });
 
-                // Não usa app('current.company'): o IdentifyCompany roda antes do Auth::login()
-                // desta mesma request, então o usuário ainda não estava autenticado quando ele
-                // tentou resolver a empresa — homeRouteName() resolve direto pela relação do usuário.
-                return redirect()->intended(route($user->homeRouteName()));
+        $this->app->instance(TwoFactorLoginResponse::class, new class implements TwoFactorLoginResponse
+        {
+            public function toResponse($request)
+            {
+                return $request->wantsJson()
+                    ? new JsonResponse('', 204)
+                    : redirect(PostLoginDestination::for($request->user(), $request));
             }
         });
 

@@ -21,7 +21,8 @@ test('users can authenticate using the login screen', function () {
 
     $response
         ->assertSessionHasNoErrors()
-        ->assertRedirect(route('admin.dashboard', absolute: false));
+        // Sem vínculo com nenhuma empresa não há tela para abrir: vai para a página de "sem acesso".
+        ->assertRedirect(route('admin.no-access', absolute: false));
 
     $this->assertAuthenticated();
 });

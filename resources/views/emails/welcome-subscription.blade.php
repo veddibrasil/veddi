@@ -46,7 +46,7 @@
         </p>
 
         <div style="text-align: center; margin-bottom: 32px;">
-            <a href="{{ url('/admin/dashboard') }}"
+            <a href="{{ url('/') }}"
                style="display: inline-block; background: #7A00A3; color: #fff; text-decoration: none; padding: 15px 40px; border-radius: 8px; font-weight: 800; font-size: 15px; letter-spacing: 0.2px; box-shadow: 0 4px 12px rgba(122,0,163,.30);">
                 Acessar o painel →
             </a>

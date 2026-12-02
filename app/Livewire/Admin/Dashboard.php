@@ -18,6 +18,9 @@ class Dashboard extends Component
         $company = app()->bound('current.company') ? app('current.company') : null;
         $user = auth()->user();
 
+        // A rota deixa passar o tipo criado pela empresa; papel operacional nunca entra.
+        abort_unless($user?->isSuperAdmin() || ($company && $user?->canAccessDashboard($company)), 403);
+
         if ($company && ! $user?->isSuperAdmin() && $user?->hasPermission('company.settings', $company)) {
             $this->companyId = $company->id;
             $this->availableBalance = app(BalanceService::class)->calculateBalance($company)['available_balance'];

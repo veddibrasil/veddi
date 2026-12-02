@@ -285,6 +285,7 @@ test('telas de configuração avisam antes de descartar edições não salvas', 
     $company = snCompany(['fiscal_notes_enabled' => true, 'pdv_module_enabled' => true]);
     $branch = snBranch($company);
     $admin = snAdmin($company);
+    snGrant($admin, $company, 'fiscal.settings');
 
     Livewire::actingAs($admin)->test(CompanySettings::class)->assertSee('Você tem alterações não salvas');
     Livewire::actingAs($admin)->test(Form::class, ['branch' => $branch])->assertSee('Você tem alterações não salvas');
@@ -308,8 +309,10 @@ test('configurações da empresa: salvar fica fixo na base e cada cor tem label 
 test('dados fiscais: título igual ao da sidebar', function () {
     $company = snCompany(['fiscal_notes_enabled' => true]);
     snBranch($company);
+    $admin = snAdmin($company);
+    snGrant($admin, $company, 'fiscal.settings');
 
-    Livewire::actingAs(snAdmin($company))
+    Livewire::actingAs($admin)
         ->test(FiscalConfig::class)
         ->assertSee('Dados fiscais')
         ->assertDontSee('Configurações Fiscais');

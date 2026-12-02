@@ -353,6 +353,9 @@ class Form extends Component
         $permission = $isEditing ? 'branches.update' : 'branches.create';
         $this->canSave = $user->hasPermission($permission, $company);
 
+        // Criar exige branches.create (ou o limite do plano barra); editar abre em modo leitura com branches.view.
+        abort_unless($this->canSave || ($isEditing && $user->hasPermission('branches.view', $company)), 403);
+
         // O botão "Nova filial" só some da listagem quando o limite do plano é atingido;
         // sem essa checagem aqui, a rota de criação continuava aceitando o POST direto.
         if (! $isEditing && $this->canSave && $company->branches()->count() >= $company->maxBranches()) {
