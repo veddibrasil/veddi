@@ -8,12 +8,12 @@
         'menu', 'suggestions' => 1,
         'review' => 2,
         'identify' => 3,
-        'payment', 'card_wait', 'pix_wait', 'pix_expired', 'failed', 'no_reply' => 4,
+        'payment', 'card_wait', 'card_cancel', 'pix_wait', 'pix_expired', 'failed', 'no_reply' => 4,
         default => 0,
     };
     $stepLabels = ['Pedido', 'Revisão', 'Seus dados', 'Pagamento', 'Senha'];
     $withTopbar = ! in_array($step, ['attract', 'done', 'counter_done', 'closed', 'admin_pin', 'admin'], true);
-    $withRestart = ! in_array($step, ['card_wait', 'pix_wait', 'pix_expired', 'failed', 'no_reply'], true);
+    $withRestart = ! in_array($step, ['card_wait', 'card_cancel', 'pix_wait', 'pix_expired', 'failed', 'no_reply'], true);
     $screenKey = in_array($step, ['menu', 'suggestions'], true) ? 'menu' : $step;
 
     // Foto do produto: imagem real ou, sem foto, a inicial sobre a cor da marca.
@@ -496,6 +496,23 @@
             </div>
             @break
 
+        {{-- T8b Desistência no cartão: a máquina pode não obedecer à remoção; só sai com resultado. --}}
+        @case('card_cancel')
+            <div class="k-screen k-warnscr" wire:key="screen-card-cancel" wire:poll.2s="poll">
+                @include('livewire.kiosk.partials.topbar')
+                <div class="k-center">
+                    <h1 class="k-title">Cancele também na maquininha</h1>
+                    <p class="k-big" style="max-width:900px" role="alert">
+                        {{ $removalFailed ? 'A maquininha não recebeu o cancelamento.' : 'Ela ainda pode estar esperando o cartão.' }}
+                        Aperte cancelar ou voltar nela. Não aproxime o cartão.
+                    </p>
+                    <p class="k-big">Se a tela dela não mudar, chame um atendente e informe o código</p>
+                    <div class="senha" style="font-size:110px;letter-spacing:.02em">T{{ $kiosk->id }}-{{ $pickupCode }}</div>
+                    <div class="k-note" role="status">Aguardando a confirmação da maquininha</div>
+                </div>
+            </div>
+            @break
+
         {{-- T9 Pix --}}
         @case('pix_wait')
             <div class="k-screen" wire:key="screen-pix-wait" wire:poll.2s="poll" x-data="kioskCountdown({{ (int) ($pix['expires_in'] ?? $kiosk->pix_wait_seconds) }}, () => $wire.pixTimeout())">
@@ -628,7 +645,7 @@
                 @endif
             </div>
             {{-- Técnico: toque longo (3 s) abre o PIN, mesmo se a tela cheia não voltar. --}}
-            <button type="button" class="k-maint" x-show="!['card_wait', 'pix_wait', 'pix_expired', 'failed', 'no_reply'].includes($wire.step)" x-data="kioskLongPress()" @pointerdown="down()" @pointerup="up()" @pointerleave="up()" @pointercancel="up()" aria-label="Manutenção: segure por 3 segundos">Manutenção</button>
+            <button type="button" class="k-maint" x-show="!['card_wait', 'card_cancel', 'pix_wait', 'pix_expired', 'failed', 'no_reply'].includes($wire.step)" x-data="kioskLongPress()" @pointerdown="down()" @pointerup="up()" @pointerleave="up()" @pointercancel="up()" aria-label="Manutenção: segure por 3 segundos">Manutenção</button>
         </div>
     @endif
 

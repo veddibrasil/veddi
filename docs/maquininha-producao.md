@@ -79,6 +79,7 @@ Com uma loja piloto e valor baixo (é dinheiro real):
 - CNPJ de credenciadora: ver a seção 9. Fora da lista, a NFC-e sai sem o CNPJ e o log avisa.
 - Comanda continua no registro manual do cartão.
 - Maquininha dedicada a um totem não aparece no PDV.
+- **Cancelar pelo sistema pode não tirar a cobrança da tela.** Pela FAQ do ConnectTEF, `/v1/queue-removals` também aborta enquanto a máquina pede o cartão só em PagBank e Stone; nas demais (inclusive Mercado Pago) não há garantia. Por isso PDV e totem mandam cancelar também na máquina. O totem fica na tela "Cancele também na maquininha" até a máquina responder ou o atendente encerrar em Conciliar maquininha. A resposta da remoção fica em `payments.terminal_message` e no log `payments`.
 - O pedido que ficou aguardando depois de uma falha é cancelado ao limpar o carrinho, trocar de filial ou reabrir o PDV no mesmo navegador. Se a sessão expirar, ele fica pendente e precisa ser cancelado em Pedidos.
 - Cancelar pelo botão "Cancelado" um pedido já pago cancela na hora e pede o estorno; se a máquina falhar, a empresa recebe aviso no sino e o dinheiro precisa ser devolvido à parte.
 

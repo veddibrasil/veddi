@@ -33,7 +33,7 @@ use Livewire\Component;
 #[Layout('layouts.kiosk')]
 class KioskApp extends Component
 {
-    public const STEPS = ['attract', 'consumption', 'menu', 'suggestions', 'review', 'identify', 'payment', 'card_wait', 'pix_wait', 'pix_expired', 'failed', 'no_reply', 'counter_done', 'done', 'closed', 'admin_pin', 'admin'];
+    public const STEPS = ['attract', 'consumption', 'menu', 'suggestions', 'review', 'identify', 'payment', 'card_wait', 'card_cancel', 'pix_wait', 'pix_expired', 'failed', 'no_reply', 'counter_done', 'done', 'closed', 'admin_pin', 'admin'];
 
     #[Locked]
     public string $step = 'attract';
@@ -115,11 +115,15 @@ class KioskApp extends Component
 
     public ?string $notice = null;
 
+    /** Desistência no cartão cuja remoção da fila não foi aceita pela maquininha. */
+    #[Locked]
+    public bool $removalFailed = false;
+
     public function mount(KioskSessionStore $store): void
     {
         $state = $store->load($this->kiosk());
 
-        foreach (['step', 'cart', 'consumption', 'orderId', 'pickupCode', 'suggestionsShown', 'pix', 'identity', 'paidVia', 'categoryId', 'coupon'] as $key) {
+        foreach (['step', 'cart', 'consumption', 'orderId', 'pickupCode', 'suggestionsShown', 'pix', 'identity', 'paidVia', 'categoryId', 'coupon', 'removalFailed'] as $key) {
             if (array_key_exists($key, $state)) {
                 $this->{$key} = $state[$key];
             }
@@ -172,7 +176,7 @@ class KioskApp extends Component
     {
         // Dinheiro em trânsito (cartão, Pix, falha, sem resposta): não abre e não mostra erro ao cliente.
         // A camada de bloqueio também esconde o botão "Manutenção" nesses passos.
-        if (in_array($this->step, ['card_wait', 'pix_wait', 'pix_expired', 'failed', 'no_reply'], true)) {
+        if (in_array($this->step, ['card_wait', 'card_cancel', 'pix_wait', 'pix_expired', 'failed', 'no_reply'], true)) {
             return;
         }
 
@@ -648,7 +652,7 @@ class KioskApp extends Component
     {
         $order = $this->order();
 
-        if (! $order || ! in_array($this->step, ['card_wait', 'pix_wait', 'pix_expired', 'failed'], true)) {
+        if (! $order || ! in_array($this->step, ['card_wait', 'card_cancel', 'pix_wait', 'pix_expired', 'failed'], true)) {
             return;
         }
 
@@ -656,6 +660,20 @@ class KioskApp extends Component
 
         if ($status['state'] === KioskOrderStatus::PAID) {
             $this->step = 'done';
+        } elseif ($this->step === 'card_cancel') {
+            // Só sai com resultado: a máquina recusou/cancelou ou o atendente encerrou na conciliação.
+            // Sem resposta ou em revisão, continua aqui: voltar ao início deixaria a cobrança para o próximo cliente.
+            if ($status['state'] === KioskOrderStatus::CANCELLED) {
+                $this->resetSession();
+
+                return;
+            }
+
+            if ($status['state'] === KioskOrderStatus::DECLINED) {
+                // O texto da cobrança é para o operador: o cliente recebe o nosso.
+                $this->error = 'Pagamento cancelado.';
+                $this->step = 'failed';
+            }
         } elseif ($status['state'] === KioskOrderStatus::DECLINED && $this->step === 'card_wait') {
             $this->error = $status['message'];
             $this->step = 'failed';
@@ -807,10 +825,17 @@ class KioskApp extends Component
 
         $order = $this->order();
 
+        // No cartão a cobrança pode continuar na tela da máquina: o totem pede para cancelar nela e espera.
+        if ($order && $this->step === 'card_wait') {
+            $this->removalFailed = ! $service->requestCardCancel($order);
+            $this->step = 'card_cancel';
+            $this->persist();
+
+            return;
+        }
+
         if ($order) {
-            $this->step === 'card_wait'
-                ? $service->requestCardCancel($order)
-                : $this->releaseOrderForNewPayment($orders, $service);
+            $this->releaseOrderForNewPayment($orders, $service);
         }
 
         $this->resetSession();
@@ -843,7 +868,7 @@ class KioskApp extends Component
 
     public function resetSession(): void
     {
-        $this->reset(['cart', 'consumption', 'orderId', 'pickupCode', 'lastKey', 'suggestionsShown', 'pix', 'paidVia', 'categoryId', 'sheetProductId', 'selections', 'name', 'cpf', 'error', 'notice', 'added', 'needCpf', 'lastQty', 'suggestionBaseQty', 'coupon', 'couponNotice', 'couponError', 'phone']);
+        $this->reset(['cart', 'consumption', 'orderId', 'pickupCode', 'lastKey', 'suggestionsShown', 'pix', 'paidVia', 'categoryId', 'sheetProductId', 'selections', 'name', 'cpf', 'error', 'notice', 'added', 'needCpf', 'lastQty', 'suggestionBaseQty', 'coupon', 'couponNotice', 'couponError', 'phone', 'removalFailed']);
         $this->identity = ['name' => '', 'cpf' => '', 'phone' => ''];
         $this->sheetQty = 1;
         $this->step = 'attract';
@@ -1191,6 +1216,7 @@ class KioskApp extends Component
             'paidVia' => $this->paidVia,
             'categoryId' => $this->categoryId,
             'coupon' => $this->coupon,
+            'removalFailed' => $this->removalFailed,
         ]);
     }
 }

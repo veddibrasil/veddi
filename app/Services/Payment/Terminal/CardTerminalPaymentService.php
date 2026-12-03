@@ -116,6 +116,7 @@ class CardTerminalPaymentService
      * Operador desistiu da cobrança: pede a remoção da fila (melhor esforço) e marca o pedido de
      * cancelamento. Não dá a cobrança por cancelada: isso só depois de o operador conferir a máquina
      * (confirmNotPaid). Falha na chamada não bloqueia, porque a conferência na máquina é que vale.
+     * A resposta da remoção fica em `terminal_message`, para a tela avisar quando ela não foi aceita.
      */
     public function requestCancel(Payment $payment): Payment
     {
@@ -125,24 +126,37 @@ class CardTerminalPaymentService
 
         $terminal = $payment->terminal;
 
+        $context = ['payment_id' => $payment->id, 'order_id' => $payment->order_id];
+
         try {
-            $this->gateway->requestQueueRemoval([
+            $response = $this->gateway->requestQueueRemoval([
                 'referencia' => (string) Str::uuid(),
                 'documentoCliente' => $terminal?->customer?->document,
                 'referenciaOperacao' => $payment->terminal_charge_id,
             ]);
-        } catch (ConnectTefException $e) {
-            Log::channel('payments')->warning('Remoção da fila da maquininha não aceita', [
-                'payment_id' => $payment->id,
-                'order_id' => $payment->order_id,
-                'code' => $e->codigo,
+
+            // 202 não basta: o corpo diz `remocao_solicitada` ou `falha_remocao`, no geral e por Smart POS.
+            $status = (string) ($response['status'] ?? '');
+            $targets = array_map(fn ($target) => (string) ($target['status'] ?? ''), (array) ($response['targets'] ?? []));
+            $failed = $status === 'falha_remocao' || in_array('falha', $targets, true);
+
+            // Só as situações: a mensagem do provedor e o documento não vão para o log.
+            Log::channel('payments')->log($failed ? 'warning' : 'info', 'Remoção da fila da maquininha: resposta', $context + [
+                'status' => Str::limit($status, 40, ''),
+                'targets' => array_map(fn (string $target) => Str::limit($target, 20, ''), $targets),
             ]);
+        } catch (ConnectTefException $e) {
+            $failed = true;
+            Log::channel('payments')->warning('Remoção da fila da maquininha não aceita', $context + ['code' => $e->codigo]);
         }
 
         Payment::query()
             ->whereKey($payment->id)
             ->where('status', 'pending')
-            ->update(['terminal_status' => 'cancel_requested']);
+            ->update([
+                'terminal_status' => 'cancel_requested',
+                'terminal_message' => $failed ? Payment::TERMINAL_REMOVAL_FAILED : Payment::TERMINAL_REMOVAL_REQUESTED,
+            ]);
 
         return $payment->refresh();
     }

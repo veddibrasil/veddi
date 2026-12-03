@@ -296,6 +296,8 @@ test('cancelar cobrança pede a remoção da fila e só cancela depois da confer
 
     expect($payment->refresh()->terminal_status)->toBe('cancel_requested');
     expect($payment->status)->toBe('pending');
+    expect($payment->terminal_message)->toBe(Payment::TERMINAL_REMOVAL_REQUESTED);
+    $component->assertSee('Cancele também na maquininha')->assertDontSee(Payment::TERMINAL_REMOVAL_FAILED);
     Http::assertSent(fn ($request) => str_ends_with($request->url(), '/v1/queue-removals')
         && $request['referenciaOperacao'] === $payment->terminal_charge_id
         && $request['referencia'] !== $payment->terminal_charge_id);
@@ -319,7 +321,7 @@ test('cancelamento não vale se a máquina já aprovou a cobrança', function ()
     $this->actingAs($ctx['admin']);
 
     [$component, $payment] = pdvStartIntegratedSale($ctx);
-    $component->call('cancelTerminalCharge');
+    $component->call('cancelTerminalCharge')->assertSee(Payment::TERMINAL_REMOVAL_FAILED);
 
     ProcessCardTerminalEvent::dispatchSync(pdvWebhookEvent('pagamento.aprovado', [
         'referencia' => $payment->terminal_charge_id,

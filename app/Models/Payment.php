@@ -14,6 +14,11 @@ class Payment extends Model
     /** terminal_status: a máquina aprovou um valor diferente do cobrado e o pedido está segurado para o gerente. */
     public const TERMINAL_AMOUNT_MISMATCH = 'amount_mismatch';
 
+    /** Resposta do pedido de remoção da fila (`terminal_message` enquanto a cobrança está em `cancel_requested`). */
+    public const TERMINAL_REMOVAL_REQUESTED = 'Remoção pedida. Isso não garante que a maquininha parou: confira nela.';
+
+    public const TERMINAL_REMOVAL_FAILED = 'A maquininha não aceitou a remoção. Cancele a cobrança na própria máquina.';
+
     protected $fillable = [
         'order_id',
         'asaas_payment_id',

@@ -13,6 +13,9 @@ class FakeCardTerminalGateway implements CardTerminalGatewayInterface
 
     public int $queueRemovals = 0;
 
+    /** @var array<string, mixed> resposta de /v1/queue-removals */
+    public array $queueRemovalResponse = [];
+
     public ?string $failWith = null;
 
     /** Falha de conexão/5xx (ambígua: a máquina pode ter recebido) em vez de recusa definitiva. */
@@ -80,6 +83,6 @@ class FakeCardTerminalGateway implements CardTerminalGatewayInterface
     {
         $this->queueRemovals++;
 
-        return [];
+        return $this->queueRemovalResponse;
     }
 }

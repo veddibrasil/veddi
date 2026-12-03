@@ -47,10 +47,14 @@
 
         @if ($terminalCancelRequested)
             <div class="mt-5 rounded-lg border border-red-200 bg-red-50 p-4 text-left dark:border-red-900/50 dark:bg-red-950/30">
-                <p class="text-sm font-semibold text-red-800 dark:text-red-300">Confira a maquininha antes de cancelar</p>
+                <p class="text-sm font-semibold text-red-800 dark:text-red-300">Cancele também na maquininha</p>
+                @if ($charge?->terminal_message === \App\Models\Payment::TERMINAL_REMOVAL_FAILED)
+                    <p class="mt-1 text-sm font-semibold text-red-800 dark:text-red-300" role="alert">{{ $charge->terminal_message }}</p>
+                @endif
                 <p class="mt-1 text-sm text-red-700 dark:text-red-300/90">
-                    Pedimos para tirar a cobrança da máquina, mas isso não garante que o cliente não pagou.
-                    Só confirme se a cobrança sumiu da tela e nenhum comprovante foi impresso.
+                    Aperte cancelar ou voltar na própria máquina: o pedido de remoção não garante que ela parou
+                    nem que o cliente não pagou. Só confirme abaixo se a cobrança sumiu da tela e nenhum
+                    comprovante foi impresso.
                 </p>
                 <div class="mt-3 flex flex-col gap-2 sm:flex-row">
                     <flux:button size="sm" variant="danger" class="flex-1" wire:click="confirmTerminalChargeNotPaid">

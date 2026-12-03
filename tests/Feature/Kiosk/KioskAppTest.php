@@ -299,3 +299,50 @@ test('nota fiscal desligada no totem: o pedido nasce sem nota automática (como 
         ->call('openProduct', $ctx['product']->id)->call('checkout')->call('toIdentify')
         ->assertSee('e na nota fiscal');
 });
+
+function kioskAwaitingCard(array $ctx): \Livewire\Features\SupportTesting\Testable
+{
+    return kioskScreen($ctx)->call('start')->call('chooseConsumption', 'here')
+        ->call('openProduct', $ctx['product']->id)->call('checkout')->call('toIdentify')->call('skipIdentity')
+        ->call('pay', 'card', 'debit')->assertSet('step', 'card_wait');
+}
+
+test('cartão: na espera do cancelamento a revisão não libera o totem e a recusa da máquina oferece saídas', function () {
+    $ctx = kioskWithCard();
+    $screen = kioskAwaitingCard($ctx)->call('cancelPayment')
+        ->assertSet('step', 'card_cancel')
+        ->assertSet('removalFailed', false)
+        ->assertSee('Cancele também na maquininha');
+
+    \App\Models\Payment::query()->update(['terminal_status' => 'needs_review']);
+    $screen->call('poll')->assertSet('step', 'card_cancel');
+
+    // Recarregar o aparelho continua na mesma espera.
+    kioskScreen($ctx)->assertSet('step', 'card_cancel');
+
+    \App\Models\Payment::query()->update(['status' => 'failed', 'terminal_status' => 'cancelled', 'terminal_message' => 'Texto do operador']);
+    $screen->call('poll')->assertSet('step', 'failed')->assertSee('Pagamento cancelado.')->assertDontSee('Texto do operador');
+});
+
+test('cartão: atendente encerra a cobrança na conciliação e o totem volta ao início', function () {
+    $ctx = kioskWithCard();
+    $screen = kioskAwaitingCard($ctx)->call('cancelPayment');
+
+    app(\App\Services\Payment\Terminal\CardChargeReconciler::class)->discard(\App\Models\Payment::query()->sole(), \App\Models\User::factory()->create()->id);
+
+    $screen->call('poll')->assertSet('step', 'attract');
+});
+
+test('cartão: remoção recusada pela maquininha é gravada e avisada', function () {
+    $this->gateway->queueRemovalResponse = ['status' => 'remocao_solicitada', 'targets' => [['smartposId' => 'X', 'status' => 'falha']]];
+    $ctx = kioskWithCard();
+
+    kioskAwaitingCard($ctx)->call('cancelPayment')
+        ->assertSet('removalFailed', true)
+        ->assertSee('A maquininha não recebeu o cancelamento.');
+
+    $payment = \App\Models\Payment::query()->sole();
+    expect($payment->terminal_status)->toBe('cancel_requested')
+        ->and($payment->status)->toBe('pending')
+        ->and($payment->terminal_message)->toBe(\App\Models\Payment::TERMINAL_REMOVAL_FAILED);
+});

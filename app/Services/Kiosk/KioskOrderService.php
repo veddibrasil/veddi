@@ -203,15 +203,17 @@ class KioskOrderService
     }
 
     /** Cliente desistiu do cartão: pede a remoção da fila. Quem decide "não pagou" é a conciliação. */
-    public function requestCardCancel(Order $order): void
+    /** @return bool false quando a remoção não foi aceita (a máquina segue com a cobrança na tela) */
+    public function requestCardCancel(Order $order): bool
     {
         $this->kioskOf($order);
 
-        Payment::where('order_id', $order->id)
+        return Payment::where('order_id', $order->id)
             ->where('payment_gateway', 'connecttef')
             ->where('status', 'pending')
             ->get()
-            ->each(fn (Payment $payment) => $this->card->requestCancel($payment));
+            ->map(fn (Payment $payment) => $this->card->requestCancel($payment))
+            ->doesntContain(fn (Payment $payment) => $payment->terminal_message === Payment::TERMINAL_REMOVAL_FAILED);
     }
 
     /** Sem resposta da máquina no prazo da tela: vai direto para a conciliação do gerente. */

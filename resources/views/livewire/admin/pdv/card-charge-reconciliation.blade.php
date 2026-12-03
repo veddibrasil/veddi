@@ -140,11 +140,15 @@
                         {{ $charge->terminal?->name ?? 'Maquininha' }}
                         · {{ match ($charge->card_type) { 'debit' => 'débito', 'pix' => 'Pix', default => 'crédito' } }}{{ $charge->card_type === 'credit' && (int) $charge->installments > 1 ? ' '.$charge->installments.'x' : '' }}
                         · solicitada {{ $charge->terminal_requested_at?->format('d/m H:i') ?? '—' }}
-                        · {{ $charge->terminal_status === 'needs_review' ? 'em revisão' : 'sem retorno' }}
+                        · {{ match ($charge->terminal_status) { 'needs_review' => 'em revisão', 'cancel_requested' => 'cancelamento pedido', default => 'sem retorno' } }}
                     </p>
                 </div>
                 <p class="text-lg font-bold text-neutral-800 dark:text-neutral-100">R$ {{ number_format((float) $charge->amount, 2, ',', '.') }}</p>
             </div>
+
+            @if (in_array($charge->terminal_message, [\App\Models\Payment::TERMINAL_REMOVAL_REQUESTED, \App\Models\Payment::TERMINAL_REMOVAL_FAILED], true))
+                <p class="text-sm text-amber-700 dark:text-amber-300">{{ $charge->terminal_message }}</p>
+            @endif
 
             <div class="grid gap-3 md:grid-cols-4">
                 <flux:select wire:model="forms.{{ $charge->id }}.card_type" aria-label="Forma de pagamento">
