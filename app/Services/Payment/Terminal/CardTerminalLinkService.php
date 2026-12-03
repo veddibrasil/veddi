@@ -37,9 +37,12 @@ class CardTerminalLinkService
 
     public function ensureCustomer(Company $company): CardTerminalCustomer
     {
+        $document = $this->documentFor($company);
+
+        // O identificador muda com o documento: o ConnectTEF recusa reutilizá-lo com dados diferentes.
         return CardTerminalCustomer::withoutGlobalScopes()->firstOrCreate(
-            ['company_id' => $company->id, 'provider' => 'connecttef', 'document' => $this->documentFor($company)],
-            ['request_identifier' => "veddi-company-{$company->id}", 'active' => true],
+            ['company_id' => $company->id, 'provider' => 'connecttef', 'document' => $document],
+            ['request_identifier' => "veddi-company-{$company->id}-".substr(hash('sha256', $document), 0, 10), 'active' => true],
         );
     }
 
@@ -70,6 +73,11 @@ class CardTerminalLinkService
                     'company_id' => $company->id,
                 ]);
 
+                return $customer;
+            }
+
+            // Nome ou e-mail mudou depois de um cadastro sem resposta: o /qrcode decide se o cliente vale.
+            if ($e->codigo === 'IDENTIFICADOR_REQUISICAO_REUTILIZADO') {
                 return $customer;
             }
 

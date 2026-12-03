@@ -65,7 +65,9 @@ class CardTerminalSettings extends Component
     #[Computed]
     public function linkedTerminalsCount(): int
     {
-        return PaymentTerminal::query()->where('company_id', $this->branch->company_id)->licensed()->count();
+        // "Vinculada" é a que a máquina já confirmou; a pendente de QR não conta.
+        return PaymentTerminal::query()->where('company_id', $this->branch->company_id)
+            ->licensed()->where('status', PaymentTerminal::STATUS_ACTIVE)->count();
     }
 
     #[Computed]

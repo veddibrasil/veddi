@@ -347,7 +347,31 @@ test('cadastro prévio indisponível ou já feito no portal não impede o QR', f
 })->with([
     'chave de homologação' => [403, 'AMBIENTE_NAO_PERMITIDO', false],
     'cliente criado no portal' => [409, 'CLIENTE_JA_CADASTRADO', true],
+    'identificador já usado' => [409, 'IDENTIFICADOR_REQUISICAO_REUTILIZADO', false],
 ]);
+
+test('maquininha aguardando o QR não conta como vinculada', function () {
+    $company = settingsTerminalCompany();
+    app()->instance('current.company', $company);
+    PaymentTerminal::create([
+        'company_id' => $company->id, 'branch_id' => settingsTerminalBranch($company)->id,
+        'name' => 'Pendente', 'mode' => 'connecttef', 'status' => 'pending_identification',
+    ]);
+
+    Livewire::actingAs(settingsTerminalAdmin($company))
+        ->test(CardTerminalSettings::class, ['branch' => settingsTerminalBranch($company)])
+        ->assertSee('0 maquininhas vinculadas');
+});
+
+test('cada documento da empresa usa um identificador de cadastro próprio', function () {
+    $company = settingsTerminalCompany();
+    $links = app(\App\Services\Payment\Terminal\CardTerminalLinkService::class);
+    $company->update(['owner_cpf_cnpj' => '98765432000100']);
+    $first = $links->ensureCustomer($company)->request_identifier;
+    $company->update(['owner_cpf_cnpj' => '11222333000181']);
+
+    expect($links->ensureCustomer($company)->request_identifier)->not->toBe($first);
+});
 
 test('recusa do ConnectTEF no QR mostra o motivo em vez de pedir nova tentativa', function () {
     Http::fake(['*/qrcode' => Http::response(['mensagem' => 'Cliente inativo'], 403)]);

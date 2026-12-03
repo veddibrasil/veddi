@@ -7,4 +7,6 @@
  */
 return [
     'REDE' => ['name' => 'Redecard Instituição de Pagamento S.A.', 'cnpj' => '01425787000104'],
+    // Rodapé oficial de mercadopago.com.br (conferido em 03/12/2026); chave como o ConnectTEF envia.
+    'MERCADOPAGO' => ['name' => 'Mercado Pago Instituição de Pagamento Ltda.', 'cnpj' => '10573521000191'],
 ];
