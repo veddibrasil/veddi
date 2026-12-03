@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToCompany;
+use App\Support\CardTerminal\Acquirers;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -47,6 +49,12 @@ class PaymentTerminal extends Model
         'print_store_receipt' => 'boolean',
         'last_operation_at' => 'datetime',
     ];
+
+    /** Maquininha vinculada antes de a credenciadora entrar na lista ganha o CNPJ sem refazer o vínculo. */
+    protected function acquirerCnpj(): Attribute
+    {
+        return Attribute::get(fn (?string $value) => $value ?: (Acquirers::find($this->acquirer_name)['cnpj'] ?? null));
+    }
 
     public function customer(): BelongsTo
     {

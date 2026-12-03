@@ -11,6 +11,7 @@ use App\Models\CardTerminalCustomer;
 use App\Models\Company;
 use App\Models\PaymentTerminal;
 use App\Services\Fiscal\FiscalRecipient;
+use App\Support\CardTerminal\Acquirers;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -205,7 +206,7 @@ class CardTerminalLinkService
             }
 
             $acquirerKey = strtoupper(trim((string) ($dados['adquirente'] ?? '')));
-            $acquirer = $acquirerKey !== '' ? config("acquirers.{$acquirerKey}") : null;
+            $acquirer = Acquirers::find($acquirerKey);
 
             if ($acquirerKey !== '' && $acquirer === null) {
                 // Maquininha ativa mesmo assim: a NFC-e sai sem CNPJ da credenciadora até o cadastro.
@@ -219,8 +220,9 @@ class CardTerminalLinkService
             $terminal->update([
                 'status' => PaymentTerminal::STATUS_ACTIVE,
                 'external_terminal_id' => $smartposId,
-                'serial_number' => isset($dados['numeroSerieTerminal']) ? (string) $dados['numeroSerieTerminal'] : null,
-                'acquirer_name' => $acquirer['name'] ?? ($acquirerKey !== '' ? $acquirerKey : null),
+                // Texto do provedor sem tamanho no contrato: corta no limite da coluna para não travar o vínculo.
+                'serial_number' => isset($dados['numeroSerieTerminal']) ? mb_substr((string) $dados['numeroSerieTerminal'], 0, 80) : null,
+                'acquirer_name' => mb_substr($acquirer['name'] ?? $acquirerKey, 0, 80) ?: null,
                 'acquirer_cnpj' => $acquirer['cnpj'] ?? null,
             ]);
 

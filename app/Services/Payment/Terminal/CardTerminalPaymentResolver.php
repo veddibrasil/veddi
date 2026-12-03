@@ -10,6 +10,7 @@ use App\Models\PaymentTerminal;
 use App\Services\Fiscal\FiscalRecipient;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * Aplica o resultado de uma cobrança na maquininha (pagamento.aprovado / pagamento.recusado) ao
@@ -36,8 +37,14 @@ class CardTerminalPaymentResolver
                 return null;
             }
 
+            // Com uma forma só em `pagamentos[]`, o item completa o que não veio no topo.
+            $items = is_array($dados['pagamentos'] ?? null) ? array_values($dados['pagamentos']) : [];
+            $data = $dados + (count($items) === 1 && is_array($items[0]) ? $items[0] : []);
+
             $expectedCents = (int) round(((float) $payment->amount) * 100);
-            $realCents = (int) ($dados['valorCentavos'] ?? 0);
+            // Sem valor legível no evento, mantém o cobrado (nunca grava zero) e manda para revisão.
+            $reportedCents = $this->reportedCents($data);
+            $realCents = $reportedCents ?? $expectedCents;
 
             // Cobrança cancelada no PDV (ou pedido já cancelado, venda refeita com outra forma) e aprovada
             // depois: o dinheiro entrou. Aceita, mas exige revisão (estorno ou acerto com o cliente).
@@ -51,6 +58,15 @@ class CardTerminalPaymentResolver
                 ->where('status', 'paid')
                 ->exists();
             $needsReview = $orderClosed || $paidElsewhere || in_array($payment->terminal_status, ['cancel_requested', 'cancelled', 'send_failed'], true);
+
+            if ($reportedCents === null) {
+                $needsReview = true;
+                Log::channel('payments')->critical('Aprovação na maquininha sem valor: conferir o valor cobrado', [
+                    'company_id' => $order->company_id,
+                    'order_id' => $order->id,
+                    'payment_id' => $payment->id,
+                ]);
+            }
 
             if ($paidElsewhere) {
                 Log::channel('payments')->critical('Aprovação na maquininha com o pedido já pago por outra cobrança: possível cobrança em dobro', [
@@ -80,13 +96,14 @@ class CardTerminalPaymentResolver
                 ]);
             }
 
-            $parcelas = max(1, (int) ($dados['parcelas'] ?? 1));
-            $type = $this->cardType((string) ($dados['formaPagamento'] ?? ''));
+            $authorization = $this->authorization($data);
+            $parcelas = max(1, (int) ($data['parcelas'] ?? $payment->installments ?? 1));
+            $forma = mb_strtolower(Str::ascii(trim((string) ($data['formaPagamento'] ?? $authorization['tipoPagamento'] ?? ''))));
+            $type = $this->cardType($forma);
 
             // A cobrança sempre pede crédito ou débito. Pix/voucher vindo da máquina sairia como crédito na
             // NFC-e (FiscalNoteService), e parcelas > 1 no totem (sem parcelamento) é fora do combinado:
             // o dinheiro entrou, então aceita, mas vai para revisão e a nota automática do pedido é travada.
-            $forma = mb_strtolower((string) ($dados['formaPagamento'] ?? ''));
             $anomalousForm = $forma !== '' && $type === null;
             $unexpectedInstallments = $payment->origin === 'totem' && $parcelas > 1;
 
@@ -101,17 +118,18 @@ class CardTerminalPaymentResolver
                     'anomaly' => $anomalousForm ? 'forma_'.$forma : 'parcelas_'.$parcelas,
                 ]);
             }
-            $authorization = is_array($dados['autorizacao'] ?? null) ? $dados['autorizacao'] : [];
 
             $payment->fill([
                 'amount' => $realCents / 100,
                 'status' => 'paid',
                 'paid_at' => now(),
-                'card_type' => $type,
+                // Forma ausente no evento mantém o tipo pedido; pix/voucher fica sem tipo e já vai para revisão.
+                'card_type' => $forma === '' ? $payment->card_type : $type,
                 'installments' => $type === 'debit' ? 1 : $parcelas,
-                'card_brand' => $this->brandCode($dados['bandeiraCartao'] ?? null),
-                'card_auth_code' => filled($authorization['codigo'] ?? null) ? (string) $authorization['codigo'] : null,
-                'acquirer_transaction_id' => filled($authorization['numeroTransacao'] ?? null) ? (string) $authorization['numeroTransacao'] : null,
+                'card_brand' => $this->brandCode($data['bandeiraCartao'] ?? null) ?? $payment->card_brand,
+                // Cortados no tamanho da coluna; o valor integral fica em terminal_authorization (usado no estorno).
+                'card_auth_code' => filled($authorization['codigo'] ?? null) ? mb_substr((string) $authorization['codigo'], 0, 64) : null,
+                'acquirer_transaction_id' => filled($authorization['numeroTransacao'] ?? null) ? mb_substr((string) $authorization['numeroTransacao'], 0, 35) : null,
                 'integration_type' => 'integrated',
                 'terminal_status' => $needsReview ? 'needs_review' : 'approved',
                 'terminal_message' => $this->operatorMessage($dados),
@@ -226,11 +244,46 @@ class CardTerminalPaymentResolver
 
     private function cardType(string $forma): ?string
     {
-        return match (mb_strtolower($forma)) {
-            'credito' => 'credit',
-            'debito' => 'debit',
+        return match (true) {
+            str_starts_with($forma, 'credit') => 'credit',
+            str_starts_with($forma, 'debit') => 'debit',
             default => null,
         };
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private function reportedCents(array $data): ?int
+    {
+        if (is_numeric($data['valorCentavos'] ?? null) && (int) $data['valorCentavos'] > 0) {
+            return (int) $data['valorCentavos'];
+        }
+
+        $formatted = (string) ($data['valorFormatado'] ?? '');
+
+        if (str_contains($formatted, ',')) {
+            $formatted = str_replace(['.', ','], ['', '.'], $formatted);
+        }
+
+        return is_numeric($formatted) && (float) $formatted > 0 ? (int) round(((float) $formatted) * 100) : null;
+    }
+
+    /**
+     * A documentação do ConnectTEF mostra o código em `autorizacao.codigo` e, em outro exemplo, como
+     * `codigoAutorizacao`. Só o nome da chave é unificado; os valores seguem como vieram.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function authorization(array $data): array
+    {
+        $authorization = is_array($data['autorizacao'] ?? null) ? $data['autorizacao'] : [];
+        $code = $authorization['codigo'] ?? $authorization['codigoAutorizacao'] ?? $data['codigoAutorizacao'] ?? null;
+
+        if (filled($code)) {
+            $authorization['codigo'] = (string) $code;
+        }
+
+        return $authorization;
     }
 
     private function brandCode(mixed $raw): ?string
@@ -241,8 +294,14 @@ class CardTerminalPaymentResolver
             return null;
         }
 
-        foreach (['VISA' => 'visa', 'MASTER' => 'mastercard', 'ELO' => 'elo', 'HIPER' => 'hipercard', 'AMEX' => 'amex', 'AMERICAN' => 'amex', 'DINERS' => 'diners', 'CABAL' => 'cabal', 'SOROCRED' => 'sorocred'] as $needle => $code) {
-            if (str_contains($raw, $needle)) {
+        // Débito costuma vir pelo nome do produto (Electron, Maestro). "ELO" só como início de palavra.
+        $patterns = [
+            '/VISA|ELECTRON/' => 'visa', '/MASTER|MAESTRO/' => 'mastercard', '/\bELO/' => 'elo', '/HIPER/' => 'hipercard',
+            '/AMEX|AMERICAN/' => 'amex', '/DINERS/' => 'diners', '/CABAL/' => 'cabal', '/SOROCRED/' => 'sorocred',
+        ];
+
+        foreach ($patterns as $pattern => $code) {
+            if (preg_match($pattern, $raw) === 1) {
                 return $code;
             }
         }

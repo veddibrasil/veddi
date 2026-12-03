@@ -445,8 +445,7 @@ class FocusNfeService implements FiscalNoteProviderInterface
     /**
      * Campos de cartão da forma de pagamento na NFC-e (doc. Focus NFe, emitir NFC-e): tipo_integracao
      * '1' = integrado (cobrado na maquininha; leva autorização, bandeira e credenciadora quando houver),
-     * '2' = não integrado. Só NFC-e: a NF-e segue como estava. cnpj_credenciadora não existe no schema
-     * da Focus, então não é enviado.
+     * '2' = não integrado. Só NFC-e: a NF-e segue como estava.
      *
      * @param  array{integrated?: bool, authorization?: ?string, brand?: ?string, acquirer?: ?string, acquirer_cnpj?: ?string}|null  $card
      * @return array<string, string>

@@ -49,7 +49,7 @@ Com uma loja piloto e valor baixo (é dinheiro real):
 ## 7. Limites conhecidos
 
 - Estorno sem retorno: o ConnectTEF não tem consulta. Passados 7 minutos (`CONNECTTEF_REFUND_STALE_AFTER_MINUTES`) a tela do pedido para de consultar e o operador confere a máquina e a credenciadora e marca "devolvido" ou "não foi devolvido". O sistema não remove o estorno da fila da máquina.
-- CNPJ de credenciadora cadastrado só para Rede e Mercado Pago (`config/acquirers.php`). Para as demais, a NFC-e sai sem o CNPJ e o log avisa. Confirme o do Mercado Pago com a contabilidade.
+- CNPJ de credenciadora: ver a seção 9. Fora da lista, a NFC-e sai sem o CNPJ e o log avisa.
 - Comanda e pagamento dividido continuam no registro manual.
 - O pedido que ficou aguardando depois de uma falha é cancelado ao limpar o carrinho, trocar de filial ou reabrir o PDV no mesmo navegador. Se a sessão expirar, ele fica pendente e precisa ser cancelado em Pedidos.
 - Cancelar pelo botão "Cancelado" um pedido já pago cancela na hora e pede o estorno; se a máquina falhar, a empresa recebe aviso no sino e o dinheiro precisa ser devolvido à parte.
@@ -57,3 +57,36 @@ Com uma loja piloto e valor baixo (é dinheiro real):
 ## 8. Como desligar
 
 Inativar as maquininhas em Filiais > Maquininhas volta o PDV para o registro manual do cartão, sem deploy.
+
+## 9. Compatibilidade de maquininhas (pesquisa de 03/12/2026)
+
+A integração fala só com a API do ConnectTEF, igual para qualquer modelo. Quais modelos funcionam é decidido pelo ConnectTEF; o que muda no Veddi por adquirente é o nome e o CNPJ da NFC-e.
+
+Lista exibida em https://connecttef.com.br/docs/smartpos-erp-web-api/cadastre-smartpos (página comercial, sem data; confirme antes de vender):
+
+| Adquirente | Modelos | CNPJ no Veddi |
+|---|---|---|
+| Mercado Pago | Point Smart | sim |
+| Rede | L400 | sim |
+| Cielo | L300, N950, LIO On V3, DX8000, L400 | sim |
+| Stone | L400, L300, APOS A8, P2, T8 | sim |
+| PagSeguro | GPOS780, P2, PAX A930, A50, SK800 | sim |
+| Getnet | APOS A8, N910, P2, P3, DX8000 | sim |
+| Fiserv / Bin | DX8000, P2 | sim |
+| Cappta | P2, L300, PAX D150, D180, A920, A910, A77, A920Pro | sim |
+| SafraPay | não aparece na lista | sim |
+| Caixa | DX8000, P2 | não confirmado |
+| Clover | Flex, Mini | não confirmado |
+| Vero | P2, L300, A11, N950, N950K | não confirmado |
+| Sicoob / Sipag | P2, DX8000, X990 | não confirmado |
+| Sicredi | DX8000, P2 | não confirmado |
+| InterPag | N910 | não confirmado |
+| Adiq | mesmos da Cappta | não confirmado |
+| Pinbank | PAX A910, A920, P2 | não confirmado |
+| PicPay, Dock, BRB, C6 | em homologação no ConnectTEF | não confirmado |
+
+- "Não confirmado": o CNPJ não apareceu em fonte oficial. Peça à credenciadora ou à contabilidade e acrescente em `config/acquirers.php`; maquininhas já vinculadas passam a usar sem novo vínculo.
+- O ConnectTEF não documenta o texto do campo `adquirente`. Só vimos `REDE` (documentação) e `MERCADOPAGO` (real). Para cada adquirente nova, confira o nome gravado na primeira vinculação; "Adquirente sem CNPJ cadastrado" no log indica apelido faltando.
+- Só a máquina Mercado Pago foi testada de verdade. Nas demais, faça na primeira loja: venda no crédito, débito, 2x e um estorno.
+- A contabilidade deve confirmar duas coisas antes de usar NFC-e com a maquininha: (a) bandeiras além de Visa, Mastercard e Amex saem como 99 (a referência de NFC-e da Focus lista só essas; a página de campos lista Elo 06, Hipercard 07 e outras); (b) a Focus pede CNPJ da credenciadora quando a venda é integrada, então adquirente sem CNPJ pode ter a nota rejeitada.
+
