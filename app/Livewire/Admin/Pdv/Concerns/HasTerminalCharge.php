@@ -99,6 +99,13 @@ trait HasTerminalCharge
     {
         $order = Order::query()->find($this->terminalOrderId);
 
+        // Aprovado com valor diferente enquanto a tela estava no checkout: nunca recobrar nem cancelar.
+        if ($order?->heldByTerminalAmount()) {
+            $this->leaveHeldTerminalSale($order);
+
+            return false;
+        }
+
         // Pago enquanto a tela estava no checkout (conciliação do gerente ou aprovação atrasada).
         if ($order?->status === 'paid') {
             $this->finishTerminalSale($order);
@@ -156,6 +163,12 @@ trait HasTerminalCharge
             return false;
         }
 
+        if ($order?->heldByTerminalAmount()) {
+            $this->leaveHeldTerminalSale($order);
+
+            return false;
+        }
+
         if ($order?->status === 'awaiting_payment') {
             try {
                 $this->abandonTerminalOrder($order, 'Cobrança na maquininha não concluída; venda descartada no PDV');
@@ -181,7 +194,7 @@ trait HasTerminalCharge
         $orderId = session()->pull($this->terminalOrderSessionKey());
         $order = $orderId ? Order::query()->find($orderId) : null;
 
-        if (! $order || $order->status !== 'awaiting_payment' || $this->hasOpenTerminalCharge($order)) {
+        if (! $order || $order->status !== 'awaiting_payment' || $this->hasOpenTerminalCharge($order) || $order->heldByTerminalAmount()) {
             return;
         }
 
@@ -213,6 +226,11 @@ trait HasTerminalCharge
 
             if ($this->hasOpenTerminalCharge($locked)) {
                 throw new PdvPaymentException('A maquininha ainda não respondeu a cobrança deste pedido. Aguarde o retorno ou cancele a cobrança.');
+            }
+
+            // Já há dinheiro neste pedido (aprovação segurada ou tardia): quem decide é o gerente.
+            if ($locked->payments()->where('status', 'paid')->exists()) {
+                throw new PdvPaymentException('Este pedido já tem pagamento aprovado. Confira em Conciliar maquininha.');
             }
 
             $locked->update([
@@ -247,7 +265,9 @@ trait HasTerminalCharge
         }
 
         if ($payment->status === 'paid') {
-            $this->finishTerminalSale($payment->order);
+            $payment->order->heldByTerminalAmount()
+                ? $this->leaveHeldTerminalSale($payment->order)
+                : $this->finishTerminalSale($payment->order);
 
             return;
         }
@@ -397,6 +417,23 @@ trait HasTerminalCharge
         $this->afterCommit('order_status_updated', $order, fn () => OrderStatusUpdated::dispatch($order));
         $this->afterCommit('new_order_broadcast', $order, fn () => NewOrderPlaced::dispatch($order->load('customer')));
         $this->finishSaleUi($order);
+    }
+
+    /** Valor aprovado diferente do cobrado: a venda não fecha, o caixa é liberado e o gerente resolve. */
+    private function leaveHeldTerminalSale(Order $order): void
+    {
+        $this->audit('terminal_charge_amount_mismatch', [
+            'order_id' => $order->id,
+            'amount' => (float) $order->total,
+        ]);
+
+        $this->dispatch('pdv-toast',
+            message: "A maquininha aprovou um valor diferente. Não entregue o pedido {$order->order_number}: chame o gerente (Conciliar maquininha).",
+            duration: 15000,
+        );
+
+        $this->clearTerminalCharge();
+        $this->resetCartForNextOrder();
     }
 
     /** Fase B: aprovada pela maquininha. A tela só cuida do que é dela (nota pedida, impressão e carrinho). */

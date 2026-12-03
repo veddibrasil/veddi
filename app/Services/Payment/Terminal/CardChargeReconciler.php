@@ -2,12 +2,14 @@
 
 namespace App\Services\Payment\Terminal;
 
+use App\Contracts\RefundServiceInterface;
 use App\DTOs\CardPaymentDetails;
 use App\Events\NewOrderPlaced;
 use App\Events\OrderStatusUpdated;
 use App\Exceptions\PdvPaymentException;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\PaymentRefund;
 use App\Models\PdvAuditLog;
 use App\Services\Order\OrderService;
 use App\Services\Order\StockService;
@@ -82,11 +84,90 @@ class CardChargeReconciler
         ]);
 
         if ($paidNow) {
-            OrderStatusUpdated::dispatch($order->fresh());
-            $order->channel === \App\Enums\OrderChannel::Totem->value
-                ? app(\App\Services\Kiosk\KioskPaidHandler::class)->handle($order)
-                : NewOrderPlaced::dispatch($order->load('customer'));
+            $this->sendToProduction($order);
         }
+    }
+
+    /**
+     * Pedido segurado por valor divergente: o gerente acertou a diferença com o cliente e o pedido segue.
+     * A nota automática continua travada (o valor recebido não bate com o do pedido).
+     *
+     * @throws PdvPaymentException
+     */
+    public function releaseHeld(Payment $payment, int $userId): void
+    {
+        $order = DB::transaction(function () use ($payment, $userId) {
+            [$locked, $order] = $this->lockHeld($payment);
+
+            $locked->update(['terminal_status' => 'reviewed']);
+            $order->update(['status' => 'paid']);
+
+            app(OrderService::class)->recordStatusHistory($order, $userId, 'awaiting_payment', 'paid', 'Liberado com valor divergente na maquininha. '.$locked->terminal_message, [
+                'source' => 'card_amount_mismatch',
+            ]);
+            $this->audit($order, $userId, 'card_amount_mismatch_released', ['payment_id' => $locked->id, 'approved_amount' => (float) $locked->amount]);
+
+            return $order;
+        });
+
+        $this->sendToProduction($order);
+    }
+
+    /**
+     * Pedido segurado por valor divergente: o dinheiro já foi devolvido por fora (na máquina ou ao cliente).
+     * Cancela, devolve o estoque e registra o estorno sem acionar o gateway.
+     *
+     * @throws PdvPaymentException
+     */
+    public function cancelHeld(Payment $payment, int $userId): void
+    {
+        DB::transaction(function () use ($payment, $userId) {
+            [$locked, $order] = $this->lockHeld($payment);
+
+            $reason = 'Valor divergente na maquininha: devolvido ao cliente';
+            $order->update([
+                'status' => 'cancelled',
+                'cancellation_reason' => $reason,
+                'cancelled_by' => $userId,
+                'cancelled_at' => now(),
+            ]);
+            app(StockService::class)->restoreForOrder($order);
+            app(OrderService::class)->recordStatusHistory($order, $userId, 'awaiting_payment', 'cancelled', $reason, [
+                'source' => 'card_amount_mismatch',
+            ]);
+            $this->audit($order, $userId, 'card_amount_mismatch_cancelled', ['payment_id' => $locked->id, 'approved_amount' => (float) $locked->amount]);
+
+            app(RefundServiceInterface::class)->recordOfflineRefund($order, $locked, 'admin', $userId, 'store_issue', ['justification' => $reason]);
+        });
+    }
+
+    /**
+     * @return array{0: Payment, 1: Order}
+     *
+     * @throws PdvPaymentException
+     */
+    private function lockHeld(Payment $payment): array
+    {
+        $locked = Payment::query()->whereKey($payment->id)->lockForUpdate()->firstOrFail();
+        $order = Order::withoutGlobalScopes()->whereKey($locked->order_id)->lockForUpdate()->firstOrFail();
+
+        if ($locked->status !== 'paid' || $locked->terminal_status !== Payment::TERMINAL_AMOUNT_MISMATCH || $order->status !== 'awaiting_payment') {
+            throw new PdvPaymentException('Este pedido não está mais segurado.');
+        }
+
+        if (PaymentRefund::withoutGlobalScopes()->where('payment_id', $locked->id)->whereIn('status', ['requested', 'in_progress'])->exists()) {
+            throw new PdvPaymentException('Há um estorno aguardando a maquininha neste pedido. Espere o resultado.');
+        }
+
+        return [$locked, $order];
+    }
+
+    private function sendToProduction(Order $order): void
+    {
+        OrderStatusUpdated::dispatch($order->fresh());
+        $order->channel === \App\Enums\OrderChannel::Totem->value
+            ? app(\App\Services\Kiosk\KioskPaidHandler::class)->handle($order)
+            : NewOrderPlaced::dispatch($order->load('customer'));
     }
 
     /**

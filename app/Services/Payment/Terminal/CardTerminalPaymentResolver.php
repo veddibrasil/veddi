@@ -4,6 +4,7 @@ namespace App\Services\Payment\Terminal;
 
 use App\Exceptions\CardTerminalEventRejected;
 use App\Models\CardTerminalCustomer;
+use App\Models\CompanyNotification;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentTerminal;
@@ -76,8 +77,15 @@ class CardTerminalPaymentResolver
                 ]);
             }
 
-            if ($realCents !== $expectedCents) {
-                // Divergência: grava o valor real cobrado e alerta (regra do plano, §3.7).
+            // Divergência: grava o valor real cobrado, alerta e segura o pedido ainda aberto (nada vai à produção
+            // nem sai nota até o gerente decidir). Pedido já encerrado segue o aviso de revisão.
+            $mismatch = $realCents !== $expectedCents;
+            $held = $mismatch && $order->status === 'awaiting_payment';
+
+            if ($mismatch) {
+                $needsReview = true;
+                $order->forceFill(['fiscal_auto_skip' => true])->save();
+
                 Log::channel('payments')->critical('Valor aprovado na maquininha diferente do cobrado', [
                     'company_id' => $order->company_id,
                     'order_id' => $order->id,
@@ -87,7 +95,7 @@ class CardTerminalPaymentResolver
                 ]);
             }
 
-            if ($needsReview) {
+            if ($orderClosed || in_array($payment->terminal_status, ['cancel_requested', 'cancelled', 'send_failed'], true)) {
                 Log::channel('payments')->critical('Pagamento aprovado depois de cancelamento na maquininha', [
                     'company_id' => $order->company_id,
                     'order_id' => $order->id,
@@ -131,8 +139,14 @@ class CardTerminalPaymentResolver
                 'card_auth_code' => filled($authorization['codigo'] ?? null) ? mb_substr((string) $authorization['codigo'], 0, 64) : null,
                 'acquirer_transaction_id' => filled($authorization['numeroTransacao'] ?? null) ? mb_substr((string) $authorization['numeroTransacao'], 0, 35) : null,
                 'integration_type' => 'integrated',
-                'terminal_status' => $needsReview ? 'needs_review' : 'approved',
-                'terminal_message' => $this->operatorMessage($dados),
+                'terminal_status' => match (true) {
+                    $held => Payment::TERMINAL_AMOUNT_MISMATCH,
+                    $needsReview => 'needs_review',
+                    default => 'approved',
+                },
+                'terminal_message' => $mismatch
+                    ? 'Cobrado '.$this->money($expectedCents).', aprovado '.$this->money($realCents).' na maquininha.'
+                    : $this->operatorMessage($dados),
                 'terminal_authorization' => $authorization ?: null,
                 'terminal_resolved_at' => now(),
                 'webhook_payload' => $dados,
@@ -140,6 +154,12 @@ class CardTerminalPaymentResolver
             $payment->save();
 
             $this->touchTerminal($payment);
+
+            if ($held) {
+                $this->notifyHeld($order);
+
+                return null;
+            }
 
             // Só fecha o pedido quando nenhuma outra parte do pagamento está pendente.
             $stillPending = Payment::query()
@@ -237,6 +257,23 @@ class CardTerminalPaymentResolver
 
             throw new CardTerminalEventRejected('Documento do evento não confere com a empresa da cobrança.');
         }
+    }
+
+    private function money(int $cents): string
+    {
+        return 'R$ '.number_format($cents / 100, 2, ',', '.');
+    }
+
+    private function notifyHeld(Order $order): void
+    {
+        CompanyNotification::create([
+            'company_id' => $order->company_id,
+            'type' => 'card_amount_mismatch',
+            'is_admin_only' => true,
+            'title' => 'Maquininha aprovou valor diferente',
+            'subtitle' => "Pedido {$order->order_number} está segurado. Confira e libere ou cancele em Conciliar maquininha.",
+            'link' => route('admin.pdv.card-reconcile'),
+        ]);
     }
 
     private function touchTerminal(Payment $payment): void

@@ -11,6 +11,9 @@ class Payment extends Model
     /** Gateways sem cobrança externa (PDV): cancelar não chama gateway nem gera estorno online. */
     public const OFFLINE_GATEWAYS = ['cash', 'card_machine', 'pix_manual', 'staff_account'];
 
+    /** terminal_status: a máquina aprovou um valor diferente do cobrado e o pedido está segurado para o gerente. */
+    public const TERMINAL_AMOUNT_MISMATCH = 'amount_mismatch';
+
     protected $fillable = [
         'order_id',
         'asaas_payment_id',

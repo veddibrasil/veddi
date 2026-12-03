@@ -48,6 +48,7 @@ Com uma loja piloto e valor baixo (é dinheiro real):
 
 ## 7. Limites conhecidos
 
+- **Valor aprovado diferente do cobrado** (para mais ou para menos): o pedido fica segurado em "aguardando" (`payments.terminal_status = amount_mismatch`), sem cozinha, impressão nem NFC-e automática; o PDV libera o caixa com aviso e o totem manda procurar um atendente. O `company_admin` recebe aviso no sino e resolve em Conciliar maquininha: **Liberar pedido** (diferença acertada com o cliente) ou **Já devolvi: cancelar** (não aciona a máquina; para o sistema estornar, usar a página do pedido). No fechamento de caixa o cartão soma o valor realmente cobrado, mas o total de vendas usa o valor do pedido enquanto ele não for cancelado.
 - Estorno sem retorno: o ConnectTEF não tem consulta. Passados 7 minutos (`CONNECTTEF_REFUND_STALE_AFTER_MINUTES`) a tela do pedido para de consultar e o operador confere a máquina e a credenciadora e marca "devolvido" ou "não foi devolvido". O sistema não remove o estorno da fila da máquina.
 - CNPJ de credenciadora: ver a seção 9. Fora da lista, a NFC-e sai sem o CNPJ e o log avisa.
 - Comanda e pagamento dividido continuam no registro manual.

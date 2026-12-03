@@ -6,6 +6,8 @@ Fluxo completo no navegador (`e2e.js`): pareamento, cardápio com opção obriga
 
 `coupon.js` cobre o cupom: erro e acerto, recálculo, telefone e segundo uso, cupom só Pix, cartão com desconto, layout em 6 formatos e recebimento no caixa. Recrie o sqlite antes de cada script.
 
+`mismatch.js` cobre cartão aprovado com valor diferente: totem manda procurar atendente e o gerente libera ou cancela na conciliação.
+
 **Nunca rode contra o `.env` de verdade** (ele pode apontar para o banco de produção e para Vindi/Discord/Asaas reais). Use banco SQLite descartável e zere as credenciais externas:
 
 ```bash

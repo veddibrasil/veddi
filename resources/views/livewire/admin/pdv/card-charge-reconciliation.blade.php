@@ -11,6 +11,49 @@
         <div class="rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800 dark:border-green-700/50 dark:bg-green-900/20 dark:text-green-400" role="status">{{ $flash }}</div>
     @endif
 
+    @if ($this->amountMismatches->isNotEmpty())
+        <div class="rounded-xl border border-amber-300 bg-amber-50 p-5 space-y-3 dark:border-amber-900/50 dark:bg-amber-950/30">
+            <div>
+                <h2 class="font-semibold text-amber-900 dark:text-amber-300">Valor aprovado diferente do cobrado</h2>
+                <p class="mt-1 text-sm text-amber-800 dark:text-amber-300/90">
+                    O pedido está segurado: nada vai para a produção. Confira o comprovante. Para entregar, acerte a diferença
+                    com o cliente e libere. Para desistir, estorne pela página do pedido ou, se já devolveu o valor, cancele aqui.
+                    A nota fiscal não sai sozinha.
+                </p>
+            </div>
+            <ul class="divide-y divide-amber-200 dark:divide-amber-900/50">
+                @foreach ($this->amountMismatches as $held)
+                    <li class="flex flex-wrap items-center justify-between gap-3 py-3" wire:key="held-{{ $held->id }}">
+                        <div class="min-w-0">
+                            <a href="{{ route('admin.orders.show', $held->order_id) }}" wire:navigate
+                               class="font-mono text-sm font-semibold text-amber-900 hover:underline dark:text-amber-300">{{ $held->order->order_number }}</a>
+                            <p class="text-sm text-amber-900 dark:text-amber-200">{{ $held->terminal_message }}</p>
+                            <p class="text-xs text-amber-800/80 dark:text-amber-300/70">
+                                {{ $held->terminal?->name ?? 'Maquininha' }}
+                                · aprovada {{ $held->paid_at?->format('d/m H:i') ?? '—' }}
+                                @if ($held->acquirer_transaction_id) · NSU {{ $held->acquirer_transaction_id }} @endif
+                            </p>
+                            @error("held-{$held->id}")
+                                <p class="text-sm text-red-600 dark:text-red-400" role="alert">{{ $message }}</p>
+                            @enderror
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            @if ($held->order->status === 'awaiting_payment')
+                                <flux:button size="sm" variant="primary" wire:click="releaseHeld({{ $held->id }})"
+                                             wire:confirm="Liberar o pedido para a produção? Confirme que a diferença foi acertada com o cliente.">Liberar pedido</flux:button>
+                                <flux:button size="sm" variant="danger" wire:click="cancelHeld({{ $held->id }})"
+                                             wire:confirm="Você JÁ devolveu o valor ao cliente? O pedido será cancelado e o sistema não estorna nada na máquina.">Já devolvi: cancelar</flux:button>
+                            @else
+                                <span class="text-xs text-amber-800 dark:text-amber-300">Pedido {{ $held->order->status === 'cancelled' ? 'cancelado' : 'encerrado' }}: devolva o valor.</span>
+                                <flux:button size="sm" wire:click="markReviewed({{ $held->id }})">Marcar como resolvida</flux:button>
+                            @endif
+                        </div>
+                    </li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
     @if ($this->approvedAfterCancel->isNotEmpty())
         <div class="rounded-xl border border-red-200 bg-red-50 p-5 space-y-3 dark:border-red-900/50 dark:bg-red-950/30">
             <div>
@@ -42,7 +85,7 @@
         </div>
     @endif
 
-    @if ($this->charges->isEmpty())
+    @if ($this->charges->isEmpty() && $this->amountMismatches->isEmpty())
         <div class="rounded-xl border bg-white p-6 text-sm text-neutral-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-neutral-400">
             Nenhuma cobrança aguardando conciliação.
         </div>

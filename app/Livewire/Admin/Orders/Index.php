@@ -403,6 +403,12 @@ class Index extends Component
             return;
         }
 
+        if ($order->heldByTerminalAmount()) {
+            $this->addError('orderAcceptance', 'Pedido segurado: a maquininha aprovou valor diferente. Resolva em Conciliar maquininha.');
+
+            return;
+        }
+
         // Totem a receber no caixa: só o recebimento (PDV › Comandas ou página do pedido) libera cozinha e senha.
         if ($order->awaitingKioskCounterPayment()) {
             $this->addError('orderAcceptance', 'Pedido do totem é recebido no PDV (Comandas) ou na página do pedido, com a forma de pagamento e o caixa aberto.');

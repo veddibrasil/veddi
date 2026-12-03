@@ -58,12 +58,54 @@ class CardChargeReconciliation extends Component
             ->get();
     }
 
+    /** Valor aprovado diferente do cobrado: o pedido espera o gerente liberar ou cancelar. */
+    #[Computed]
+    public function amountMismatches(): Collection
+    {
+        return Payment::query()
+            ->where('payment_gateway', 'connecttef')
+            ->where('status', 'paid')
+            ->where('terminal_status', Payment::TERMINAL_AMOUNT_MISMATCH)
+            ->whereHas('order', fn ($order) => $order->withoutGlobalScopes()->where('company_id', app('current.company')->id))
+            ->with(['order:id,order_number,status,total,branch_id', 'terminal:id,name'])
+            ->orderBy('paid_at')
+            ->get();
+    }
+
+    public function releaseHeld(int $paymentId, CardChargeReconciler $reconciler): void
+    {
+        $this->resolveHeld($paymentId, fn (Payment $payment) => $reconciler->releaseHeld($payment, (int) auth()->id()), 'Pedido liberado para a produção.');
+    }
+
+    public function cancelHeld(int $paymentId, CardChargeReconciler $reconciler): void
+    {
+        $this->resolveHeld($paymentId, fn (Payment $payment) => $reconciler->cancelHeld($payment, (int) auth()->id()), 'Pedido cancelado e devolução registrada.');
+    }
+
+    private function resolveHeld(int $paymentId, \Closure $action, string $done): void
+    {
+        abort_unless($this->canReconcile(), 403);
+
+        try {
+            $action($this->chargeFor($paymentId));
+        } catch (PdvPaymentException $e) {
+            $this->addError("held-{$paymentId}", $e->getMessage());
+
+            return;
+        }
+
+        unset($this->amountMismatches);
+        $this->flash = $done;
+    }
+
     /** O gerente estornou na máquina ou acertou com o cliente: sai da lista, com auditoria. */
     public function markReviewed(int $paymentId): void
     {
         abort_unless($this->canReconcile(), 403);
 
-        $payment = $this->approvedAfterCancel->firstWhere('id', $paymentId);
+        // Segurado cujo pedido já saiu de "aguardando" por outro caminho (cancelado em Pedidos, outra cobrança).
+        $payment = $this->approvedAfterCancel->firstWhere('id', $paymentId)
+            ?? $this->amountMismatches->first(fn (Payment $held) => $held->id === $paymentId && $held->order->status !== 'awaiting_payment');
 
         if (! $payment) {
             return;
@@ -81,7 +123,7 @@ class CardChargeReconciliation extends Component
             'metadata' => ['payment_id' => $payment->id],
         ]);
 
-        unset($this->approvedAfterCancel);
+        unset($this->approvedAfterCancel, $this->amountMismatches);
         $this->flash = 'Cobrança marcada como resolvida.';
     }
 

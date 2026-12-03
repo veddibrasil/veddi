@@ -53,7 +53,7 @@ class KioskOrderStatus
 
         if ($payment->payment_gateway === 'connecttef') {
             return match ($payment->terminal_status) {
-                'needs_review' => ['state' => self::REVIEW] + $base,
+                'needs_review', Payment::TERMINAL_AMOUNT_MISMATCH => ['state' => self::REVIEW] + $base,
                 // Texto do terminal é para o operador (cita Configurações/ConnectTEF): ao cliente vai mensagem própria.
                 'send_failed' => ['state' => self::DECLINED, 'message' => 'A maquininha está indisponível. Pague com Pix ou no caixa.'] + $base,
                 'declined', 'cancelled' => ['state' => self::DECLINED, 'message' => $payment->terminal_message ?: 'Pagamento não aprovado.'] + $base,

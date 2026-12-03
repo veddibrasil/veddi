@@ -180,7 +180,7 @@ class KioskOrderService
             $locked = Kiosk::withoutGlobalScopes()->whereKey($kiosk->id)->lockForUpdate()->firstOrFail();
             $fresh = Order::withoutGlobalScopes()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
-            if ($fresh->status !== 'awaiting_payment' || $fresh->payment_on_delivery) {
+            if ($fresh->status !== 'awaiting_payment' || $fresh->payment_on_delivery || $fresh->payments()->where('status', 'paid')->exists()) {
                 throw new KioskOrderException('Este pedido não está aguardando pagamento.');
             }
 

@@ -373,6 +373,19 @@ class Order extends Model
         return ! $hasPayment;
     }
 
+    /**
+     * A maquininha aprovou valor diferente do cobrado: o pedido não anda (cozinha, impressão, status) até o
+     * gerente liberar ou cancelar em Conciliar maquininha.
+     */
+    public function heldByTerminalAmount(): bool
+    {
+        return $this->status === 'awaiting_payment' && $this->payments()
+            ->where('payment_gateway', 'connecttef')
+            ->where('status', 'paid')
+            ->where('terminal_status', Payment::TERMINAL_AMOUNT_MISMATCH)
+            ->exists();
+    }
+
     /** Pedido do totem que escolheu pagar no caixa e ainda não foi recebido: só o recebimento (PDV/Show) o libera. */
     public function awaitingKioskCounterPayment(): bool
     {

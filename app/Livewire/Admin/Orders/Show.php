@@ -365,6 +365,12 @@ class Show extends Component
             return;
         }
 
+        if ($this->order->heldByTerminalAmount()) {
+            $this->addError('status', 'Pedido segurado: a maquininha aprovou valor diferente. Resolva em Conciliar maquininha.');
+
+            return;
+        }
+
         if ($this->order->awaitingKioskCounterPayment()) {
             $this->addError('orderAcceptance', 'Pedido do totem só avança depois de recebido: use Confirmar pagamento (forma de recebimento e caixa aberto).');
 
