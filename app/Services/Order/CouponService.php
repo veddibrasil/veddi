@@ -17,19 +17,18 @@ class CouponService
      * Valida um código de cupom e retorna o model Coupon.
      *
      * @param  array<int, array{qty: int, name: string, price: float}>  $cart
+     * @param  bool  $deferBuyerCheck  O limite por cliente é conferido depois, quando houver telefone (totem).
+     * @param  bool  $fresh  Lê o cupom do banco, sem o cache de 5 min (totem: o total mostrado tem de bater na criação).
      *
      * @throws CouponException
      */
-    public function validate(string $code, ?int $customerId, array $cart, float $subtotal, #[\SensitiveParameter] ?string $buyerPhone = null): Coupon
+    public function validate(string $code, ?int $customerId, array $cart, float $subtotal, #[\SensitiveParameter] ?string $buyerPhone = null, bool $deferBuyerCheck = false, bool $fresh = false): Coupon
     {
         $normalizedCode = strtoupper(trim($code));
         $companyId = app('current.company')->id;
 
-        $coupon = Cache::remember(
-            "coupon:code:{$companyId}:{$normalizedCode}",
-            now()->addMinutes(5),
-            fn () => Coupon::where('code', $normalizedCode)->where('active', true)->first()
-        );
+        $find = fn () => Coupon::where('code', $normalizedCode)->where('active', true)->first();
+        $coupon = $fresh ? $find() : Cache::remember("coupon:code:{$companyId}:{$normalizedCode}", now()->addMinutes(5), $find);
 
         if (! $coupon) {
             throw new CouponException('Cupom inválido ou inativo.');
@@ -48,7 +47,9 @@ class CouponService
             throw new CouponException('Limite de usos deste cupom foi atingido.');
         }
 
-        $this->assertBuyerCanUse($coupon, $customerId, $buyerPhone);
+        if (! $deferBuyerCheck) {
+            $this->assertBuyerCanUse($coupon, $customerId, $buyerPhone);
+        }
 
         if ($coupon->type === 'free_product' && ! $coupon->free_product_id) {
             throw new CouponException('Cupom de produto grátis inválido.');

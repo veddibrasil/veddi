@@ -451,6 +451,17 @@ trait HasOpenTabs
             }
         }
 
+        // Cupom do totem restrito a uma forma: quem recebe no caixa precisa respeitar a mesma restrição.
+        if ($isKioskOrder && $order->coupon) {
+            $received = $this->isSplitPayment ? array_column($this->splitPayments, 'method') : [$this->paymentMethod];
+
+            if (array_filter($received, fn (string $method) => ! $order->coupon->allowsReceivedMethod($method)) !== []) {
+                $this->addError('order', 'O cupom deste pedido vale só no '.$order->coupon->paymentMethodLabel().'.');
+
+                return;
+            }
+        }
+
         if ($isKioskOrder) {
             $this->manualDiscountAmount = 0.0;
         } elseif ($error = $this->manualDiscountError(app('current.company'))) {

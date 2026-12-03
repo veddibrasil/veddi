@@ -6,7 +6,7 @@ Guia de operação e desenvolvimento. O desenho completo e as decisões de produ
 
 O totem é mais um canal de pedido (`OrderChannel::Totem`, `order_type=pickup`), preso a um aparelho e a uma filial. O cliente monta o pedido na tela, paga (cartão na maquininha dedicada, Pix na tela ou "pagar no caixa") e recebe uma **senha de retirada** por filial e dia. O pedido só vai para a cozinha/bar **depois de pago**.
 
-Fluxo da tela: atração → consumo (aqui/levar) → cardápio → sugestões → revisão → dados (nome/CPF) → pagamento → espera (cartão/Pix) → senha.
+Fluxo da tela: atração → consumo (aqui/levar) → cardápio → sugestões → revisão (cupom) → dados (nome/CPF/telefone do cupom) → pagamento → espera (cartão/Pix) → senha.
 
 ## Onde está cada coisa
 
@@ -41,6 +41,19 @@ Redesenhado a partir do protótipo clicável (`docs/plano-totem-autoatendimento.
 - **Pix exige telefone na filial:** a Vindi recusa a cobrança sem contato e o totem só coleta nome e CPF, então o telefone da filial (DDD + 8/9 dígitos) é o contato. Sem ele o painel não salva o totem com Pix e a tela não oferece Pix (`KioskConfigPayload::branchCanChargePix`).
 - **Limites conhecidos**: escala 1,4x em painel de 10" (914x571 lógicos) é só para telas de 15" ou mais: pagamento e espera rolam. Contraste de marca ruim é corrigido pelo `KioskTheme` (texto e borda), não pela cor da empresa.
 - **Testes**: `tests/Feature/Kiosk/KioskLayoutTest.php` (regras e tema) e `tests/Browser/kiosk/e2e.js` (fluxo real em 4 formatos; semear de novo a cada execução, o código de pareamento é de uso único).
+
+## Cupom de desconto
+
+Ligado por totem (`kiosks.show_coupon`, padrão **desligado**; `/admin/kiosks` › Configurar › "Aceitar cupom de desconto"). Usa os cupons da empresa (`Admin › Cupons`). Regras em `app/Services/Kiosk/KioskCoupon.php`.
+
+- "Tem cupom?" aparece na revisão só com a opção ligada **e** algum cupom utilizável agora. O código é digitado no teclado da tela.
+- Valem percentual, valor fixo e produto grátis. **Frete grátis** é recusado, assim como cupom que zeraria o pedido ou que não pega nenhum item.
+- Cupom com **limite por cliente** pede telefone (DDD) na identificação, mesmo com nome e CPF desligados; sem telefone, "Sem cupom". O telefone só é gravado no pedido nesse caso. É declarado pelo cliente, sem confirmação: o limite por cliente no totem é fraco; para campanha com valor alto use também o limite total de usos.
+- Cupom preso a uma forma (**dinheiro, Pix ou cartão**) filtra as formas no totem, bloqueia a troca depois de recusa e vale também no recebimento do caixa (PDV › Comandas e página do pedido).
+- O desconto é recalculado a cada mudança do carrinho e de novo no `OrderService` (com trava e `expectedTotal`). Pedido cancelado ou vencido devolve o uso.
+- 10 códigos errados bloqueiam novas tentativas no totem por 10 min.
+- **Limite conhecido:** pedido com brinde (item a R$ 0,00) não emite NFC-e, como no chat e no PDV.
+- E2E: `tests/Browser/kiosk/coupon.js`.
 
 ## Nota fiscal por totem
 
@@ -136,4 +149,4 @@ Tela branca, sem login, para a TV: duas colunas, **Preparando** (pedidos do tote
 - **K0 (hardware/fornecedor):** formato do `print-jobs` do ConnectTEF, tempo máximo da operação na máquina, `comprovante.visualizar=false` na L400, Pix `17` na NFC-e (Focus), validade real do QR Pix (Vindi).
 - **Impressão `device`** (impressora do aparelho, SDK Gertec/Elgin) e app Android nativo (K7). O painel de senhas básico (K8) já existe; falta som/voz.
 - **NFC-e de Pix no totem:** testar a forma `17` na homologação da Focus antes de prometer.
-- Protótipo revisado com lojista e leigos (K1.5), teste de usabilidade (K6), cupom e observação por produto no totem, idiomas EN/ES, cobrança de teste R$ 0,01 no menu administrativo.
+- Protótipo revisado com lojista e leigos (K1.5), teste de usabilidade (K6), observação por produto no totem, idiomas EN/ES, cobrança de teste R$ 0,01 no menu administrativo.

@@ -742,6 +742,12 @@ class Show extends Component
                 return;
             }
 
+            if ($this->order->coupon && ! $this->order->coupon->allowsReceivedMethod($this->receivedAs)) {
+                $this->addError('status', 'O cupom deste pedido vale só no '.$this->order->coupon->paymentMethodLabel().'.');
+
+                return;
+            }
+
             // O recebimento entra no fechamento do caixa de quem recebeu: sem caixa aberto não há onde lançar.
             $hasOpenCashSession = \App\Models\PdvCashSession::withoutGlobalScopes()
                 ->where('company_id', $this->order->company_id)

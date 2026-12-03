@@ -732,6 +732,15 @@
                             <li>Todas as criações, edições e exclusões são registradas no log de auditoria</li>
                         </ul>
                     </div>
+                    <div class="info-box">
+                        <p class="sub-title">Cupom no totem</p>
+                        <ul class="list">
+                            <li>Ligue em <strong>Totens › Configurar › Aceitar cupom de desconto</strong>; o cliente digita o código na revisão do pedido</li>
+                            <li>Cupom com limite por cliente pede o telefone antes do pagamento</li>
+                            <li>Cupom preso a uma forma de pagamento mostra só essa forma, no totem e no caixa</li>
+                            <li>Frete grátis não vale no totem (o pedido é sempre retirado no balcão)</li>
+                        </ul>
+                    </div>
                 </div>
 
                     <div class="doc-media">

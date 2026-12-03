@@ -4,6 +4,8 @@
 
 Fluxo completo no navegador (`e2e.js`): pareamento, cardápio com opção obrigatória, pagar no caixa, cartão (aprovado e recusado por webhook), Pix com CPF, menu administrativo com PIN, auditor de alvos de toque (>= 64 px) em 4 formatos de tela e o painel do lojista (fila do caixa, recebimento, liberação para a cozinha).
 
+`coupon.js` cobre o cupom: erro e acerto, recálculo, telefone e segundo uso, cupom só Pix, cartão com desconto, layout em 6 formatos e recebimento no caixa. Recrie o sqlite antes de cada script.
+
 **Nunca rode contra o `.env` de verdade** (ele pode apontar para o banco de produção e para Vindi/Discord/Asaas reais). Use banco SQLite descartável e zere as credenciais externas:
 
 ```bash

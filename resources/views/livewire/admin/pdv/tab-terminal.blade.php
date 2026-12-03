@@ -1006,6 +1006,12 @@
                                         <p class="text-xs text-emerald-800 dark:text-emerald-300">
                                             Pedido do totem: o cliente pediu para pagar no caixa. Ao confirmar, o pedido vai para a cozinha e a senha é liberada. Valor fixado pelo totem, sem desconto manual.
                                         </p>
+                                        @if ($kioskCoupon = $this->closingTabOrder?->coupon)
+                                            <p class="mt-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+                                                Cupom {{ $kioskCoupon->code }}{{ (float) $this->closingTabOrder->discount > 0 ? ': − R$ '.number_format((float) $this->closingTabOrder->discount, 2, ',', '.').' já descontado do total' : '' }}.
+                                                @if ($kioskCoupon->payment_method) Vale só no {{ $kioskCoupon->paymentMethodLabel() }}. @endif
+                                            </p>
+                                        @endif
                                     </div>
                                 @endif
 

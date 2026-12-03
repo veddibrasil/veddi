@@ -247,12 +247,40 @@ const registerKiosk = () => {
     }));
 
     // Tela "Seus dados": um teclado só, que escreve no campo em foco (nome em letras, CPF em números).
-    window.Alpine.data('kioskForm', (initialName = '', initialCpf = '', hasName = true, hasCpf = true) => ({
-        focus: hasName ? 'name' : 'cpf',
+    window.Alpine.data('kioskCoupon', () => ({
+        open: false,
+        code: '',
+        rows: [['1','2','3','4','5','6','7','8','9','0'], ['Q','W','E','R','T','Y','U','I','O','P'], ['A','S','D','F','G','H','J','K','L'], ['Z','X','C','V','B','N','M','-','_']],
+
+        show() { this.code = ''; this.open = true; },
+        close() { this.open = false; this.code = ''; },
+        press(key) { if (this.code.length < 30) this.code += key; },
+        back() { this.code = this.code.slice(0, -1); },
+    }));
+
+    window.Alpine.data('kioskForm', (initialName = '', initialCpf = '', hasName = true, hasCpf = true, initialPhone = '', hasPhone = false, startFocus = null) => ({
+        focus: startFocus || (hasName ? 'name' : (hasCpf ? 'cpf' : 'phone')),
         name: initialName,
         cpf: initialCpf,
+        phone: '',
         hasName,
         hasCpf,
+        hasPhone,
+
+        init() {
+            this.phone = this.maskPhone(initialPhone);
+            // Campo em foco sempre à vista, mesmo quando o formulário rola em tela baixa.
+            const reveal = () => this.$nextTick(() => document.getElementById(`k-${this.focus}`)?.scrollIntoView({ block: 'nearest' }));
+            this.$watch('focus', reveal);
+            if (this.hasPhone) reveal();
+        },
+
+        maskPhone(raw) {
+            const d = String(raw).replace(/\D/g, '').slice(0, 11);
+            if (d.length <= 2) return d;
+            const cut = d.length > 10 ? 7 : 6;
+            return `(${d.slice(0, 2)}) ${d.slice(2, cut)}${d.length > cut ? '-' + d.slice(cut) : ''}`;
+        },
         alpha: [['Q','W','E','R','T','Y','U','I','O','P'], ['A','S','D','F','G','H','J','K','L'], ['Z','X','C','V','B','N','M']],
         num: [['1','2','3'], ['4','5','6'], ['7','8','9']],
 
@@ -265,7 +293,7 @@ const registerKiosk = () => {
             return out;
         },
 
-        isNum() { return this.focus === 'cpf'; },
+        isNum() { return this.focus !== 'name'; },
 
         press(key) {
             if (this.focus === 'name') {
@@ -274,6 +302,9 @@ const registerKiosk = () => {
                 const prev = this.name.slice(-1);
                 this.name += (this.name === '' || prev === ' ') ? key.toUpperCase() : key.toLowerCase();
                 this.$wire.$set('name', this.name, false);
+            } else if (this.focus === 'phone' && /\d/.test(key)) {
+                this.phone = this.maskPhone(this.phone.replace(/\D/g, '') + key);
+                this.$wire.$set('phone', this.phone, false);
             } else if (/\d/.test(key)) {
                 const raw = this.cpf.replace(/\D/g, '');
                 if (raw.length >= 11) return;
@@ -288,6 +319,9 @@ const registerKiosk = () => {
             if (this.focus === 'name') {
                 this.name = this.name.slice(0, -1);
                 this.$wire.$set('name', this.name, false);
+            } else if (this.focus === 'phone') {
+                this.phone = this.maskPhone(this.phone.replace(/\D/g, '').slice(0, -1));
+                this.$wire.$set('phone', this.phone, false);
             } else {
                 this.cpf = this.maskCpf(this.cpf.replace(/\D/g, '').slice(0, -1));
                 this.$wire.$set('cpf', this.cpf, false);
@@ -295,7 +329,7 @@ const registerKiosk = () => {
         },
 
         // OK: do nome vai ao CPF; no último campo não faz nada (o botão do rodapé segue).
-        ok() { if (this.focus === 'name' && this.hasCpf) this.focus = 'cpf'; },
+        ok() { if (this.focus === 'name') this.focus = this.hasCpf ? 'cpf' : (this.hasPhone ? 'phone' : 'name'); },
     }));
 
     // Teclado virtual: modos numeric/alpha, máscara de CPF; o Android nunca abre o teclado do sistema.

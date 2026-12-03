@@ -224,6 +224,7 @@
                     <flux:checkbox wire:model="askName" label="Perguntar o nome (para chamar)" />
                     <flux:checkbox wire:model="askCpf" label="Perguntar CPF na nota" />
                     <flux:checkbox wire:model="showSuggestions" label="Sugerir produtos antes de finalizar" />
+                    <flux:checkbox wire:model="showCoupon" label="Aceitar cupom de desconto" description="Usa os cupons ativos da empresa. Frete grátis não vale no totem." />
                 </fieldset>
 
                 <fieldset class="space-y-3 rounded-lg border border-neutral-200 p-4 dark:border-zinc-700">

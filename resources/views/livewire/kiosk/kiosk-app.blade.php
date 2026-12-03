@@ -301,10 +301,12 @@
 
         {{-- T5 Revisão --}}
         @case('review')
-            <div class="k-screen" wire:key="screen-review">
+            @php($offerCoupon = ! $coupon && $cart !== [] && $this->couponOffered)
+            <div class="k-screen" wire:key="screen-review" x-data="kioskCoupon()" @kiosk-coupon-applied.window="close()">
                 @include('livewire.kiosk.partials.topbar')
                 @if ($error)<div class="k-banner" role="alert">{{ $error }}</div>@endif
-                <div class="k-review">
+                @if ($couponNotice)<div class="k-banner" role="alert">{{ $couponNotice }}</div>@endif
+                <div class="k-review" x-show="!open">
                     <div class="k-list">
                         @forelse ($cart as $key => $line)
                             <div class="k-line" wire:key="line-{{ $key }}">
@@ -326,35 +328,80 @@
                         @endforelse
                         <button type="button" class="k-btn" style="align-self:flex-start;flex:none" wire:click="backToMenu">+ Continuar comprando</button>
                     </div>
-                    <aside class="k-sum">
+                    <aside class="k-sum {{ $coupon ? 'discounted' : '' }}">
                         <div class="r"><span>Itens</span><span>{{ $this->itemCount }}</span></div>
+                        @if ($coupon)
+                            <div class="r"><span>Subtotal</span><span>{{ $money($this->subtotal) }}</span></div>
+                            <div class="r off"><span>Cupom {{ $coupon['code'] }}</span><span class="v">{{ $coupon['gift'] ? 'Brinde' : '−'.$money($coupon['discount']) }}</span></div>
+                            @if ($coupon['gift'])<div class="k-muted">Você ganha: {{ $coupon['gift'] }}</div>@endif
+                            @if ($coupon['payment_label'])<div class="k-muted">Vale só no {{ $coupon['payment_label'] }}</div>@endif
+                            @if ($coupon['needs_phone'])<div class="k-muted">Vamos pedir seu telefone</div>@endif
+                        @endif
                         <div class="r tot"><span>Total</span><span>{{ $money($this->total) }}</span></div>
                         <div class="grow"></div>
-                        <button type="button" class="k-btn pri" wire:click="toIdentify" @disabled($cart === [])>{{ ($kiosk->ask_name || $kiosk->ask_cpf) ? 'Seguir para seus dados' : 'Ir para o pagamento' }}</button>
+                        @if ($coupon)
+                            <button type="button" class="k-btn sm ghost" wire:click="removeCoupon">Remover cupom</button>
+                        @elseif ($offerCoupon)
+                            <button type="button" class="k-btn sm" @click="show()">Tem cupom?</button>
+                        @endif
+                        <button type="button" class="k-btn pri" wire:click="toIdentify" @disabled($cart === [])>{{ ($kiosk->ask_name || $kiosk->ask_cpf || ($coupon['needs_phone'] ?? false)) ? 'Seguir para seus dados' : 'Ir para o pagamento' }}</button>
                     </aside>
                 </div>
+
+                @if ($offerCoupon)
+                    <div class="k-coupon" x-show="open" x-cloak>
+                        <div class="k-form">
+                            <h2 class="k-title" style="font-size:46px">Digite seu cupom</h2>
+                            <input class="k-input focus" type="text" readonly inputmode="none" autocomplete="off" spellcheck="false" aria-label="Código do cupom" placeholder="Código do cupom" x-model="code">
+                            <div class="k-err" role="alert">{{ $couponError }}</div>
+                        </div>
+                        <div class="k-kb" role="group" aria-label="Teclado">
+                            <template x-for="(row, i) in rows" :key="i">
+                                <div class="kr">
+                                    <template x-for="k in row" :key="k"><button type="button" class="k-key" x-text="k" @click="press(k)"></button></template>
+                                    <template x-if="i === 3"><button type="button" class="k-key" aria-label="Apagar" @click="back()">⌫</button></template>
+                                </div>
+                            </template>
+                        </div>
+                        <div class="k-foot">
+                            <button type="button" class="k-btn ghost" @click="close()">Voltar</button>
+                            <button type="button" class="k-btn pri" @click="$wire.applyCoupon(code)" wire:loading.attr="disabled" wire:target="applyCoupon">Aplicar cupom</button>
+                        </div>
+                    </div>
+                @endif
             </div>
             @break
 
         {{-- T6 Seus dados --}}
         @case('identify')
-            <div class="k-screen" wire:key="screen-identify" x-data="kioskForm(@js($name), @js($cpf), {{ $kiosk->ask_name ? 'true' : 'false' }}, {{ $kiosk->ask_cpf ? 'true' : 'false' }})">
+            {{-- Pix exige CPF e cupom com limite por cliente exige telefone, mesmo com o campo desligado no totem. --}}
+            @php($withCpf = $kiosk->ask_cpf || $needCpf)
+            @php($withPhone = (bool) ($coupon['needs_phone'] ?? false))
+            <div class="k-screen" wire:key="screen-identify-{{ (int) $withCpf }}{{ (int) $needCpf }}{{ (int) $withPhone }}" x-data="kioskForm(@js($name), @js($cpf), @js((bool) $kiosk->ask_name), @js($withCpf), @js($phone), @js($withPhone), @js($needCpf ? 'cpf' : ($withPhone && $couponError ? 'phone' : null)))">
                 @include('livewire.kiosk.partials.topbar')
-                <div class="k-form">
-                    <h2 class="k-title" style="font-size:46px">Quer informar seus dados?</h2>
+                {{-- Fora da área que rola: com três campos e teclado, o erro embaixo deles ficava escondido. --}}
+                @if ($withPhone && ($error || $couponError))<div class="k-banner err" role="alert">{{ $error ?: $couponError }}</div>@endif
+                <div class="k-form {{ $withPhone ? 'three' : '' }}">
+                    <h2 class="k-title" style="font-size:46px">{{ $withPhone ? 'Informe seus dados' : 'Quer informar seus dados?' }}</h2>
                     @if ($kiosk->ask_name)
                         <div class="k-field">
                             <label for="k-name">Nome<small>Para chamarmos você</small></label>
                             <input id="k-name" name="name" class="k-input" :class="{ focus: focus === 'name' }" type="text" readonly inputmode="none" autocomplete="off" spellcheck="false" placeholder="Maria…" x-model="name" @click="focus = 'name'">
                         </div>
                     @endif
-                    @if ($kiosk->ask_cpf)
+                    @if ($withCpf)
                         <div class="k-field">
                             <label for="k-cpf">{{ $kiosk->issue_fiscal_note ? 'CPF na nota' : 'CPF' }}{{ $needCpf ? ' *' : '' }}<small>{{ $needCpf ? 'Obrigatório para pagar com Pix' : 'Opcional' }}</small></label>
                             <input id="k-cpf" name="cpf" class="k-input {{ $error ? 'err' : '' }}" :class="{ focus: focus === 'cpf' }" type="text" readonly inputmode="none" autocomplete="off" spellcheck="false" placeholder="000.000.000-00" x-model="cpf" @click="focus = 'cpf'" @if ($error) aria-invalid="true" @endif>
                         </div>
                     @endif
-                    <div class="k-err" role="alert">{{ $error }}</div>
+                    @if ($withPhone)
+                        <div class="k-field">
+                            <label for="k-phone">Telefone *<small>Para usar o cupom</small></label>
+                            <input id="k-phone" name="phone" class="k-input {{ $couponError ? 'err' : '' }}" :class="{ focus: focus === 'phone' }" type="text" readonly inputmode="none" autocomplete="off" spellcheck="false" placeholder="(00) 00000-0000" x-model="phone" @click="focus = 'phone'" @if ($couponError) aria-invalid="true" @endif>
+                        </div>
+                    @endif
+                    @unless ($withPhone)<div class="k-err" role="alert">{{ $error }}</div>@endunless
                     <div class="k-muted" style="font-size:24px">Usamos seus dados só neste pedido{{ $kiosk->issue_fiscal_note ? ' e na nota fiscal' : '' }}. Nada fica salvo no totem.</div>
                 </div>
                 <div class="k-kb" x-show="!isNum()" x-cloak role="group" aria-label="Teclado">
@@ -366,7 +413,7 @@
                     </template>
                     <div class="kr">
                         <button type="button" class="k-key wide" @click="space()">espaço</button>
-                        @if ($kiosk->ask_cpf)<button type="button" class="k-key act" @click="ok()">OK</button>@endif
+                        @if ($withCpf || $withPhone)<button type="button" class="k-key act" @click="ok()">OK</button>@endif
                     </div>
                 </div>
                 <div class="k-kb num" x-show="isNum()" x-cloak role="group" aria-label="Teclado numérico">
@@ -379,10 +426,14 @@
                         @if ($kiosk->ask_name)<button type="button" class="k-key act" @click="focus = 'name'" aria-label="Voltar ao nome">Nome</button>@else<span></span>@endif
                     </div>
                 </div>
-                <div class="k-foot">
+                <div class="k-foot {{ $withPhone ? 'three' : '' }}">
                     <button type="button" class="k-btn ghost" wire:click="backToMenu">Voltar</button>
                     <div class="k-row">
-                        @if ($skipIdentity)<button type="button" class="k-btn" wire:click="skipIdentity">Pular</button>@endif
+                        @if ($withPhone)
+                            <button type="button" class="k-btn" wire:click="removeCoupon">Sem cupom</button>
+                        @elseif ($skipIdentity)
+                            <button type="button" class="k-btn" wire:click="skipIdentity">Pular</button>
+                        @endif
                         <button type="button" class="k-btn pri" wire:click="saveIdentity">Ir para o pagamento</button>
                     </div>
                 </div>
@@ -391,12 +442,13 @@
 
         {{-- T7 Pagamento --}}
         @case('payment')
-            @php($methods = $this->config['methods'])
+            @php($methods = $this->payMethods())
             <div class="k-screen" wire:key="screen-payment" x-data="{ card: false }">
                 @include('livewire.kiosk.partials.topbar')
                 <div class="k-center">
                     <h1 class="k-title">Como você quer pagar?</h1>
                     <div class="k-tot">Total {{ $money($this->total) }}</div>
+                    @if ($coupon)<div class="k-muted">Cupom {{ $coupon['code'] }}{{ $coupon['gift'] ? ': brinde '.$coupon['gift'] : ': você economiza '.$money($coupon['discount']) }}{{ $coupon['payment_label'] ? ' · só no '.$coupon['payment_label'] : '' }}</div>@endif
                     @if ($error)<div class="k-note" role="alert">{{ $error }}</div>@endif
                     @if ($methods === [])
                         <p class="k-big">No momento o totem está sem forma de pagamento. Procure o caixa.</p>
@@ -485,7 +537,7 @@
 
         {{-- T10 Recusado / falha --}}
         @case('failed')
-            @php($methods = $this->config['methods'])
+            @php($methods = $this->payMethods())
             <div class="k-screen" wire:key="screen-failed" wire:poll.4s="poll">
                 @include('livewire.kiosk.partials.topbar')
                 <div class="k-center">

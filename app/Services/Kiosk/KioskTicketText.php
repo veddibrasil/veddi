@@ -39,6 +39,10 @@ class KioskTicketText
         }
 
         $rows[] = $line;
+        if ((float) $order->discount > 0) {
+            $rows[] = $this->pad('CUPOM', '-R$ '.number_format((float) $order->discount, 2, ',', '.'), $width);
+        }
+
         $rows[] = $this->pad('TOTAL', 'R$ '.number_format((float) $order->total, 2, ',', '.'), $width);
         $rows[] = $this->center($order->created_at?->format('d/m/Y H:i') ?? '', $width);
         if ($atCounter) {

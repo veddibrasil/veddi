@@ -57,6 +57,9 @@ class Index extends Component
 
     public bool $showSuggestions = true;
 
+    /** Campo "Tem cupom?" na revisão do pedido no totem (usa os cupons da empresa). */
+    public bool $showCoupon = false;
+
     /** Nota fiscal do totem (como o "Emitir nota" do PDV): desligada, o pedido fica "sem nota" no Controle de notas. */
     public bool $issueFiscalNote = true;
 
@@ -235,6 +238,7 @@ class Index extends Component
         $this->askName = $kiosk->ask_name;
         $this->askCpf = $kiosk->ask_cpf;
         $this->showSuggestions = $kiosk->show_suggestions;
+        $this->showCoupon = (bool) $kiosk->show_coupon;
         $this->issueFiscalNote = $kiosk->issue_fiscal_note;
         $this->lockScreen = $kiosk->lock_screen;
         $this->welcomeMessage = (string) $kiosk->welcome_message;
@@ -352,6 +356,7 @@ class Index extends Component
             'issue_fiscal_note' => $this->issueFiscalNote,
             'lock_screen' => $this->lockScreen,
             'show_suggestions' => $this->showSuggestions,
+            'show_coupon' => $this->showCoupon,
             'welcome_message' => filled($data['welcomeMessage']) ? trim($data['welcomeMessage']) : null,
             'success_message' => filled($data['successMessage']) ? trim($data['successMessage']) : null,
             'terminal_hint' => filled($data['terminalHint']) ? trim($data['terminalHint']) : null,
@@ -508,6 +513,7 @@ class Index extends Component
         $this->uiScale = '1.00';
         $this->afterAdd = 'confirm';
         $this->lowMode = false;
+        $this->showCoupon = false;
         $this->branchId = $this->branches->first()?->id;
         $this->methods = [Kiosk::METHOD_COUNTER];
         $this->printerMode = 'none';

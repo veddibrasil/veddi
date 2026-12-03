@@ -219,6 +219,32 @@ div.k-opt { cursor: default; }
 .k-sum .r { display: flex; justify-content: space-between; font-size: 28px; }
 .k-sum .tot { font-size: 46px; font-weight: 700; border-top: 2px solid var(--k-line); padding-top: 12px; }
 .k-sum .grow { flex: 1; }
+.k-sum .r { gap: 12px; }
+.k-sum .r.off { color: var(--k-ok); font-weight: 700; flex-wrap: wrap; row-gap: 2px; }
+.k-sum .r.off span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.k-sum .r.off .v { margin-left: auto; white-space: nowrap; }
+/* Resumo com cupom em tela baixa: o botão principal tem de aparecer sem rolar. */
+.k-short .k-sum.discounted { gap: 8px; padding-top: 12px; padding-bottom: 12px; }
+.k-short:not(.k-portrait) .k-sum.discounted > .r:first-child { display: none; }
+.k-short .k-sum.discounted .r { font-size: 24px; }
+.k-short .k-sum.discounted .r.tot { font-size: 34px; padding-top: 6px; }
+.k-short .k-sum.discounted .grow { display: none; }
+.k-short .k-sum.discounted .k-btn { min-height: 68px; font-size: 28px; flex: none; }
+.k-tight .k-sum.discounted .k-btn.pri { margin-top: auto; }
+.k-coupon { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.k-coupon .k-input { flex: none; text-align: center; letter-spacing: .08em; font-weight: 700; }
+.k-short .k-coupon .k-err { min-height: 0; }
+/* Três campos (nome, CPF, telefone) e teclado: aperta o formulário para caber sem esconder campo. */
+.k-form.three { padding-top: 10px; padding-bottom: 10px; gap: 10px; }
+.k-form.three .k-input { min-height: 68px; }
+.k-form.three .k-field { gap: 12px; }
+.k-portrait:not(.k-xl) .k-form.three .k-field { gap: 4px; }
+.k-compact:not(.k-portrait) .k-form.three .k-title, .k-compact:not(.k-portrait) .k-form.three .k-muted { display: none; }
+/* Rodapé com três botões longos (Voltar, Sem cupom, Ir para o pagamento) sem quebrar linha em telas em pé. */
+.k-portrait:not(.k-xl) .k-foot.three { padding: 0 12px; gap: 12px; }
+.k-portrait:not(.k-xl) .k-foot.three .k-row { flex-wrap: nowrap; gap: 12px; }
+.k-portrait:not(.k-xl) .k-foot.three .k-btn { padding: 0 18px; font-size: 28px; }
+.k-slim .k-foot.three .k-btn { padding: 0 14px; font-size: 26px; }
 .k-sum .k-muted { font-size: 24px; }
 
 /* ── T6 Seus dados e teclado ── */

@@ -4,6 +4,7 @@ namespace App\Livewire\Kiosk;
 
 use App\Enums\OrderChannel;
 use App\Exceptions\CheckoutPriceChanged;
+use App\Exceptions\CouponException;
 use App\Exceptions\InsufficientStockException;
 use App\Exceptions\KioskOrderException;
 use App\Exceptions\OrderPlacementException;
@@ -12,12 +13,14 @@ use App\Models\Kiosk;
 use App\Models\Order;
 use App\Services\Kiosk\KioskCatalog;
 use App\Services\Kiosk\KioskConfigPayload;
+use App\Services\Kiosk\KioskCoupon;
 use App\Services\Kiosk\KioskOrderService;
 use App\Services\Kiosk\KioskOrderStatus;
 use App\Services\Kiosk\KioskSessionStore;
 use App\Services\Kiosk\KioskTheme;
 use App\Services\Order\OrderService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -64,7 +67,7 @@ class KioskApp extends Component
 
     /** @var array<string, mixed> */
     #[Locked]
-    public array $identity = ['name' => '', 'cpf' => ''];
+    public array $identity = ['name' => '', 'cpf' => '', 'phone' => ''];
 
     #[Locked]
     public ?string $paidVia = null;
@@ -80,6 +83,18 @@ class KioskApp extends Component
     /** Pix exige CPF: a identificação some o "Pular" e marca o campo como obrigatório. */
     #[Locked]
     public bool $needCpf = false;
+
+    /** Cupom aplicado, como o KioskCoupon::quote devolve (o OrderService recalcula tudo ao criar o pedido). */
+    #[Locked]
+    public ?array $coupon = null;
+
+    /** Aviso de cupom removido (carrinho mudou, venceu, esgotou). */
+    #[Locked]
+    public ?string $couponNotice = null;
+
+    public ?string $couponError = null;
+
+    public string $phone = '';
 
     public ?int $categoryId = null;
 
@@ -104,7 +119,7 @@ class KioskApp extends Component
     {
         $state = $store->load($this->kiosk());
 
-        foreach (['step', 'cart', 'consumption', 'orderId', 'pickupCode', 'suggestionsShown', 'pix', 'identity', 'paidVia', 'categoryId'] as $key) {
+        foreach (['step', 'cart', 'consumption', 'orderId', 'pickupCode', 'suggestionsShown', 'pix', 'identity', 'paidVia', 'categoryId', 'coupon'] as $key) {
             if (array_key_exists($key, $state)) {
                 $this->{$key} = $state[$key];
             }
@@ -116,6 +131,7 @@ class KioskApp extends Component
 
         $this->name = (string) ($this->identity['name'] ?? '');
         $this->cpf = (string) ($this->identity['cpf'] ?? '');
+        $this->phone = (string) ($this->identity['phone'] ?? '');
     }
 
     // ── Atração e abertura ────────────────────────────────────────────────────
@@ -321,6 +337,7 @@ class KioskApp extends Component
 
     public function changeQty(string $key, int $delta): void
     {
+        $this->assertCartEditable();
         abort_unless(isset($this->cart[$key]), 404);
 
         $line = $this->cart[$key];
@@ -336,13 +353,16 @@ class KioskApp extends Component
             'qty' => min(99, $qty),
             'subtotal' => round((float) $line['unit'] * min(99, $qty), 2),
         ]);
+        $this->recheckCoupon();
         $this->persist();
     }
 
     public function removeLine(string $key): void
     {
+        $this->assertCartEditable();
         unset($this->cart[$key]);
         $this->lastKey = null;
+        $this->recheckCoupon();
 
         if ($this->cart === [] && $this->step === 'review') {
             $this->step = 'menu';
@@ -422,11 +442,64 @@ class KioskApp extends Component
         $this->persist();
     }
 
+    // ── Cupom ─────────────────────────────────────────────────────────────────
+
+    public function applyCoupon(string $code): void
+    {
+        abort_unless($this->step === 'review' && $this->cart !== [], 403);
+
+        $this->couponError = null;
+        $code = mb_substr(mb_strtoupper(trim($code)), 0, 50);
+
+        if ($code === '') {
+            $this->couponError = 'Digite o código do cupom.';
+
+            return;
+        }
+
+        if (! $quote = $this->quoteCoupon($code)) {
+            return;
+        }
+
+        $this->coupon = $quote;
+        $this->couponNotice = null;
+        $this->persist();
+        $this->dispatch('kiosk-coupon-applied');
+    }
+
+    public function removeCoupon(): void
+    {
+        abort_unless(in_array($this->step, ['review', 'identify', 'payment'], true), 403);
+
+        $this->coupon = null;
+        $this->couponNotice = null;
+        $this->couponError = null;
+        $this->error = null;
+
+        // A identificação só existia por causa do telefone do cupom: segue para o pagamento.
+        if ($this->step === 'identify' && ! $this->asksIdentity()) {
+            $this->step = 'payment';
+        }
+
+        $this->persist();
+    }
+
     public function toIdentify(): void
     {
         abort_unless($this->step === 'review' && $this->cart !== [], 403);
 
-        $this->step = ($this->kiosk()->ask_name || $this->kiosk()->ask_cpf) ? 'identify' : 'payment';
+        $had = $this->coupon !== null;
+        $this->recheckCoupon();
+
+        // Cupom caiu agora (venceu, esgotou): o cliente fica na revisão e vê o novo total antes de seguir.
+        if ($had && $this->coupon === null) {
+            $this->persist();
+
+            return;
+        }
+
+        $this->couponError = null;
+        $this->step = ($this->asksIdentity() || $this->needsPhone()) ? 'identify' : 'payment';
         $this->persist();
     }
 
@@ -434,6 +507,8 @@ class KioskApp extends Component
     {
         abort_unless($this->step === 'identify', 403);
 
+        $this->error = null;
+        $this->couponError = null;
         $cpf = preg_replace('/\D+/', '', $this->cpf) ?? '';
 
         if ($cpf !== '' && ! Validation::isValidCpf($cpf)) {
@@ -448,8 +523,27 @@ class KioskApp extends Component
             return;
         }
 
+        $phone = '';
+
+        if ($this->needsPhone()) {
+            $phone = preg_replace('/\D+/', '', $this->phone) ?? '';
+
+            if (! preg_match('/^\d{10,11}$/', $phone)) {
+                $this->couponError = 'Informe seu telefone com DDD para usar o cupom.';
+
+                return;
+            }
+
+            // Agora há telefone: confere o limite por cliente.
+            if (! $quote = $this->quoteCoupon($this->coupon['code'], $phone)) {
+                return;
+            }
+
+            $this->coupon = $quote;
+        }
+
         $this->needCpf = false;
-        $this->identity = ['name' => mb_substr(trim($this->name), 0, 60), 'cpf' => $cpf];
+        $this->identity = ['name' => mb_substr(trim($this->name), 0, 60), 'cpf' => $cpf, 'phone' => $phone];
         $this->error = null;
         $this->step = 'payment';
         $this->persist();
@@ -457,10 +551,11 @@ class KioskApp extends Component
 
     public function skipIdentity(): void
     {
-        abort_unless($this->step === 'identify' && ! $this->needCpf, 403);
-        $this->identity = ['name' => '', 'cpf' => ''];
+        abort_unless($this->step === 'identify' && ! $this->needCpf && ! $this->needsPhone(), 403);
+        $this->identity = ['name' => '', 'cpf' => '', 'phone' => ''];
         $this->name = '';
         $this->cpf = '';
+        $this->phone = '';
         $this->step = 'payment';
         $this->persist();
     }
@@ -472,6 +567,23 @@ class KioskApp extends Component
         abort_unless(in_array($this->step, ['payment', 'failed'], true) && $this->cart !== [], 403);
         $service = app(KioskOrderService::class);
         $this->error = null;
+
+        if ($this->coupon !== null) {
+            if (! in_array($method, $this->payMethods(), true)) {
+                $this->error = 'O cupom '.$this->coupon['code'].' não vale para esta forma de pagamento.';
+                $this->step = 'payment';
+                $this->persist();
+
+                return;
+            }
+
+            if ($this->needsPhone() && ($this->identity['phone'] ?? '') === '') {
+                $this->step = 'identify';
+                $this->persist();
+
+                return;
+            }
+        }
 
         if ($method === 'pix' && ($this->identity['cpf'] ?? '') === '') {
             // Pix online exige CPF (mesma regra do chat): volta para a identificação.
@@ -489,10 +601,17 @@ class KioskApp extends Component
                 $this->orderCart(),
                 $method,
                 $cardType,
-                ['name' => $this->identity['name'] ?? null, 'cpf' => $this->identity['cpf'] ?? null],
+                $this->buyer(),
                 $this->consumption,
-                $this->cartTotal(),
+                $this->netTotal(),
+                couponId: $this->coupon['id'] ?? null,
             );
+        } catch (CouponException $e) {
+            $this->dropCoupon($e->getMessage());
+            $this->step = 'review';
+            $this->persist();
+
+            return;
         } catch (KioskOrderException|OrderPlacementException|InsufficientStockException $e) {
             $this->error = $e->getMessage();
             $this->step = 'payment';
@@ -585,6 +704,8 @@ class KioskApp extends Component
     public function payPixInstead(OrderService $orders, KioskOrderService $service): void
     {
         abort_unless(in_array($this->step, ['failed', 'pix_expired'], true), 403);
+        // Antes de cancelar o pedido atual: cupom preso a outra forma não troca para Pix.
+        abort_unless($this->coupon === null || in_array(Kiosk::METHOD_PIX, $this->payMethods(), true), 403);
 
         $this->releaseOrderForNewPayment($orders, $service);
         $this->step = 'payment';
@@ -631,10 +752,24 @@ class KioskApp extends Component
         try {
             $result = $service->place(
                 $this->kiosk(), $this->orderCart(), 'pix', null,
-                ['name' => $this->identity['name'] ?? null, 'cpf' => $this->identity['cpf'] ?? null],
-                $this->consumption, $this->cartTotal(),
+                $this->buyer(),
+                $this->consumption, $this->netTotal(),
                 ['code' => (int) $old?->pickup_code, 'date' => $old?->pickup_date?->toDateString()],
+                $this->coupon['id'] ?? null,
             );
+        } catch (CouponException $e) {
+            $this->dropCoupon($e->getMessage());
+            $this->step = 'review';
+            $this->persist();
+
+            return;
+        } catch (CheckoutPriceChanged) {
+            $this->repriceCart();
+            $this->error = 'O valor mudou. Confira o novo total.';
+            $this->step = 'review';
+            $this->persist();
+
+            return;
         } catch (KioskOrderException|OrderPlacementException|InsufficientStockException $e) {
             $this->error = $e->getMessage();
             $this->persist();
@@ -698,8 +833,8 @@ class KioskApp extends Component
 
     public function resetSession(): void
     {
-        $this->reset(['cart', 'consumption', 'orderId', 'pickupCode', 'lastKey', 'suggestionsShown', 'pix', 'paidVia', 'categoryId', 'sheetProductId', 'selections', 'name', 'cpf', 'error', 'notice', 'added', 'needCpf', 'lastQty', 'suggestionBaseQty']);
-        $this->identity = ['name' => '', 'cpf' => ''];
+        $this->reset(['cart', 'consumption', 'orderId', 'pickupCode', 'lastKey', 'suggestionsShown', 'pix', 'paidVia', 'categoryId', 'sheetProductId', 'selections', 'name', 'cpf', 'error', 'notice', 'added', 'needCpf', 'lastQty', 'suggestionBaseQty', 'coupon', 'couponNotice', 'couponError', 'phone']);
+        $this->identity = ['name' => '', 'cpf' => '', 'phone' => ''];
         $this->sheetQty = 1;
         $this->step = 'attract';
 
@@ -727,10 +862,34 @@ class KioskApp extends Component
         return $this->suggestions();
     }
 
+    /** Total a pagar (já com o cupom). */
     #[Computed]
     public function total(): float
     {
+        return $this->netTotal();
+    }
+
+    #[Computed]
+    public function subtotal(): float
+    {
         return $this->cartTotal();
+    }
+
+    #[Computed]
+    public function couponOffered(): bool
+    {
+        return app(KioskCoupon::class)->offeredBy($this->kiosk());
+    }
+
+    /** @return array<int, string> formas aptas agora que o cupom aplicado aceita */
+    public function payMethods(): array
+    {
+        return app(KioskCoupon::class)->methodsFor($this->coupon['payment_method'] ?? null, $this->config()['methods']);
+    }
+
+    public function needsPhone(): bool
+    {
+        return (bool) ($this->coupon['needs_phone'] ?? false);
     }
 
     #[Computed]
@@ -807,6 +966,7 @@ class KioskApp extends Component
         }
 
         $this->cart[$key] = $line;
+        $this->recheckCoupon();
         $this->lastKey = $key;
         $this->lastQty = (int) $qty;
 
@@ -863,6 +1023,80 @@ class KioskApp extends Component
         }
 
         $this->cart = $fresh;
+        $this->recheckCoupon();
+    }
+
+    private function assertCartEditable(): void
+    {
+        abort_unless(in_array($this->step, ['menu', 'review', 'suggestions'], true), 403);
+    }
+
+    private function asksIdentity(): bool
+    {
+        return $this->kiosk()->ask_name || $this->kiosk()->ask_cpf || $this->needCpf;
+    }
+
+    /** @return array{name: ?string, cpf: ?string, phone: ?string} */
+    private function buyer(): array
+    {
+        return [
+            'name' => $this->identity['name'] ?? null,
+            'cpf' => $this->identity['cpf'] ?? null,
+            'phone' => $this->needsPhone() ? ($this->identity['phone'] ?? null) : null,
+        ];
+    }
+
+    /**
+     * Cupom digitado ou conferido pelo cliente. Só os erros contam no limite de tentativas do totem
+     * (mesma proteção do chat contra adivinhar código).
+     */
+    private function quoteCoupon(string $code, #[\SensitiveParameter] ?string $phone = null): ?array
+    {
+        $failKey = 'kiosk-coupon-fail:'.$this->kiosk()->id;
+
+        if (RateLimiter::tooManyAttempts($failKey, 10)) {
+            $this->couponError = 'Muitas tentativas de cupom. Aguarde alguns minutos.';
+
+            return null;
+        }
+
+        try {
+            return app(KioskCoupon::class)->quote($this->kiosk(), $code, $this->cart, $this->config()['methods'], $phone);
+        } catch (CouponException $e) {
+            RateLimiter::hit($failKey, 600);
+            $this->couponError = $e->getMessage();
+
+            return null;
+        }
+    }
+
+    /** O carrinho mudou: recalcula o desconto ou tira o cupom dizendo o motivo. */
+    private function recheckCoupon(): void
+    {
+        if ($this->coupon === null) {
+            return;
+        }
+
+        unset($this->total, $this->subtotal);
+
+        if ($this->cart === []) {
+            $this->coupon = null;
+
+            return;
+        }
+
+        try {
+            $this->coupon = app(KioskCoupon::class)->quote($this->kiosk(), $this->coupon['code'], $this->cart, $this->config()['methods']);
+        } catch (CouponException $e) {
+            $this->dropCoupon($e->getMessage());
+        }
+    }
+
+    private function dropCoupon(string $reason): void
+    {
+        $this->couponNotice = 'Cupom '.($this->coupon['code'] ?? '').' removido: '.$reason;
+        $this->coupon = null;
+        unset($this->total);
     }
 
     /** O carrinho que vai ao OrderService: só product_id, qty e opções — preço nunca vai. */
@@ -880,6 +1114,11 @@ class KioskApp extends Component
     private function cartTotal(): float
     {
         return round((float) array_sum(array_column($this->cart, 'subtotal')), 2);
+    }
+
+    private function netTotal(): float
+    {
+        return round(max(0, $this->cartTotal() - (float) ($this->coupon['discount'] ?? 0)), 2);
     }
 
     private function order(): ?Order
@@ -941,6 +1180,7 @@ class KioskApp extends Component
             'identity' => $this->identity,
             'paidVia' => $this->paidVia,
             'categoryId' => $this->categoryId,
+            'coupon' => $this->coupon,
         ]);
     }
 }

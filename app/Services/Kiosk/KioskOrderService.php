@@ -4,11 +4,13 @@ namespace App\Services\Kiosk;
 
 use App\DTOs\CardPaymentDetails;
 use App\Enums\OrderChannel;
+use App\Exceptions\CouponException;
 use App\Exceptions\KioskOrderException;
 use App\Exceptions\PdvPaymentException;
 use App\Helpers\Validation;
 use App\Jobs\PrintKioskTicketJob;
 use App\Models\Branch;
+use App\Models\Coupon;
 use App\Models\Kiosk;
 use App\Models\Order;
 use App\Models\Payment;
@@ -35,6 +37,7 @@ class KioskOrderService
         private readonly PaymentOrchestrator $payments,
         private readonly PickupCodeGenerator $pickup,
         private readonly KioskConfigPayload $config,
+        private readonly KioskCoupon $coupons,
     ) {}
 
     /**
@@ -44,6 +47,7 @@ class KioskOrderService
      * @return array{order: Order, payment: ?Payment, pix: ?array<string, mixed>}
      *
      * @throws KioskOrderException
+     * @throws CouponException
      */
     public function place(
         Kiosk $kiosk,
@@ -54,6 +58,7 @@ class KioskOrderService
         ?string $consumption = null,
         ?float $expectedTotal = null,
         ?array $reusePickup = null,
+        ?int $couponId = null,
     ): array {
         $branch = $this->assertCanSell($kiosk, $method, $cart);
         $cpf = $this->normalizeCpf($buyer['cpf'] ?? null);
@@ -67,7 +72,7 @@ class KioskOrderService
             throw new KioskOrderException('Escolha crédito ou débito.');
         }
 
-        $result = DB::transaction(function () use ($kiosk, $branch, $cart, $method, $cardType, $buyer, $cpf, $consumption, $expectedTotal, $reusePickup) {
+        $result = DB::transaction(function () use ($kiosk, $branch, $cart, $method, $cardType, $buyer, $cpf, $consumption, $expectedTotal, $reusePickup, $couponId) {
             // Uma venda por vez por totem: o lock serializa carrinho, senha e cobrança.
             $locked = Kiosk::withoutGlobalScopes()->whereKey($kiosk->id)->lockForUpdate()->firstOrFail();
 
@@ -81,6 +86,9 @@ class KioskOrderService
 
             $pickup = $reusePickup ?? $this->pickup->next($branch->id);
             $code = PickupCodeGenerator::format($pickup['code']);
+
+            // O cupom é revalidado e travado dentro do createOrder (forma de pagamento, limites e validade).
+            $coupon = $couponId === null ? null : $this->coupons->forOrder($locked, $couponId);
 
             $order = $this->orders->createOrder(
                 customerId: null,
@@ -103,7 +111,12 @@ class KioskOrderService
                 fiscalRecipient: $cpf ? ['document' => $cpf] : null,
                 paymentOnDelivery: $method === Kiosk::METHOD_COUNTER,
                 expectedTotal: $expectedTotal,
+                coupon: $coupon,
             );
+
+            if ($coupon && (float) $order->total <= 0) {
+                throw new CouponException(KioskCoupon::ZEROES_ORDER);
+            }
 
             if ($locked->max_order_total !== null && (float) $order->total > (float) $locked->max_order_total) {
                 throw new KioskOrderException('O valor do pedido passa do limite deste totem. Faça o pedido no caixa.');
@@ -234,6 +247,12 @@ class KioskOrderService
 
             if ($this->openCounterOrders($locked) >= (int) $locked->max_open_counter_orders) {
                 throw new KioskOrderException('Muitos pedidos aguardando pagamento no caixa.');
+            }
+
+            $coupon = $fresh->coupon_id ? Coupon::withoutGlobalScopes()->find($fresh->coupon_id) : null;
+
+            if ($coupon && ! $coupon->allowsPaymentMethod(KioskCoupon::PAYMENT_CODES[Kiosk::METHOD_COUNTER])) {
+                throw new KioskOrderException('O cupom deste pedido vale só no '.$coupon->paymentMethodLabel().'.');
             }
 
             $fresh->update(['payment_on_delivery' => true, 'payment_method' => 'cash']);
