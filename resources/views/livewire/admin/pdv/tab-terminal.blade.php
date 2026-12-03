@@ -919,8 +919,8 @@
                                         Finalizar Pedido
                                     </flux:button>
                                     @unless ($isWaiter)
-                                        <flux:button wire:click="proceedToCloseTab({{ $openTabOrderId }})" variant="primary" size="base" class="w-full h-14 text-base">
-                                            Fechar comanda
+                                        <flux:button id="pdv-proceed-payment-btn" wire:click="proceedToCloseTab({{ $openTabOrderId }})" variant="primary" size="base" class="w-full h-14 text-base">
+                                            Fechar comanda <x-pdv.kbd>F2</x-pdv.kbd>
                                         </flux:button>
                                     @endunless
                                 </div>
@@ -971,7 +971,8 @@
                      o pagamento dispara updatedSelectedBranchId(), que zera $step pra 'catalog'
                      e fecha o modal na hora, descartando forma de pagamento/desconto já
                      preenchidos — daí o fechamento "sozinho" e intermitente. --}}
-                <div class="pdv-checkout fixed inset-0 z-30 flex items-center justify-center bg-amber-950/70 p-3 lg:p-6">
+                <div class="pdv-checkout fixed inset-0 z-30 flex items-center justify-center overscroll-contain bg-amber-950/70 p-3 outline-none lg:p-6"
+                     x-trap.noautofocus="true" x-init="focusCheckout($el)" data-pdv-modal tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="pdv-checkout-title">
                     <div class="flex max-h-full w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900">
                         <div class="shrink-0 border-b border-neutral-100 px-4 py-3 dark:border-zinc-800">
                             <div class="flex items-center justify-between gap-3">
@@ -979,7 +980,7 @@
                                     <flux:button wire:click="backToCatalog" variant="ghost" icon="arrow-left" size="sm" aria-label="Voltar para o catálogo" />
                                     <div class="min-w-0">
                                         <p class="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Checkout</p>
-                                        <h2 class="text-lg font-black text-neutral-900 dark:text-neutral-100">
+                                        <h2 id="pdv-checkout-title" class="text-lg font-black text-neutral-900 dark:text-neutral-100">
                                             @if ($closingTableId)
                                                 Pagar mesa: {{ $this->closingTableOrders->count() }} comanda(s)
                                             @elseif ($isKioskClosing)
@@ -990,6 +991,7 @@
                                         </h2>
                                     </div>
                                 </div>
+                                @include('livewire.admin.pdv._shortcuts-help')
                                 <div class="text-right">
                                     <p class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Total</p>
                                     <p class="text-xl font-black text-neutral-900 dark:text-neutral-100">
@@ -1041,6 +1043,7 @@
                                                         <flux:select.option value="percent">%</flux:select.option>
                                                     </flux:select>
                                                     <flux:input
+                                                        data-pdv-field="discount"
                                                         wire:model.live.debounce.500ms="manualDiscountInput"
                                                         placeholder="{{ $manualDiscountType === 'percent' ? '0' : '0,00' }}"
                                                         type="number"
@@ -1099,6 +1102,7 @@
                                 <div class="space-y-1.5" @if ($isKioskClosing) hidden @endif>
                                     <flux:label class="text-xs font-semibold">Observação (opcional)</flux:label>
                                     <flux:textarea
+                                        data-pdv-field="notes"
                                         wire:model="notes"
                                         placeholder="Ex: sem cebola, embrulhar separado..."
                                         rows="3"
@@ -1209,7 +1213,7 @@
 
                                     <div class="grid grid-cols-2 gap-2">
                                         <flux:button wire:click="backToCatalog" variant="ghost" size="base">
-                                            Voltar
+                                            Voltar <x-pdv.kbd>Esc</x-pdv.kbd>
                                         </flux:button>
                                         @include('livewire.admin.pdv._checkout-action', ['action' => $closingTableId ? 'confirmCloseTableTabs' : 'confirmCloseTab'])
                                     </div>

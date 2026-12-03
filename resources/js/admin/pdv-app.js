@@ -1,4 +1,5 @@
 import { autoPrintOrderReceipt, autoPrintTabOrderTicket, listenForFiscalNoteAuthorization } from './pdv-printer.js';
+import { looksLikeBarcode, resolvePdvShortcut } from './pdv-shortcuts.js';
 
 // O terminal usa wire:navigate (SPA, sem reload de pagina) — cada vez que o
 // caixa sai e volta pra tela do PDV, o Alpine destroi e recria o <div
@@ -76,45 +77,44 @@ function bindPdvGlobalListenersOnce() {
         if (!wire) return;
         const step = wire.get('step');
 
-        // Teclas de função não digitam nada, então funcionam mesmo com foco num campo: o caixa
-        // digita o "valor recebido" e confirma com F10 sem tirar a mão do teclado. (Antes o guard
-        // de "está digitando" vinha primeiro e F2/F10 morriam justamente nessa hora.)
-        if (e.key === 'F2') {
+        // Janela por cima do checkout (dados da nota, cancelar pedido): o teclado é dela. Sem isso o
+        // Esc que fecha a janela também fechava o pagamento por baixo e apagava o preenchido.
+        if (document.querySelector('dialog[open], [data-pdv-blocking]')) return;
+
+        const modal = document.querySelector('[data-pdv-modal]');
+
+        if (e.key === 'Enter' && e.target.id === 'pdv-cash-received-input' && looksLikeBarcode(e.target.value)) {
             e.preventDefault();
-            // Aciona o botão "Ir para pagamento" em vez de chamar o método direto: o botão só existe
-            // com carrinho no Terminal (a comanda não tem esse passo), então o atalho herda essas
-            // regras sem duplicá-las. Só a partir do catálogo: proceedToPayment() zera o formulário
-            // de pagamento, e F2 dentro do checkout apagaria forma/desconto/valor recebido.
-            const proceedBtn = document.getElementById('pdv-proceed-payment-btn');
-            if (step === 'catalog' && proceedBtn && !proceedBtn.disabled) {
-                proceedBtn.click();
-            }
+            e.target.value = '';
+            e.target.dispatchEvent(new Event('input', { bubbles: true }));
+            instance.showToast('Leitura de código ignorada no "Valor recebido"', 4000);
             return;
         }
 
-        if (e.key === 'F10') {
+        // Teclas de função e Alt+tecla não digitam nada, então funcionam mesmo com foco num campo.
+        const shortcut = resolvePdvShortcut(e);
+
+        if (shortcut) {
+            // Fora do checkout só F1/F2 são nossos; o resto fica com o navegador.
+            if (step !== 'payment' && !['help', 'proceed', 'confirm'].includes(shortcut.type)) return;
+
             e.preventDefault();
-            // Botao "Confirmar" fica disabled (wire:loading.attr) enquanto ha uma
-            // requisicao em curso — F10 respeita o mesmo estado pra nao disparar
-            // processOrder() de novo por cima de um clique/F10 anterior ainda em voo.
-            // O clique reaproveita o wire:click do botão, que já envia o valor atual do campo
-            // "Valor recebido" (ele sincroniza com debounce; F10 logo após digitar chegaria velho)
-            // e funciona igual em Terminal (processOrder) e TabTerminal (confirmCloseTab...).
-            const confirmBtn = document.getElementById('pdv-confirm-order-btn');
-            if (step === 'payment' && confirmBtn && !confirmBtn.disabled) {
-                confirmBtn.click();
-            }
+            if (!e.repeat) instance._runShortcut(shortcut, step, modal);
             return;
         }
-
-        // Esc rodava ANTES desse guard: apertar Esc com foco num campo de texto do
-        // modal de pagamento (busca de cliente, desconto, valor recebido, observação
-        // — pra limpar o campo, fechar um autocomplete do navegador, ou só por hábito)
-        // fechava o modal inteiro na hora, descartando forma de pagamento/desconto já
-        // preenchidos. Esc e "/" (que digita uma barra) só valem fora de campos.
-        if (typing) return;
 
         if (e.key === 'Escape') {
+            if (instance.shortcutsHelp) {
+                instance.shortcutsHelp = false;
+                return;
+            }
+
+            // Num campo, o 1º Esc só sai do campo; o 2º fecha. Um Esc de hábito não descarta o pagamento.
+            if (typing) {
+                if (modal && modal.contains(e.target)) modal.focus({ preventScroll: true });
+                return;
+            }
+
             instance.selectingProduct = null;
             instance.pendingSelections = {};
             if (step === 'payment') {
@@ -125,7 +125,12 @@ function bindPdvGlobalListenersOnce() {
             return;
         }
 
-        if (e.key === '/') {
+        if (!typing && e.key === '?' && step === 'payment') {
+            instance.shortcutsHelp = !instance.shortcutsHelp;
+            return;
+        }
+
+        if (!typing && e.key === '/' && step !== 'payment') {
             e.preventDefault();
             instance._focusSearch();
         }
@@ -137,6 +142,7 @@ Alpine.data('pdvApp', () => ({
     pendingSelections: {},
     sidebarHidden: false,
     mobileCartOpen: false,
+    shortcutsHelp: false,
     _prevPdvStep: null,
     toastMessage: '',
     _toastTimer: null,
@@ -250,6 +256,107 @@ Alpine.data('pdvApp', () => ({
         target.addEventListener('pointerup', stop);
         target.addEventListener('pointercancel', stop);
         target.addEventListener('lostpointercapture', stop);
+    },
+
+    _runShortcut(shortcut, step, modal) {
+        // Aciona o próprio botão/campo da tela: o atalho herda as regras de quem está visível e
+        // habilitado, sem duplicá-las aqui, e vale igual em Terminal e TabTerminal.
+        const press = (el) => {
+            if (!el || el.disabled || el.hasAttribute('disabled')) return false;
+            el.click();
+            return true;
+        };
+
+        if (shortcut.type === 'help') {
+            this.shortcutsHelp = !this.shortcutsHelp;
+            return;
+        }
+
+        if (shortcut.type === 'proceed') {
+            // Só a partir do catálogo: proceedToPayment() zera o formulário de pagamento.
+            if (step === 'catalog') press(document.getElementById('pdv-proceed-payment-btn'));
+            return;
+        }
+
+        if (step !== 'payment' || !modal) return;
+
+        if (shortcut.type === 'confirm') {
+            // O clique reaproveita o botão, que envia o valor atual de "Valor recebido" (o campo
+            // sincroniza com debounce) e fica disabled enquanto há requisição em curso.
+            if (!press(document.getElementById('pdv-confirm-order-btn'))) {
+                this.showToast('Confirmar ainda indisponível. Aguarde e aperte F10 de novo.');
+            }
+            return;
+        }
+
+        this.shortcutsHelp = false;
+
+        if (shortcut.type === 'method') {
+            this._chooseMethod(shortcut.value, modal);
+        } else if (shortcut.type === 'order-type') {
+            press(modal.querySelector(`[data-pdv-order-type="${shortcut.value}"]`));
+        } else if (shortcut.type === 'toggle') {
+            press(modal.querySelector(`[data-pdv-toggle="${shortcut.value}"]`));
+        } else if (shortcut.type === 'field') {
+            const field = modal.querySelector(`[data-pdv-field="${shortcut.value}"]`);
+            const input = field?.matches('input, textarea') ? field : field?.querySelector('input, textarea');
+            input?.focus();
+            input?.select();
+        }
+    },
+
+    // Dividindo o pagamento, F7/F8/F9 valem para a ficha onde está o foco (ou a primeira aberta).
+    _chooseMethod(method, modal) {
+        const part = document.activeElement?.closest('[data-pdv-split-part]') ?? modal.querySelector('[data-pdv-split-part]');
+        const scope = part ?? modal;
+        const option = scope.querySelector(`[data-pdv-method="${method}"]`);
+
+        if (!option) return;
+
+        // Cartão já escolhido: F9 de novo alterna Crédito/Débito.
+        if (method === 'credit_card' && option.hasAttribute('data-checked')) {
+            const types = [...scope.querySelectorAll('[data-pdv-card-type]')];
+            types.find((type) => !type.hasAttribute('data-checked'))?.click();
+            return;
+        }
+
+        option.click();
+
+        if (part) {
+            part.querySelector('input[data-split-amount]')?.focus();
+        } else if (method === 'cash') {
+            this._focusWhenReady('#pdv-cash-received-input');
+        } else {
+            modal.focus({ preventScroll: true });
+        }
+    },
+
+    // O campo só existe depois da resposta do Livewire.
+    _focusWhenReady(selector, attempts = 120) {
+        const el = document.querySelector(selector);
+        if (el) {
+            el.focus();
+            el.select();
+        } else if (attempts > 0) {
+            requestAnimationFrame(() => this._focusWhenReady(selector, attempts - 1));
+        }
+    },
+
+    // Foco inicial do checkout. Em tela de toque não foca campo (abriria o teclado virtual).
+    focusCheckout(modal) {
+        this.shortcutsHelp = false;
+
+        setTimeout(() => {
+            // O split já foca o 1º valor sozinho.
+            if (modal.querySelector('input[data-split-amount]')) return;
+
+            const cash = modal.querySelector('#pdv-cash-received-input');
+            if (cash && window.matchMedia('(pointer: fine)').matches) {
+                cash.focus({ preventScroll: true });
+            } else {
+                modal.focus({ preventScroll: true });
+            }
+        }, 60);
     },
 
     toggleSidebar() {

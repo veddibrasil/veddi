@@ -10,7 +10,8 @@
         default => null,
     };
 @endphp
-<div class="fixed inset-0 z-30 flex items-center justify-center bg-amber-950/70 p-3" wire:poll.3s="checkTerminalPayment">
+<div class="fixed inset-0 z-30 flex items-center justify-center bg-amber-950/70 p-3 outline-none" wire:poll.3s="checkTerminalPayment"
+     x-trap.noautofocus="true" x-init="$el.focus()" tabindex="-1" role="dialog" aria-modal="true" aria-label="Aguardando maquininha">
     <div class="w-full max-w-md rounded-xl border border-neutral-200 bg-white p-6 text-center shadow-2xl dark:border-zinc-800 dark:bg-zinc-900" role="status" aria-live="polite">
         <p class="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Aguardando maquininha</p>
         <p class="mt-2 text-3xl font-black text-neutral-900 dark:text-neutral-100">

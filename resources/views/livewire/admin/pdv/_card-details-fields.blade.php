@@ -12,8 +12,8 @@
     'space-y-2',
 ]) id="{{ $idPrefix }}-card">
     <flux:radio.group wire:model.live="{{ $model }}.type" variant="segmented" size="sm" class="w-full" aria-label="Tipo de cartão">
-        <flux:radio value="credit" label="Crédito" />
-        <flux:radio value="debit" label="Débito" />
+        <flux:radio value="credit" label="Crédito" data-pdv-card-type />
+        <flux:radio value="debit" label="Débito" data-pdv-card-type />
     </flux:radio.group>
 
     @if (in_array($mode, [\App\DTOs\CardPaymentDetails::MODE_BRAND, \App\DTOs\CardPaymentDetails::MODE_FULL], true))

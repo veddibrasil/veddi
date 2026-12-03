@@ -26,7 +26,7 @@
             $partAmount = \App\Support\MoneyInput::toFloat($part['amount']);
             $isCard = $part['method'] === 'credit_card';
         @endphp
-        <div wire:key="split-part-{{ $part['key'] ?? $index }}" @class([
+        <div wire:key="split-part-{{ $part['key'] ?? $index }}" @if (! $approved) data-pdv-split-part @endif @class([
             'rounded-xl border p-2 space-y-2',
             'border-green-300 bg-green-50 dark:border-green-700/60 dark:bg-green-900/20' => $approved,
             'border-red-300 dark:border-red-500/50' => $failed,
@@ -44,7 +44,7 @@
                     <flux:radio.group wire:model.live="splitPayments.{{ $index }}.method" variant="segmented" class="min-w-[15rem] flex-1" aria-label="Forma do pagamento {{ $index + 1 }}">
                         @foreach (['cash', 'pix', 'credit_card'] as $method)
                             @if (in_array($method, $availableMethods, true))
-                                <flux:radio :value="$method" :label="$methodLabels[$method]" />
+                                <flux:radio :value="$method" :label="$methodLabels[$method]" data-pdv-method="{{ $method }}" />
                             @endif
                         @endforeach
                     </flux:radio.group>

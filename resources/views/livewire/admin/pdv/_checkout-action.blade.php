@@ -22,6 +22,6 @@
     wire:loading.attr="disabled"
     :disabled="$isSplitPayment && abs($this->splitPaymentsRemaining) >= 0.005"
 >
-    <span wire:loading.remove>{{ $label }}</span>
+    <span wire:loading.remove>{{ $label }} <x-pdv.kbd>F10</x-pdv.kbd></span>
     <span wire:loading>Processando...</span>
 </flux:button>

@@ -9,7 +9,7 @@
         @if ($this->canSplitPayment)
             <label class="flex items-center gap-2 text-xs font-medium text-neutral-500 dark:text-neutral-400 cursor-pointer">
                 Dividir pagamento
-                <flux:switch wire:model.live="isSplitPayment" aria-label="Dividir pagamento" :disabled="$this->hasApprovedSplitParts()" />
+                <flux:switch data-pdv-toggle="split" wire:model.live="isSplitPayment" aria-label="Dividir pagamento" :disabled="$this->hasApprovedSplitParts()" />
             </label>
         @endif
     </div>
@@ -19,10 +19,17 @@
             @foreach (['cash', 'pix', 'credit_card', 'staff'] as $method)
                 {{-- Pedido do totem não vira consumo de funcionário (preço e dono fixos no servidor). --}}
                 @if (in_array($method, $availableMethods, true) && ! ($method === 'staff' && ($hideStaff ?? false)))
-                    <flux:radio :value="$method" :label="$methodLabels[$method]" />
+                    <flux:radio :value="$method" :label="$methodLabels[$method]" data-pdv-method="{{ $method }}" />
                 @endif
             @endforeach
         </flux:radio.group>
+        <p class="flex flex-wrap gap-x-3 text-xs text-neutral-500 dark:text-neutral-400 [@media(pointer:coarse)]:hidden">
+            @foreach (['cash' => 'F7', 'pix' => 'F8', 'credit_card' => 'F9'] as $method => $shortcutKey)
+                @if (in_array($method, $availableMethods, true))
+                    <span><x-pdv.kbd>{{ $shortcutKey }}</x-pdv.kbd> {{ $methodLabels[$method] }}</span>
+                @endif
+            @endforeach
+        </p>
 
         @if (in_array($paymentMethod, ['credit_card', 'pix'], true))
             @php

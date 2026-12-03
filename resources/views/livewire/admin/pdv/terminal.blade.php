@@ -57,7 +57,7 @@
          id/número e só fecha por ação explícita do operador (Voltar ou
          confirmar). Erro de validação/regra de negócio mantém o modal aberto. ══ --}}
     @if ($cancelModalOrderId)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4" data-pdv-blocking>
             <div class="bg-white dark:bg-zinc-800 rounded-xl shadow-xl p-6 w-full max-w-md space-y-5">
                 <div class="flex items-start gap-4">
                     <div class="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center shrink-0">
@@ -833,7 +833,7 @@
                                 </div>
                                 <div class="flex items-center gap-2 [@media(max-height:700px)]:gap-1.5">
                                     <flux:button id="pdv-proceed-payment-btn" wire:click="proceedToPayment" variant="primary" size="base" class="flex-1 [@media(max-height:700px)]:!py-1.5">
-                                        Ir para pagamento
+                                        Ir para pagamento <x-pdv.kbd>F2</x-pdv.kbd>
                                     </flux:button>
                                     <flux:button wire:click="clearCart" wire:confirm="Limpar todos os itens do carrinho?" aria-label="Limpar carrinho" variant="ghost" size="sm" class="hidden [@media(max-height:700px)]:inline-flex shrink-0" icon="trash" title="Limpar carrinho" />
                                 </div>
