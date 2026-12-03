@@ -30,7 +30,7 @@ class CardTerminalPaymentResolver
             $payment = $this->lockPayment($dados);
             $order = Order::withoutGlobalScopes()->whereKey($payment->order_id)->lockForUpdate()->firstOrFail();
 
-            $this->assertDocument($order->company_id, $dados);
+            $this->assertDocument($payment, $order->company_id, $dados);
 
             // Já aplicado: nada a fazer (webhook reenviado ou duplicado).
             if ($payment->status === 'paid') {
@@ -169,7 +169,7 @@ class CardTerminalPaymentResolver
             $payment = $this->lockPayment($dados);
             $order = Order::withoutGlobalScopes()->whereKey($payment->order_id)->firstOrFail();
 
-            $this->assertDocument($order->company_id, $dados);
+            $this->assertDocument($payment, $order->company_id, $dados);
 
             // Recusa depois de aprovado (ou repetida) não desfaz nada.
             if ($payment->status !== 'pending') {
@@ -209,18 +209,24 @@ class CardTerminalPaymentResolver
     }
 
     /**
-     * O documento do evento precisa ser o cliente ConnectTEF da própria empresa da cobrança.
+     * O documento do evento precisa ser o do cliente ConnectTEF da maquininha que cobrou. A empresa pode ter
+     * mais de um cliente cadastrado (troca de CPF/CNPJ), então "o primeiro da empresa" recusaria venda aprovada.
      *
      * @param  array<string, mixed>  $dados
      *
      * @throws CardTerminalEventRejected
      */
-    private function assertDocument(int $companyId, array $dados): void
+    private function assertDocument(Payment $payment, int $companyId, array $dados): void
     {
-        $customer = CardTerminalCustomer::withoutGlobalScopes()
+        $customerId = PaymentTerminal::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->whereKey($payment->payment_terminal_id)
+            ->value('card_terminal_customer_id');
+
+        $customer = $customerId ? CardTerminalCustomer::withoutGlobalScopes()
             ->where('company_id', $companyId)
             ->where('provider', 'connecttef')
-            ->first();
+            ->find($customerId) : null;
 
         $document = FiscalRecipient::normalizeDocument((string) ($dados['documentoCliente'] ?? ''));
 

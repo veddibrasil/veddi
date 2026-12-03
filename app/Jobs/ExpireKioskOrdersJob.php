@@ -45,6 +45,12 @@ class ExpireKioskOrdersJob implements ShouldQueue
             ->whereDoesntHave('payments', fn ($payments) => $payments->withoutGlobalScopes()->where('status', 'paid'))
             ->whereDoesntHave('payments', fn ($payments) => $payments->withoutGlobalScopes()
                 ->where('payment_gateway', 'vindi')->where('status', 'pending'))
+            // O que este job nunca cancela sai da consulta: cobranças em revisão se acumulam e, dentro do limite,
+            // impediriam o cancelamento de todos os pedidos mais novos (de todas as empresas).
+            ->whereDoesntHave('payments', fn ($payments) => $payments->withoutGlobalScopes()
+                ->where('payment_gateway', 'connecttef')->where('status', 'pending')
+                ->whereIn('terminal_status', KioskOrderService::OPEN_CHARGE_STATES))
+            ->where(fn ($q) => $q->where('payment_on_delivery', false)->orWhere('created_at', '<=', $counterCutoff))
             ->orderBy('id')
             ->limit(100)
             ->get();
@@ -54,10 +60,7 @@ class ExpireKioskOrdersJob implements ShouldQueue
         foreach ($candidates as $order) {
             $isCounter = (bool) $order->payment_on_delivery;
 
-            if ($isCounter && $order->created_at->gt($counterCutoff)) {
-                continue;
-            }
-
+            // Relido por pedido: a cobrança pode ter sido aberta depois da consulta.
             if ($this->hasOpenCardCharge($order)) {
                 continue;
             }

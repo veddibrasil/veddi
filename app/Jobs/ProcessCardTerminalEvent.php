@@ -77,9 +77,12 @@ class ProcessCardTerminalEvent implements ShouldQueue
             // Regra de negócio: não retenta, deixa o motivo registrado para análise.
             $event->update(['error' => Str::limit($e->getMessage(), 500)]);
 
-            // Sem estorno ou cobrança correspondente ainda: fica sem processed_at para reprocessar depois.
+            // Estorno sem correspondente pode ter chegado antes de a referência ser gravada: fica sem processed_at
+            // e volta para a fila (a reentrega do ConnectTEF seria descartada como duplicada).
             if (! in_array($event->type, ['estorno.aprovado', 'estorno.falhou'], true)) {
                 $event->update(['processed_at' => now()]);
+            } elseif ($this->attempts() < $this->tries) {
+                $this->release($this->backoff[$this->attempts() - 1] ?? 1800);
             }
         }
     }

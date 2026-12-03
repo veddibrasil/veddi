@@ -44,6 +44,21 @@ class ConnectTefRefundGateway implements PaymentRefundGatewayInterface
                 ],
             ]);
         } catch (ConnectTefException $e) {
+            // Conexão ou 5xx: a máquina pode ter recebido. Guarda a referência e espera o webhook ou a conferência
+            // do operador; marcar como falho liberaria um segundo estorno da mesma venda.
+            if ($e->retryable) {
+                Log::channel('payments')->warning('Estorno enviado sem confirmação do ConnectTEF', [
+                    'payment_id' => $payment->id,
+                    'code' => $e->codigo,
+                ]);
+
+                return [
+                    'status' => 'in_progress',
+                    'external_refund_id' => $reference,
+                    'raw' => ['referencia' => $reference, 'reason' => $reason, 'send_unconfirmed' => true],
+                ];
+            }
+
             Log::channel('payments')->warning('Estorno recusado pelo ConnectTEF', [
                 'payment_id' => $payment->id,
                 'code' => $e->codigo,

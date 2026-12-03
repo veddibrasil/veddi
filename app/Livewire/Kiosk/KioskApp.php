@@ -831,6 +831,16 @@ class KioskApp extends Component
         $this->persist();
     }
 
+    /** Cliente foi embora: pagamento que falhou ou QR vencido não fica segurando estoque, cupom e senha. */
+    public function idleReset(OrderService $orders, KioskOrderService $service): void
+    {
+        if (in_array($this->step, ['failed', 'pix_expired'], true)) {
+            $this->releaseOrderForNewPayment($orders, $service);
+        }
+
+        $this->resetSession();
+    }
+
     public function resetSession(): void
     {
         $this->reset(['cart', 'consumption', 'orderId', 'pickupCode', 'lastKey', 'suggestionsShown', 'pix', 'paidVia', 'categoryId', 'sheetProductId', 'selections', 'name', 'cpf', 'error', 'notice', 'added', 'needCpf', 'lastQty', 'suggestionBaseQty', 'coupon', 'couponNotice', 'couponError', 'phone']);

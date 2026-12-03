@@ -198,7 +198,7 @@ const registerKiosk = () => {
                 if (this.maintenance || !IDLE_STEPS.includes(this.$wire.step)) { this.idle = 0; this.warning = false; return; }
                 this.idle += 1;
                 this.warning = this.idle >= idleSeconds - 10;
-                if (this.idle >= idleSeconds) { this.idle = 0; this.warning = false; this.$wire.resetSession(); }
+                if (this.idle >= idleSeconds) { this.idle = 0; this.warning = false; this.$wire.idleReset(); }
             }, 1000);
         },
 
