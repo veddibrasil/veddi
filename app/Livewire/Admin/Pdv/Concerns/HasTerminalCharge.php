@@ -45,6 +45,8 @@ trait HasTerminalCharge
     {
         $this->terminalOrderId = $order->id;
         $this->terminalCartSignature = $this->currentCartSignature();
+        // A tela pode ser fechada ou recarregada depois de uma falha: a sessão lembra o pedido.
+        session()->put($this->terminalOrderSessionKey(), $order->id);
 
         $this->sendIntegratedCharge($order);
     }
@@ -135,15 +137,73 @@ trait HasTerminalCharge
     }
 
     /**
-     * Cancela o pedido que aguardava a maquininha (nenhuma cobrança aberta) e devolve o estoque: a
-     * venda vai ser refeita com o carrinho e a forma de pagamento atuais.
+     * Carrinho descartado (limpar, trocar de filial): o pedido que aguardava a maquininha não pode
+     * ficar sem dono segurando estoque.
+     *
+     * @return bool false quando o carrinho não deve ser descartado (cobrança aberta ou já paga)
+     */
+    private function discardTerminalOrder(): bool
+    {
+        if (! $this->terminalOrderId) {
+            return true;
+        }
+
+        $order = Order::query()->find($this->terminalOrderId);
+
+        if ($order?->status === 'paid') {
+            $this->finishTerminalSale($order);
+
+            return false;
+        }
+
+        if ($order?->status === 'awaiting_payment') {
+            try {
+                $this->abandonTerminalOrder($order, 'Cobrança na maquininha não concluída; venda descartada no PDV');
+            } catch (PdvPaymentException $e) {
+                $this->addError('order', $e->getMessage());
+                $this->step = 'awaiting_terminal';
+
+                return false;
+            }
+        }
+
+        $this->clearTerminalCharge();
+
+        return true;
+    }
+
+    /**
+     * PDV reaberto depois de uma falha de cobrança: o carrinho se perdeu, então o pedido que ficou
+     * aguardando é cancelado. Com cobrança ainda aberta na máquina ele fica para a conciliação.
+     */
+    private function discardOrphanTerminalOrder(): void
+    {
+        $orderId = session()->pull($this->terminalOrderSessionKey());
+        $order = $orderId ? Order::query()->find($orderId) : null;
+
+        if (! $order || $order->status !== 'awaiting_payment' || $this->hasOpenTerminalCharge($order)) {
+            return;
+        }
+
+        try {
+            $this->abandonTerminalOrder($order, 'Cobrança na maquininha não concluída; PDV reaberto sem o carrinho');
+        } catch (PdvPaymentException) {
+            // Uma cobrança abriu nesse meio tempo: o pedido segue para a conciliação.
+        }
+    }
+
+    private function terminalOrderSessionKey(): string
+    {
+        return 'pdv.terminal_order.'.app('current.company')->id;
+    }
+
+    /**
+     * Cancela o pedido que aguardava a maquininha (nenhuma cobrança aberta) e devolve o estoque.
      *
      * @throws PdvPaymentException
      */
-    private function abandonTerminalOrder(Order $order): void
+    private function abandonTerminalOrder(Order $order, string $reason = 'Cobrança na maquininha não concluída; venda refeita no PDV'): void
     {
-        $reason = 'Cobrança na maquininha não concluída; venda refeita no PDV';
-
         DB::transaction(function () use ($order, $reason) {
             $locked = Order::query()->whereKey($order->id)->lockForUpdate()->first();
 
@@ -422,6 +482,7 @@ trait HasTerminalCharge
 
     private function clearTerminalCharge(): void
     {
+        session()->forget($this->terminalOrderSessionKey());
         $this->terminalOrderId = null;
         $this->terminalPaymentId = null;
         $this->terminalCartSignature = null;

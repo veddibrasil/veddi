@@ -449,3 +449,76 @@ test('com a NFC-e automática ligada e a nota desmarcada, a venda integrada não
 
     expect(Order::withoutGlobalScopes()->first()->fiscal_auto_skip)->toBeTrue();
 });
+
+/** Envio recusado pelo ConnectTEF: volta ao checkout com o pedido aguardando. */
+function pdvFailedSend(array $ctx): \Livewire\Features\SupportTesting\Testable
+{
+    return Livewire::test(Terminal::class)
+        ->call('addProduct', $ctx['product']->id)
+        ->call('proceedToPayment')
+        ->set('paymentMethod', 'credit_card')
+        ->call('processOrder')
+        ->assertSet('step', 'payment')
+        ->assertHasErrors(['order']);
+}
+
+function pdvRefusedSendResponse(): array
+{
+    return ['*/v1/payments' => Http::response(['erro' => ['codigo' => 'SMARTPOS_NAO_ENCONTRADO', 'mensagem' => 'x']], 404)];
+}
+
+test('descartar a venda depois de uma falha de envio cancela o pedido aguardando', function (string $action) {
+    Http::fake(pdvRefusedSendResponse());
+    $ctx = pdvIntegratedSetup();
+    $this->actingAs($ctx['admin']);
+
+    pdvFailedSend($ctx)
+        ->call($action)
+        ->assertSet('cart', [])
+        ->assertSet('terminalOrderId', null);
+
+    $order = Order::withoutGlobalScopes()->firstOrFail();
+    expect($order->status)->toBe('cancelled');
+    expect($order->cancellation_reason)->toContain('descartada');
+})->with(['clearCart', 'resetTerminal']);
+
+test('reabrir o PDV depois de uma falha de envio cancela o pedido que ficou sem carrinho', function () {
+    Http::fake(pdvRefusedSendResponse());
+    $ctx = pdvIntegratedSetup();
+    $this->actingAs($ctx['admin']);
+
+    pdvFailedSend($ctx);
+    expect(Order::withoutGlobalScopes()->firstOrFail()->status)->toBe('awaiting_payment');
+
+    Livewire::test(Terminal::class);
+
+    expect(Order::withoutGlobalScopes()->firstOrFail()->status)->toBe('cancelled');
+});
+
+test('reabrir o PDV com cobrança ainda aberta na máquina não cancela o pedido', function () {
+    Http::fake(['*/v1/payments' => Http::response(pdvAcceptedResponse(), 202)]);
+    $ctx = pdvIntegratedSetup();
+    $this->actingAs($ctx['admin']);
+
+    [, $payment] = pdvStartIntegratedSale($ctx);
+
+    Livewire::test(Terminal::class);
+
+    expect(Order::withoutGlobalScopes()->firstOrFail()->status)->toBe('awaiting_payment');
+    expect($payment->refresh()->status)->toBe('pending');
+});
+
+test('limpar o carrinho com cobrança aberta mantém o pedido e volta para a espera', function () {
+    Http::fake(['*/v1/payments' => Http::response(pdvAcceptedResponse(), 202)]);
+    $ctx = pdvIntegratedSetup();
+    $this->actingAs($ctx['admin']);
+
+    [$component] = pdvStartIntegratedSale($ctx);
+
+    $component->call('clearCart')
+        ->assertHasErrors(['order'])
+        ->assertSet('step', 'awaiting_terminal');
+
+    expect($component->get('cart'))->not->toBe([]);
+    expect(Order::withoutGlobalScopes()->firstOrFail()->status)->toBe('awaiting_payment');
+});

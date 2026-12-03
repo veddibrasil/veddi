@@ -248,6 +248,7 @@ class Terminal extends Component
         $this->syncFiscalAutoIssueDefault();
 
         $this->syncCashSession();
+        $this->discardOrphanTerminalOrder();
     }
 
     // ── Filial ───────────────────────────────────────────────────────────────
@@ -256,6 +257,7 @@ class Terminal extends Component
     {
         $this->assertSelectedBranchBelongsToCurrentCompany();
         $this->syncAvailablePaymentMethod();
+        $this->discardTerminalOrder();
 
         $this->cart = [];
         $this->activeCategoryId = null;
@@ -275,6 +277,10 @@ class Terminal extends Component
 
     public function resetTerminal(): void
     {
+        if (! $this->discardTerminalOrder()) {
+            return;
+        }
+
         $this->resetCartForNextOrder();
         $this->dismissOrderSuccess();
     }
