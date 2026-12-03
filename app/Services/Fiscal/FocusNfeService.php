@@ -473,11 +473,8 @@ class FocusNfeService implements FiscalNoteProviderInterface
             $fields['bandeira_operadora'] = $this->focusBrandCode((string) $card['brand']);
         }
 
-        if (filled($card['acquirer'] ?? null)) {
-            $fields['nome_credenciadora'] = (string) $card['acquirer'];
-        }
-
-        // CNPJ da credenciadora (campo citado pela Focus, não listado no schema): sem ele a Focus escolhe o seu.
+        // Só o CNPJ: `nome_credenciadora` é opcional e a Focus recusa a nota inteira quando o nome não está na lista
+        // dela (visto com "Mercado Pago Instituição de Pagamento Ltda.": "Nome de credenciadora não conhecida").
         if (filled($card['acquirer_cnpj'] ?? null)) {
             $fields['cnpj_credenciadora'] = preg_replace('/\D/', '', (string) $card['acquirer_cnpj']);
         }

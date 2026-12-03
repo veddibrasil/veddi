@@ -262,8 +262,10 @@ class EscPosPrinterService implements PrinterServiceInterface
             $printer->text('NFC-e no '.$raw['numero'].' Serie '.($raw['serie'] ?? '')."\n");
         }
 
-        if (! empty($raw['protocolo_autorizacao'])) {
-            $printer->text("Protocolo de autorizacao:\n{$raw['protocolo_autorizacao']}\n");
+        $protocol = $note->protocol ?? ($raw['protocolo'] ?? ($raw['protocolo_autorizacao'] ?? null));
+
+        if (filled($protocol)) {
+            $printer->text("Protocolo de autorizacao:\n{$protocol}\n");
         }
 
         if (! empty($raw['data_autorizacao'])) {

@@ -101,7 +101,7 @@ test('cartão manual na NFC-e sai como não integrado (tipo_integracao 2)', func
     expect($forma)->not->toHaveKeys(['numero_autorizacao', 'bandeira_operadora', 'nome_credenciadora']);
 });
 
-test('cartão cobrado na maquininha integrada leva autorização, bandeira e credenciadora', function () {
+test('cartão cobrado na maquininha integrada leva autorização, bandeira e CNPJ da credenciadora (sem o nome)', function () {
     Http::fake(['*/v2/nfce*' => Http::response(['status' => 'processando_autorizacao'], 202)]);
 
     $service = new FocusNfeService('tok', 'https://homologacao.focusnfe.com.br');
@@ -114,7 +114,7 @@ test('cartão cobrado na maquininha integrada leva autorização, bandeira e cre
     expect($forma['tipo_integracao'])->toBe('1');
     expect($forma['numero_autorizacao'])->toBe('AUT998');
     expect($forma['bandeira_operadora'])->toBe('02');
-    expect($forma['nome_credenciadora'])->toBe('Rede');
+    expect($forma)->not->toHaveKey('nome_credenciadora'); // a Focus recusa nome fora da lista dela
     expect($forma['cnpj_credenciadora'])->toBe('01425787000104');
 });
 
