@@ -12,6 +12,8 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentRefund;
 use App\Services\Finance\BalanceService;
+use App\Services\Order\OrderService;
+use App\Services\Order\StockService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -141,8 +143,21 @@ class RefundService implements RefundServiceInterface
                 'processed_at' => now(),
             ]);
 
+            $previousStatus = $refund->order->status;
+            $closedBefore = $refund->order->isClosed();
+
             $refund->payment->update(['status' => 'refunded']);
             $refund->order->update(['status' => 'refunded']);
+
+            // Maquininha: o pedido não é cancelado antes da confirmação, então o estoque volta aqui
+            // (restoreForOrder não devolve duas vezes se o pedido já tinha sido cancelado).
+            if ($refund->gateway === 'connecttef' && ! $closedBefore) {
+                app(StockService::class)->restoreForOrder($refund->order);
+                app(OrderService::class)->recordStatusHistory($refund->order, $refund->requested_by_type === 'admin' ? $refund->requested_by_id : null, $previousStatus, 'refunded', 'Estorno confirmado pela maquininha.', [
+                    'source' => 'terminal_refund',
+                    'refund_id' => $refund->id,
+                ]);
+            }
 
             app(WalletServiceInterface::class)->debitForRefund($refund->order, $refund->payment);
 

@@ -896,7 +896,14 @@
                         </button>
                     </div>
                 @endif
-                @if ($order->payments->where('status', 'paid')->isNotEmpty() && ! $order->isMarketplaceOrder())
+                @php
+                    $terminalRefundPending = $order->refunds()->where('gateway', 'connecttef')->whereIn('status', ['requested', 'in_progress'])->exists();
+                @endphp
+                @if ($terminalRefundPending)
+                    <p class="mt-3 text-sm text-blue-700 dark:text-blue-400" role="status" wire:poll.5s>
+                        Estorno aguardando a maquininha. Conclua na máquina; o pedido só muda quando ela confirmar.
+                    </p>
+                @elseif ($order->payments->where('status', 'paid')->isNotEmpty() && ! $order->isMarketplaceOrder())
                     <button wire:click="openManualRefundModal"
                             class="mt-3 w-full text-sm bg-red-100 text-red-700 hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400 dark:hover:bg-red-900/50 px-4 py-2 rounded-lg transition-colors">
                         Iniciar Reembolso
@@ -948,6 +955,9 @@
                                     @endif
                                     @if ($refund->failure_message)
                                         <span class="text-red-600 dark:text-red-400 col-span-2">{{ $refund->failure_message }}</span>
+                                    @endif
+                                    @if ($refund->status === 'failed' && $refund->gateway === 'connecttef')
+                                        <span class="col-span-2">Confira no aplicativo da credenciadora se o valor foi devolvido antes de tentar de novo.</span>
                                     @endif
                                 </div>
                             </div>

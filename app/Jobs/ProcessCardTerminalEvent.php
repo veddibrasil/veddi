@@ -112,12 +112,13 @@ class ProcessCardTerminalEvent implements ShouldQueue
         }
 
         if (filled($dados['documentoCliente'] ?? null)) {
-            $customer = CardTerminalCustomer::withoutGlobalScopes()
+            $known = CardTerminalCustomer::withoutGlobalScopes()
                 ->where('company_id', $order->company_id)
                 ->where('provider', 'connecttef')
-                ->first();
+                ->where('document', FiscalRecipient::normalizeDocument((string) $dados['documentoCliente']))
+                ->exists();
 
-            if (! $customer || $customer->document !== FiscalRecipient::normalizeDocument((string) $dados['documentoCliente'])) {
+            if (! $known) {
                 Log::channel('payments')->warning('Evento de impressão com documento de outra empresa', ['company_id' => $order->company_id]);
 
                 return;

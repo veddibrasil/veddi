@@ -1571,11 +1571,23 @@ class Show extends Component
             return;
         }
 
+        // Estorno em andamento: não registrar outro por cima nem fechar o pedido antes do resultado.
+        if ($this->order->refunds()->whereIn('status', ['requested', 'in_progress'])->where('gateway', 'connecttef')->exists()) {
+            session()->flash('error', 'Já há um estorno aguardando a maquininha neste pedido.');
+            $this->showManualRefundModal = false;
+
+            return;
+        }
+
         $reason = $this->manualRefundType === 'offline'
             ? 'store_issue'
             : 'customer_request';
 
-        if ($this->order->status !== 'cancelled') {
+        // Maquininha: quem confirma o estorno é ela, e pode falhar. O pedido só muda em
+        // RefundService::markSucceeded; até lá segue pago, sem devolver estoque.
+        $awaitsTerminal = $this->manualRefundType === 'gateway' && $payments->contains('payment_gateway', 'connecttef');
+
+        if (! $awaitsTerminal && $this->order->status !== 'cancelled') {
             $previousStatus = $this->order->status;
             $cancellationReason = $this->manualRefundType === 'offline'
                 ? $this->manualRefundJustification
@@ -1628,10 +1640,11 @@ class Show extends Component
         }
 
         $this->showManualRefundModal = false;
-        session()->flash('status', $this->manualRefundType === 'offline'
-            ? 'Reembolso offline registrado com sucesso.'
-            : 'Reembolso via gateway iniciado. Acompanhe o status abaixo.'
-        );
+        session()->flash('status', match (true) {
+            $this->manualRefundType === 'offline' => 'Reembolso offline registrado com sucesso.',
+            $awaitsTerminal => 'Estorno enviado à maquininha. O pedido só muda quando ela confirmar.',
+            default => 'Reembolso via gateway iniciado. Acompanhe o status abaixo.',
+        });
     }
 
     // ── Fiscal note ──────────────────────────────────────────────────────────

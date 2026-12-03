@@ -184,3 +184,75 @@ test('cobrança presa em "sending" (processo morto entre gravar e enviar) vira r
         ->and($sentOld->terminal_message)->toBeNull()
         ->and($alreadyPaid->refresh()->terminal_status)->toBe('sending');
 });
+
+/** Estorno pela tela do pedido, como o admin faz. */
+function refundFromOrderScreen(array $sale): \Livewire\Features\SupportTesting\Testable
+{
+    $admin = \App\Models\User::factory()->create();
+    $admin->companies()->attach($sale['company']->id, ['role' => 'company_admin']);
+    app()->instance('current.company', $sale['company']);
+
+    return \Livewire\Livewire::actingAs($admin)
+        ->test(\App\Livewire\Admin\Orders\Show::class, ['order' => $sale['order']])
+        ->set('manualRefundType', 'gateway')
+        ->call('manualRefund');
+}
+
+function refundResultEvent(PaymentRefund $refund, string $tipo, string $id, string $document = REFUND_DOC): void
+{
+    $event = CardTerminalEvent::create(['provider' => 'connecttef', 'event_id' => $id, 'type' => $tipo, 'payload' => ['id' => $id, 'tipo' => $tipo, 'dados' => [
+        'referencia' => $refund->external_refund_id, 'documentoCliente' => $document,
+        'resultadoSmartPOS' => ['mensagemOperador' => 'Impressão cancelada pelo usuário'],
+    ]], 'received_at' => now()]);
+
+    ProcessCardTerminalEvent::dispatchSync($event->id);
+}
+
+test('reembolso na maquininha só fecha o pedido quando ela confirma', function () {
+    Http::fake(['*/v1/refunds' => Http::response(['referencia' => 'ack'], 202)]);
+    $sale = refundPaidSale();
+
+    $screen = refundFromOrderScreen($sale);
+
+    expect($sale['order']->refresh()->status)->toBe('paid');
+    $screen->assertSee('Estorno aguardando a maquininha')->assertDontSee('Iniciar Reembolso');
+
+    refundResultEvent(PaymentRefund::withoutGlobalScopes()->firstOrFail(), 'estorno.aprovado', 'evt_conf');
+
+    expect($sale['order']->refresh()->status)->toBe('refunded');
+    expect($sale['payment']->refresh()->status)->toBe('refunded');
+    expect($sale['order']->statusHistories()->where('to_status', 'refunded')->exists())->toBeTrue();
+});
+
+test('estorno que falha na maquininha mantém o pedido pago, avisa a empresa e permite tentar de novo', function () {
+    Http::fake(['*/v1/refunds' => Http::response(['referencia' => 'ack'], 202)]);
+    $sale = refundPaidSale();
+    refundFromOrderScreen($sale);
+
+    refundResultEvent(PaymentRefund::withoutGlobalScopes()->firstOrFail(), 'estorno.falhou', 'evt_falha');
+
+    expect($sale['order']->refresh()->status)->toBe('paid');
+    expect($sale['payment']->refresh()->status)->toBe('paid');
+    expect(\App\Models\CompanyNotification::withoutGlobalScopes()->where('type', 'refund_failed')->count())->toBe(1);
+
+    refundFromOrderScreen($sale);
+    expect(PaymentRefund::withoutGlobalScopes()->count())->toBe(2);
+});
+
+test('retorno do estorno confere o documento da maquininha da venda, não o primeiro da empresa', function () {
+    Http::fake(['*/v1/refunds' => Http::response(['referencia' => 'ack'], 202)]);
+    $sale = refundPaidSale();
+    // Outro cliente da mesma empresa, com documento que vem antes na ordenação.
+    CardTerminalCustomer::withoutGlobalScopes()->create([
+        'company_id' => $sale['company']->id, 'provider' => 'connecttef', 'document' => '00000000000191',
+        'request_identifier' => 'outro', 'active' => true,
+    ]);
+    app(RefundServiceInterface::class)->initiateRefund($sale['order'], $sale['payment'], 50.0, 'admin', null);
+    $refund = PaymentRefund::withoutGlobalScopes()->firstOrFail();
+
+    refundResultEvent($refund, 'estorno.aprovado', 'evt_doc_errado', '00000000000191');
+    expect($refund->refresh()->status)->toBe('in_progress');
+
+    refundResultEvent($refund, 'estorno.aprovado', 'evt_doc_certo');
+    expect($refund->refresh()->status)->toBe('succeeded');
+});
