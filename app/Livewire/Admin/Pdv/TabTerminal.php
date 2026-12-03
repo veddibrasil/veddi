@@ -451,6 +451,9 @@ class TabTerminal extends Component
 
     public function render()
     {
+        // Total mudou (desconto, taxa, entrega): as partes automáticas acompanham.
+        $this->balanceAutoSplitParts();
+
         return view('livewire.admin.pdv.tab-terminal')
             ->layout('layouts.app.pdv', ['title' => 'Mesas e comandas']);
     }

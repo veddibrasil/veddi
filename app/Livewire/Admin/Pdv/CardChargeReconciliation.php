@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin\Pdv;
 
 use App\Exceptions\PdvPaymentException;
+use App\Models\Order;
 use App\Models\Payment;
 use App\Services\Payment\Terminal\CardChargeReconciler;
 use Illuminate\Support\Collection;
@@ -18,7 +19,12 @@ class CardChargeReconciliation extends Component
     /** @var array<int, array{nsu: string, authorization: string, card_type: string}> */
     public array $forms = [];
 
+    private const IDLE_SPLIT_MINUTES = 10;
+
     public ?string $flash = null;
+
+    /** @var array<int, string> forma do restante por pedido */
+    public array $remainderMethods = [];
 
     public function mount(): void
     {
@@ -70,6 +76,46 @@ class CardChargeReconciliation extends Component
             ->with(['order:id,order_number,status,total,branch_id', 'terminal:id,name'])
             ->orderBy('paid_at')
             ->get();
+    }
+
+    /** Venda dividida pela metade: parte aprovada na maquininha, resto sem registro e nenhuma cobrança aberta. */
+    #[Computed]
+    public function incompleteSplits(): Collection
+    {
+        return Order::withoutGlobalScopes()
+            ->where('company_id', app('current.company')->id)
+            ->where('order_type', 'pdv')
+            ->where('status', 'awaiting_payment')
+            ->where('payment_method', 'split')
+            ->whereHas('payments', fn ($payment) => $payment->where('payment_gateway', 'connecttef')->where('status', 'paid'))
+            ->whereDoesntHave('payments', fn ($payment) => $payment->where('status', 'pending'))
+            // Entre uma parte e outra o caixa ainda está recebendo: só aparece depois de parada.
+            ->whereDoesntHave('payments', fn ($payment) => $payment->where('updated_at', '>', now()->subMinutes(self::IDLE_SPLIT_MINUTES)))
+            ->withSum(['payments as paid_sum' => fn ($payment) => $payment->where('status', 'paid')], 'amount')
+            ->orderBy('id')
+            ->get();
+    }
+
+    public function receiveRemainder(int $orderId, CardChargeReconciler $reconciler): void
+    {
+        abort_unless($this->canReconcile(), 403);
+
+        $order = $this->incompleteSplits->firstWhere('id', $orderId);
+
+        if (! $order) {
+            return;
+        }
+
+        try {
+            $reconciler->receiveRemainder($order, (int) auth()->id(), $this->remainderMethods[$orderId] ?? '');
+        } catch (PdvPaymentException $e) {
+            $this->addError("split-{$orderId}", $e->getMessage());
+
+            return;
+        }
+
+        unset($this->incompleteSplits, $this->remainderMethods[$orderId]);
+        $this->flash = 'Restante registrado e pedido liberado.';
     }
 
     public function releaseHeld(int $paymentId, CardChargeReconciler $reconciler): void

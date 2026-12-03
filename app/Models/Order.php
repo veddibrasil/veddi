@@ -373,6 +373,29 @@ class Order extends Model
         return ! $hasPayment;
     }
 
+    /** Soma dos pagamentos confirmados. */
+    public function paidAmount(): float
+    {
+        return round((float) $this->payments()->where('status', 'paid')->sum('amount'), 2);
+    }
+
+    /** Falta zero: só então uma aprovação na maquininha pode fechar o pedido (venda dividida paga aos poucos). */
+    public function isCoveredByPayments(): bool
+    {
+        return $this->paidAmount() >= round((float) $this->total, 2) - 0.009;
+    }
+
+    /**
+     * Venda dividida com parte já recebida e o resto não: só o PDV ou a conciliação a concluem. Mudar o status
+     * ou cancelar por fora liberaria sem receber o saldo, ou deixaria o cartão cobrado sem estorno.
+     */
+    public function hasPartialSplitPayment(): bool
+    {
+        return $this->status === 'awaiting_payment'
+            && $this->payment_method === 'split'
+            && $this->payments()->where('status', 'paid')->exists();
+    }
+
     /**
      * A maquininha aprovou valor diferente do cobrado: o pedido não anda (cozinha, impressão, status) até o
      * gerente liberar ou cancelar em Conciliar maquininha.

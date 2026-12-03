@@ -54,6 +54,46 @@
         </div>
     @endif
 
+    @if ($this->incompleteSplits->isNotEmpty())
+        <div class="rounded-xl border border-amber-300 bg-amber-50 p-5 space-y-3 dark:border-amber-900/50 dark:bg-amber-950/30">
+            <div>
+                <h2 class="font-semibold text-amber-900 dark:text-amber-300">Pagamento dividido incompleto</h2>
+                <p class="mt-1 text-sm text-amber-800 dark:text-amber-300/90">
+                    Uma parte foi aprovada na maquininha e o restante não foi registrado. Se o cliente já pagou o resto,
+                    informe como. Para desistir, estorne a parte aprovada pela página do pedido.
+                </p>
+            </div>
+            <ul class="divide-y divide-amber-200 dark:divide-amber-900/50">
+                @foreach ($this->incompleteSplits as $partial)
+                    <li class="flex flex-wrap items-center justify-between gap-3 py-3" wire:key="split-{{ $partial->id }}">
+                        <div class="min-w-0">
+                            <a href="{{ route('admin.orders.show', $partial->id) }}" wire:navigate
+                               class="font-mono text-sm font-semibold text-amber-900 hover:underline dark:text-amber-300">{{ $partial->order_number }}</a>
+                            <p class="text-sm text-amber-900 dark:text-amber-200">
+                                Total R$ {{ number_format((float) $partial->total, 2, ',', '.') }}
+                                · recebido R$ {{ number_format((float) $partial->paid_sum, 2, ',', '.') }}
+                                · <strong>falta R$ {{ number_format((float) $partial->total - (float) $partial->paid_sum, 2, ',', '.') }}</strong>
+                            </p>
+                            @error("split-{$partial->id}")
+                                <p class="text-sm text-red-600 dark:text-red-400" role="alert">{{ $message }}</p>
+                            @enderror
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <flux:select wire:model="remainderMethods.{{ $partial->id }}" size="sm" class="w-44" aria-label="Como o restante foi recebido">
+                                <flux:select.option value="">Como recebeu?</flux:select.option>
+                                <flux:select.option value="cash">Dinheiro</flux:select.option>
+                                <flux:select.option value="pix">PIX</flux:select.option>
+                                <flux:select.option value="credit_card">Cartão (manual)</flux:select.option>
+                            </flux:select>
+                            <flux:button size="sm" variant="primary" wire:click="receiveRemainder({{ $partial->id }})"
+                                         wire:confirm="Confirma que o restante JÁ foi recebido do cliente?">Registrar restante</flux:button>
+                        </div>
+                    </li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
     @if ($this->approvedAfterCancel->isNotEmpty())
         <div class="rounded-xl border border-red-200 bg-red-50 p-5 space-y-3 dark:border-red-900/50 dark:bg-red-950/30">
             <div>
@@ -85,7 +125,7 @@
         </div>
     @endif
 
-    @if ($this->charges->isEmpty() && $this->amountMismatches->isEmpty())
+    @if ($this->charges->isEmpty() && $this->amountMismatches->isEmpty() && $this->incompleteSplits->isEmpty())
         <div class="rounded-xl border bg-white p-6 text-sm text-neutral-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-neutral-400">
             Nenhuma cobrança aguardando conciliação.
         </div>

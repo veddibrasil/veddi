@@ -2,64 +2,13 @@
 
 use App\Jobs\ProcessCardTerminalEvent;
 use App\Livewire\Admin\Pdv\Terminal;
-use App\Models\CardTerminalCustomer;
-use App\Models\CardTerminalEvent;
 use App\Models\Order;
 use App\Models\Payment;
-use App\Models\PaymentTerminal;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
-
-const PDV_CT_DOC = '12345678000199';
-
-/** PDV com uma maquininha ativa no ConnectTEF. */
-function pdvIntegratedSetup(array $companyAttributes = []): array
-{
-    $ctx = pdvContext();
-    $company = $ctx['company'];
-    $company->update(array_merge([
-        'owner_cpf_cnpj' => PDV_CT_DOC,
-    ], $companyAttributes));
-
-    $customer = CardTerminalCustomer::withoutGlobalScopes()->create([
-        'company_id' => $company->id,
-        'provider' => 'connecttef',
-        'document' => PDV_CT_DOC,
-        'request_identifier' => "veddi-company-{$company->id}",
-        'active' => true,
-    ]);
-
-    $terminal = PaymentTerminal::withoutGlobalScopes()->create([
-        'company_id' => $company->id,
-        'card_terminal_customer_id' => $customer->id,
-        'name' => 'Balcão',
-        'mode' => 'connecttef',
-        'status' => 'active',
-        'external_terminal_id' => 'SP-1',
-        'identification_reference' => (string) \Illuminate\Support\Str::uuid(),
-    ]);
-
-    return $ctx + ['terminal' => $terminal];
-}
-
-function pdvAcceptedResponse(): array
-{
-    return ['referencia' => 'ack', 'status' => 'processando', 'mensagem' => 'ok', 'targets' => [['smartposId' => 'SP-1', 'status' => 'enviado']]];
-}
-
-function pdvWebhookEvent(string $tipo, array $dados, string $id): CardTerminalEvent
-{
-    return CardTerminalEvent::create([
-        'provider' => 'connecttef',
-        'event_id' => $id,
-        'type' => $tipo,
-        'payload' => ['id' => $id, 'tipo' => $tipo, 'dados' => $dados],
-        'received_at' => now(),
-    ]);
-}
 
 test('venda no cartão com maquininha integrada aguarda o resultado e não fecha antes da aprovação', function () {
     Http::fake(['*/v1/payments' => Http::response(pdvAcceptedResponse(), 202)]);

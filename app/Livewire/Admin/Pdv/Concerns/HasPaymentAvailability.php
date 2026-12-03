@@ -41,7 +41,7 @@ trait HasPaymentAvailability
             $this->paymentMethod = $methods[0] ?? '';
             $this->cashReceivedInput = '';
         }
-        if (! $this->getCanSplitPaymentProperty()) {
+        if (! $this->getCanSplitPaymentProperty() && ! $this->hasApprovedSplitParts()) {
             $this->isSplitPayment = false;
             $this->splitPayments = [];
         }

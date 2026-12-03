@@ -30,6 +30,13 @@ trait HasPaymentFlow
     {
         abort_unless(! $this->isWaiter, 403);
 
+        // Voltou ao catálogo com parte já aprovada: reabre o checkout sem zerar as partes.
+        if ($this->blockedByPartialSplit()) {
+            $this->step = 'payment';
+
+            return;
+        }
+
         if (empty($this->cart) || ! $this->selectedBranchId) {
             return;
         }
@@ -44,6 +51,10 @@ trait HasPaymentFlow
 
     public function backToCatalog(): void
     {
+        if ($this->blockedByPartialSplit()) {
+            return;
+        }
+
         $this->step = 'catalog';
         $this->resetPaymentState();
         $this->resetDeliveryState();
@@ -211,7 +222,7 @@ trait HasPaymentFlow
                 $order->fiscal_document_preference = $staff ? null : $this->checkoutFiscalPreference();
                 $order->fill($this->checkoutFiscalAutoAttributes($status));
 
-                if ($this->isIntegratedCardCharge()) {
+                if ($this->usesCardTerminal()) {
                     $order->fill($this->integratedChargeFiscalAttributes());
                 }
 
@@ -264,7 +275,7 @@ trait HasPaymentFlow
 
         // Maquininha integrada: o pedido fica aguardando o resultado da máquina (webhook). Cozinha e
         // cupom saem só depois da aprovação, e o carrinho segue na tela até lá.
-        if ($this->isIntegratedCardCharge()) {
+        if ($this->usesCardTerminal()) {
             $this->beginIntegratedCharge($order);
 
             return;
@@ -299,11 +310,17 @@ trait HasPaymentFlow
         $this->resetCartForNextOrder();
     }
 
+    /** Alguma cobrança desta venda vai para a maquininha (forma única ou parte do split). */
+    private function usesCardTerminal(): bool
+    {
+        return $this->isIntegratedCardCharge() || $this->isIntegratedSplit();
+    }
+
     /** Pagamento recebido agora no balcão (não "receber na entrega/retirada"). */
     private function checkoutSettlesNow(): bool
     {
         return ($this->isSplitPayment || in_array($this->paymentMethod, ['cash', 'credit_card', 'pix', BranchPaymentMethods::STAFF]))
-            && ! $this->isIntegratedCardCharge()
+            && ! $this->usesCardTerminal()
             && ! ($this->deliveryType === 'entrega' && $this->deliveryPaymentStatus === 'on_delivery')
             && ! ($this->deliveryType === 'retirar' && $this->pickupPaymentStatus === 'on_pickup');
     }

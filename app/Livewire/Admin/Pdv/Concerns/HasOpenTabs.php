@@ -2,7 +2,6 @@
 
 namespace App\Livewire\Admin\Pdv\Concerns;
 
-use App\DTOs\CardPaymentDetails;
 use App\Enums\OrderChannel;
 use App\Events\NewOrderPlaced;
 use App\Events\OrderStatusUpdated;
@@ -398,13 +397,7 @@ trait HasOpenTabs
             $amount = number_format((float) $order->subtotal + ($index === 0 ? $tableFees : 0.0), 2, '.', '');
             $method = $index === 0 && in_array('cash', $methods, true) ? 'cash' : $nonCash;
 
-            return [
-                'method' => $method,
-                'amount' => $amount,
-                'cash_received' => $method === 'cash' ? $amount : '',
-                'paid' => false,
-                'card' => CardPaymentDetails::defaultInput(),
-            ];
+            return $this->newSplitPart($method, $amount, $method === 'cash' ? $amount : '');
         })->all();
     }
 

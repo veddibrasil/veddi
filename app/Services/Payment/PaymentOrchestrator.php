@@ -822,13 +822,14 @@ class PaymentOrchestrator
      * defesa em profundidade, não a validação principal.
      *
      * @param  array<int, array{method: string, amount: float, cash_received?: float, card?: array<string, mixed>|null}>  $parts
+     * @param  float|null  $expected  saldo a registrar quando parte do pedido já foi paga (maquininha); null = total
      * @return array<int, array>
      */
-    public function processSplit(Order $order, array $parts): array
+    public function processSplit(Order $order, array $parts, ?float $expected = null): array
     {
         $sum = round(array_sum(array_column($parts, 'amount')), 2);
 
-        if (abs($sum - (float) $order->total) > 0.01) {
+        if (abs($sum - ($expected ?? (float) $order->total)) > 0.01) {
             throw new \RuntimeException('Soma das partes do pagamento não bate com o total do pedido.');
         }
 

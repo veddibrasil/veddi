@@ -48,6 +48,10 @@ class OrderCancellationPolicy
             throw new RuntimeException("Pedido já está em status terminal ({$order->status}) e não pode ser cancelado.");
         }
 
+        if ($order->hasPartialSplitPayment()) {
+            throw new RuntimeException('Este pedido tem parte já paga. Estorne o pagamento aprovado na página do pedido, ou conclua o recebimento no PDV.');
+        }
+
         // A tela já desvia pro fluxo do marketplace: cancelar só aqui deixaria o pedido ativo lá.
         if ($order->isMarketplaceOrder()) {
             throw new RuntimeException('Este pedido é cancelado pelas ações do marketplace.');

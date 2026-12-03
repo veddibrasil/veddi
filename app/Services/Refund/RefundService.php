@@ -147,6 +147,15 @@ class RefundService implements RefundServiceInterface
             $closedBefore = $refund->order->isClosed();
 
             $refund->payment->update(['status' => 'refunded']);
+
+            // Pagamento dividido em dois cartões na máquina: enquanto um seguir cobrado, o pedido não fecha como
+            // estornado nem devolve estoque (o outro estorno pode falhar).
+            if ($refund->gateway === 'connecttef' && $refund->order->payments()->where('payment_gateway', 'connecttef')->where('status', 'paid')->exists()) {
+                $this->settleRefundedPayment($refund);
+
+                return;
+            }
+
             $refund->order->update(['status' => 'refunded']);
 
             // Maquininha: o pedido não é cancelado antes da confirmação, então o estoque volta aqui
@@ -163,16 +172,7 @@ class RefundService implements RefundServiceInterface
                 ]);
             }
 
-            app(WalletServiceInterface::class)->debitForRefund($refund->order, $refund->payment);
-
-            // O saldo (BalanceService) sai de company_transactions: sem isto o pedido
-            // estornado continuava contando em "A receber"/disponível.
-            CompanyTransaction::withoutGlobalScopes()
-                ->where('payment_id', $refund->payment_id)
-                ->whereIn('status', ['pending', 'confirmed', 'released'])
-                ->update(['status' => 'refunded', 'updated_at' => now()]);
-
-            app(BalanceService::class)->broadcastUpdate($refund->company_id ?? $refund->order->company_id);
+            $this->settleRefundedPayment($refund);
 
             OrderStatusUpdated::dispatch($refund->order->fresh());
 
@@ -182,6 +182,21 @@ class RefundService implements RefundServiceInterface
                 'amount' => $refund->amount,
             ]);
         });
+    }
+
+    /** Efeito financeiro do estorno de um pagamento: carteira e saldo. */
+    private function settleRefundedPayment(PaymentRefund $refund): void
+    {
+        app(WalletServiceInterface::class)->debitForRefund($refund->order, $refund->payment);
+
+        // O saldo (BalanceService) sai de company_transactions: sem isto o pedido
+        // estornado continuava contando em "A receber"/disponível.
+        CompanyTransaction::withoutGlobalScopes()
+            ->where('payment_id', $refund->payment_id)
+            ->whereIn('status', ['pending', 'confirmed', 'released'])
+            ->update(['status' => 'refunded', 'updated_at' => now()]);
+
+        app(BalanceService::class)->broadcastUpdate($refund->company_id ?? $refund->order->company_id);
     }
 
     public function markFailed(PaymentRefund $refund, string $code, string $message): void

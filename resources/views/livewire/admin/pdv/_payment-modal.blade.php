@@ -204,7 +204,8 @@
                     </div>
                 @endif
 
-                <div class="grid gap-4 md:grid-cols-[1fr_2fr]">
+                {{-- Dividindo o pagamento, as fichas usam a largura toda. --}}
+                <div @class(['grid grid-cols-1 gap-4', 'md:grid-cols-[1fr_2fr]' => ! $isSplitPayment])>
                     @if ($deliveryType === 'entrega')
                         <div class="space-y-1.5">
                             <flux:label class="text-xs font-semibold">Pagamento na entrega</flux:label>
@@ -259,7 +260,7 @@
                      ou lista de itens longos. --}}
                 {{-- min-h abaixo de xl: com a coluna empilhada sob o formulário, a lista (flex-1, base 0)
                      não contribuía com altura nenhuma e o resumo sobrava com ~30px em tablet 1024x768. --}}
-                <div class="flex-1 min-h-[7.5rem] overflow-y-auto p-4 space-y-4 xl:min-h-0">
+                <div @class(['flex-1 min-h-[7.5rem] overflow-y-auto p-4 space-y-4 xl:min-h-0', 'max-xl:hidden' => $isSplitPayment])>
                     <div>
                         <p class="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Resumo do pedido</p>
                         <div class="mt-3 rounded-xl border border-neutral-200 bg-white divide-y divide-neutral-100 dark:border-zinc-800 dark:bg-zinc-900 dark:divide-zinc-800">
@@ -318,7 +319,7 @@
                 </div>
 
                 <div class="shrink-0 space-y-3 border-t border-neutral-100 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-[#0f1926]/70">
-                    <div class="rounded-xl border border-neutral-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
+                    <div @class(['rounded-xl border border-neutral-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900', 'max-xl:hidden' => $isSplitPayment])>
                         <div class="flex items-end justify-between gap-3">
                             <span class="text-sm font-semibold text-neutral-500 dark:text-neutral-400">Total</span>
                             <span class="text-2xl font-black text-neutral-900 dark:text-neutral-100">
@@ -334,6 +335,8 @@
                             <p class="px-3 py-2 border border-dashed rounded-xl text-xs text-neutral-500 dark:border-zinc-700 dark:text-neutral-400">
                                 @if (! $isSplitPayment && $paymentMethod === 'staff')
                                     Consumo de funcionário não é venda: não emite nota fiscal.
+                                @elseif ($fiscalAutoIssueOn && ($issueFiscalNote || ! ($this->isIntegratedCardCharge() || $this->isIntegratedSplit())))
+                                    Nota fiscal: sai sozinha quando o pagamento for confirmado.
                                 @else
                                     Nota fiscal: emita pelo Controle de notas depois do pagamento.
                                 @endif
@@ -345,17 +348,7 @@
                         <flux:button wire:click="backToCatalog" variant="ghost" size="base">
                             Voltar
                         </flux:button>
-                        <flux:button
-                            id="pdv-confirm-order-btn"
-                            x-on:click="$wire.processOrder(document.getElementById('pdv-cash-received-input')?.value ?? null)"
-                            variant="primary"
-                            size="base"
-                            wire:loading.attr="disabled"
-                            :disabled="$isSplitPayment && abs($this->splitPaymentsRemaining) > 0.01"
-                        >
-                            <span wire:loading.remove>Confirmar</span>
-                            <span wire:loading>Processando...</span>
-                        </flux:button>
+                        @include('livewire.admin.pdv._checkout-action', ['action' => 'processOrder'])
                     </div>
                 </div>
             </div>

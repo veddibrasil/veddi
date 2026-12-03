@@ -11,8 +11,10 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentRefund;
 use App\Models\PdvAuditLog;
+use App\Models\PdvCashSession;
 use App\Services\Order\OrderService;
 use App\Services\Order\StockService;
+use App\Services\Payment\PaymentOrchestrator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -61,7 +63,7 @@ class CardChargeReconciler
                 ->where('status', 'pending')
                 ->exists();
 
-            $paidNow = $order->status === 'awaiting_payment' && ! $stillPending;
+            $paidNow = $order->status === 'awaiting_payment' && ! $stillPending && $order->isCoveredByPayments();
 
             if ($paidNow) {
                 $order->update(['status' => 'paid']);
@@ -160,6 +162,55 @@ class CardChargeReconciler
         }
 
         return [$locked, $order];
+    }
+
+    /**
+     * Pagamento dividido que ficou pela metade (PDV fechado, caixa saiu): parte aprovada na maquininha e o
+     * resto sem registro. O gerente informa como o restante foi recebido e o pedido segue.
+     *
+     * @throws PdvPaymentException
+     */
+    public function receiveRemainder(Order $order, int $userId, string $method): void
+    {
+        if (! in_array($method, ['cash', 'pix', 'credit_card'], true)) {
+            throw new PdvPaymentException('Informe como o restante foi recebido.');
+        }
+
+        $order = DB::transaction(function () use ($order, $userId, $method) {
+            $locked = Order::withoutGlobalScopes()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            $pending = Payment::query()->where('order_id', $locked->id)->where('status', 'pending')->exists();
+            $remaining = round((float) $locked->total - $locked->paidAmount(), 2);
+
+            if ($locked->status !== 'awaiting_payment' || $pending || $remaining <= 0) {
+                throw new PdvPaymentException('Este pedido não tem mais saldo a receber por aqui.');
+            }
+
+            // O restante entra no caixa de quem registra, não no que abriu a venda (pode já ter fechado).
+            $sessionId = PdvCashSession::withoutGlobalScopes()
+                ->where('company_id', $locked->company_id)
+                ->where('branch_id', $locked->branch_id)
+                ->where('user_id', $userId)
+                ->whereNull('closed_at')
+                ->latest()
+                ->value('id');
+
+            if ($method === 'cash' && ! $sessionId) {
+                throw new PdvPaymentException('Abra o seu caixa no PDV para registrar o restante em dinheiro.');
+            }
+
+            app(PaymentOrchestrator::class)->processSplit($locked, [['method' => $method, 'amount' => $remaining]], $remaining);
+            $locked->update([
+                'status' => 'paid',
+                'pdv_cash_session_id' => $sessionId ?? $locked->pdv_cash_session_id,
+                ...($method === 'cash' ? ['cash_received' => $remaining, 'cash_change' => 0] : []),
+            ]);
+
+            $this->audit($locked, $userId, 'card_split_remainder_received', ['method' => $method, 'amount' => $remaining]);
+
+            return $locked;
+        });
+
+        $this->sendToProduction($order);
     }
 
     private function sendToProduction(Order $order): void

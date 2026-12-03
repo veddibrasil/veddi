@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin\Pdv\Concerns;
 
 use App\DTOs\CardPaymentDetails;
+use App\Models\Kiosk;
 use App\Models\Payment;
 use App\Models\PaymentTerminal;
 use Livewire\Attributes\Computed;
@@ -31,6 +32,10 @@ trait HasCardDetails
 
     #[Locked]
     public ?int $terminalPaymentId = null;
+
+    /** Split: cobrança da maquininha de cada parte (key da parte => id do Payment). */
+    #[Locked]
+    public array $splitCharged = [];
 
     /**
      * Última cobrança do pedido pendente, quando falhou (recusa, falha de envio ou cancelamento):
@@ -66,6 +71,12 @@ trait HasCardDetails
             ->licensed()
             ->where('status', PaymentTerminal::STATUS_ACTIVE)
             ->whereNotNull('external_terminal_id')
+            // Maquininha dedicada a um totem fica fora do PDV.
+            ->whereNotIn('id', Kiosk::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->whereNull('deleted_at')
+                ->whereNotNull('payment_terminal_id')
+                ->select('payment_terminal_id'))
             ->where(fn ($query) => $query->whereNull('branch_id')->orWhere('branch_id', $this->selectedBranchId))
             ->orderBy('name')
             ->get();
@@ -101,6 +112,80 @@ trait HasCardDetails
             && $this->selectedIntegratedTerminal() !== null;
     }
 
+    /** Esta venda pode cobrar parte do split na maquininha (venda direta, paga agora). */
+    public function splitChargeAvailable(): bool
+    {
+        return $this->supportsIntegratedCharge()
+            && $this->isSplitPayment
+            && ! $this->isScheduled
+            && ! ($this->deliveryType === 'entrega' && $this->deliveryPaymentStatus === 'on_delivery')
+            && ! ($this->deliveryType === 'retirar' && $this->pickupPaymentStatus === 'on_pickup')
+            && $this->selectedIntegratedTerminal() !== null;
+    }
+
+    /** @param  array<string, mixed>  $part */
+    public function splitPartIsIntegrated(array $part): bool
+    {
+        // Parte já enviada à máquina continua integrada mesmo que a tela mude.
+        $charge = $this->splitPartCharge($part);
+
+        if ($charge && $charge->status !== 'failed') {
+            return true;
+        }
+
+        return $this->splitChargeAvailable()
+            && ($part['method'] ?? null) === 'credit_card'
+            && ($part['channel'] ?? 'integrated') === 'integrated';
+    }
+
+    /** Há pelo menos uma parte do split a cobrar (ou já cobrada) na maquininha. */
+    public function isIntegratedSplit(): bool
+    {
+        return $this->isSplitPayment
+            && collect($this->splitPayments)->contains(fn (array $part) => $this->splitPartIsIntegrated($part));
+    }
+
+    /** Cobranças das partes, sempre lidas do banco e presas ao pedido desta venda. */
+    #[Computed]
+    public function splitCharges(): \Illuminate\Support\Collection
+    {
+        if (! $this->terminalOrderId || $this->splitCharged === []) {
+            return collect();
+        }
+
+        return Payment::query()
+            ->where('order_id', $this->terminalOrderId)
+            ->where('payment_gateway', 'connecttef')
+            ->whereIn('id', array_values($this->splitCharged))
+            ->get()
+            ->keyBy('id');
+    }
+
+    /** @param  array<string, mixed>  $part */
+    public function splitPartCharge(array $part): ?Payment
+    {
+        $paymentId = $this->splitCharged[$part['key'] ?? ''] ?? null;
+
+        return $paymentId ? $this->splitCharges->get($paymentId) : null;
+    }
+
+    /** @param  array<string, mixed>  $part */
+    public function splitPartIsApproved(array $part): bool
+    {
+        return $this->splitPartCharge($part)?->status === 'paid';
+    }
+
+    public function hasApprovedSplitParts(): bool
+    {
+        return $this->splitCharges->contains(fn (Payment $payment) => $payment->status === 'paid');
+    }
+
+    /** Já aprovado nas máquinas desta venda (valor real cobrado). */
+    public function approvedSplitAmount(): float
+    {
+        return round((float) $this->splitCharges->where('status', 'paid')->sum('amount'), 2);
+    }
+
     #[Computed]
     public function cardDetailsMode(): string
     {
@@ -122,7 +207,8 @@ trait HasCardDetails
         if ($this->isSplitPayment) {
             foreach ($this->splitPayments as $part) {
                 if (($part['method'] ?? null) === 'credit_card'
-                    && $error = CardPaymentDetails::validationError($part['card'] ?? [], $mode)) {
+                    && ! $this->splitPartIsApproved($part)
+                    && $error = CardPaymentDetails::validationError($part['card'] ?? [], $this->splitPartIsIntegrated($part) ? CardPaymentDetails::MODE_BASIC : $this->cardDetailsMode)) {
                     return $error;
                 }
             }

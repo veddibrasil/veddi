@@ -46,12 +46,25 @@ Com uma loja piloto e valor baixo (é dinheiro real):
 | Estorno aprovado | **não** (a única tentativa voltou `estorno.falhou`, "Impressão cancelada pelo usuário") | testado |
 | Débito, parcelado, cancelar cobrança em andamento, impressão | não | não |
 
+## 6.1 Pagamento dividido na venda direta
+
+- A divisão abre ao meio com o primeiro valor selecionado; digitando um valor, os outros se ajustam.
+- Um toque em "Cobrar" envia os cartões à maquininha, um por vez e em sequência (a tela de espera mostra o que falta e o que receber por fora). "Já passei por fora" mantém o registro manual daquela parte.
+- Aprovado o último cartão, dinheiro, PIX e cartão manual são gravados e a venda fecha sozinha. Recusa, valor divergente ou tela recarregada voltam ao checkout ("Concluir venda" quando só falta o que é manual).
+- O pedido só vira pago quando os pagamentos cobrem o total, e só então vai para a produção.
+- Com parte aprovada, a venda não pode ser descartada, trocar de filial nem mudar de total. Recarregar o PDV no mesmo navegador retoma a venda.
+- Pedido com parte paga não muda de status nem é cancelado por Pedidos; com dois cartões, só vira estornado quando os dois forem devolvidos.
+- Se a venda ficar parada pela metade por 10 minutos, aparece em Conciliar maquininha como **Pagamento dividido incompleto**: o gerente registra como o restante foi recebido. Para desistir, estornar a parte aprovada na página do pedido.
+- Estorno "Na maquininha" de venda dividida devolve só o que passou na máquina; o que foi recebido por fora é devolvido na mão e registrado depois em Reembolso offline.
+- Valor aprovado diferente numa parte não segura o pedido: o saldo é recalculado e o caixa ajusta as outras partes (a nota automática fica travada).
+
 ## 7. Limites conhecidos
 
 - **Valor aprovado diferente do cobrado** (para mais ou para menos): o pedido fica segurado em "aguardando" (`payments.terminal_status = amount_mismatch`), sem cozinha, impressão nem NFC-e automática; o PDV libera o caixa com aviso e o totem manda procurar um atendente. O `company_admin` recebe aviso no sino e resolve em Conciliar maquininha: **Liberar pedido** (diferença acertada com o cliente) ou **Já devolvi: cancelar** (não aciona a máquina; para o sistema estornar, usar a página do pedido). No fechamento de caixa o cartão soma o valor realmente cobrado, mas o total de vendas usa o valor do pedido enquanto ele não for cancelado.
 - Estorno sem retorno: o ConnectTEF não tem consulta. Passados 7 minutos (`CONNECTTEF_REFUND_STALE_AFTER_MINUTES`) a tela do pedido para de consultar e o operador confere a máquina e a credenciadora e marca "devolvido" ou "não foi devolvido". O sistema não remove o estorno da fila da máquina.
 - CNPJ de credenciadora: ver a seção 9. Fora da lista, a NFC-e sai sem o CNPJ e o log avisa.
-- Comanda e pagamento dividido continuam no registro manual.
+- Comanda continua no registro manual do cartão.
+- Maquininha dedicada a um totem não aparece no PDV.
 - O pedido que ficou aguardando depois de uma falha é cancelado ao limpar o carrinho, trocar de filial ou reabrir o PDV no mesmo navegador. Se a sessão expirar, ele fica pendente e precisa ser cancelado em Pedidos.
 - Cancelar pelo botão "Cancelado" um pedido já pago cancela na hora e pede o estorno; se a máquina falhar, a empresa recebe aviso no sino e o dinheiro precisa ser devolvido à parte.
 

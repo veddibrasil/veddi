@@ -1268,7 +1268,10 @@
                     </div>
                 </div>
 
+                {{-- Só dinheiro, PIX ou cartão passado por fora: não há o que pedir a gateway nem à máquina. --}}
+                @php $refundByGateway = $order->payments->where('status', 'paid')->whereNotIn('payment_gateway', \App\Models\Payment::OFFLINE_GATEWAYS)->isNotEmpty(); @endphp
                 <div class="space-y-3">
+                    @if ($refundByGateway)
                     <label class="flex items-start gap-3 p-3 border rounded-lg cursor-pointer {{ $manualRefundType === 'gateway' ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : 'dark:border-zinc-600' }}">
                         <input type="radio" wire:model.live="manualRefundType" value="gateway" class="mt-0.5">
                         <div>
@@ -1281,6 +1284,7 @@
                             @endif
                         </div>
                     </label>
+                    @endif
                     <label class="flex items-start gap-3 p-3 border rounded-lg cursor-pointer {{ $manualRefundType === 'offline' ? 'border-amber-500 bg-amber-50 dark:bg-amber-900/20' : 'dark:border-zinc-600' }}">
                         <input type="radio" wire:model.live="manualRefundType" value="offline" class="mt-0.5">
                         <div>

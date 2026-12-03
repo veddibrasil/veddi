@@ -17,6 +17,7 @@ use App\Livewire\Admin\Pdv\Concerns\HasPaymentState;
 use App\Livewire\Admin\Pdv\Concerns\HasProductLookup;
 use App\Livewire\Admin\Pdv\Concerns\HasScheduling;
 use App\Livewire\Admin\Pdv\Concerns\HasSplitPayment;
+use App\Models\Order;
 use App\Models\PdvAuditLog;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -256,6 +257,14 @@ class Terminal extends Component
     public function updatedSelectedBranchId(): void
     {
         $this->assertSelectedBranchBelongsToCurrentCompany();
+
+        // Venda dividida com parte aprovada: volta à filial do pedido.
+        if ($this->blockedByPartialSplit()) {
+            $this->selectedBranchId = Order::query()->whereKey($this->terminalOrderId)->value('branch_id');
+
+            return;
+        }
+
         $this->syncAvailablePaymentMethod();
         $this->discardTerminalOrder();
 
@@ -346,6 +355,9 @@ class Terminal extends Component
 
     public function render()
     {
+        // Total mudou (desconto, taxa, entrega): as partes automáticas acompanham.
+        $this->balanceAutoSplitParts();
+
         return view('livewire.admin.pdv.terminal')
             ->layout('layouts.app.pdv', ['title' => 'Terminal PDV']);
     }

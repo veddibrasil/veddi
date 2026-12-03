@@ -13,6 +13,7 @@ use App\Services\Order\OrderService;
 use App\Services\Order\StockService;
 use App\Services\Payment\PaymentOrchestrator;
 use App\Services\Payment\Terminal\CardTerminalPaymentService;
+use App\Support\MoneyInput;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
@@ -24,6 +25,12 @@ use Livewire\Attributes\Locked;
  * voltam ao checkout com a mensagem; o operador tenta de novo, troca a forma de pagamento (o pedido
  * aguardando é cancelado e a venda refeita) ou registra manualmente.
  *
+ * No pagamento dividido cada parte em cartão é uma cobrança, uma por vez e em sequência; as partes manuais
+ * (dinheiro, PIX, cartão fora da integração) só são gravadas no fecho, quando as da máquina já foram
+ * aprovadas. Aprovado o último cartão a venda fecha sozinha.
+ * Com alguma parte aprovada a venda não pode mais ser descartada nem mudar de total, e sobrevive a um
+ * recarregamento da tela.
+ *
  * Na tela de espera o operador pode cancelar a cobrança (pede a remoção da fila e só dá por cancelada
  * depois de conferir a máquina) e, sem retorno há alguns minutos, deixar a cobrança para a
  * conciliação do gerente e seguir vendendo.
@@ -32,6 +39,17 @@ trait HasTerminalCharge
 {
     /** Depois disso sem retorno, a tela avisa para conferir a maquininha (não cancela nada sozinha). */
     private const NO_RESPONSE_HINT_MINUTES = 3;
+
+    private const PARTIAL_SPLIT_MESSAGE = 'Já há parte aprovada na maquininha. Receba o restante para concluir a venda. Para desistir, estorne a parte aprovada em Pedidos.';
+
+    /** Estado da tela guardado para retomar uma venda dividida depois de recarregar o PDV. */
+    private const SPLIT_SNAPSHOT = [
+        'cart', 'deliveryType', 'deliveryPaymentStatus', 'pickupPaymentStatus', 'customerId', 'customerName',
+        'customerQuery', 'customerFound', 'manualDiscountAmount', 'manualDiscountInput', 'manualDiscountType',
+        'serviceFeeWaived', 'couvertFeeWaived', 'deliveryFeeAmount', 'deliveryAddress', 'deliveryNumber',
+        'deliveryComplement', 'deliveryNeighborhood', 'deliveryCity', 'deliveryState', 'deliveryCep', 'notes',
+        'issueFiscalNote', 'cardTerminalId', 'isSplitPayment', 'splitPayments', 'splitCharged', 'terminalCartSignature',
+    ];
 
     /** O operador pediu o cancelamento: a tela pede a conferência na máquina antes de dar por cancelada. */
     public bool $terminalCancelRequested = false;
@@ -48,7 +66,254 @@ trait HasTerminalCharge
         // A tela pode ser fechada ou recarregada depois de uma falha: a sessão lembra o pedido.
         session()->put($this->terminalOrderSessionKey(), $order->id);
 
-        $this->sendIntegratedCharge($order);
+        $this->isSplitPayment ? $this->continueSplitSale($order) : $this->sendIntegratedCharge($order);
+    }
+
+    /** Split: cobra a próxima parte da maquininha ou, com todas aprovadas, grava o restante e fecha. */
+    private function continueSplitSale(Order $order): void
+    {
+        $this->step = 'payment';
+        unset($this->splitCharges);
+
+        if ($this->hasApprovedSplitParts()) {
+            $this->isSplitPayment = true;
+        }
+
+        if ($this->terminalCartSignature !== $this->currentCartSignature()) {
+            $this->addError('order', 'O carrinho ou o total mudou depois de uma parte aprovada. Desfaça a mudança para concluir a venda.');
+
+            return;
+        }
+
+        $this->syncApprovedSplitParts();
+
+        if ($error = $this->paymentAvailabilityError() ?? $this->cardPaymentsError() ?? $this->validateSplitPayments()) {
+            $this->addError('order', $error);
+
+            return;
+        }
+
+        $next = collect($this->splitPayments)->first(
+            fn (array $part) => $this->splitPartIsIntegrated($part) && ! $this->splitPartIsApproved($part)
+        );
+
+        $next ? $this->chargeSplitPart($order, $next) : $this->finalizeSplitSale($order);
+    }
+
+    /** @param  array<string, mixed>  $part */
+    private function chargeSplitPart(Order $order, array $part): void
+    {
+        $terminal = $this->selectedIntegratedTerminal();
+
+        if (! $terminal) {
+            $this->addError('order', 'Nenhuma maquininha integrada ativa. Registre o cartão manualmente.');
+
+            return;
+        }
+
+        $service = app(CardTerminalPaymentService::class);
+        $details = CardPaymentDetails::fromInput($part['card'] ?? []);
+        $amount = round(MoneyInput::toFloat($part['amount']), 2);
+
+        try {
+            // Trava o pedido: outra aba não abre uma segunda cobrança nem passa do saldo.
+            $payment = DB::transaction(function () use ($order, $terminal, $details, $amount, $service) {
+                $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+                if ($locked->status !== 'awaiting_payment' || $this->hasOpenTerminalCharge($locked)
+                    || $amount > round((float) $locked->total - $locked->paidAmount(), 2) + 0.009) {
+                    throw new PdvPaymentException('Este pedido já tem cobrança em andamento ou o valor passa do saldo. Atualize a tela.');
+                }
+
+                return $service->open($locked, $terminal, $details, $amount);
+            });
+
+            $payment = $service->send($payment, $terminal, $details);
+        } catch (PdvPaymentException $e) {
+            $this->addError('order', $e->getMessage());
+
+            return;
+        }
+
+        $this->splitCharged[$part['key']] = $payment->id;
+        $this->terminalCancelRequested = false;
+        unset($this->terminalCharge, $this->splitCharges, $this->failedTerminalCharge);
+        $this->saveSplitSnapshot();
+
+        // Falha de envio fica escrita na própria parte; o caixa tenta de novo ou muda a parte para manual.
+        if ($payment->terminal_status === 'send_failed') {
+            $this->terminalPaymentId = null;
+
+            return;
+        }
+
+        $this->terminalPaymentId = $payment->id;
+        $this->step = 'awaiting_terminal';
+    }
+
+    /** Parte aprovada é o que o banco diz: método, valor e tipo não aceitam edição da tela. */
+    private function syncApprovedSplitParts(): void
+    {
+        $this->adoptUntrackedApprovals();
+
+        foreach ($this->splitPayments as $index => $part) {
+            $charge = $this->splitPartCharge($part);
+
+            if ($charge?->status !== 'paid') {
+                continue;
+            }
+
+            $this->splitPayments[$index]['auto'] = false;
+            $this->splitPayments[$index]['method'] = 'credit_card';
+            $this->splitPayments[$index]['channel'] = 'integrated';
+            $this->splitPayments[$index]['amount'] = number_format((float) $charge->amount, 2, '.', '');
+            $this->splitPayments[$index]['card']['type'] = $charge->card_type ?? CardPaymentDetails::TYPE_CREDIT;
+            $this->splitPayments[$index]['card']['installments'] = max(1, (int) $charge->installments);
+        }
+
+        $this->forgetSplitTotals();
+    }
+
+    /**
+     * Aprovação do pedido que a tela não acompanha (chegou depois de "cliente não pagou" e de nova tentativa, ou
+     * foi cobrada em outra aba): o dinheiro entrou, então ocupa uma parte para não ser cobrado outra vez.
+     */
+    private function adoptUntrackedApprovals(): void
+    {
+        if (! $this->terminalOrderId) {
+            return;
+        }
+
+        $untracked = Payment::query()
+            ->where('order_id', $this->terminalOrderId)
+            ->where('payment_gateway', 'connecttef')
+            ->where('status', 'paid')
+            ->whereNotIn('id', array_values($this->splitCharged) ?: [0])
+            ->get();
+
+        foreach ($untracked as $payment) {
+            unset($this->splitCharges);
+
+            $index = collect($this->splitPayments)->search(fn (array $part) => $part['method'] === 'credit_card'
+                && ! $this->splitPartIsApproved($part)
+                && abs(MoneyInput::toFloat($part['amount']) - (float) $payment->amount) < 0.01);
+
+            if ($index === false) {
+                $this->splitPayments[] = $this->newSplitPart('credit_card', number_format((float) $payment->amount, 2, '.', ''));
+                $index = array_key_last($this->splitPayments);
+            }
+
+            $this->splitCharged[$this->splitPayments[$index]['key']] = $payment->id;
+        }
+
+        unset($this->splitCharges);
+    }
+
+    /** Todas as partes da máquina aprovadas: grava as manuais pelo saldo e fecha o pedido. */
+    private function finalizeSplitSale(Order $order): void
+    {
+        $manual = array_filter($this->splitPayments, fn (array $part) => ! $this->splitPartIsIntegrated($part));
+
+        try {
+            DB::transaction(function () use ($order, $manual) {
+                $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+                if ($locked->status !== 'awaiting_payment' || $this->hasOpenTerminalCharge($locked)) {
+                    throw new PdvPaymentException('Este pedido não está mais aguardando o restante do pagamento.');
+                }
+
+                $parts = $this->buildSplitPartsForOrchestrator($manual);
+
+                if ($cash = collect($parts)->firstWhere('method', 'cash')) {
+                    $locked->cash_received = $cash['cash_received'];
+                    $locked->cash_change = max(0.0, round($cash['cash_received'] - $cash['amount'], 2));
+                }
+
+                $balance = round((float) $locked->total - $locked->paidAmount(), 2);
+                $results = app(PaymentOrchestrator::class)->processSplit($locked, $parts, max(0.0, $balance));
+                $this->changeAmount = collect($results)->sum('change');
+
+                // O que se recebe agora entra no caixa de quem está concluindo.
+                $locked->pdv_cash_session_id = $this->cashSessionId ?? $locked->pdv_cash_session_id;
+                $locked->status = 'paid';
+                $locked->save();
+
+                $this->audit('order_paid_terminal_split', [
+                    'order_id' => $locked->id,
+                    'amount' => (float) $locked->total,
+                    'metadata' => ['parts' => count($this->splitPayments)],
+                ]);
+            });
+        } catch (\Throwable $e) {
+            $this->reportPaymentFailure($e);
+
+            return;
+        }
+
+        $order->refresh();
+        $this->clearTerminalCharge();
+        $this->afterCommit('order_status_updated', $order, fn () => OrderStatusUpdated::dispatch($order));
+        $this->afterCommit('new_order_broadcast', $order, fn () => NewOrderPlaced::dispatch($order->load('customer')));
+        $this->finishSaleUi($order);
+    }
+
+    private function hasPartialPayment(Order $order): bool
+    {
+        return $order->payments()->where('status', 'paid')->exists();
+    }
+
+    /** Venda dividida com dinheiro já recebido na máquina: a tela não pode ser descartada. */
+    private function blockedByPartialSplit(): bool
+    {
+        if (! $this->terminalOrderId || $this->splitCharged === []) {
+            return false;
+        }
+
+        $order = Order::query()->find($this->terminalOrderId);
+
+        if ($order?->status !== 'awaiting_payment' || ! $this->hasPartialPayment($order)) {
+            return false;
+        }
+
+        $this->addError('order', self::PARTIAL_SPLIT_MESSAGE);
+
+        return true;
+    }
+
+    private function saveSplitSnapshot(): void
+    {
+        $state = ['branch' => $this->selectedBranchId];
+
+        foreach (self::SPLIT_SNAPSHOT as $property) {
+            $state[$property] = $this->{$property};
+        }
+
+        session()->put($this->splitSnapshotSessionKey(), $state);
+    }
+
+    private function restoreSplitSale(Order $order): bool
+    {
+        $state = session()->get($this->splitSnapshotSessionKey());
+
+        if (! is_array($state) || ($state['branch'] ?? null) !== $this->selectedBranchId || $this->step === 'open_cash') {
+            return false;
+        }
+
+        foreach (self::SPLIT_SNAPSHOT as $property) {
+            if (array_key_exists($property, $state)) {
+                $this->{$property} = $state[$property];
+            }
+        }
+
+        $this->terminalOrderId = $order->id;
+        $this->paymentMethod = 'cash';
+
+        $pending = $order->payments()->where('payment_gateway', 'connecttef')->where('status', 'pending')->latest('id')->first();
+        $this->terminalPaymentId = $pending?->id;
+        $this->step = $pending ? 'awaiting_terminal' : 'payment';
+        $this->syncApprovedSplitParts();
+
+        return true;
     }
 
     private function sendIntegratedCharge(Order $order): void
@@ -113,6 +378,15 @@ trait HasTerminalCharge
             return false;
         }
 
+        // Venda dividida cancelada ou estornada em outra tela: não refaz sozinha, senão cobraria o cartão de novo.
+        if ($order && in_array($order->status, ['cancelled', 'refunded'], true) && $this->splitCharged !== []) {
+            $this->clearTerminalCharge();
+            $this->step = 'payment';
+            $this->addError('order', "O pedido {$order->order_number} foi cancelado ou estornado. Confira com o cliente antes de cobrar de novo.");
+
+            return false;
+        }
+
         if (! $order || $order->status !== 'awaiting_payment') {
             $this->clearTerminalCharge();
 
@@ -126,10 +400,27 @@ trait HasTerminalCharge
             return false;
         }
 
-        if ($this->isIntegratedCardCharge() && $this->terminalCartSignature === $this->currentCartSignature()) {
-            $this->sendIntegratedCharge($order);
+        $this->syncTerminalOrderDetails($order);
+
+        // Dinheiro já entrou na máquina: a venda só segue neste pedido, nunca é cancelada e refeita.
+        if ($this->hasPartialPayment($order)) {
+            $this->continueSplitSale($order);
 
             return false;
+        }
+
+        if ($this->terminalCartSignature === $this->currentCartSignature()) {
+            if ($this->isIntegratedCardCharge()) {
+                $this->sendIntegratedCharge($order);
+
+                return false;
+            }
+
+            if ($this->isIntegratedSplit()) {
+                $this->continueSplitSale($order);
+
+                return false;
+            }
         }
 
         try {
@@ -141,6 +432,23 @@ trait HasTerminalCharge
         }
 
         return true;
+    }
+
+    /** Observação e endereço corrigidos depois de uma recusa valem no mesmo pedido. */
+    private function syncTerminalOrderDetails(Order $order): void
+    {
+        $order->notes = $this->notes !== '' ? $this->notes : null;
+
+        if ($this->deliveryType === 'entrega') {
+            $order->delivery_address = $this->deliveryAddress;
+            $order->delivery_number = $this->deliveryNumber;
+            $order->delivery_complement = $this->deliveryComplement;
+            $order->delivery_neighborhood = $this->deliveryNeighborhood;
+            $order->delivery_city = $this->deliveryCity;
+            $order->delivery_cep = $this->deliveryCep;
+        }
+
+        $order->save();
     }
 
     /**
@@ -169,6 +477,13 @@ trait HasTerminalCharge
             return false;
         }
 
+        if ($order?->status === 'awaiting_payment' && $this->hasPartialPayment($order)) {
+            $this->addError('order', self::PARTIAL_SPLIT_MESSAGE);
+            $this->step = 'payment';
+
+            return false;
+        }
+
         if ($order?->status === 'awaiting_payment') {
             try {
                 $this->abandonTerminalOrder($order, 'Cobrança na maquininha não concluída; venda descartada no PDV');
@@ -191,10 +506,18 @@ trait HasTerminalCharge
      */
     private function discardOrphanTerminalOrder(): void
     {
-        $orderId = session()->pull($this->terminalOrderSessionKey());
+        $orderId = session()->get($this->terminalOrderSessionKey());
         $order = $orderId ? Order::query()->find($orderId) : null;
+        $awaiting = $order?->status === 'awaiting_payment';
 
-        if (! $order || $order->status !== 'awaiting_payment' || $this->hasOpenTerminalCharge($order) || $order->heldByTerminalAmount()) {
+        // Venda dividida em andamento volta como estava; sem como voltar, fica para a conciliação.
+        if ($awaiting && $order->payment_method === 'split' && ($this->hasPartialPayment($order) || $this->hasOpenTerminalCharge($order)) && $this->restoreSplitSale($order)) {
+            return;
+        }
+
+        session()->forget([$this->terminalOrderSessionKey(), $this->splitSnapshotSessionKey()]);
+
+        if (! $awaiting || $this->hasOpenTerminalCharge($order) || $order->heldByTerminalAmount() || $this->hasPartialPayment($order)) {
             return;
         }
 
@@ -208,6 +531,12 @@ trait HasTerminalCharge
     private function terminalOrderSessionKey(): string
     {
         return 'pdv.terminal_order.'.app('current.company')->id;
+    }
+
+    /** Chave própria: com ponto a sessão aninharia o estado dentro do id do pedido. */
+    private function splitSnapshotSessionKey(): string
+    {
+        return 'pdv.terminal_split.'.app('current.company')->id;
     }
 
     /**
@@ -265,19 +594,49 @@ trait HasTerminalCharge
         }
 
         if ($payment->status === 'paid') {
-            $payment->order->heldByTerminalAmount()
-                ? $this->leaveHeldTerminalSale($payment->order)
-                : $this->finishTerminalSale($payment->order);
+            if ($payment->order->heldByTerminalAmount()) {
+                $this->leaveHeldTerminalSale($payment->order);
+            } elseif ($payment->order->payment_method === 'split' && $payment->order->status === 'awaiting_payment') {
+                $this->continueSplitAfterApproval($payment);
+            } else {
+                $this->finishTerminalSale($payment->order);
+            }
 
             return;
         }
 
         if ($payment->status === 'failed') {
-            $this->addError('order', $payment->terminal_message ?? 'Pagamento não aprovado na maquininha.');
+            // No split o motivo aparece na própria parte.
+            if ($payment->order->payment_method !== 'split') {
+                $this->addError('order', $payment->terminal_message ?? 'Pagamento não aprovado na maquininha.');
+            }
             $this->step = 'payment';
             $this->terminalPaymentId = null;
             $this->terminalCancelRequested = false;
         }
+    }
+
+    /**
+     * Uma parte aprovada: segue sozinha para o próximo cartão ou, sem mais cobranças, grava o restante e fecha
+     * (o operador já confirmou todas as partes ao tocar em cobrar). Qualquer impedimento volta ao checkout.
+     */
+    private function continueSplitAfterApproval(Payment $payment): void
+    {
+        $this->terminalPaymentId = null;
+        $this->terminalCancelRequested = false;
+        unset($this->terminalCharge, $this->splitCharges);
+        $this->syncApprovedSplitParts();
+        $this->saveSplitSnapshot();
+
+        // Aprovação fora do normal (o caixa tinha pedido cancelamento, ficou em revisão): não cobra nem fecha sozinha.
+        if ($payment->terminal_status !== 'approved') {
+            $this->step = 'payment';
+            $this->addError('order', 'A maquininha aprovou esta cobrança fora do esperado. Confira com o cliente antes de continuar.');
+
+            return;
+        }
+
+        $this->continueSplitSale($payment->order);
     }
 
     /** Primeiro passo do cancelamento: pede a remoção da fila e mostra a conferência na máquina. */
@@ -389,7 +748,7 @@ trait HasTerminalCharge
         $order = $this->terminalOrderId ? Order::query()->find($this->terminalOrderId) : null;
         $payment = $this->terminalCharge;
 
-        if (! $order || $order->status !== 'awaiting_payment') {
+        if (! $order || $order->status !== 'awaiting_payment' || $order->payment_method === 'split') {
             $this->addError('order', 'Pedido não está mais aguardando pagamento.');
 
             return;
@@ -511,6 +870,7 @@ trait HasTerminalCharge
     {
         return hash('sha256', json_encode([
             $this->cart,
+            $this->isSplitPayment,
             $this->deliveryType,
             $this->customerId,
             round((float) $this->cartTotalAfterDiscount(), 2),
@@ -519,7 +879,9 @@ trait HasTerminalCharge
 
     private function clearTerminalCharge(): void
     {
-        session()->forget($this->terminalOrderSessionKey());
+        session()->forget([$this->terminalOrderSessionKey(), $this->splitSnapshotSessionKey()]);
+        $this->splitCharged = [];
+        unset($this->splitCharges, $this->failedTerminalCharge);
         $this->terminalOrderId = null;
         $this->terminalPaymentId = null;
         $this->terminalCartSignature = null;

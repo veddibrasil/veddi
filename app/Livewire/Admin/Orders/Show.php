@@ -371,6 +371,12 @@ class Show extends Component
             return;
         }
 
+        if ($this->order->hasPartialSplitPayment()) {
+            $this->addError('orderAcceptance', 'Venda dividida pela metade: conclua o recebimento no PDV ou em Conciliar maquininha.');
+
+            return;
+        }
+
         if ($this->order->awaitingKioskCounterPayment()) {
             $this->addError('orderAcceptance', 'Pedido do totem só avança depois de recebido: use Confirmar pagamento (forma de recebimento e caixa aberto).');
 
@@ -1552,7 +1558,8 @@ class Show extends Component
             return;
         }
 
-        $this->manualRefundType = 'gateway';
+        $this->manualRefundType = $this->order->payments->where('status', 'paid')
+            ->whereNotIn('payment_gateway', \App\Models\Payment::OFFLINE_GATEWAYS)->isNotEmpty() ? 'gateway' : 'offline';
         $this->manualRefundJustification = '';
         $this->showManualRefundModal = true;
     }
@@ -1622,7 +1629,13 @@ class Show extends Component
             ]);
         }
 
-        foreach ($payments as $payment) {
+        // Venda dividida: dinheiro, PIX e cartão passado por fora não têm o que estornar na máquina. Ficam como
+        // pagos até o operador devolver na mão e registrar o reembolso offline.
+        $byHand = $awaitsTerminal
+            ? $payments->whereIn('payment_gateway', \App\Models\Payment::OFFLINE_GATEWAYS)
+            : collect();
+
+        foreach ($payments->diff($byHand) as $payment) {
             // Offline: a loja já devolveu o dinheiro — registra sem nunca acionar o gateway.
             $refund = $this->manualRefundType === 'offline'
                 ? app(RefundServiceInterface::class)->recordOfflineRefund(
@@ -1655,6 +1668,10 @@ class Show extends Component
         $this->showManualRefundModal = false;
         session()->flash('status', match (true) {
             $this->manualRefundType === 'offline' => 'Reembolso offline registrado com sucesso.',
+            $awaitsTerminal && $byHand->isNotEmpty() => sprintf(
+                'Estorno enviado à maquininha. Devolva também R$ %s por fora e registre em Iniciar Reembolso › offline.',
+                number_format((float) $byHand->sum('amount'), 2, ',', '.'),
+            ),
             $awaitsTerminal => 'Estorno enviado à maquininha. O pedido só muda quando ela confirmar.',
             default => 'Reembolso via gateway iniciado. Acompanhe o status abaixo.',
         });

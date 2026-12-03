@@ -19,6 +19,30 @@
             {{ collect([$chargeLabel, $charge?->terminal?->name])->filter()->implode(' · ') }}
         </p>
 
+        @if ($isSplitPayment && $charge)
+            @php
+                $brl = fn (float $value) => 'R$ '.number_format($value, 2, ',', '.');
+                $queued = collect($splitPayments)->filter(fn ($part) => $this->splitPartIsIntegrated($part) && ! $this->splitPartCharge($part));
+                $byHand = collect($splitPayments)->reject(fn ($part) => $this->splitPartIsIntegrated($part));
+            @endphp
+            <div class="mt-3 space-y-1 rounded-lg bg-neutral-100 px-3 py-2 text-left text-sm text-neutral-700 dark:bg-zinc-800 dark:text-neutral-300">
+                <p>Pagamento dividido · total {{ $brl((float) $charge->order->total) }}</p>
+                @foreach ($queued as $part)
+                    <p>Depois, na maquininha: <strong>{{ $brl(\App\Support\MoneyInput::toFloat($part['amount'])) }}</strong></p>
+                @endforeach
+                @foreach ($byHand as $part)
+                    @php
+                        $value = \App\Support\MoneyInput::toFloat($part['amount']);
+                        $given = $part['method'] === 'cash' ? \App\Support\MoneyInput::parse($part['cash_received'] ?? null) : null;
+                    @endphp
+                    <p>
+                        Receba também: <strong>{{ \App\Support\BranchPaymentMethods::LABELS['pdv'][$part['method']] ?? $part['method'] }} {{ $brl($value) }}</strong>
+                        @if ($given !== null && $given > $value) · troco {{ $brl($given - $value) }} @endif
+                    </p>
+                @endforeach
+            </div>
+        @endif
+
         @if ($terminalCancelRequested)
             <div class="mt-5 rounded-lg border border-red-200 bg-red-50 p-4 text-left dark:border-red-900/50 dark:bg-red-950/30">
                 <p class="text-sm font-semibold text-red-800 dark:text-red-300">Confira a maquininha antes de cancelar</p>

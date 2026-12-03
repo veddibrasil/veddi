@@ -53,11 +53,13 @@ class CardTerminalPaymentResolver
 
             // Aprovação que chega depois de o envio ter sido dado como falho (send_failed) ou com o pedido já pago por
             // outra cobrança: o cliente pode ter pago duas vezes. Aceita (o dinheiro entrou) e exige revisão.
-            $paidElsewhere = Payment::query()
+            // No pagamento dividido é normal já haver outra parte paga: só é suspeito quando a soma passa do total.
+            $otherPaid = round((float) Payment::query()
                 ->where('order_id', $order->id)
                 ->where('id', '!=', $payment->id)
                 ->where('status', 'paid')
-                ->exists();
+                ->sum('amount'), 2);
+            $paidElsewhere = $otherPaid > 0 && $otherPaid + $realCents / 100 > round((float) $order->total, 2) + 0.009;
             $needsReview = $orderClosed || $paidElsewhere || in_array($payment->terminal_status, ['cancel_requested', 'cancelled', 'send_failed'], true);
 
             if ($reportedCents === null) {
@@ -80,7 +82,8 @@ class CardTerminalPaymentResolver
             // Divergência: grava o valor real cobrado, alerta e segura o pedido ainda aberto (nada vai à produção
             // nem sai nota até o gerente decidir). Pedido já encerrado segue o aviso de revisão.
             $mismatch = $realCents !== $expectedCents;
-            $held = $mismatch && $order->status === 'awaiting_payment';
+            // No pagamento dividido não segura: o que faltar (ou sobrar) aparece no saldo que o caixa ainda recebe.
+            $held = $mismatch && $order->status === 'awaiting_payment' && $order->payment_method !== 'split';
 
             if ($mismatch) {
                 $needsReview = true;
@@ -161,14 +164,14 @@ class CardTerminalPaymentResolver
                 return null;
             }
 
-            // Só fecha o pedido quando nenhuma outra parte do pagamento está pendente.
+            // Só fecha o pedido quando nenhuma outra parte está pendente e os pagamentos cobrem o total.
             $stillPending = Payment::query()
                 ->where('order_id', $order->id)
                 ->where('id', '!=', $payment->id)
                 ->where('status', 'pending')
                 ->exists();
 
-            if ($order->status !== 'awaiting_payment' || $stillPending) {
+            if ($order->status !== 'awaiting_payment' || $stillPending || ! $order->isCoveredByPayments()) {
                 return null;
             }
 

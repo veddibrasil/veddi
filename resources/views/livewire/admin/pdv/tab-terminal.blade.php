@@ -1084,7 +1084,7 @@
                                     </div>
                                 @endif
 
-                                <div class="grid gap-4 md:grid-cols-[1fr_2fr]">
+                                <div @class(['grid grid-cols-1 gap-4', 'md:grid-cols-[1fr_2fr]' => ! $isSplitPayment])>
                                     <div class="space-y-1.5">
                                         @include('livewire.admin.pdv._customer-search')
                                     </div>
@@ -1211,17 +1211,7 @@
                                         <flux:button wire:click="backToCatalog" variant="ghost" size="base">
                                             Voltar
                                         </flux:button>
-                                        <flux:button
-                                            id="pdv-confirm-order-btn"
-                                            x-on:click="$wire.{{ $closingTableId ? 'confirmCloseTableTabs' : 'confirmCloseTab' }}(document.getElementById('pdv-cash-received-input')?.value ?? null)"
-                                            variant="primary"
-                                            size="base"
-                                            wire:loading.attr="disabled"
-                                            :disabled="$isSplitPayment && abs($this->splitPaymentsRemaining) > 0.01"
-                                        >
-                                            <span wire:loading.remove>Confirmar</span>
-                                            <span wire:loading>Processando...</span>
-                                        </flux:button>
+                                        @include('livewire.admin.pdv._checkout-action', ['action' => $closingTableId ? 'confirmCloseTableTabs' : 'confirmCloseTab'])
                                     </div>
                                 </div>
                             </div>
