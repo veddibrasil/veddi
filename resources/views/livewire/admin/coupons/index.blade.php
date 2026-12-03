@@ -223,7 +223,9 @@
                 {{-- Produto grátis (só para free_product) --}}
                 @if ($type === 'free_product')
                     <div>
-                        <flux:select wire:model="free_product_id" label="Produto grátis" placeholder="Selecione o produto...">
+                        <flux:select wire:model="free_product_id" label="Produto grátis">
+                            {{-- Opção vazia habilitada: com `placeholder` (desabilitado) o navegador mostrava o 1º produto sem escolhê-lo. --}}
+                            <flux:select.option value="">Selecione o produto...</flux:select.option>
                             @foreach ($products as $product)
                                 <flux:select.option value="{{ $product->id }}">{{ $product->name }}</flux:select.option>
                             @endforeach
@@ -280,7 +282,7 @@
 
                 {{-- Forma de pagamento restrita --}}
                 <div>
-                    <flux:select wire:model="payment_method" label="Restringir à forma de pagamento" placeholder="Qualquer forma de pagamento">
+                    <flux:select wire:model="payment_method" label="Restringir à forma de pagamento">
                         <flux:select.option value="">Qualquer forma de pagamento</flux:select.option>
                         <flux:select.option value="PIX">Somente PIX</flux:select.option>
                         <flux:select.option value="CASH">Somente Dinheiro</flux:select.option>
