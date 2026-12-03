@@ -48,6 +48,7 @@ Com uma loja piloto e valor baixo (é dinheiro real):
 
 ## 7. Limites conhecidos
 
+- Estorno sem retorno: o ConnectTEF não tem consulta. Passados 7 minutos (`CONNECTTEF_REFUND_STALE_AFTER_MINUTES`) a tela do pedido para de consultar e o operador confere a máquina e a credenciadora e marca "devolvido" ou "não foi devolvido". O sistema não remove o estorno da fila da máquina.
 - CNPJ de credenciadora cadastrado só para Rede e Mercado Pago (`config/acquirers.php`). Para as demais, a NFC-e sai sem o CNPJ e o log avisa. Confirme o do Mercado Pago com a contabilidade.
 - Comanda e pagamento dividido continuam no registro manual.
 - O pedido que ficou aguardando depois de uma falha é cancelado ao limpar o carrinho, trocar de filial ou reabrir o PDV no mesmo navegador. Se a sessão expirar, ele fica pendente e precisa ser cancelado em Pedidos.

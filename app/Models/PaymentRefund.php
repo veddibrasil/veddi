@@ -7,6 +7,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PaymentRefund extends Model
 {
+    /** external_status: a maquininha avisou que recebeu o estorno, ainda sem resultado. */
+    public const TERMINAL_RECEIVED = 'recebida_pos';
+
+    /** external_status: o operador conferiu e informou a devolução, sem retorno da maquininha. */
+    public const CONFIRMED_BY_OPERATOR = 'CONFERIDO_MANUAL';
+
     protected $fillable = [
         'company_id',
         'order_id',
@@ -51,6 +57,19 @@ class PaymentRefund extends Model
     public function payment(): BelongsTo
     {
         return $this->belongsTo(Payment::class);
+    }
+
+    public function awaitsTerminal(): bool
+    {
+        return $this->gateway === 'connecttef' && in_array($this->status, ['requested', 'in_progress'], true);
+    }
+
+    /** Passou do prazo sem resultado: não há consulta na API do ConnectTEF, só o webhook ou a conferência do operador. */
+    public function terminalReturnOverdue(): bool
+    {
+        $minutes = max(1, (int) config('connecttef.refund_stale_after_minutes', 7));
+
+        return $this->awaitsTerminal() && (bool) $this->requested_at?->lte(now()->subMinutes($minutes));
     }
 
     public function getStatusLabelAttribute(): string

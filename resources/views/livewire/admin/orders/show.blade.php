@@ -897,13 +897,44 @@
                     </div>
                 @endif
                 @php
-                    $terminalRefundPending = $order->refunds()->where('gateway', 'connecttef')->whereIn('status', ['requested', 'in_progress'])->exists();
+                    $pendingTerminalRefunds = $order->refunds()->where('gateway', 'connecttef')->whereIn('status', ['requested', 'in_progress'])->get();
+                    [$overdueRefunds, $waitingRefunds] = $pendingTerminalRefunds->partition(fn ($refund) => $refund->terminalReturnOverdue());
                 @endphp
-                @if ($terminalRefundPending)
-                    <p class="mt-3 text-sm text-blue-700 dark:text-blue-400" role="status" wire:poll.5s>
-                        Estorno aguardando a maquininha. Conclua na máquina; o pedido só muda quando ela confirmar.
+                @if ($waitingRefunds->isNotEmpty())
+                    <p class="mt-3 text-sm text-blue-700 dark:text-blue-400" role="status" wire:key="terminal-refund-waiting" wire:poll.5s>
+                        @if ($waitingRefunds->contains('external_status', \App\Models\PaymentRefund::TERMINAL_RECEIVED))
+                            A maquininha recebeu o estorno. Conclua na máquina; o pedido só muda quando ela confirmar.
+                        @else
+                            Estorno aguardando a maquininha. Conclua na máquina; o pedido só muda quando ela confirmar.
+                        @endif
                     </p>
-                @elseif ($order->payments->where('status', 'paid')->isNotEmpty() && ! $order->isMarketplaceOrder())
+                @endif
+                @foreach ($overdueRefunds as $overdueRefund)
+                    <div class="mt-3 bg-yellow-50 border border-yellow-200 rounded-xl p-3 dark:bg-yellow-900/20 dark:border-yellow-700" role="alert" wire:key="terminal-refund-overdue-{{ $overdueRefund->id }}">
+                        <p class="text-sm font-semibold text-yellow-800 dark:text-yellow-300">Sem retorno da maquininha no estorno de R$ {{ number_format($overdueRefund->amount, 2, ',', '.') }}</p>
+                        <p class="mt-1 text-xs text-yellow-700 dark:text-yellow-400">Confira na máquina e no app da credenciadora se o valor foi devolvido antes de marcar o resultado.</p>
+                        @if ($canUpdate && ! $userStation && ! $order->isMarketplaceOrder())
+                            <div class="mt-3 flex flex-col gap-2">
+                                <button type="button" wire:click="resolveTerminalRefund({{ $overdueRefund->id }}, true)"
+                                        wire:confirm="Você conferiu que o valor FOI devolvido ao cliente? O pedido passa para estornado."
+                                        wire:loading.attr="disabled"
+                                        class="w-full text-sm bg-green-100 text-green-700 hover:bg-green-200 dark:bg-green-900/30 dark:text-green-400 dark:hover:bg-green-900/50 px-4 py-2 rounded-lg transition-colors">
+                                    O valor foi devolvido
+                                </button>
+                                <button type="button" wire:click="resolveTerminalRefund({{ $overdueRefund->id }}, false)"
+                                        wire:confirm="Você conferiu que o valor NÃO foi devolvido? Cancele a operação na máquina antes de tentar de novo: se o primeiro estorno ainda sair, o cliente recebe em dobro."
+                                        wire:loading.attr="disabled"
+                                        class="w-full text-sm bg-red-100 text-red-700 hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400 dark:hover:bg-red-900/50 px-4 py-2 rounded-lg transition-colors">
+                                    Não foi devolvido
+                                </button>
+                                <button type="button" wire:click="$refresh" class="text-xs text-neutral-600 underline dark:text-neutral-400">
+                                    Verificar de novo
+                                </button>
+                            </div>
+                        @endif
+                    </div>
+                @endforeach
+                @if ($pendingTerminalRefunds->isEmpty() && $order->payments->where('status', 'paid')->isNotEmpty() && ! $order->isMarketplaceOrder())
                     <button wire:click="openManualRefundModal"
                             class="mt-3 w-full text-sm bg-red-100 text-red-700 hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400 dark:hover:bg-red-900/50 px-4 py-2 rounded-lg transition-colors">
                         Iniciar Reembolso
@@ -956,7 +987,7 @@
                                     @if ($refund->failure_message)
                                         <span class="text-red-600 dark:text-red-400 col-span-2">{{ $refund->failure_message }}</span>
                                     @endif
-                                    @if ($refund->status === 'failed' && $refund->gateway === 'connecttef')
+                                    @if (in_array($refund->status, ['failed', 'canceled'], true) && $refund->gateway === 'connecttef')
                                         <span class="col-span-2">Confira no aplicativo da credenciadora se o valor foi devolvido antes de tentar de novo.</span>
                                     @endif
                                 </div>

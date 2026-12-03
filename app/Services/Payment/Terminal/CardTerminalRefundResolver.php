@@ -10,6 +10,8 @@ use App\Models\Payment;
 use App\Models\PaymentRefund;
 use App\Models\PaymentTerminal;
 use App\Services\Fiscal\FiscalRecipient;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
@@ -49,7 +51,14 @@ class CardTerminalRefundResolver
     {
         $refund = $this->refundFor($dados);
 
-        if (in_array($refund->status, ['succeeded', 'failed'], true)) {
+        // O operador marcou como devolvido e a máquina diz que falhou: nada é desfeito, mas precisa ser conferido.
+        if ($refund->status === 'succeeded' && $refund->external_status === PaymentRefund::CONFIRMED_BY_OPERATOR) {
+            $this->notify($refund, 'Maquininha informou falha em estorno marcado como devolvido', 'Confira no app da credenciadora se o cliente recebeu o valor.');
+
+            return;
+        }
+
+        if (in_array($refund->status, ['succeeded', 'failed', 'canceled'], true)) {
             return;
         }
 
@@ -59,11 +68,79 @@ class CardTerminalRefundResolver
 
         // A máquina pode devolver "falhou" por motivo que não é a recusa (ex.: impressão cancelada):
         // quem decide é o operador, conferindo a credenciadora.
+        $this->notify($refund, 'Estorno não confirmado pela maquininha', 'Confira no app da credenciadora antes de tentar de novo: '.$message);
+    }
+
+    /**
+     * Aviso do terminal de que a solicitação chegou (RECEBIDA_POS). Só informa a tela: não é o resultado
+     * e nunca tem efeito financeiro. Referência desconhecida (ex.: cobrança) é ignorada.
+     */
+    public function received(string $reference, string $document): void
+    {
+        try {
+            $refund = $this->refundFor(['referencia' => $reference, 'documentoCliente' => $document]);
+        } catch (CardTerminalEventRejected) {
+            return;
+        }
+
+        PaymentRefund::withoutGlobalScopes()
+            ->whereKey($refund->id)
+            ->where('company_id', $refund->company_id)
+            ->whereIn('status', ['requested', 'in_progress'])
+            ->update(['external_status' => PaymentRefund::TERMINAL_RECEIVED]);
+    }
+
+    /**
+     * Estorno sem retorno dentro do prazo: o operador confere a máquina e a credenciadora e informa o que houve.
+     * "Não devolvido" vira canceled, para um job atrasado na fila não enviar o estorno depois. Um
+     * estorno.aprovado que chegue mais tarde ainda conclui o estorno.
+     */
+    public function resolveOverdue(PaymentRefund $refund, bool $refunded, int $userId): bool
+    {
+        return DB::transaction(function () use ($refund, $refunded, $userId) {
+            $locked = PaymentRefund::withoutGlobalScopes()
+                ->where('company_id', $refund->company_id)
+                ->lockForUpdate()
+                ->find($refund->id);
+
+            // O webhook pode ter chegado enquanto o operador decidia.
+            if (! $locked?->terminalReturnOverdue()) {
+                return false;
+            }
+
+            if ($refunded) {
+                $this->refunds->markSucceeded($locked, [
+                    'external_status' => PaymentRefund::CONFIRMED_BY_OPERATOR,
+                    'raw' => ['confirmed_by' => $userId],
+                    'confirmed_by' => $userId,
+                ]);
+            } else {
+                $locked->update([
+                    'status' => 'canceled',
+                    'failure_code' => 'SEM_RETORNO',
+                    'failure_message' => 'Sem retorno da maquininha. O operador conferiu e informou que o valor não foi devolvido.',
+                    'processed_at' => now(),
+                ]);
+            }
+
+            Log::channel('payments')->warning('Estorno sem retorno resolvido pelo operador', [
+                'refund_id' => $locked->id,
+                'order_id' => $locked->order_id,
+                'user_id' => $userId,
+                'refunded' => $refunded,
+            ]);
+
+            return true;
+        });
+    }
+
+    private function notify(PaymentRefund $refund, string $title, string $subtitle): void
+    {
         CompanyNotification::create([
             'company_id' => $refund->company_id,
             'type' => 'refund_failed',
-            'title' => 'Estorno não confirmado pela maquininha',
-            'subtitle' => Str::limit('Confira no app da credenciadora antes de tentar de novo: '.$message, 250),
+            'title' => $title,
+            'subtitle' => Str::limit($subtitle, 250),
             'link' => route('admin.orders.show', $refund->order_id),
         ]);
     }

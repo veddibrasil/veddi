@@ -256,3 +256,93 @@ test('retorno do estorno confere o documento da maquininha da venda, não o prim
     refundResultEvent($refund, 'estorno.aprovado', 'evt_doc_certo');
     expect($refund->refresh()->status)->toBe('succeeded');
 });
+
+/** Aviso cru do terminal, como chegou em produção (sem envelope nem id de evento). */
+function terminalReceivedNotice($test, PaymentRefund $refund, string $document = REFUND_DOC)
+{
+    config(['connecttef.webhook_token' => 'tok-refund']);
+
+    return $test->postJson('/webhooks/connecttef', [
+        'header' => 'CNC', 'statusOperacao' => 'RECEBIDA_POS', 'executada' => false,
+        'identificacao' => $refund->external_refund_id, 'hash' => $refund->external_refund_id, 'cnpj' => $document,
+    ], ['Authorization' => 'Bearer tok-refund']);
+}
+
+test('aviso RECEBIDA_POS responde 200, mostra que a máquina recebeu e não conclui nada', function () {
+    Http::fake(['*/v1/refunds' => Http::response(['referencia' => 'ack'], 202)]);
+    $sale = refundPaidSale();
+    refundFromOrderScreen($sale);
+    $refund = PaymentRefund::withoutGlobalScopes()->firstOrFail();
+
+    terminalReceivedNotice($this, $refund, '99999999000199')->assertOk();
+    expect($refund->refresh()->external_status)->toBeNull();
+
+    terminalReceivedNotice($this, $refund)->assertOk();
+
+    expect($refund->refresh()->external_status)->toBe(PaymentRefund::TERMINAL_RECEIVED);
+    expect($refund->status)->toBe('in_progress');
+    expect($sale['payment']->refresh()->status)->toBe('paid');
+    expect(CardTerminalEvent::count())->toBe(0);
+
+    \Livewire\Livewire::test(\App\Livewire\Admin\Orders\Show::class, ['order' => $sale['order']])
+        ->assertSee('A maquininha recebeu o estorno');
+});
+
+test('dentro do prazo a tela consulta sozinha e não deixa marcar o resultado', function () {
+    Http::fake(['*/v1/refunds' => Http::response(['referencia' => 'ack'], 202)]);
+    $sale = refundPaidSale();
+    $screen = refundFromOrderScreen($sale);
+    $refund = PaymentRefund::withoutGlobalScopes()->firstOrFail();
+
+    $screen->assertSeeHtml('wire:poll.5s')->assertDontSee('Sem retorno da maquininha')
+        ->call('resolveTerminalRefund', $refund->id, true);
+
+    expect($refund->refresh()->status)->toBe('in_progress');
+    expect($sale['order']->refresh()->status)->toBe('paid');
+});
+
+test('sem retorno no prazo a tela para de consultar; "devolvido" fecha o pedido e registra o operador', function () {
+    Http::fake(['*/v1/refunds' => Http::response(['referencia' => 'ack'], 202)]);
+    $sale = refundPaidSale();
+    $screen = refundFromOrderScreen($sale);
+    $refund = PaymentRefund::withoutGlobalScopes()->firstOrFail();
+
+    $this->travel(8)->minutes();
+
+    $screen->call('$refresh')
+        ->assertSee('Sem retorno da maquininha')
+        ->assertDontSeeHtml('wire:poll.5s')
+        ->assertDontSee('Iniciar Reembolso')
+        ->call('resolveTerminalRefund', $refund->id, true);
+
+    expect($refund->refresh()->status)->toBe('succeeded');
+    expect($refund->external_status)->toBe(PaymentRefund::CONFIRMED_BY_OPERATOR);
+    expect($sale['order']->refresh()->status)->toBe('refunded');
+    expect($sale['order']->statusHistories()->where('to_status', 'refunded')->firstOrFail()->user_id)->toBe(auth()->id());
+
+    // Falha informada depois não desfaz nada, mas avisa a empresa.
+    refundResultEvent($refund, 'estorno.falhou', 'evt_tarde_falha');
+    expect($refund->refresh()->status)->toBe('succeeded');
+    expect(\App\Models\CompanyNotification::withoutGlobalScopes()->where('type', 'refund_failed')->count())->toBe(1);
+});
+
+test('"não devolvido" mantém o pedido pago, libera nova tentativa e uma aprovação atrasada ainda conclui', function () {
+    Http::fake(['*/v1/refunds' => Http::response(['referencia' => 'ack'], 202)]);
+    $sale = refundPaidSale();
+    $screen = refundFromOrderScreen($sale);
+    $refund = PaymentRefund::withoutGlobalScopes()->firstOrFail();
+
+    $this->travel(8)->minutes();
+    $screen->call('resolveTerminalRefund', $refund->id, false)->assertSee('Iniciar Reembolso');
+
+    expect($refund->refresh()->status)->toBe('canceled');
+    expect($sale['order']->refresh()->status)->toBe('paid');
+
+    // Job atrasado do mesmo estorno não pode enviar de novo à máquina.
+    \App\Jobs\ProcessRefund::dispatchSync($refund);
+    Http::assertSentCount(1);
+
+    refundResultEvent($refund, 'estorno.aprovado', 'evt_tarde_ok');
+    expect($refund->refresh()->status)->toBe('succeeded');
+    expect($sale['order']->refresh()->status)->toBe('refunded');
+});

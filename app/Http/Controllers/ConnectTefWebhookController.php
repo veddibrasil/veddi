@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Jobs\ProcessCardTerminalEvent;
 use App\Models\CardTerminalEvent;
 use App\Services\Fiscal\FiscalRecipient;
+use App\Services\Payment\Terminal\CardTerminalRefundResolver;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,7 +18,7 @@ use Illuminate\Support\Str;
  */
 class ConnectTefWebhookController extends Controller
 {
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(Request $request, CardTerminalRefundResolver $refunds): JsonResponse
     {
         $expected = (string) config('connecttef.webhook_token', '');
         $bearer = (string) Str::of((string) $request->header('Authorization'))->after('Bearer ');
@@ -30,6 +31,25 @@ class ConnectTefWebhookController extends Controller
 
         $eventId = (string) $request->header('X-ConnectTEF-Event-Id', '');
         $body = $request->json()->all();
+
+        // Avisos do próprio terminal (não documentados): fora do envelope e sem id de evento. Nunca têm efeito
+        // financeiro; o resultado é sempre o evento com envelope. O corpo traz token e documento, por isso não é
+        // guardado nem logado: só o nome da situação.
+        if ($eventId === '' && ! isset($body['tipo']) && is_string($body['statusOperacao'] ?? null)) {
+            if ($body['statusOperacao'] === 'RECEBIDA_POS') {
+                $refunds->received(
+                    (string) ($body['identificacao'] ?? $body['hash'] ?? ''),
+                    (string) ($body['cnpj'] ?? ''),
+                );
+            } else {
+                Log::channel('payments')->info('ConnectTEF webhook: aviso do terminal ignorado', [
+                    'status' => mb_substr((string) preg_replace('/[^A-Z0-9_]/', '', $body['statusOperacao']), 0, 40),
+                ]);
+            }
+
+            return response()->json(['ok' => true]);
+        }
+
         $type = (string) ($body['tipo'] ?? '');
 
         if ($eventId === '' || $eventId !== (string) ($body['id'] ?? '') || $type === '' || strlen($eventId) > 120 || strlen($type) > 60) {

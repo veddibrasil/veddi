@@ -15,4 +15,6 @@ return [
     'stale_after_minutes' => (int) env('CONNECTTEF_STALE_AFTER_MINUTES', 10),
     // Cobrança parada em "sending" (processo morto entre gravar e enviar) vai para revisão depois disso.
     'stale_sending_minutes' => (int) env('CONNECTTEF_STALE_SENDING_MINUTES', 2),
+    // Estorno sem resultado depois disso: a tela do pedido para de consultar e o operador confere e marca o resultado.
+    'refund_stale_after_minutes' => (int) env('CONNECTTEF_REFUND_STALE_AFTER_MINUTES', 7),
 ];

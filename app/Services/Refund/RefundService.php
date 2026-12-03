@@ -153,7 +153,11 @@ class RefundService implements RefundServiceInterface
             // (restoreForOrder não devolve duas vezes se o pedido já tinha sido cancelado).
             if ($refund->gateway === 'connecttef' && ! $closedBefore) {
                 app(StockService::class)->restoreForOrder($refund->order);
-                app(OrderService::class)->recordStatusHistory($refund->order, $refund->requested_by_type === 'admin' ? $refund->requested_by_id : null, $previousStatus, 'refunded', 'Estorno confirmado pela maquininha.', [
+                $byOperator = ($gatewayResponse['external_status'] ?? null) === PaymentRefund::CONFIRMED_BY_OPERATOR;
+                $userId = $gatewayResponse['confirmed_by'] ?? ($refund->requested_by_type === 'admin' ? $refund->requested_by_id : null);
+                $note = $byOperator ? 'Estorno conferido pelo operador, sem retorno da maquininha.' : 'Estorno confirmado pela maquininha.';
+
+                app(OrderService::class)->recordStatusHistory($refund->order, $userId, $previousStatus, 'refunded', $note, [
                     'source' => 'terminal_refund',
                     'refund_id' => $refund->id,
                 ]);

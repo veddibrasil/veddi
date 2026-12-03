@@ -26,6 +26,7 @@ use App\Services\Order\OrderAcceptance;
 use App\Services\Order\OrderService;
 use App\Services\Order\StockService;
 use App\Services\Payment\PaymentOrchestrator;
+use App\Services\Payment\Terminal\CardTerminalRefundResolver;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Computed;
@@ -1644,6 +1645,23 @@ class Show extends Component
             $this->manualRefundType === 'offline' => 'Reembolso offline registrado com sucesso.',
             $awaitsTerminal => 'Estorno enviado à maquininha. O pedido só muda quando ela confirmar.',
             default => 'Reembolso via gateway iniciado. Acompanhe o status abaixo.',
+        });
+    }
+
+    /** Estorno da maquininha sem retorno no prazo: o operador informa se o valor foi devolvido. */
+    public function resolveTerminalRefund(int $refundId, bool $refunded): void
+    {
+        abort_unless($this->canUpdate && ! $this->userStation && ! $this->order->isMarketplaceOrder(), 403);
+
+        $refund = $this->order->refunds()->where('gateway', 'connecttef')->findOrFail($refundId);
+        $resolved = app(CardTerminalRefundResolver::class)->resolveOverdue($refund, $refunded, (int) auth()->id());
+
+        $this->order->refresh()->load('payments');
+
+        session()->flash($resolved ? 'status' : 'error', match (true) {
+            ! $resolved => 'Este estorno já mudou de situação. Confira o histórico abaixo.',
+            $refunded => 'Estorno registrado como devolvido.',
+            default => 'Estorno marcado como não devolvido. O pedido segue pago.',
         });
     }
 
