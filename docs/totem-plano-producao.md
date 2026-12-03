@@ -27,6 +27,16 @@ Ordem importa: o totem depende da maquininha.
 
 **Pronto quando:** staging sobe com as migrations, `php artisan test` não regride fora do que já falhava por ambiente (view compilada com caminho `/var/www/html`) e o parear/pedido "pagar no caixa" funciona em staging.
 
+### Verificado em 03/12/2026
+
+- Migrations `2026_11_28_000001` a `2026_12_02_000002` (12, inclui as do guia de primeiros passos) em **MySQL 8** descartável: sobem sobre o esquema da `main`, revertem e sobem de novo. Falta repetir com cópia do banco de produção (volume de dados).
+- Testes do totem rodam também em MySQL 8 (antes da mudança de valor divergente); `schedule:list` mostra `expire-kiosk-orders`, `kiosk:report-offline` e `FlagStaleCardTerminalPaymentsJob`; `cloud.yaml` tem worker `critical` e `default`; `npm run build` gera `kiosk.css`/`kiosk.js`; merge com `origin/main` sem conflito.
+- Corrigido: aprovação da maquininha rejeitada em empresa com dois cadastros ConnectTEF (troca de CPF/CNPJ); estorno sem resposta marcado como falho (permitia estornar duas vezes); webhook de estorno antes da referência ficava órfão; expiração do totem parava com 100 cobranças em revisão; inatividade na tela de falha agora libera o pedido; Pix em totem sem campo de CPF prendia o cliente.
+
+**Resolvido em 03/12:** valor aprovado na maquininha diferente do cobrado segura o pedido até o gerente liberar ou cancelar (`docs/maquininha-producao.md`, §7). Muda a regra do plano da maquininha §3.7, que só gravava o valor real e alertava.
+
+**Resolvido em 03/12 (não é do totem, vai no mesmo deploy):** cobrança dupla na ativação do cadastro. Antes de cobrar, o sistema consulta o Asaas pela referência da empresa (`setup_fee_{id}`) e reaproveita cobrança já paga; a assinatura usa `activation_sub_{id}` (as mensalidades herdam a referência, por isso é separada) e é reaproveitada ou limpa. Falha de gravação não estorna: a próxima tentativa ou o webhook concluem. A assinatura aberta pelo webhook da taxa passa a vencer no mês seguinte (antes vencia no dia seguinte, cobrando o 1º mês de novo). Cobrança paga de valor menor que o do plano ou em análise de risco bloqueia nova tentativa e, no primeiro caso, alerta no Discord. Consultas conferidas no sandbox do Asaas.
+
 ## 3. Fase 1: bancada de hardware (K0), 1 semana, em paralelo à Fase 0
 
 Precisa de uma maquininha real de teste por adquirente que o primeiro cliente usa, o aparelho do totem e acesso ao suporte do ConnectTEF.
@@ -114,8 +124,7 @@ Priorizar conforme o que o piloto mostrar.
 - **Acessibilidade:** modo de alcance (baixar a parte de cima da tela para cadeirante), ampliação e navegação por áudio, como o McDonald's. Checar a norma brasileira aplicável antes de prometer conformidade.
 - **Pix por aproximação (NFC)** e outros leitores, se o mercado do cliente pedir.
 - **Painel de senhas:** som ou voz de chamada.
-- **Produto:** idiomas EN/ES, cupom, observação por produto, cobrança de teste de R$ 0,01 no menu administrativo.
-- **Reset por inatividade na tela de falha:** deixa o pedido segurando estoque até o job cancelar (10 min). Aceitável; liberar o pedido no reset é melhoria pequena.
+- **Produto:** idiomas EN/ES, observação por produto, cobrança de teste de R$ 0,01 no menu administrativo. Cupom **feito em 03/12** (`docs/totem.md`).
 
 ## 8. Decisões tomadas em 01/12/2026
 
