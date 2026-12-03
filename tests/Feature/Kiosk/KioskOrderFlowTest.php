@@ -22,6 +22,7 @@ require_once __DIR__.'/helpers.php';
 beforeEach(function () {
     $this->gateway = new FakeCardTerminalGateway;
     app()->instance(\App\Contracts\CardTerminalGatewayInterface::class, $this->gateway);
+    kioskPlainPrint();
 });
 
 // ─── Senha ────────────────────────────────────────────────────────────────────
@@ -280,7 +281,7 @@ test('cartão aprovado pelo webhook paga o pedido e libera a cozinha uma única 
 // ─── Pix ──────────────────────────────────────────────────────────────────────
 
 test('pix exige CPF válido e gera a cobrança; sem CPF o pedido não nasce', function () {
-    $ctx = kioskWithCard();
+    $ctx = kioskWithoutTerminal(kioskWithCard());
     $service = app(KioskOrderService::class);
 
     expect(fn () => $service->place($ctx['kiosk'], kioskCart($ctx), 'pix'))->toThrow(KioskOrderException::class, 'CPF')
@@ -393,7 +394,6 @@ test('senha vai para a Smart POS: pagar no caixa imprime já na escolha, pago im
     expect($this->gateway->prints[0]['referencia'])->toStartWith('kt-'.$order->id.'-')
         ->and($this->gateway->prints[0]['smartposId'])->toBe('SP-x')
         ->and($text)->toContain('SENHA')->toContain('001')->toContain('PAGUE NO CAIXA')->toContain('Burger x')
-        ->and($text)->toContain('###')                       // senha em letras grandes
         ->and($text)->not->toContain('Maria')->not->toContain('52998224725')
         ->and(mb_check_encoding($text, 'ASCII'))->toBeTrue()
         ->and($order->fresh()->kiosk_ticket_status)->toBe('sent');
@@ -450,23 +450,30 @@ test('senha impressa: pedido pago (cartão/Pix) imprime uma vez com "retire no b
     expect($text)->toContain('RETIRE NO BALCAO')->not->toContain('PAGUE NO CAIXA');
 });
 
-test('cupom: senha grande cabe na bobina de 32 colunas (3 e 4 dígitos) e cai para escala menor em bobina estreita', function () {
+test('maquininha recebe PNG da largura da bobina, não texto (o Smart POS decodifica como imagem)', function () {
     $ctx = kioskWithCard();
     $order = app(KioskOrderService::class)->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'counter')['order'];
-    $order->load(['items', 'company']);
-    $builder = new \App\Services\Kiosk\KioskTicketText;
+    $ctx['kiosk']->update(['printer_mode' => 'smartpos']);
+    app()->forgetInstance(\App\Services\Kiosk\KioskTicketImage::class);
 
-    foreach ([7, 123, 1234] as $code) {
-        $order->pickup_code = $code;
-        foreach ([32, 24] as $width) {
-            $lines = explode("\n", rtrim($builder->build($order, $width), "\n"));
-            expect(max(array_map('strlen', $lines)))->toBeLessThanOrEqual($width);
+    (new \App\Jobs\PrintKioskTicketJob($order->id))->handle($this->gateway, new \App\Services\Kiosk\KioskTicketText);
+
+    $png = base64_decode($this->gateway->prints[0]['conteudo']['base64']);
+    $info = getimagesizefromstring($png);
+    expect(substr($png, 0, 8))->toBe("\x89PNG\r\n\x1a\n")
+        ->and($info[0])->toBe(384)->and($info[1])->toBeGreaterThan(250)
+        ->and(strlen($png))->toBeLessThan(40_000);
+
+    // Tem tinta e não é um borrão preto.
+    $image = imagecreatefromstring($png);
+    $dark = 0;
+    for ($y = 0; $y < $info[1]; $y += 2) {
+        for ($x = 0; $x < $info[0]; $x += 2) {
+            $dark += imagecolorsforindex($image, imagecolorat($image, $x, $y))['red'] < 128 ? 1 : 0;
         }
     }
-
-    $order->pickup_code = 1;
-    $big = $builder->build($order, 32);
-    expect($big)->toContain('######');
+    $ratio = $dark / (($info[0] / 2) * ($info[1] / 2));
+    expect($ratio)->toBeGreaterThan(0.03)->toBeLessThan(0.4);
 });
 
 test('falha de impressão só marca o pedido; webhook de impressão atualiza o status sem tocar o financeiro', function () {

@@ -143,7 +143,7 @@ test('tela: "Ver meu pedido" sem item ou fora do cardápio é recusado', functio
 });
 
 test('tela: Pix sem CPF volta à identificação com CPF obrigatório e sem "Pular"', function () {
-    $ctx = kioskWithCard();
+    $ctx = kioskWithoutTerminal(kioskWithCard());
 
     $toIdentify = fn () => kioskScreen($ctx)->call('start')->call('chooseConsumption', 'here')
         ->call('openProduct', $ctx['product']->id)->call('checkout')->call('toIdentify')->call('skipIdentity')

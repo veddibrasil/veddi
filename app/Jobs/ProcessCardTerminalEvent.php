@@ -59,7 +59,7 @@ class ProcessCardTerminalEvent implements ShouldQueue
                 'estorno.falhou' => $refunds->failed($dados),
                 // Impressão da senha do totem: só status da impressão, nunca efeito financeiro.
                 'impressao.concluida' => $this->markTicket($dados, 'printed'),
-                'impressao.falhou' => $this->markTicket($dados, 'failed'),
+                'impressao.falhou' => $this->markTicket($dados, $this->printedAnyway($dados) ? 'printed' : 'failed'),
                 default => Log::channel('payments')->info('Evento ConnectTEF sem tratamento', ['type' => $event->type]),
             };
 
@@ -85,6 +85,21 @@ class ProcessCardTerminalEvent implements ShouldQueue
                 $this->release($this->backoff[$this->attempts() - 1] ?? 1800);
             }
         }
+    }
+
+    /**
+     * Visto em produção (03/12, Smart POS Mercado Pago): impressão que saiu no papel chega como impressao.falhou,
+     * sem código e com "Impressão realizada com sucesso". Sem isto a tela dizia ao cliente que não imprimiu.
+     *
+     * @param  array<string, mixed>  $dados
+     */
+    private function printedAnyway(array $dados): bool
+    {
+        $result = $dados['resultadoSmartPOS'] ?? [];
+
+        return ($result['executado'] ?? false) === true
+            && blank($result['codigoStatus'] ?? null)
+            && str_contains(Str::lower(Str::ascii((string) ($result['mensagemOperador'] ?? ''))), 'impressao realizada com sucesso');
     }
 
     /**

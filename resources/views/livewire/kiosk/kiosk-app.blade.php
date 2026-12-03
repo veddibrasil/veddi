@@ -44,7 +44,8 @@
 <div class="kiosk {{ $kiosk->menu_layout === 'tabs' ? 'tabs' : '' }} {{ $kiosk->low_mode ? 'low' : '' }}"
      style="{{ $vars }}"
      x-data="kioskShell({{ max(30, (int) $kiosk->idle_reset_seconds) }}, {{ $kiosk->lock_screen ? 'true' : 'false' }}, {{ config('kiosk.require_install') ? 'true' : 'false' }})"
-     data-step="{{ $step }}">
+     data-step="{{ $step }}"
+     @kiosk-print.window="window.kioskPrinter.print($event.detail).then((ok) => $wire.printResult($event.detail.document, ok))">
 
     <div class="k-lowtop" aria-hidden="true"><span>Modo acessível<br>Tudo o que você toca fica ao alcance da mão</span></div>
 
@@ -109,11 +110,23 @@
                     <div class="row"><span>Totem</span><span>{{ $kiosk->name }}</span></div>
                     <div class="row"><span>Filial aberta</span><span>{{ $this->config['open'] ? 'sim' : 'não' }}</span></div>
                     <div class="row"><span>Formas ativas</span><span>{{ implode(', ', $this->config['methods']) ?: 'nenhuma' }}</span></div>
-                    <div class="row"><span>Impressão</span><span>{{ $kiosk->printer_mode }}</span></div>
+                    <div class="row"><span>Impressão</span><span>{{ ['none' => 'só na tela', 'device' => 'impressora do aparelho', 'smartpos' => 'maquininha'][$kiosk->printer_mode] ?? $kiosk->printer_mode }}</span></div>
                     <div class="row"><span>Versão do app</span><span>{{ $kiosk->app_version ?: '—' }}</span></div>
                     <div class="row"><span>Nota fiscal</span><span>{{ $kiosk->issue_fiscal_note ? 'ligada' : 'desligada' }}</span></div>
                     <div class="row"><span>Bloqueio do aparelho</span><span x-text="!lockOn ? 'desligado' : (maintenance ? 'liberado para manutenção' : (mode === 'fullscreen' ? 'tela cheia' : (mode === 'standalone' ? 'app instalado' : 'sem tela cheia')))"></span></div>
-                    @if ($notice)<p class="k-note" role="status" style="margin-top:18px">✓ {{ $notice }}</p>@endif
+                    @if ($kiosk->printer_mode === 'device')
+                        {{-- Escolha guardada no aparelho (localStorage): cada totem tem a sua impressora. --}}
+                        <div x-data="kioskPrinterSetup()" wire:ignore style="margin-top:18px">
+                            <div class="row"><span>Impressora deste aparelho</span><span x-text="label"></span></div>
+                            <div class="k-row" style="margin-top:14px;justify-content:flex-start">
+                                <button type="button" class="k-btn sm" x-show="usbSupported" @click="connectUsb()">Conectar impressora USB</button>
+                                <button type="button" class="k-btn sm" @click="useSystem()">Usar impressora do sistema</button>
+                                <button type="button" class="k-btn sm pri" @click="$wire.adminPrintTest()">Imprimir teste</button>
+                            </div>
+                            <p class="k-muted" style="margin-top:10px;font-size:24px;color:#c9d0e6" x-text="hint"></p>
+                        </div>
+                    @endif
+                    @if ($notice)<p class="k-note" role="status" style="margin-top:18px">{{ $notice }}</p>@endif
                     <div class="k-row" style="margin-top:22px;justify-content:flex-start">
                         <button type="button" class="k-btn" wire:click="adminReloadMenu">Recarregar cardápio</button>
                         @if ($kiosk->lock_screen)
@@ -474,12 +487,17 @@
             <div class="k-screen" wire:key="screen-card-wait" wire:poll.2s="poll" x-data="kioskCountdown({{ (int) $kiosk->payment_wait_seconds }}, () => $wire.cardNoReply())">
                 @include('livewire.kiosk.partials.topbar')
                 <div class="k-center">
-                    <h1 class="k-title">Siga na maquininha</h1>
+                    <h1 class="k-title">{{ $paidVia === 'pix' ? 'Pague o Pix na maquininha' : 'Siga na maquininha' }}</h1>
                     <div class="k-wait">
                         <div class="posw"><div class="pos">{{ $kiosk->terminal_hint ?: 'Maquininha ao lado da tela' }}</div><span class="arrow" aria-hidden="true">➜</span></div>
                         <div class="k-steps3">
-                            <div><span class="n">1</span>Aproxime, insira ou passe o cartão</div>
-                            <div><span class="n">2</span>Digite a senha se pedir</div>
+                            @if ($paidVia === 'pix')
+                                <div><span class="n">1</span>Abra o app do seu banco e escolha Pix</div>
+                                <div><span class="n">2</span>Escaneie o código na tela da maquininha</div>
+                            @else
+                                <div><span class="n">1</span>Aproxime, insira ou passe o cartão</div>
+                                <div><span class="n">2</span>Digite a senha se pedir</div>
+                            @endif
                             <div><span class="n">3</span>Aguarde a confirmação</div>
                         </div>
                     </div>
@@ -503,8 +521,8 @@
                 <div class="k-center">
                     <h1 class="k-title">Cancele também na maquininha</h1>
                     <p class="k-big" style="max-width:900px" role="alert">
-                        {{ $removalFailed ? 'A maquininha não recebeu o cancelamento.' : 'Ela ainda pode estar esperando o cartão.' }}
-                        Aperte cancelar ou voltar nela. Não aproxime o cartão.
+                        {{ $removalFailed ? 'A maquininha não recebeu o cancelamento.' : 'Ela ainda pode estar esperando o pagamento.' }}
+                        Aperte cancelar ou voltar nela. {{ $paidVia === 'pix' ? 'Não pague o Pix.' : 'Não aproxime o cartão.' }}
                     </p>
                     <p class="k-big">Se a tela dela não mudar, chame um atendente e informe o código</p>
                     <div class="senha" style="font-size:110px;letter-spacing:.02em">T{{ $kiosk->id }}-{{ $pickupCode }}</div>
@@ -591,7 +609,13 @@
         @case('done')
         @case('counter_done')
             @php($atCounter = $step === 'counter_done')
-            <div class="k-screen k-ok" wire:key="screen-{{ $step }}" x-data="kioskCountdown(20, () => $wire.restart())">
+            @php($print = $this->printOptions)
+            @php($smartpos = $kiosk->printer_mode === 'smartpos')
+            @php($copies = (int) config('kiosk.print.max_copies', 2))
+            {{-- Qualquer toque reinicia a contagem: quem está imprimindo não é expulso da tela. --}}
+            <div class="k-screen k-ok {{ $print['printer'] || $print['fiscal'] ? 'has-print' : '' }}" wire:key="screen-{{ $step }}" x-data="kioskCountdown({{ $print['printer'] || $print['fiscal'] ? 45 : 20 }}, () => $wire.restart())"
+                 @click="left = total"
+                 @if ($print['printer'] || $print['fiscal'] === 'pending') wire:poll.3s="refreshDone" @endif>
                 <div class="check"><svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><path d="M14 34l14 14 24-28" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
                 <h1 class="k-title" style="font-size:{{ $atCounter ? '52' : '60' }}px">{{ $atCounter ? 'Pague no caixa' : ($kiosk->success_message ?: 'Pedido confirmado!') }}</h1>
                 <div style="font-size:30px;margin-bottom:-6px">SUA SENHA</div>
@@ -604,11 +628,49 @@
                         Retire no balcão quando chamarmos.
                     @endif
                 </div>
-                @if ($kiosk->printer_mode === 'smartpos')
-                    <div class="k-note" role="status">{{ $atCounter ? 'Pegue o cupom com a senha na maquininha e leve ao caixa' : 'Pegue o cupom com a sua senha na maquininha' }}</div>
-                @elseif (! $atCounter)
-                    <div class="k-note" role="status">Anote sua senha ou tire uma foto da tela</div>
+
+                @if ($print['printer'] && ! $print['ticket_failed'])
+                    <div class="k-note" role="status">
+                        @if ($smartpos)
+                            {{ $atCounter ? 'Pegue o cupom com a senha na maquininha e leve ao caixa' : 'Pegue o cupom com a sua senha na maquininha' }}
+                        @else
+                            {{ $atCounter ? 'Retire o cupom com a senha e leve ao caixa' : 'Retire o cupom com a sua senha na impressora' }}
+                        @endif
+                    </div>
+                @else
+                    <div class="k-note" role="status">{{ $print['ticket_failed'] ? 'Não conseguimos imprimir. Anote sua senha ou tire uma foto da tela' : 'Anote sua senha ou tire uma foto da tela' }}</div>
                 @endif
+
+                {{-- Opcional: só sai se o cliente tocar. --}}
+                @if ($print['printer'] || $print['fiscal'])
+                    <div class="k-row k-print" x-data="{ qr: false }">
+                        @if ($print['printer'])
+                            <button type="button" class="k-btn sm out" wire:click="printDoc('ticket')" wire:loading.attr="disabled"
+                                    @disabled(($printed['ticket'] ?? 0) >= $copies)>{{ $print['ticket_failed'] ? 'Tentar imprimir a senha' : 'Imprimir cupom de novo' }}</button>
+                        @endif
+
+                        @if ($print['fiscal'] === 'ready')
+                            @if ($print['printer'])
+                                <button type="button" class="k-btn sm out" wire:click="printDoc('fiscal')" wire:loading.attr="disabled"
+                                        @disabled(($printed['fiscal'] ?? 0) >= $copies)>{{ ($printed['fiscal'] ?? 0) > 0 ? 'Imprimir nota de novo' : 'Imprimir nota fiscal' }}</button>
+                            @endif
+                            @if ($print['fiscal_qr'])
+                                <button type="button" class="k-btn sm out" @click="qr = true">Ver QR da nota</button>
+                                <div class="k-qrover" x-show="qr" x-cloak role="dialog" aria-modal="true" aria-label="QR Code da nota fiscal">
+                                    <p>Aponte a câmera do celular para guardar a sua nota</p>
+                                    <div class="qr k-noteqr" x-data="kioskQr(@js($print['fiscal_qr']))" wire:ignore><canvas x-ref="canvas" aria-label="QR Code da nota fiscal"></canvas></div>
+                                    <button type="button" class="k-btn" @click="qr = false">Fechar</button>
+                                </div>
+                            @endif
+                        @elseif ($print['fiscal'] === 'pending')
+                            <button type="button" class="k-btn sm out" disabled>{{ $kiosk->fiscal_print === 'auto' && $print['printer'] ? 'Aguarde a nota fiscal…' : 'Nota fiscal saindo…' }}</button>
+                        @elseif ($print['fiscal'] === 'unavailable')
+                            <div class="k-note">Nota fiscal: peça no balcão</div>
+                        @endif
+                    </div>
+                    @if ($printNotice)<div class="k-note" role="status">{{ $printNotice }}</div>@endif
+                @endif
+
                 <div class="k-row" style="gap:24px">
                     <button type="button" class="k-btn" wire:click="restart">Novo pedido</button>
                     <div class="k-note">Voltando ao início em <span x-text="left"></span> s</div>

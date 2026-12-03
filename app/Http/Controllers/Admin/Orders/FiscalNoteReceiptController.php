@@ -5,10 +5,6 @@ namespace App\Http\Controllers\Admin\Orders;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Support\Printing\ThermalReceiptPaper;
-use BaconQrCode\Renderer\Image\SvgImageBackEnd;
-use BaconQrCode\Renderer\ImageRenderer;
-use BaconQrCode\Renderer\RendererStyle\RendererStyle;
-use BaconQrCode\Writer;
 
 /**
  * DANFE da NFC-e em PDF de bobina (mesmo esquema do cupom) — é o que o botão "Imprimir"
@@ -41,11 +37,7 @@ class FiscalNoteReceiptController extends Controller
 
         $company = app()->bound('current.company') ? app('current.company') : null;
 
-        // QR oficial da SEFAZ (qrcode_url); sem ele, a chave de acesso.
-        $qrData = $note->raw_response['qrcode_url'] ?? \App\Support\Fiscal\AccessKey::normalize($note->access_key);
-        $qrCode = $qrData
-            ? 'data:image/svg+xml;base64,'.base64_encode((new Writer(new ImageRenderer(new RendererStyle(240, 0), new SvgImageBackEnd)))->writeString($qrData))
-            : null;
+        $qrCode = $note->qrCodeDataUri();
 
         $printer = $order->branch->printers->firstWhere('print_fiscal_note', true) ?? $order->branch->printerForStation('geral');
 

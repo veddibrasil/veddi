@@ -9,6 +9,7 @@ use App\Exceptions\InsufficientStockException;
 use App\Exceptions\KioskOrderException;
 use App\Exceptions\OrderPlacementException;
 use App\Helpers\Validation;
+use App\Jobs\PrintKioskTicketJob;
 use App\Models\Kiosk;
 use App\Models\Order;
 use App\Services\Kiosk\KioskCatalog;
@@ -16,10 +17,12 @@ use App\Services\Kiosk\KioskConfigPayload;
 use App\Services\Kiosk\KioskCoupon;
 use App\Services\Kiosk\KioskOrderService;
 use App\Services\Kiosk\KioskOrderStatus;
+use App\Services\Kiosk\KioskPrintDocuments;
 use App\Services\Kiosk\KioskSessionStore;
 use App\Services\Kiosk\KioskTheme;
 use App\Services\Order\OrderService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -119,11 +122,26 @@ class KioskApp extends Component
     #[Locked]
     public bool $removalFailed = false;
 
+    /** A maquininha recusou o envio: o próximo Pix deste cliente sai com QR na tela. */
+    #[Locked]
+    public bool $screenPix = false;
+
+    /** Vias já pedidas de cada documento (limite em kiosk.print.max_copies). */
+    #[Locked]
+    public array $printed = [];
+
+    #[Locked]
+    public ?string $printNotice = null;
+
+    /** A impressora do aparelho falhou na senha: o cliente precisa anotar. */
+    #[Locked]
+    public bool $ticketFailed = false;
+
     public function mount(KioskSessionStore $store): void
     {
         $state = $store->load($this->kiosk());
 
-        foreach (['step', 'cart', 'consumption', 'orderId', 'pickupCode', 'suggestionsShown', 'pix', 'identity', 'paidVia', 'categoryId', 'coupon', 'removalFailed'] as $key) {
+        foreach (['step', 'cart', 'consumption', 'orderId', 'pickupCode', 'suggestionsShown', 'pix', 'identity', 'paidVia', 'categoryId', 'coupon', 'removalFailed', 'screenPix'] as $key) {
             if (array_key_exists($key, $state)) {
                 $this->{$key} = $state[$key];
             }
@@ -215,7 +233,7 @@ class KioskApp extends Component
 
             if ($attempts >= $max) {
                 // Só ids no log: nunca o PIN digitado.
-                \Illuminate\Support\Facades\Log::channel('discord')->critical('Totem: PIN administrativo bloqueado por tentativas', ['type' => 'kiosk', 'kiosk_id' => $kiosk->id, 'company_id' => $kiosk->company_id]);
+                Log::channel('discord')->critical('Totem: PIN administrativo bloqueado por tentativas', ['type' => 'kiosk', 'kiosk_id' => $kiosk->id, 'company_id' => $kiosk->company_id]);
             }
 
             $this->error = $kiosk->admin_pin_hash ? 'PIN incorreto.' : 'PIN não configurado para este totem.';
@@ -245,6 +263,161 @@ class KioskApp extends Component
 
         app(\App\Services\Order\MenuCache::class)->forgetBranch($this->kiosk()->branch_id, $this->kiosk()->company_id);
         $this->notice = 'Cardápio recarregado.';
+    }
+
+    // ── Impressão (cupom com senha e recibo automático; nota só se pedir) ──────
+
+    public function printDoc(string $document, KioskPrintDocuments $documents): void
+    {
+        abort_unless(in_array($this->step, ['done', 'counter_done'], true), 403);
+
+        $kiosk = $this->kiosk();
+        // Quem vai pagar no caixa ainda não pagou: só o cupom com a senha. A nota sai no caixa.
+        $allowed = $this->step === 'done'
+            ? [KioskPrintDocuments::TICKET, KioskPrintDocuments::FISCAL]
+            : [KioskPrintDocuments::TICKET];
+        abort_unless(in_array($document, $allowed, true) && $documents->hasPrinter($kiosk), 403);
+
+        $order = $this->order();
+
+        if (! $order || ($this->printed[$document] ?? 0) >= (int) config('kiosk.print.max_copies', 2)) {
+            return;
+        }
+
+        if ($document === KioskPrintDocuments::FISCAL && $documents->fiscalState($kiosk, $order) !== KioskPrintDocuments::FISCAL_READY) {
+            return;
+        }
+
+        if ($kiosk->printer_mode === 'smartpos') {
+            try {
+                PrintKioskTicketJob::dispatch($order->id, $document);
+            } catch (\Throwable $e) {
+                Log::channel('orders')->warning('Totem: falha ao enfileirar impressão', ['order_id' => $order->id, 'document' => $document, 'exception' => $e::class]);
+                $this->printNotice = 'Não conseguimos imprimir agora. Peça no balcão.';
+
+                return;
+            }
+
+            $this->printNotice = 'Enviado para a maquininha. Pegue o papel nela.';
+        } else {
+            $payload = $documents->forDevice($document, $order);
+
+            if ($payload === null) {
+                return;
+            }
+
+            $this->printNotice = null;
+            $this->dispatch('kiosk-print', document: $document, escpos: $payload['escpos'], html: $payload['html']);
+        }
+
+        $this->printed[$document] = ($this->printed[$document] ?? 0) + 1;
+    }
+
+    /**
+     * Poll da tela de sucesso. Com o totem em "nota automática", o DANFE sai como segunda impressão assim que a
+     * NFC-e é autorizada, uma vez só. É a tela que dispara de propósito: depois que o cliente sai, nada imprime
+     * em cima do pagamento do próximo.
+     */
+    public function refreshDone(KioskPrintDocuments $documents): void
+    {
+        $kiosk = $this->kiosk();
+
+        if ($this->step !== 'done' || $kiosk->fiscal_print !== 'auto' || isset($this->printed[KioskPrintDocuments::FISCAL])
+            || ! $documents->hasPrinter($kiosk)) {
+            return;
+        }
+
+        $order = $this->order();
+
+        if ($order && $documents->fiscalState($kiosk, $order) === KioskPrintDocuments::FISCAL_READY) {
+            $this->printDoc(KioskPrintDocuments::FISCAL, $documents);
+        }
+    }
+
+    /** Resposta do navegador sobre a impressora do aparelho: só muda o aviso e orders.kiosk_ticket_status. */
+    public function printResult(string $document, bool $ok): void
+    {
+        if ($this->step === 'admin') {
+            $this->notice = $ok ? 'Teste enviado para a impressora.' : 'A impressora não respondeu. Confira cabo, papel e a conexão.';
+
+            return;
+        }
+
+        // Resposta atrasada (a tela já voltou ao início) não vira erro na cara do próximo cliente.
+        if (! in_array($this->step, ['done', 'counter_done'], true)
+            || $this->kiosk()->printer_mode !== 'device'
+            || ! isset($this->printed[$document])) {
+            return;
+        }
+
+        $order = $this->order();
+
+        if ($document === KioskPrintDocuments::TICKET) {
+            $this->ticketFailed = ! $ok;
+
+            if ($order) {
+                Order::withoutGlobalScopes()->whereKey($order->id)->where('company_id', $order->company_id)
+                    ->update(['kiosk_ticket_status' => $ok ? 'sent' : 'failed']);
+            }
+        }
+
+        if ($ok) {
+            return;
+        }
+
+        // Falha não gasta a via: o cliente pode tentar de novo.
+        $this->printed[$document] = max(0, $this->printed[$document] - 1);
+        $this->printNotice = $document === KioskPrintDocuments::TICKET
+            ? 'Não conseguimos imprimir. Anote sua senha ou tire uma foto da tela.'
+            : 'Não conseguimos imprimir. Peça no balcão.';
+
+        Log::channel('orders')->warning('Totem: impressora do aparelho falhou', ['order_id' => $order?->id, 'kiosk_id' => $this->kiosk()->id, 'document' => $document]);
+    }
+
+    public function adminPrintTest(KioskPrintDocuments $documents): void
+    {
+        abort_unless($this->step === 'admin' && $this->kiosk()->printer_mode === 'device', 403);
+
+        $payload = $documents->test($this->kiosk());
+        $this->notice = null;
+        $this->dispatch('kiosk-print', document: KioskPrintDocuments::TEST, escpos: $payload['escpos'], html: $payload['html']);
+    }
+
+    /** O que a tela de sucesso pode oferecer agora. */
+    #[Computed]
+    public function printOptions(): array
+    {
+        $documents = app(KioskPrintDocuments::class);
+        $kiosk = $this->kiosk();
+        $order = in_array($this->step, ['done', 'counter_done'], true) ? $this->order() : null;
+        $printer = $order !== null && $documents->hasPrinter($kiosk);
+        $fiscal = $order !== null && $this->step === 'done' ? $documents->fiscalState($kiosk, $order) : null;
+
+        return [
+            'printer' => $printer,
+            'ticket_failed' => $this->ticketFailed || ($printer && $order->kiosk_ticket_status === 'failed'),
+            'fiscal' => $fiscal,
+            // Na maquininha a nota sai só como chave (texto): o QR fica na tela para o cliente fotografar.
+            'fiscal_qr' => $fiscal === KioskPrintDocuments::FISCAL_READY && $kiosk->printer_mode !== 'device'
+                ? $documents->authorizedNote($order)?->qrData()
+                : null,
+        ];
+    }
+
+    /** Impressora do aparelho: a senha sai sozinha quando a tela de sucesso abre (na maquininha, é o job). */
+    private function printTicketOnDevice(): void
+    {
+        if (! in_array($this->step, ['done', 'counter_done'], true) || $this->kiosk()->printer_mode !== 'device') {
+            return;
+        }
+
+        try {
+            $this->printDoc(KioskPrintDocuments::TICKET, app(KioskPrintDocuments::class));
+        } catch (\Throwable $e) {
+            // Impressão nunca atrapalha a venda: a senha continua na tela.
+            Log::channel('orders')->warning('Totem: falha ao montar a senha para impressão', ['order_id' => $this->orderId, 'exception' => $e::class]);
+            $this->ticketFailed = true;
+        }
     }
 
     // ── Cardápio e carrinho ───────────────────────────────────────────────────
@@ -589,7 +762,9 @@ class KioskApp extends Component
             }
         }
 
-        if ($method === 'pix' && ($this->identity['cpf'] ?? '') === '') {
+        $pixOnTerminal = $method === 'pix' && ! $this->screenPix && $service->pixOnTerminal($this->kiosk());
+
+        if ($method === 'pix' && ! $pixOnTerminal && ($this->identity['cpf'] ?? '') === '') {
             // Pix online exige CPF (mesma regra do chat): volta para a identificação.
             $this->error = null;
             $this->needCpf = true;
@@ -609,6 +784,7 @@ class KioskApp extends Component
                 $this->consumption,
                 $this->netTotal(),
                 couponId: $this->coupon['id'] ?? null,
+                screenPix: $this->screenPix,
             );
         } catch (CouponException $e) {
             $this->dropCoupon($e->getMessage());
@@ -635,15 +811,16 @@ class KioskApp extends Component
         $this->pickupCode = $this->formatCode($result['order']);
         $this->paidVia = $method;
 
-        if ($method === 'pix') {
+        if ($method === 'pix' && ! $result['on_terminal']) {
             $this->pix = ['copy_paste' => $result['pix']['copy_paste'] ?? null, 'expires_in' => (int) $this->kiosk()->pix_wait_seconds];
         }
 
-        $this->step = match ($method) {
-            'card' => 'card_wait',
-            'pix' => 'pix_wait',
+        $this->step = match (true) {
+            $result['on_terminal'] => 'card_wait',
+            $method === 'pix' => 'pix_wait',
             default => 'counter_done',
         };
+        $this->printTicketOnDevice();
         $this->persist();
     }
 
@@ -660,6 +837,7 @@ class KioskApp extends Component
 
         if ($status['state'] === KioskOrderStatus::PAID) {
             $this->step = 'done';
+            $this->printTicketOnDevice();
         } elseif ($this->step === 'card_cancel') {
             // Só sai com resultado: a máquina recusou/cancelou ou o atendente encerrou na conciliação.
             // Sem resposta ou em revisão, continua aqui: voltar ao início deixaria a cobrança para o próximo cliente.
@@ -693,6 +871,7 @@ class KioskApp extends Component
 
         try {
             $service->retryCard($this->requireOrder(), $cardType);
+            $this->paidVia = 'card';
             $this->error = null;
             $this->step = 'card_wait';
         } catch (KioskOrderException $e) {
@@ -711,6 +890,7 @@ class KioskApp extends Component
             $this->paidVia = 'counter';
             $this->error = null;
             $this->step = 'counter_done';
+            $this->printTicketOnDevice();
         } catch (KioskOrderException $e) {
             $this->error = $e->getMessage();
         }
@@ -724,6 +904,10 @@ class KioskApp extends Component
         abort_unless(in_array($this->step, ['failed', 'pix_expired'], true), 403);
         // Antes de cancelar o pedido atual: cupom preso a outra forma não troca para Pix.
         abort_unless($this->coupon === null || in_array(Kiosk::METHOD_PIX, $this->payMethods(), true), 403);
+
+        // Envio recusado = máquina fora: insistir nela não adianta, o Pix sai na tela.
+        $this->screenPix = $this->screenPix
+            || $this->order()?->payments()->latest('id')->value('terminal_status') === 'send_failed';
 
         $this->releaseOrderForNewPayment($orders, $service);
         $this->step = 'payment';
@@ -758,6 +942,7 @@ class KioskApp extends Component
             // Pago entre o QR vencer e o toque em "novo QR": nunca abrir outro pedido (cobrança dupla).
             if (in_array($old->status, Order::CONFIRMED_STATUSES, true) || $old->payments()->where('status', 'paid')->exists()) {
                 $this->step = 'done';
+                $this->printTicketOnDevice();
                 $this->persist();
 
                 return;
@@ -774,6 +959,7 @@ class KioskApp extends Component
                 $this->consumption, $this->netTotal(),
                 ['code' => (int) $old?->pickup_code, 'date' => $old?->pickup_date?->toDateString()],
                 $this->coupon['id'] ?? null,
+                screenPix: true,
             );
         } catch (CouponException $e) {
             $this->dropCoupon($e->getMessage());
@@ -811,6 +997,7 @@ class KioskApp extends Component
 
         if ($order && $statuses->for($order)['state'] === KioskOrderStatus::PAID) {
             $this->step = 'done';
+            $this->printTicketOnDevice();
         } else {
             $this->step = 'pix_expired';
         }
@@ -868,7 +1055,7 @@ class KioskApp extends Component
 
     public function resetSession(): void
     {
-        $this->reset(['cart', 'consumption', 'orderId', 'pickupCode', 'lastKey', 'suggestionsShown', 'pix', 'paidVia', 'categoryId', 'sheetProductId', 'selections', 'name', 'cpf', 'error', 'notice', 'added', 'needCpf', 'lastQty', 'suggestionBaseQty', 'coupon', 'couponNotice', 'couponError', 'phone', 'removalFailed']);
+        $this->reset(['cart', 'consumption', 'orderId', 'pickupCode', 'lastKey', 'suggestionsShown', 'pix', 'paidVia', 'categoryId', 'sheetProductId', 'selections', 'name', 'cpf', 'error', 'notice', 'added', 'needCpf', 'lastQty', 'suggestionBaseQty', 'coupon', 'couponNotice', 'couponError', 'phone', 'removalFailed', 'screenPix', 'printed', 'printNotice', 'ticketFailed']);
         $this->identity = ['name' => '', 'cpf' => '', 'phone' => ''];
         $this->sheetQty = 1;
         $this->step = 'attract';
@@ -1217,6 +1404,7 @@ class KioskApp extends Component
             'categoryId' => $this->categoryId,
             'coupon' => $this->coupon,
             'removalFailed' => $this->removalFailed,
+            'screenPix' => $this->screenPix,
         ]);
     }
 }

@@ -120,7 +120,7 @@ test('cartão recusado leva a "não aprovado" com saídas e o cliente pode ir ao
 });
 
 test('pix: pede CPF antes de gerar o QR e depois mostra o QR; vencido oferece novo QR com a mesma senha', function () {
-    $ctx = kioskWithCard();
+    $ctx = kioskWithoutTerminal(kioskWithCard());
 
     $screen = kioskScreen($ctx)->call('start')->call('chooseConsumption', 'here')
         ->call('openProduct', $ctx['product']->id)->call('checkout')->call('toIdentify')->call('skipIdentity')
@@ -145,7 +145,7 @@ test('pix: pede CPF antes de gerar o QR e depois mostra o QR; vencido oferece no
 });
 
 test('pix: pedido pago entre o QR vencer e o "novo QR" vai para o sucesso, sem abrir segundo pedido', function () {
-    $ctx = kioskWithCard();
+    $ctx = kioskWithoutTerminal(kioskWithCard());
 
     $screen = kioskScreen($ctx)->call('start')->call('chooseConsumption', 'here')
         ->call('openProduct', $ctx['product']->id)->call('checkout')->call('toIdentify')->call('skipIdentity')

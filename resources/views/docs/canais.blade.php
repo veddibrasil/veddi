@@ -10,7 +10,7 @@
             @foreach ([
                 'Ative o Módulo Totem em Assinatura (cartão no totem exige também o módulo PDV)',
                 'Em Produtos, marque "Disponível no Totem" em cada item (vem desligado) e, se quiser, "Sugerir no Totem antes de finalizar"',
-                'Em Totens, cadastre nome, filial e formas de pagamento: pagar no caixa, Pix na tela ou cartão em maquininha dedicada',
+                'Em Totens, cadastre nome, filial e formas de pagamento: pagar no caixa, Pix ou cartão em maquininha dedicada',
                 'Defina o PIN do menu administrativo, as mensagens e a aparência',
                 'No aparelho, abra o endereço do totem, instale o app e abra o app instalado',
                 'Gere o código de pareamento e digite no aparelho (vale 15 minutos, uso único)',
@@ -27,7 +27,7 @@
         <div class="info-box">
             <p class="sub-title">Requisitos</p>
             <ul class="list">
-                <li>Pix no totem exige telefone cadastrado na filial e o CPF do cliente</li>
+                <li>Com maquininha dedicada, o cliente paga o Pix nela. Sem maquininha conectada, o QR aparece na tela, o que exige o telefone da filial e o CPF do cliente</li>
                 <li>A maquininha dedicada atende um único totem e não é usada no PDV</li>
                 <li>Para a via da cozinha, uma estação com o Veddi aberto e o QZ Tray</li>
             </ul>
@@ -36,6 +36,7 @@
             <p class="sub-title">No dia a dia</p>
             <ul class="list">
                 <li><strong>Pagar no caixa:</strong> o cliente leva a senha e o pagamento é recebido no PDV, em Comandas</li>
+                <li><strong>Impressão:</strong> na maquininha ou numa térmica ligada ao totem, sai sozinho um cupom com a senha e o recibo; a nota fiscal sai separada, quando o cliente pedir ou automaticamente, conforme a configuração do totem</li>
                 <li><strong>Painel de senhas:</strong> abra o link do painel na TV da loja</li>
                 <li><strong>Sair do totem:</strong> toque longo no logo e digite o PIN</li>
                 <li>O painel mostra se cada aparelho está ligado e em tela cheia</li>

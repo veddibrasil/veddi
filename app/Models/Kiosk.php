@@ -31,9 +31,11 @@ class Kiosk extends Model
 
     public const PRINTER_MODES = ['none', 'device', 'smartpos'];
 
+    public const FISCAL_PRINT_MODES = ['ask', 'auto'];
+
     protected $fillable = [
         'company_id', 'branch_id', 'payment_terminal_id', 'name', 'status',
-        'payment_methods', 'printer_mode', 'idle_reset_seconds', 'payment_wait_seconds',
+        'payment_methods', 'printer_mode', 'fiscal_print', 'idle_reset_seconds', 'payment_wait_seconds',
         'pix_wait_seconds', 'max_open_counter_orders', 'max_order_total',
         'ask_consumption', 'ask_name', 'ask_cpf', 'issue_fiscal_note', 'lock_screen', 'show_suggestions', 'show_coupon',
         'after_add', 'menu_layout', 'columns', 'corner_style', 'ui_scale', 'low_mode',
@@ -45,6 +47,7 @@ class Kiosk extends Model
 
     protected $attributes = [
         'status' => self::STATUS_ACTIVE,
+        'fiscal_print' => 'ask',
     ];
 
     protected function casts(): array

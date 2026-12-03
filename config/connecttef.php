@@ -11,8 +11,10 @@ return [
     'test_document' => env('CONNECTTEF_TEST_DOCUMENT'),
     'timeout' => (int) env('CONNECTTEF_TIMEOUT', 10),
     // Cobrança sem resultado depois disso vira pendência (needs_review), sem cancelamento automático.
-    // Largura (colunas) do texto enviado a /v1/print-jobs. Formato do base64 ainda a confirmar com o ConnectTEF.
+    // Cupom enviado a /v1/print-jobs: PNG (a Smart POS decodifica o base64 como imagem).
+    // Colunas de texto e largura da imagem em pontos (384 = bobina de 58 mm).
     'print_width' => (int) env('CONNECTTEF_PRINT_WIDTH', 32),
+    'print_pixels' => (int) env('CONNECTTEF_PRINT_PIXELS', 384),
     'stale_after_minutes' => (int) env('CONNECTTEF_STALE_AFTER_MINUTES', 10),
     // Cobrança parada em "sending" (processo morto entre gravar e enviar) vai para revisão depois disso.
     'stale_sending_minutes' => (int) env('CONNECTTEF_STALE_SENDING_MINUTES', 2),

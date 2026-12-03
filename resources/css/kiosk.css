@@ -302,7 +302,7 @@ div.k-opt { cursor: default; }
 .k-xl .qr canvas { width: 460px !important; height: 460px !important; }
 
 /* ── T10/T11 Resultado ── */
-.k-ok { background: var(--k-primary); color: var(--k-on-primary); align-items: center; justify-content: center; gap: 18px; text-align: center; padding: 0 40px; }
+.k-ok { background: var(--k-primary); color: var(--k-on-primary); align-items: center; justify-content: safe center; gap: 18px; text-align: center; padding: 16px 40px; overflow-y: auto; }
 .k-ok .check { width: 120px; height: 120px; border-radius: 50%; background: var(--k-on-primary); display: grid; place-items: center; }
 .k-ok .check svg { width: 70px; height: 70px; }
 .k-ok .check path { stroke: var(--k-primary); stroke-dasharray: 60; stroke-dashoffset: 60; animation: k-draw .35s ease-out .1s forwards; }
@@ -312,6 +312,11 @@ div.k-opt { cursor: default; }
 .k-xl .senha { font-size: 300px; }
 .k-ok .k-note { background: rgba(0, 0, 0, .18); }
 .k-ok .k-btn { background: #fff; color: #111; border-color: #fff; }
+.k-ok .k-btn.out { background: transparent; color: var(--k-on-primary); border-color: var(--k-on-primary); }
+.k-ok .k-print { gap: 12px; max-width: 1100px; }
+.k-ok.has-print { gap: 14px; }
+.k-qrover { position: absolute; inset: 0; z-index: 30; background: rgba(10, 14, 25, .94); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 16px; font-size: 28px; font-weight: 700; }
+.k-qrover .qr canvas { width: min(420px, 60vh, 80vw) !important; height: min(420px, 60vh, 80vw) !important; }
 .k-warnscr { background: #fff7e0; }
 .k-warnscr .k-note { background: #ffe1de; color: #7a1710; }
 .k-failico { background: var(--k-err); width: 110px; height: 110px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 72px; font-weight: 700; }
@@ -388,7 +393,23 @@ div.k-opt { cursor: default; }
 .k-short .pos { height: 180px; width: 260px; }
 .k-short .k-steps3 { font-size: 28px; gap: 8px; }
 .k-short .n { width: 48px; height: 48px; font-size: 26px; }
-.k-short .k-ok .check { width: 90px; height: 90px; }
+.k-short .k-ok .check { width: 64px; height: 64px; flex: none; }
+.k-short .k-ok .check svg { width: 40px; height: 40px; }
+.k-short .k-ok .senha { font-size: 120px; }
+.k-short .k-ok .k-title { font-size: 40px !important; }
+.k-short .k-ok .k-note { font-size: 22px; padding: 6px 14px; }
+.k-short .k-ok.has-print { gap: 6px; padding: 8px 24px; }
+.k-short .k-ok.has-print .senha { font-size: 96px; }
+.k-short .k-ok.has-print .k-title { font-size: 34px !important; }
+.k-short .k-ok.has-print .k-btn { min-height: 64px; font-size: 24px; padding: 0 20px; }
+.k-short .k-ok.has-print .check { display: none; }
+.k-ok.has-print .check { width: 90px; height: 90px; flex: none; }
+html:not(.k-xl):not(.k-short) .k-ok.has-print .senha { font-size: 180px; }
+/* Paisagem comum (1280x800): com 4 botões em duas linhas, a senha e o ícone cedem espaço. */
+html:not(.k-xl):not(.k-short):not(.k-portrait) .k-ok.has-print { gap: 10px; }
+html:not(.k-xl):not(.k-short):not(.k-portrait) .k-ok.has-print .senha { font-size: 130px; }
+html:not(.k-xl):not(.k-short):not(.k-portrait) .k-ok.has-print .check { width: 64px; height: 64px; }
+html:not(.k-xl):not(.k-short):not(.k-portrait) .k-ok.has-print .check svg { width: 40px; height: 40px; }
 .k-short .k-foot { height: 96px; }
 .k-short .k-cartbar { height: 96px; }
 .k-short .k-kb { gap: 12px; padding: 8px 12px; }

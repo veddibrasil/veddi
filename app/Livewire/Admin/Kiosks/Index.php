@@ -39,6 +39,8 @@ class Index extends Component
 
     public string $printerMode = 'none';
 
+    public string $fiscalPrint = 'ask';
+
     public int $idleResetSeconds = 60;
 
     public int $paymentWaitSeconds = 180;
@@ -236,6 +238,7 @@ class Index extends Component
         $this->methods = $kiosk->payment_methods ?? [];
         $this->terminalId = $kiosk->payment_terminal_id;
         $this->printerMode = $kiosk->printer_mode;
+        $this->fiscalPrint = $kiosk->fiscal_print ?: 'ask';
         $this->idleResetSeconds = $kiosk->idle_reset_seconds;
         $this->paymentWaitSeconds = $kiosk->payment_wait_seconds;
         $this->pixWaitSeconds = $kiosk->pix_wait_seconds;
@@ -273,6 +276,7 @@ class Index extends Component
             'methods.*' => ['in:'.implode(',', Kiosk::METHODS)],
             'terminalId' => ['nullable', 'integer'],
             'printerMode' => ['required', 'in:'.implode(',', Kiosk::PRINTER_MODES)],
+            'fiscalPrint' => ['required', 'in:'.implode(',', Kiosk::FISCAL_PRINT_MODES)],
             'idleResetSeconds' => ['required', 'integer', 'min:30', 'max:600'],
             'paymentWaitSeconds' => ['required', 'integer', 'min:60', 'max:600'],
             'pixWaitSeconds' => ['required', 'integer', 'min:60', 'max:900'],
@@ -316,13 +320,19 @@ class Index extends Component
             return;
         }
 
-        if (in_array(Kiosk::METHOD_PIX, $data['methods'], true) && ! KioskConfigPayload::branchCanChargePix($branch)) {
-            $this->addError('methods', 'Pix no totem usa o telefone da filial como contato da cobrança: cadastre o telefone da filial (com DDD) ou desmarque o Pix.');
+        if (in_array(Kiosk::METHOD_PIX, $data['methods'], true) && ! $data['terminalId'] && ! KioskConfigPayload::branchCanChargePix($branch)) {
+            $this->addError('methods', 'Pix na tela usa o telefone da filial como contato da cobrança: cadastre o telefone da filial (com DDD), escolha a maquininha ou desmarque o Pix.');
 
             return;
         }
 
         $terminal = null;
+
+        if ($data['terminalId'] && ! $this->company->pdv_module_enabled) {
+            $this->addError('terminalId', 'A maquininha do totem exige o módulo PDV.');
+
+            return;
+        }
 
         if ($data['terminalId']) {
             $terminal = $this->terminals->firstWhere('id', $data['terminalId']);
@@ -340,6 +350,13 @@ class Index extends Component
             return;
         }
 
+        // Sem maquininha o "imprimir na maquininha" nunca sairia: o cliente ficaria sem senha em papel.
+        if ($data['printerMode'] === 'smartpos' && ! $terminal) {
+            $this->addError('terminalId', 'A impressão na maquininha precisa de uma maquininha dedicada.');
+
+            return;
+        }
+
         if (! $this->editingId && ($this->limitReached || ! $this->company->canUseKiosk())) {
             $this->addError('name', 'Não é possível cadastrar mais totens.');
 
@@ -352,6 +369,7 @@ class Index extends Component
             'payment_methods' => array_values(array_unique($data['methods'])),
             'payment_terminal_id' => $terminal?->id,
             'printer_mode' => $data['printerMode'],
+            'fiscal_print' => $data['fiscalPrint'],
             'idle_reset_seconds' => $data['idleResetSeconds'],
             'payment_wait_seconds' => $data['paymentWaitSeconds'],
             'pix_wait_seconds' => $data['pixWaitSeconds'],
@@ -514,6 +532,7 @@ class Index extends Component
     private function resetForm(): void
     {
         $this->reset(['editingId', 'name', 'terminalId', 'maxOrderTotal', 'welcomeMessage', 'successMessage', 'terminalHint', 'pin']);
+        $this->fiscalPrint = 'ask';
         $this->menuLayout = 'rail';
         $this->columns = 'auto';
         $this->cornerStyle = 'soft';

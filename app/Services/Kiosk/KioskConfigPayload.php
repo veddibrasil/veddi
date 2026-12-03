@@ -49,9 +49,9 @@ class KioskConfigPayload
             $methods[] = Kiosk::METHOD_CARD;
         }
 
+        // Pix: na maquininha do totem quando há uma conectada; sem ela, QR na tela.
         if ($kiosk->acceptsMethod(Kiosk::METHOD_PIX)
-            && self::branchCanChargePix($branch)
-            && in_array('pix_online', $branch->paymentMethodsFor('chat', 'pickup'), true)) {
+            && ($this->cardReady($kiosk) || $this->screenPixReady($branch))) {
             $methods[] = Kiosk::METHOD_PIX;
         }
 
@@ -60,6 +60,13 @@ class KioskConfigPayload
         }
 
         return $methods;
+    }
+
+    /** Pix com QR na tela: precisa do contato da cobrança (Vindi) e do Pix online ligado na filial. */
+    public function screenPixReady(Branch $branch): bool
+    {
+        return self::branchCanChargePix($branch)
+            && in_array('pix_online', $branch->paymentMethodsFor('chat', 'pickup'), true);
     }
 
     /**
@@ -71,7 +78,7 @@ class KioskConfigPayload
         return in_array(strlen(preg_replace('/\D/', '', (string) $branch->phone)), [10, 11], true);
     }
 
-    /** Cartão: módulo PDV (gate da maquininha), terminal ativo, da mesma filial e dedicado a este totem. */
+    /** Maquininha conectada: módulo PDV, terminal ativo e vinculado, da mesma filial e dedicado a este totem. */
     public function cardReady(Kiosk $kiosk): bool
     {
         if (! $kiosk->payment_terminal_id) {
@@ -89,6 +96,7 @@ class KioskConfigPayload
             ->find($kiosk->payment_terminal_id);
 
         return $terminal !== null
+            && filled($terminal->external_terminal_id)
             && $terminal->status === PaymentTerminal::STATUS_ACTIVE
             && (int) $terminal->branch_id === (int) $kiosk->branch_id;
     }

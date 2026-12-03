@@ -1,4 +1,5 @@
 import QRCode from 'qrcode';
+import './printer.js';
 
 window.QRCode = QRCode;
 
@@ -243,6 +244,33 @@ const registerKiosk = () => {
             if (text) {
                 window.QRCode.toCanvas(this.$refs.canvas, text, { width: 460, margin: 1, errorCorrectionLevel: 'M' });
             }
+        },
+    }));
+
+    // Menu administrativo: escolhe como este aparelho fala com a impressora.
+    window.Alpine.data('kioskPrinterSetup', () => ({
+        label: '',
+        hint: '',
+        usbSupported: window.kioskPrinter.usbSupported(),
+
+        init() { this.refresh(); },
+
+        async refresh() {
+            const status = await window.kioskPrinter.status();
+            this.label = status.label;
+            this.hint = status.hint;
+        },
+
+        // requestDevice só funciona dentro do toque do usuário.
+        async connectUsb() {
+            const ok = await window.kioskPrinter.connectUsb();
+            await this.refresh();
+            if (!ok) this.hint = 'Nenhuma impressora escolhida. Confira o cabo USB e tente de novo.';
+        },
+
+        async useSystem() {
+            window.kioskPrinter.useSystem();
+            await this.refresh();
         },
     }));
 

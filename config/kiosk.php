@@ -49,6 +49,14 @@ return [
         'max_attempts' => 3,
     ],
 
+    // Impressão pedida na tela do totem. A senha sai sozinha; recibo e nota só se o cliente tocar.
+    'print' => [
+        // Vias de cada documento por pedido (a primeira e uma repetição, se o papel saiu mal).
+        'max_copies' => 2,
+        // Colunas da impressora do aparelho: 48 em bobina de 80 mm, 32 em 58 mm. A maquininha usa connecttef.print_width.
+        'device_columns' => (int) env('KIOSK_PRINT_COLUMNS', 48),
+    ],
+
     // Painel de senhas (TV): quanto tempo uma senha continua na tela e quantas cabem por coluna.
     'queue_board' => [
         'preparing_hours' => 3,

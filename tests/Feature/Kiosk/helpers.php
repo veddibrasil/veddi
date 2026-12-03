@@ -84,6 +84,14 @@ function kioskWithCard(string $suffix = 'x'): array
     return $ctx + ['terminal' => $terminal, 'kiosk' => $ctx['kiosk']->fresh(), 'document' => $document];
 }
 
+/** Totem sem maquininha: o Pix sai com QR na tela. */
+function kioskWithoutTerminal(array $ctx): array
+{
+    $ctx['kiosk']->update(['payment_terminal_id' => null]);
+
+    return ['kiosk' => $ctx['kiosk']->fresh()] + $ctx;
+}
+
 function kioskCart(array $ctx, int $qty = 1): array
 {
     return ['k' => ['product_id' => $ctx['product']->id, 'qty' => $qty]];
@@ -95,4 +103,18 @@ function kioskScreen(array $ctx): \Livewire\Features\SupportTesting\Testable
     app()->instance('current.kiosk', $ctx['kiosk']);
 
     return Livewire::test(KioskApp::class);
+}
+
+/** Troca o desenho do cupom por um que devolve o próprio texto (a senha no lugar do marcador), para conferir o conteúdo. */
+function kioskPlainPrint(): void
+{
+    app()->instance(\App\Services\Kiosk\KioskTicketImage::class, new class extends \App\Services\Kiosk\KioskTicketImage
+    {
+        public function render(string $text, ?string $code = null, ?string $marker = null, ?string $qr = null): string
+        {
+            $text = $qr === null ? $text : str_replace(\App\Services\Kiosk\KioskTicketText::QR_MARKER, '[QR '.$qr.']', $text);
+
+            return $code === null ? $text : str_replace((string) $marker, $code, $text);
+        }
+    });
 }

@@ -154,7 +154,7 @@ test('cartão: a maquininha cobra o valor com desconto', function () {
 });
 
 test('Pix: cobrança com desconto; novo QR mantém cupom e senha sem gastar dois usos', function () {
-    $ctx = couponKiosk();
+    $ctx = kioskWithoutTerminal(couponKiosk());
     $coupon = coupon($ctx, ['max_uses' => 1]);
 
     $screen = couponScreen($ctx)->call('applyCoupon', 'TOTEM10')->call('toIdentify')
@@ -442,7 +442,7 @@ test('cupom só dinheiro: o caixa não recebe em outra forma (PDV e página do p
 // ─── Identificação (regressão) ────────────────────────────────────────────────
 
 test('totem sem campo de CPF: o Pix mostra o CPF e não prende o cliente na identificação', function () {
-    $ctx = couponKiosk('p', ['ask_name' => false, 'ask_cpf' => false]);
+    $ctx = kioskWithoutTerminal(couponKiosk('p', ['ask_name' => false, 'ask_cpf' => false]));
 
     couponScreen($ctx)->call('toIdentify')->assertSet('step', 'payment')
         ->call('pay', 'pix')

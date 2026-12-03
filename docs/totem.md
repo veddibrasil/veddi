@@ -4,7 +4,7 @@ Guia de operação e desenvolvimento. O desenho completo e as decisões de produ
 
 ## Como funciona
 
-O totem é mais um canal de pedido (`OrderChannel::Totem`, `order_type=pickup`), preso a um aparelho e a uma filial. O cliente monta o pedido na tela, paga (cartão na maquininha dedicada, Pix na tela ou "pagar no caixa") e recebe uma **senha de retirada** por filial e dia. O pedido só vai para a cozinha/bar **depois de pago**.
+O totem é mais um canal de pedido (`OrderChannel::Totem`, `order_type=pickup`), preso a um aparelho e a uma filial. O cliente monta o pedido na tela, paga (cartão ou Pix na maquininha dedicada, Pix na tela quando não há maquininha, ou "pagar no caixa") e recebe uma **senha de retirada** por filial e dia. O pedido só vai para a cozinha/bar **depois de pago**.
 
 Fluxo da tela: atração → consumo (aqui/levar) → cardápio → sugestões → revisão (cupom) → dados (nome/CPF/telefone do cupom) → pagamento → espera (cartão/Pix) → senha.
 
@@ -38,7 +38,8 @@ Redesenhado a partir do protótipo clicável (`docs/plano-totem-autoatendimento.
 - **Seus dados**: um teclado só, escrevendo no campo em foco (nome em letras, CPF em números com máscara). Pix sem CPF volta aqui com CPF obrigatório e sem "Pular" (`needCpf`, validado também no servidor).
 - **Painel de 10" e retrato estreito:** `k-tight` (largura lógica < 1100 em paisagem, ex.: 1024x600) enxuga resumo, revisão e sugestões; `k-slim` (largura < 780, ex.: 720x1280) encolhe o teclado para as 10 teclas caberem e deixa o rodapé quebrar linha em vez de sobrepor botões.
 - **Erros do servidor na tela:** `kiosk.js` intercepta os erros do Livewire: 500/419 mostram um aviso e recarregam (carrinho e passo vivem em `KioskSessionStore`), 401 volta ao pareamento, falha de rede só avisa e recarrega depois de 20 s. Nunca aparece o modal nem o `confirm()` nativo do Livewire. Mais de 3 recargas em 1 minuto param e deixam o aviso na tela.
-- **Pix exige telefone na filial:** a Vindi recusa a cobrança sem contato e o totem só coleta nome e CPF, então o telefone da filial (DDD + 8/9 dígitos) é o contato. Sem ele o painel não salva o totem com Pix e a tela não oferece Pix (`KioskConfigPayload::branchCanChargePix`).
+- **Onde o Pix é cobrado** (`KioskOrderService::pixOnTerminal`): maquininha conectada (módulo PDV, ativa, vinculada, da filial e dedicada ao totem) cobra o Pix nela (`payments.card_type=pix`, sem CPF nem telefone, mesma espera e cancelamento do cartão). Sai o **QR na tela** quando não há maquininha conectada, quando ela já tem cobrança aberta ou quando acabou de recusar o envio (botão "Pagar com Pix" depois da falha). Não há consulta de "ligada/desligada": máquina fora do ar só aparece no envio. Maquininha é opcional para quem aceita só Pix.
+- **Pix na tela exige telefone na filial:** a Vindi recusa a cobrança sem contato e o totem só coleta nome e CPF, então o telefone da filial (DDD + 8/9 dígitos) é o contato. Sem ele o painel não salva o totem com Pix e a tela não oferece Pix (`KioskConfigPayload::branchCanChargePix`).
 - **Limites conhecidos**: escala 1,4x em painel de 10" (914x571 lógicos) é só para telas de 15" ou mais: pagamento e espera rolam. Contraste de marca ruim é corrigido pelo `KioskTheme` (texto e borda), não pela cor da empresa.
 - **Testes**: `tests/Feature/Kiosk/KioskLayoutTest.php` (regras e tema) e `tests/Browser/kiosk/e2e.js` (fluxo real em 4 formatos; semear de novo a cada execução, o código de pareamento é de uso único).
 
@@ -122,6 +123,34 @@ Maquininha dedicada: some do seletor do PDV, só pode estar em **um** totem e pr
 - token do aparelho (sha256 no banco), PIN, código de pareamento, CPF e telefone nunca vão para log;
 - consultas fora de request usam `withoutGlobalScopes()` com `company_id` explícito.
 
+## Impressão: senha, recibo e nota
+
+São **duas impressões**: um **cupom único com senha e recibo**, que sai na hora (itens, total e, se pago, forma, bandeira, autorização e NSU), e a **nota fiscal (DANFE NFC-e)**, separada, quando a SEFAZ autorizar. Assim a nota nunca atrasa a senha. Sem impressora (`none`) o cliente anota ou fotografa a senha (e pode ver o QR da nota na tela). Até 2 vias de cada (`kiosk.print.max_copies`). Falha de impressão nunca mexe no pedido nem no financeiro.
+
+| Documento | Quando sai | Maquininha (`smartpos`) | Impressora do aparelho (`device`) |
+|---|---|---|---|
+| Cupom (senha + recibo) | automático, também no "pagar no caixa" | imagem PNG, senha grande | senha em fonte 6x6 |
+| Nota fiscal | conforme `kiosks.fiscal_print` | imagem PNG com QR Code (~31 mm) | ESC/POS ou HTML com QR |
+
+- **`kiosks.fiscal_print`** (`/admin/kiosks` › "Impressão da nota fiscal"): `ask` (padrão) = o cliente toca em "Imprimir nota fiscal"; `auto` = sai sozinha ao autorizar. A automática é disparada pela tela de pedido confirmado (`refreshDone`, poll de 3 s): se o cliente sair antes de a SEFAZ autorizar, não imprime (para não sair papel em cima do pagamento do próximo) e ele pede no balcão.
+- O DANFE da maquininha (`KioskTicketText::danfe`) usa itens, descontos e pagamento do que foi enviado à SEFAZ (`request_payload`), não do pedido. Em papel, o QR precisa ter 25 mm ou mais. Troco e tributos aproximados (Lei 12.741) só saem se vierem no envio: **conferir o leiaute com o contador** antes de usar em produção.
+- Nada é truncado: nome longo quebra em mais linhas. A imagem tem margem lateral e folga no fim para passar da serrilha.
+- Na Smart POS Mercado Pago, impressão que saiu chega como `impressao.falhou` sem código e com "Impressão realizada com sucesso": isso conta como impresso (`ProcessCardTerminalEvent::printedAnyway`).
+- **A maquininha decodifica o `base64` como imagem** (confirmado em 03/12 numa Smart POS real: texto puro volta como `impressao.falhou` "Bitmap.getWidth() on a null object").
+- O cupom leva `NAO E DOCUMENTO FISCAL` (§ 4º) e não tem nome, CPF ou telefone. O DANFE leva o CPF que o cliente pôs na nota.
+- Nota na tela: "saindo" enquanto a NFC-e automática processa; "peça no balcão" quando a filial não emite sozinha, a nota foi rejeitada ou o pedido está fora da automática; nada quando o totem tem a nota desligada ou a empresa não usa o módulo fiscal.
+- **Maquininha:** `PrintKioskTicketJob` desenha o texto em PNG (`KioskTicketImage`, GD com FreeType; `CONNECTTEF_PRINT_WIDTH` 32 colunas, `CONNECTTEF_PRINT_PIXELS` 384) e envia ao `/v1/print-jobs`. Exige maquininha dedicada, mesmo em totem só de "pagar no caixa" (o painel valida). Referências `kt-` (cupom, acompanhada pelo webhook `impressao.*`) e `kn-` (DANFE, sem acompanhamento). Se a maquininha avisar falha do cupom, a tela de sucesso mostra (poll de 3 s).
+- **Impressora do aparelho:** `KioskPrintDocuments` manda ESC/POS e HTML; `resources/js/kiosk/printer.js` escolhe o caminho, guardado no próprio aparelho. Configurar em: menu administrativo › "Impressora deste aparelho" › "Imprimir teste". `KIOSK_PRINT_COLUMNS`: 48 (80 mm) ou 32 (58 mm).
+
+| Aparelho | Caminho | O que precisa |
+|---|---|---|
+| Android, ChromeOS, Linux | "Conectar impressora USB" (WebUSB) | térmica ESC/POS no cabo USB; sem diálogo. O Chrome só lembra a permissão de aparelho USB com número de série; sem ele, parear de novo depois de religar |
+| Windows | "Usar impressora do sistema" | térmica como impressora padrão e Chrome/Edge iniciado com `--kiosk-printing`; sem a flag aparece o diálogo na frente do cliente. O navegador não informa se saiu papel |
+| iPad | não suportado | o Safari não tem WebUSB e sempre abre o diálogo: usar a maquininha |
+| Totem com impressora embutida (SK210, MK15) | a confirmar | se a impressora não aparecer como USB, só com app nativo e SDK do fabricante (K7) |
+
+Testes: `tests/Feature/Kiosk/KioskPrintingTest.php`. **Falta testar em hardware real** (térmica USB, `--kiosk-printing` e `print-jobs` da maquininha).
+
 ## Painel de senhas (TV do salão)
 
 Tela branca, sem login, para a TV: duas colunas, **Preparando** (pedidos do totem pagos e liberados, status `paid`/`preparing`) e **Pronto** (status `ready`, some depois de `kiosk.queue_board.ready_minutes`, 20 min). Mostra só a senha (nunca nome, valor, itens ou telefone). Senha que acaba de ficar pronta pulsa por alguns segundos. Atualiza por polling em `/totem/painel/{token}/dados` a cada 3 s, mantém a tela acesa (Wake Lock), tem botão de tela cheia (aparece ao mexer o mouse/tocar) e recarrega a cada 6 h.
@@ -136,7 +165,7 @@ Tela branca, sem login, para a TV: duas colunas, **Preparando** (pedidos do tote
 
 - **Receber no caixa (mesma tela das comandas):** em `PDV › Comandas` (`TabTerminal`), os pedidos "pagar no caixa" aparecem num bloco **Totem — aguardando pagamento no caixa** acima das mesas, com a senha em destaque (atualiza a cada 10 s). Clicar abre o fechamento normal de comanda (dinheiro com troco, Pix, cartão, split, nota fiscal): `HasOpenTabs::closeTab` trata o totem (`findClosableOrder`, `kioskCounterOrders`) sem desconto manual, sem taxa de serviço e sem consumo de funcionário; trava a linha (`lockForUpdate`) e confere `needsPdvPaymentConfirmation` dentro da transação (dois caixas não cobram duas vezes); o pagamento entra no caixa de quem recebeu e `KioskPaidHandler` libera cozinha/impressão uma vez só. Garçom não vê nem recebe. O caixa precisa estar aberto (a tela já exige). Não há item de menu próprio: o recebimento fica só nesse fluxo do caixa.
 - **Fila de leitura** (`/admin/kiosks/caixa`, sem link no menu — o link foi retirado para não duplicar o fluxo do caixa): abrir o pedido e usar `Confirmar pagamento` (forma escolhida, caixa aberto) segue valendo. O kanban de Pedidos **não** recebe pedido do totem (mostra aviso): sem forma de recebimento e sem liberar a cozinha.
-- **Impressão da senha** (`printer_mode=smartpos`): `PrintKioskTicketJob` envia texto ASCII de largura fixa (`CONNECTTEF_PRINT_WIDTH`, padrão 32) ao `/v1/print-jobs`. A **senha sai em letras grandes** (5 linhas de blocos `#`, só ASCII) e repetida em linha simples embaixo. Quem escolhe **pagar no caixa** recebe o cupom "PAGUE NO CAIXA" na hora da escolha (a tela de senha some em 20 s e o cupom é o que ele leva ao balcão; também sai ao trocar do cartão para o caixa); quem paga por cartão/Pix recebe "RETIRE NO BALCAO" depois de pago, uma vez só. Pagou no caixa depois de já ter o cupom: não imprime outro. A tela mostra a senha grande e, no modo smartpos, "Pegue o cupom com a senha na maquininha". O formato do `base64` ainda é **A CONFIRMAR** com o ConnectTEF (teste de bancada). Falha só marca `orders.kiosk_ticket_status` (`queued|sent|printed|failed`); `impressao.*` nunca toca o financeiro e só atualiza o pedido que tem a referência exata da impressão (`orders.kiosk_ticket_ref`, `kt-{pedido}-{uuid}`), com o documento do cliente conferido quando o evento o traz.
+- **Impressão:** ver a seção "Impressão: senha, recibo e nota".
 - **Defesa fiscal:** cartão aprovado com forma fora de crédito/débito (Pix/voucher da máquina) ou com parcelas no totem vira `needs_review`, alerta `critical` e trava a NFC-e automática do pedido (`fiscal_auto_skip`).
 - **Menu administrativo no aparelho:** toque longo (3 s) no logo da atração → PIN (validado no servidor; 5 erros bloqueiam 15 min e alertam). Mostra status e recarrega o cardápio.
 
@@ -148,6 +177,6 @@ Tela branca, sem login, para a TV: duas colunas, **Preparando** (pedidos do tote
 ## Pendências (não implementado)
 
 - **K0 (hardware/fornecedor):** formato do `print-jobs` do ConnectTEF, tempo máximo da operação na máquina, `comprovante.visualizar=false` na L400, Pix `17` na NFC-e (Focus), validade real do QR Pix (Vindi).
-- **Impressão `device`** (impressora do aparelho, SDK Gertec/Elgin) e app Android nativo (K7). O painel de senhas básico (K8) já existe; falta som/voz.
+- **Bancada de impressão** (térmica USB, Windows com `--kiosk-printing`, `print-jobs`), SDK de impressora embutida (Gertec/Elgin) e app Android nativo (K7). O painel de senhas básico (K8) já existe; falta som/voz.
 - **NFC-e de Pix no totem:** testar a forma `17` na homologação da Focus antes de prometer.
 - Protótipo revisado com lojista e leigos (K1.5), teste de usabilidade (K6), observação por produto no totem, idiomas EN/ES, cobrança de teste R$ 0,01 no menu administrativo.

@@ -50,6 +50,8 @@ Precisa de uma maquininha real de teste por adquirente que o primeiro cliente us
 | H5 | Rede L400: `comprovante.visualizar=false` evita a espera do operador? | Cliente não precisa tocar na maquininha depois de aprovar | Aceitar a tela final e orientar na tela do totem |
 | H6 | Impressão da senha (`print-jobs`): enviar texto ASCII de 32 colunas | Papel sai legível, sem caracteres estranhos, com corte | Testar ESC/POS ou imagem; se nada servir, piloto **sem** impressão e senha só na tela |
 | H7 | Webhook `impressao.falhou` | Pedido marca `failed` e o painel avisa | Ajustar leitura defensiva |
+| H8 | Térmica USB no aparelho (Android) pelo menu "Conectar impressora USB"; religar a impressora e o aparelho | Senha, recibo e DANFE saem sem diálogo; continua pareada depois de religar | Trocar de térmica ou ir de maquininha |
+| H9 | Windows com `--kiosk-printing` e térmica padrão | Sai sem diálogo, largura certa, com corte | Ajustar driver (papel 80 mm, corte) |
 
 Perguntas por escrito ao ConnectTEF: formato e tamanho máximo do `base64` do `print-jobs`, tempo máximo da operação na máquina, comportamento com cliente que sai, resposta do FAQ de autoatendimento e quais adquirentes eles recomendam para totem.
 

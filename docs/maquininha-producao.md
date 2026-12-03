@@ -70,7 +70,7 @@ Com uma loja piloto e valor baixo (é dinheiro real):
 - Gravado como `payments.card_type = pix`: caixa e Relatório PDV contam como Pix; NFC-e sai com forma 17 integrada.
 - Cobrança de Pix aprovada como cartão (ou o contrário) vai para revisão e trava a nota automática.
 - **Ainda não testado em máquina real nem na homologação do ConnectTEF** (só com o provedor simulado, em 03/12). Validar antes de liberar: Pix habilitado na credenciadora, valor de `formaPagamento`/`autorizacao.tipoPagamento` no retorno, estorno de Pix pela máquina e emissão da NFC-e.
-- Comanda e totem não usam Pix na maquininha (o totem segue com o Pix na tela).
+- Comanda não usa Pix na maquininha. O totem usa quando tem maquininha conectada; sem ela, QR na tela (`docs/totem.md`).
 
 ## 7. Limites conhecidos
 
