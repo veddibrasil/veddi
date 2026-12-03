@@ -62,7 +62,8 @@ class ConnectTefClient
 
         $status = $response->status();
         $codigo = (string) ($response->json('erro.codigo') ?? "HTTP_{$status}");
-        $mensagem = (string) ($response->json('erro.mensagem') ?? 'O ConnectTEF recusou a operação.');
+        // Algumas rotas (ex.: /qrcode) devolvem só `mensagem` na raiz, sem o envelope `erro`.
+        $mensagem = (string) ($response->json('erro.mensagem') ?? $response->json('mensagem') ?? 'O ConnectTEF recusou a operação.');
 
         throw new ConnectTefException($codigo, $mensagem, $status, retryable: $status >= 500);
     }

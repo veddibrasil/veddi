@@ -328,6 +328,54 @@ test('falha do provedor mostra erro recuperável e encerra a tentativa da filial
     expect(PaymentTerminal::query()->licensed()->count())->toBe(0);
 });
 
+test('cadastro prévio indisponível ou já feito no portal não impede o QR', function (int $status, string $code, bool $marksProvisioned) {
+    Http::fake([
+        '*/v1/customers' => Http::response(['erro' => ['codigo' => $code, 'mensagem' => 'Recusado.']], $status),
+        '*/qrcode' => Http::response(['qrCode' => 'QR-PORTAL', 'expiresAt' => now()->addMinutes(10)->timestamp], 201),
+    ]);
+    $company = settingsTerminalCompany(['card_terminal_provisioned_at' => null]);
+    app()->instance('current.company', $company);
+
+    Livewire::actingAs(settingsTerminalAdmin($company))
+        ->test(CardTerminalSettings::class, ['branch' => settingsTerminalBranch($company)])
+        ->set('name', 'Caixa 1')
+        ->call('startLinking')
+        ->assertHasNoErrors()
+        ->assertSet('qrCode', 'QR-PORTAL');
+
+    expect($company->fresh()->card_terminal_provisioned_at !== null)->toBe($marksProvisioned);
+})->with([
+    'chave de homologação' => [403, 'AMBIENTE_NAO_PERMITIDO', false],
+    'cliente criado no portal' => [409, 'CLIENTE_JA_CADASTRADO', true],
+]);
+
+test('recusa do ConnectTEF no QR mostra o motivo em vez de pedir nova tentativa', function () {
+    Http::fake(['*/qrcode' => Http::response(['mensagem' => 'Cliente inativo'], 403)]);
+    $company = settingsTerminalCompany();
+    app()->instance('current.company', $company);
+
+    Livewire::actingAs(settingsTerminalAdmin($company))
+        ->test(CardTerminalSettings::class, ['branch' => settingsTerminalBranch($company)])
+        ->set('name', 'Caixa 1')
+        ->call('startLinking')
+        ->assertHasErrors('name')
+        ->assertSee('Cliente inativo. Fale com o suporte.')
+        ->assertDontSee('Tente novamente');
+});
+
+test('instabilidade do ConnectTEF no QR pede nova tentativa', function () {
+    Http::fake(['*/qrcode' => Http::response(['erro' => ['codigo' => 'ERRO_INTERNO']], 500)]);
+    $company = settingsTerminalCompany();
+    app()->instance('current.company', $company);
+
+    Livewire::actingAs(settingsTerminalAdmin($company))
+        ->test(CardTerminalSettings::class, ['branch' => settingsTerminalBranch($company)])
+        ->set('name', 'Caixa 1')
+        ->call('startLinking')
+        ->assertHasErrors('name')
+        ->assertSee('Tente novamente em instantes.');
+});
+
 test('navegador não pode trocar a filial nem o vínculo pendente', function (string $property) {
     $company = settingsTerminalCompany();
     app()->instance('current.company', $company);

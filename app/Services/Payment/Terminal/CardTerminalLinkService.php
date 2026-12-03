@@ -43,7 +43,11 @@ class CardTerminalLinkService
         );
     }
 
-    /** Cadastra gratuitamente a empresa no provedor, de forma idempotente. */
+    /**
+     * Cadastra gratuitamente a empresa no provedor, de forma idempotente. O cadastro prévio não é
+     * exigido para pedir o QR: se a API de gestão não puder ser usada (chave de homologação) ou o
+     * cliente já tiver sido criado no portal, segue adiante e o /qrcode decide se o libera.
+     */
     public function provisionCustomer(Company $company): CardTerminalCustomer
     {
         if (! $company->pdv_module_enabled) {
@@ -59,12 +63,28 @@ class CardTerminalLinkService
         try {
             $result = $this->gateway->createCustomer($customer->document, $customer->request_identifier, $company->name, $company->email);
         } catch (ConnectTefException $e) {
+            // Chave de homologação não gerencia clientes (eles são criados no portal). Não marca como
+            // provisionado: com a chave de produção o cadastro volta a ser feito.
+            if ($e->codigo === 'AMBIENTE_NAO_PERMITIDO') {
+                Log::channel('payments')->info('Cadastro de cliente da maquininha indisponível com chave de homologação', [
+                    'company_id' => $company->id,
+                ]);
+
+                return $customer;
+            }
+
+            if ($e->codigo === 'CLIENTE_JA_CADASTRADO') {
+                $company->update(['card_terminal_provisioned_at' => now()]);
+
+                return $customer;
+            }
+
             Log::channel('payments')->warning('Falha ao provisionar cliente da maquininha', [
                 'company_id' => $company->id,
                 'code' => $e->codigo,
             ]);
 
-            throw new PdvPaymentException('Não foi possível preparar a maquininha agora. Tente novamente em instantes.', previous: $e);
+            throw new PdvPaymentException($this->failureMessage('Não foi possível preparar a maquininha', $e), previous: $e);
         }
 
         if ($result['activation_code'] !== null) {
@@ -117,12 +137,26 @@ class CardTerminalLinkService
                 'company_id' => $company->id,
                 'terminal_id' => $terminal->id,
                 'code' => $e->codigo,
+                'http_status' => $e->httpStatus,
             ]);
 
-            throw new PdvPaymentException('Não foi possível gerar o QR de vínculo agora. Tente novamente em instantes.');
+            throw new PdvPaymentException($this->failureMessage('Não foi possível gerar o QR de vínculo', $e), previous: $e);
         }
 
         return ['terminal' => $terminal, 'qr_code' => $qr['qr_code'], 'expires_at' => $qr['expires_at']];
+    }
+
+    /**
+     * Falha passageira pede nova tentativa; recusa do provedor (ex.: "Cliente inativo") mostra o
+     * motivo, porque repetir não resolve.
+     */
+    private function failureMessage(string $prefix, ConnectTefException $e): string
+    {
+        if ($e->retryable) {
+            return "{$prefix} agora. Tente novamente em instantes.";
+        }
+
+        return "{$prefix}: ".rtrim($e->getMessage(), '. ').'. Fale com o suporte.';
     }
 
     /**

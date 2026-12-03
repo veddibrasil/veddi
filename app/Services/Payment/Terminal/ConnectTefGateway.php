@@ -19,8 +19,7 @@ class ConnectTefGateway implements CardTerminalGatewayInterface
 
     public function createCustomer(string $document, string $requestIdentifier, string $name, ?string $email): array
     {
-        // [VALIDAR ConnectTEF] contrato de POST /v1/customers conforme o plano (seção 3.2); a leitura
-        // da documentação em 28/11/2026 não confirmou essa rota.
+        // Só aceita chave de produção: com chave de homologação responde 403 AMBIENTE_NAO_PERMITIDO.
         $response = $this->client->post('/v1/customers', array_filter([
             'identificadorRequisicao' => $requestIdentifier,
             'documentoCliente' => $document,
