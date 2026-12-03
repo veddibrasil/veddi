@@ -24,15 +24,20 @@
             @endforeach
         </flux:radio.group>
 
-        @if ($paymentMethod === 'credit_card')
+        @if (in_array($paymentMethod, ['credit_card', 'pix'], true))
+            @php
+                $isPix = $paymentMethod === 'pix';
+                $channelProperty = $isPix ? 'pixChannel' : 'cardChannel';
+                $canUseTerminal = $this->supportsIntegratedCharge() && $this->integratedTerminals->isNotEmpty();
+            @endphp
             <div class="pt-3 space-y-3">
-                @if ($this->supportsIntegratedCharge() && $this->integratedTerminals->isNotEmpty())
-                    <flux:radio.group wire:model.live="cardChannel" variant="segmented" class="w-full" aria-label="Como cobrar o cartão">
+                @if ($canUseTerminal)
+                    <flux:radio.group wire:key="channel-{{ $paymentMethod }}" wire:model.live="{{ $channelProperty }}" variant="segmented" class="w-full" aria-label="{{ $isPix ? 'Como receber o Pix' : 'Como cobrar o cartão' }}">
                         <flux:radio value="integrated" label="Maquininha integrada" />
-                        <flux:radio value="manual" label="Registrar manualmente" />
+                        <flux:radio value="manual" label="{{ $isPix ? 'Já recebi o Pix' : 'Registrar manualmente' }}" />
                     </flux:radio.group>
 
-                    @if ($cardChannel === 'integrated')
+                    @if ($this->{$channelProperty} === 'integrated')
                         @if ($this->integratedTerminals->count() > 1)
                             <flux:select wire:model.live="cardTerminalId" size="sm" aria-label="Maquininha">
                                 @foreach ($this->integratedTerminals as $terminal)
@@ -41,7 +46,8 @@
                             </flux:select>
                         @endif
                         <p class="text-xs text-neutral-500 dark:text-neutral-400">
-                            O valor vai direto para a maquininha. O pedido fecha quando ela aprovar a cobrança.
+                            {{ $isPix ? 'O valor vai para a maquininha e o cliente paga o Pix nela.' : 'O valor vai direto para a maquininha.' }}
+                            O pedido fecha quando ela aprovar a cobrança.
                         </p>
                     @endif
                 @endif
@@ -70,11 +76,13 @@
                     </div>
                 @endif
 
-                @include('livewire.admin.pdv._card-details-fields', [
-                    'model' => 'cardDetails',
-                    'card' => $cardDetails,
-                    'basic' => $cardChannel === 'integrated' && $this->isIntegratedCardCharge(),
-                ])
+                @unless ($isPix)
+                    @include('livewire.admin.pdv._card-details-fields', [
+                        'model' => 'cardDetails',
+                        'card' => $cardDetails,
+                        'basic' => $cardChannel === 'integrated' && $this->isIntegratedCardCharge(),
+                    ])
+                @endunless
             </div>
         @endif
 

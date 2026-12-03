@@ -313,7 +313,7 @@ trait HasPaymentFlow
     /** Alguma cobrança desta venda vai para a maquininha (forma única ou parte do split). */
     private function usesCardTerminal(): bool
     {
-        return $this->isIntegratedCardCharge() || $this->isIntegratedSplit();
+        return $this->isIntegratedSingleCharge() || $this->isIntegratedSplit();
     }
 
     /** Pagamento recebido agora no balcão (não "receber na entrega/retirada"). */

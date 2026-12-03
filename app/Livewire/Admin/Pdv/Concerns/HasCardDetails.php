@@ -10,7 +10,7 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 
 /**
- * Dados de conciliação do cartão no PDV (tipo, parcelas, bandeira, NSU, autorização) para a
+ * Dados de conciliação do cartão no PDV (tipo, bandeira, NSU, autorização) para a
  * forma única e para cada parte em cartão do split. O que é exigido depende de
  * `companies.pdv_card_details_mode` (ver CardPaymentDetails).
  *
@@ -18,11 +18,14 @@ use Livewire\Attributes\Locked;
  */
 trait HasCardDetails
 {
-    /** @var array{type: string, installments: int|string, brand: string, auth_code: string, nsu: string} */
+    /** @var array{type: string, brand: string, auth_code: string, nsu: string} */
     public array $cardDetails = [];
 
     /** 'integrated' = cobra na maquininha do ConnectTEF; 'manual' = só registra o que a máquina já cobrou. */
     public string $cardChannel = 'integrated';
+
+    /** Mesmo par para o Pix. Sem maquininha ativa a venda segue manual de qualquer forma. */
+    public string $pixChannel = 'integrated';
 
     public ?int $cardTerminalId = null;
 
@@ -102,10 +105,22 @@ trait HasCardDetails
     /** Venda à vista no cartão que será cobrada na maquininha integrada (não dividida). */
     public function isIntegratedCardCharge(): bool
     {
+        return $this->paymentMethod === 'credit_card'
+            && $this->cardChannel === 'integrated'
+            && $this->canChargeSingleOnTerminal();
+    }
+
+    /** Venda toda (cartão ou Pix) que será cobrada na maquininha integrada. */
+    public function isIntegratedSingleCharge(): bool
+    {
+        return $this->isIntegratedCardCharge()
+            || ($this->paymentMethod === 'pix' && $this->pixChannel === 'integrated' && $this->canChargeSingleOnTerminal());
+    }
+
+    private function canChargeSingleOnTerminal(): bool
+    {
         return $this->supportsIntegratedCharge()
             && ! $this->isSplitPayment
-            && $this->paymentMethod === 'credit_card'
-            && $this->cardChannel === 'integrated'
             && ! $this->isScheduled
             && ! ($this->deliveryType === 'entrega' && $this->deliveryPaymentStatus === 'on_delivery')
             && ! ($this->deliveryType === 'retirar' && $this->pickupPaymentStatus === 'on_pickup')
@@ -133,9 +148,11 @@ trait HasCardDetails
             return true;
         }
 
-        return $this->splitChargeAvailable()
-            && ($part['method'] ?? null) === 'credit_card'
-            && ($part['channel'] ?? 'integrated') === 'integrated';
+        return $this->splitChargeAvailable() && match ($part['method'] ?? null) {
+            'credit_card' => ($part['channel'] ?? 'integrated') === 'integrated',
+            'pix' => ($part['pix_channel'] ?? 'manual') === 'integrated',
+            default => false,
+        };
     }
 
     /** Há pelo menos uma parte do split a cobrar (ou já cobrada) na maquininha. */
@@ -201,7 +218,7 @@ trait HasCardDetails
      */
     private function cardPaymentsError(): ?string
     {
-        // Na maquininha integrada a máquina cobra e devolve NSU/autorização: o PDV só informa tipo e parcelas.
+        // Na maquininha integrada a máquina cobra e devolve NSU/autorização: o PDV só informa o tipo.
         $mode = $this->isIntegratedCardCharge() ? CardPaymentDetails::MODE_BASIC : $this->cardDetailsMode;
 
         if ($this->isSplitPayment) {
@@ -264,6 +281,7 @@ trait HasCardDetails
     {
         $this->cardDetails = CardPaymentDetails::defaultInput();
         $this->cardChannel = $this->integratedTerminals->isNotEmpty() ? 'integrated' : 'manual';
+        $this->pixChannel = $this->cardChannel;
         $this->cardTerminalId = null;
     }
 }

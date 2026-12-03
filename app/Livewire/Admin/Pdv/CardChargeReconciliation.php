@@ -180,7 +180,7 @@ class CardChargeReconciliation extends Component
             $this->forms[$charge->id] ??= [
                 'nsu' => '',
                 'authorization' => '',
-                'card_type' => $charge->card_type === 'debit' ? 'debit' : 'credit',
+                'card_type' => in_array($charge->card_type, ['debit', 'pix'], true) ? $charge->card_type : 'credit',
             ];
         }
     }

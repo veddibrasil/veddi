@@ -1,5 +1,5 @@
 {{-- Pagamento dividido: uma ficha curta por pagamento. Abre ao meio; digitando um valor, os outros se ajustam.
-     Cartão na maquininha integrada é cobrado em sequência pelo botão principal. Incluída por _split-payment. --}}
+     Cartão e Pix na maquininha integrada é cobrado em sequência pelo botão principal. Incluída por _split-payment. --}}
 @php
     $brl = fn (float $value) => 'R$ '.number_format($value, 2, ',', '.');
     $isTab = $this instanceof \App\Livewire\Admin\Pdv\TabTerminal;
@@ -36,7 +36,7 @@
                 <p class="flex flex-wrap items-center justify-between gap-2 px-1 text-sm">
                     <span class="font-bold text-green-700 dark:text-green-400">✓ Aprovado na maquininha</span>
                     <span class="font-semibold text-neutral-800 dark:text-neutral-100">
-                        {{ $charge->card_type === 'debit' ? 'Débito' : 'Crédito'.((int) $charge->installments > 1 ? ' '.$charge->installments.'x' : '') }} · {{ $brl((float) $charge->amount) }}
+                        {{ match ($charge->card_type) { 'debit' => 'Débito', 'pix' => 'Pix', default => 'Crédito'.((int) $charge->installments > 1 ? ' '.$charge->installments.'x' : '') } }} · {{ $brl((float) $charge->amount) }}
                     </span>
                 </p>
             @else
@@ -53,6 +53,12 @@
                         <span class="text-sm font-semibold text-neutral-500 dark:text-neutral-400" aria-hidden="true">R$</span>
                         <flux:input wire:model.live.debounce.300ms="splitPayments.{{ $index }}.amount" type="number" step="0.01" min="0" inputmode="decimal"
                                     placeholder="0,00" aria-label="Valor do pagamento {{ $index + 1 }}" data-split-amount x-on:focus="$el.select()" />
+                        {{-- Valor desigual: um toque joga a diferença na parte de quem vai completar. --}}
+                        @if (abs($remaining) >= 0.005 && round($partAmount, 2) + $remaining > 0.004)
+                            <flux:button size="sm" wire:click="fillSplitRemaining({{ $index }})" aria-label="{{ $remaining > 0 ? 'Somar o que falta' : 'Tirar o que passou' }} no pagamento {{ $index + 1 }}">
+                                {{ $remaining > 0 ? '+' : '−' }} {{ number_format(abs($remaining), 2, ',', '.') }}
+                            </flux:button>
+                        @endif
                         @if (count($splitPayments) > 2)
                             <flux:button size="sm" variant="ghost" icon="x-mark" wire:click="removeSplitPart({{ $index }})" aria-label="Remover pagamento {{ $index + 1 }}" />
                         @endif
@@ -78,6 +84,15 @@
                     <p class="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-400" role="alert">
                         {{ $charge->terminal_status === 'declined' ? 'Recusado: '.($charge->terminal_message ?? 'sem motivo informado') : ($charge->terminal_message ?? 'Cobrança não concluída.') }}
                     </p>
+                @endif
+
+                @if ($part['method'] === 'pix' && $terminals->isNotEmpty())
+                    <label class="flex cursor-pointer items-center gap-2 px-1 text-xs text-neutral-500 dark:text-neutral-400">
+                        <input type="checkbox" class="size-4 rounded border-neutral-300 dark:border-zinc-600 dark:bg-zinc-800"
+                               @checked(($part['pix_channel'] ?? 'manual') === 'manual')
+                               x-on:change="$wire.set('splitPayments.{{ $index }}.pix_channel', $event.target.checked ? 'manual' : 'integrated')">
+                        Já recebi o Pix (não enviar à maquininha)
+                    </label>
                 @endif
 
                 @if ($isCard)
@@ -123,11 +138,10 @@
     </div>
 
     {{-- Só aparece quando há o que corrigir: fechando o total, o botão principal já diz o próximo passo. --}}
-    @if (abs($remaining) > 0.01)
+    @if (abs($remaining) >= 0.005)
         <p class="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-400" role="status" aria-live="polite">
             @if ($remaining > 0)
                 Falta {{ $brl($remaining) }}
-                <button type="button" wire:click="fillSplitRemaining({{ array_key_last($splitPayments) }})" class="ml-2 underline">somar ao último</button>
             @else
                 Passou {{ $brl(abs($remaining)) }} do total
             @endif

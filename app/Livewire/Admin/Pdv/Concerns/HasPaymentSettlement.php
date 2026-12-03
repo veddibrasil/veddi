@@ -40,11 +40,7 @@ trait HasPaymentSettlement
     {
         if ($this->isSplitPayment) {
             $parts = $this->buildSplitPartsForOrchestrator();
-            $cashPart = collect($parts)->firstWhere('method', 'cash');
-
-            if ($cashPart) {
-                $order->cash_received = $cashPart['cash_received'];
-                $order->cash_change = max(0.0, round($cashPart['cash_received'] - $cashPart['amount'], 2));
+            if ($this->fillSplitCash($order, $parts)) {
                 $order->save();
             }
 
@@ -61,6 +57,25 @@ trait HasPaymentSettlement
             'staff' => app(PaymentOrchestrator::class)->processStaffAccount($order),
             default => null,
         };
+    }
+
+    /**
+     * Recebido e troco do pedido somam todas as partes em dinheiro (cada pessoa pode pagar a sua em espécie).
+     *
+     * @param  array<int, array<string, mixed>>  $parts
+     */
+    private function fillSplitCash(Order $order, array $parts): bool
+    {
+        $cash = collect($parts)->where('method', 'cash');
+
+        if ($cash->isEmpty()) {
+            return false;
+        }
+
+        $order->cash_received = round((float) $cash->sum('cash_received'), 2);
+        $order->cash_change = max(0.0, round((float) $order->cash_received - (float) $cash->sum('amount'), 2));
+
+        return true;
     }
 
     private function settleCashPayment(Order $order): void

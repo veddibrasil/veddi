@@ -312,17 +312,17 @@ test('pagamento dividido com soma diferente do total bloqueia e não cria pedido
         ->call('addProduct', $product->id)
         ->call('proceedToPayment')
         ->set('isSplitPayment', true)
-        ->set('splitPayments.0.method', 'cash')
+        ->call('splitEqually', 3)
         ->set('splitPayments.0.amount', '3.00')
-        ->set('splitPayments.1.method', 'credit_card')
-        ->set('splitPayments.1.amount', '4.00')
+        ->set('splitPayments.1.amount', '2.00')
+        ->set('splitPayments.2.amount', '2.00')
         ->call('processOrder')
         ->assertHasErrors('order');
 
     expect(Order::withoutGlobalScopes()->count())->toBe(0);
 });
 
-test('pagamento dividido com duas partes em dinheiro bloqueia e não cria pedido', function () {
+test('pagamento dividido aceita duas pessoas pagando em dinheiro e soma recebido e troco', function () {
     ['admin' => $admin, 'product' => $product] = pdvContext();
 
     $this->actingAs($admin);
@@ -332,15 +332,18 @@ test('pagamento dividido com duas partes em dinheiro bloqueia e não cria pedido
         ->call('proceedToPayment')
         ->set('isSplitPayment', true)
         ->set('splitPayments.0.method', 'cash')
-        ->set('splitPayments.0.amount', '4.00')
-        ->set('splitPayments.0.cash_received', '4.00')
         ->set('splitPayments.1.method', 'cash')
-        ->set('splitPayments.1.amount', '4.00')
-        ->set('splitPayments.1.cash_received', '4.00')
+        ->set('splitPayments.0.amount', '3.00')
+        ->set('splitPayments.0.cash_received', '5.00')
+        ->set('splitPayments.1.cash_received', '10.00')
         ->call('processOrder')
-        ->assertHasErrors('order');
+        ->assertHasNoErrors()
+        ->assertSet('changeAmount', 7.0);
 
-    expect(Order::withoutGlobalScopes()->count())->toBe(0);
+    $order = Order::withoutGlobalScopes()->firstOrFail();
+    expect((float) $order->cash_received)->toBe(15.0)
+        ->and((float) $order->cash_change)->toBe(7.0)
+        ->and($order->payments()->where('payment_gateway', 'cash')->count())->toBe(2);
 });
 
 function enableFiscalForPdv(Company $company, Branch $branch, bool $configEnabled = true): void

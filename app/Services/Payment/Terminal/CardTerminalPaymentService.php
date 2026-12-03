@@ -184,22 +184,24 @@ class CardTerminalPaymentService
     /** @return array<string, mixed> */
     private function payload(Payment $payment, PaymentTerminal $terminal, CardPaymentDetails $details): array
     {
-        $isCredit = $details->type === CardPaymentDetails::TYPE_CREDIT;
-
         $payload = [
             'referencia' => $payment->terminal_charge_id,
             'documentoCliente' => $terminal->customer?->document,
             'smartposId' => $terminal->external_terminal_id,
             'valorCentavos' => (int) round(((float) $payment->amount) * 100),
-            'formaPagamento' => $isCredit ? 'credito' : 'debito',
-            'parcelas' => $isCredit ? $details->installments : 1,
+            'formaPagamento' => match ($details->type) {
+                CardPaymentDetails::TYPE_PIX => 'pix',
+                CardPaymentDetails::TYPE_DEBIT => 'debito',
+                default => 'credito',
+            },
+            'parcelas' => 1,
             'modoExecucao' => 'imediato',
             'opcoes' => ['permitirMultiplasFormasPagamento' => false],
         ];
 
-        if ($isCredit && $details->installments > 1) {
-            // Quem recebe o parcelamento (loja ou administradora) é decisão da empresa; padrão da config.
-            $payload['parcelamento'] = (string) config('connecttef.default_installment_mode', 'estabelecimento');
+        // Pix não parcela: o campo é opcional na API, então nem vai.
+        if ($details->type === CardPaymentDetails::TYPE_PIX) {
+            unset($payload['parcelas']);
         }
 
         return $payload;

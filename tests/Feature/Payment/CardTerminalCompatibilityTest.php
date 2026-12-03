@@ -184,7 +184,8 @@ test('pix ou voucher escolhido na máquina entra para revisão e trava a nota au
     compatEvent('pagamento.aprovado', compatApproved($sale['payment'], ['formaPagamento' => $form]));
 
     expect($sale['payment']->refresh()->terminal_status)->toBe('needs_review')
-        ->and($sale['payment']->card_type)->toBeNull()
+        // Pix fica registrado como Pix (caixa e nota pelo que o cliente fez); voucher segue sem tipo.
+        ->and($sale['payment']->card_type)->toBe($form === 'pix' ? 'pix' : null)
         ->and((bool) $sale['order']->refresh()->fiscal_auto_skip)->toBeTrue();
 })->with(['pix', 'voucher']);
 

@@ -88,15 +88,16 @@ class CashClosingReportService
             ->where('orders.is_open_tab', false)
             ->whereNotIn('orders.status', ['cancelled', 'refunded'])
             ->where('payments.status', 'paid')
-            ->selectRaw('payments.payment_gateway, COALESCE(SUM(payments.amount), 0) as total')
-            ->groupBy('payments.payment_gateway')
+            ->selectRaw('payments.payment_gateway, payments.card_type, COALESCE(SUM(payments.amount), 0) as total')
+            ->groupBy('payments.payment_gateway', 'payments.card_type')
             ->get();
 
         $totals = ['cash' => 0.0, 'pix' => 0.0, 'credit_card' => 0.0];
         $gatewayMap = ['cash' => 'cash', 'card_machine' => 'credit_card', 'connecttef' => 'credit_card', 'pix_manual' => 'pix'];
 
         foreach ($rows as $row) {
-            $key = $gatewayMap[$row->payment_gateway] ?? null;
+            // Pix feito na maquininha conta como Pix, não como cartão.
+            $key = $row->card_type === 'pix' ? 'pix' : ($gatewayMap[$row->payment_gateway] ?? null);
             if ($key) {
                 $totals[$key] += (float) $row->total;
             }
@@ -120,6 +121,7 @@ class CashClosingReportService
             ->whereNotIn('orders.status', ['cancelled', 'refunded'])
             ->where('payments.status', 'paid')
             ->whereIn('payments.payment_gateway', ['card_machine', 'connecttef'])
+            ->where(fn ($query) => $query->whereNull('payments.card_type')->orWhere('payments.card_type', '!=', 'pix'))
             ->orderBy('payments.id')
             ->get([
                 'orders.order_number',

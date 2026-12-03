@@ -119,7 +119,7 @@ test('split em dois cartões: o segundo vai sozinho para a máquina depois do pr
 });
 
 test('cartão recusado no split: tenta de novo no mesmo pedido ou troca a parte para dinheiro', function () {
-    $component = splitSale(['method' => 'pix', 'amount' => '3'], ['method' => 'credit_card', 'amount' => '5'])
+    $component = splitSale(['method' => 'pix', 'pix_channel' => 'manual', 'amount' => '3'], ['method' => 'credit_card', 'amount' => '5'])
         ->call('processOrder');
 
     splitWebhook(lastCharge(), 'pagamento.recusado');
@@ -250,8 +250,10 @@ test('abre dividido ao meio, o que for digitado completa os outros e adicionar r
     $component->call('removeSplitPart', 2)
         ->assertSet('splitPayments.1.amount', '6.00')
         ->set('splitPayments.1.amount', '1')
+        ->assertSet('splitPayments.0.amount', '7.00') // com duas partes, a outra sempre completa
         ->call('addSplitPart')
-        ->assertSet('splitPayments.2.amount', '5.00');
+        ->assertSet('splitPayments.0.amount', '3.50')
+        ->assertSet('splitPayments.2.amount', '3.50');
 });
 
 test('maquininha dedicada a um totem não aparece no PDV', function () {

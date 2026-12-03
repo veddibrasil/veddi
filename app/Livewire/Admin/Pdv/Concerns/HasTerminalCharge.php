@@ -19,7 +19,7 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 
 /**
- * Venda no cartão cobrada pela maquininha integrada (camada 2). Fase A: o pedido nasce aguardando e a
+ * Venda no cartão ou no Pix cobrada pela maquininha integrada (camada 2). Fase A: o pedido nasce aguardando e a
  * maquininha é acionada. Fase B: o webhook aprova (ProcessCardTerminalEvent marca o pedido pago) e a
  * tela, que faz polling, fecha a venda: nota, impressão e carrinho limpo. Recusa ou falha de envio
  * voltam ao checkout com a mensagem; o operador tenta de novo, troca a forma de pagamento (o pedido
@@ -69,6 +69,12 @@ trait HasTerminalCharge
         $this->isSplitPayment ? $this->continueSplitSale($order) : $this->sendIntegratedCharge($order);
     }
 
+    /** @param  array<string, mixed>  $card */
+    private function terminalDetails(string $method, array $card): CardPaymentDetails
+    {
+        return $method === 'pix' ? CardPaymentDetails::pix() : CardPaymentDetails::fromInput($card);
+    }
+
     /** Split: cobra a próxima parte da maquininha ou, com todas aprovadas, grava o restante e fecha. */
     private function continueSplitSale(Order $order): void
     {
@@ -106,13 +112,13 @@ trait HasTerminalCharge
         $terminal = $this->selectedIntegratedTerminal();
 
         if (! $terminal) {
-            $this->addError('order', 'Nenhuma maquininha integrada ativa. Registre o cartão manualmente.');
+            $this->addError('order', 'Nenhuma maquininha integrada ativa. Registre o pagamento manualmente.');
 
             return;
         }
 
         $service = app(CardTerminalPaymentService::class);
-        $details = CardPaymentDetails::fromInput($part['card'] ?? []);
+        $details = $this->terminalDetails($part['method'], $part['card'] ?? []);
         $amount = round(MoneyInput::toFloat($part['amount']), 2);
 
         try {
@@ -164,11 +170,18 @@ trait HasTerminalCharge
             }
 
             $this->splitPayments[$index]['auto'] = false;
+            $this->splitPayments[$index]['amount'] = number_format((float) $charge->amount, 2, '.', '');
+
+            if ($charge->card_type === CardPaymentDetails::TYPE_PIX) {
+                $this->splitPayments[$index]['method'] = 'pix';
+                $this->splitPayments[$index]['pix_channel'] = 'integrated';
+
+                continue;
+            }
+
             $this->splitPayments[$index]['method'] = 'credit_card';
             $this->splitPayments[$index]['channel'] = 'integrated';
-            $this->splitPayments[$index]['amount'] = number_format((float) $charge->amount, 2, '.', '');
             $this->splitPayments[$index]['card']['type'] = $charge->card_type ?? CardPaymentDetails::TYPE_CREDIT;
-            $this->splitPayments[$index]['card']['installments'] = max(1, (int) $charge->installments);
         }
 
         $this->forgetSplitTotals();
@@ -193,13 +206,14 @@ trait HasTerminalCharge
 
         foreach ($untracked as $payment) {
             unset($this->splitCharges);
+            $method = $payment->card_type === CardPaymentDetails::TYPE_PIX ? 'pix' : 'credit_card';
 
-            $index = collect($this->splitPayments)->search(fn (array $part) => $part['method'] === 'credit_card'
+            $index = collect($this->splitPayments)->search(fn (array $part) => $part['method'] === $method
                 && ! $this->splitPartIsApproved($part)
                 && abs(MoneyInput::toFloat($part['amount']) - (float) $payment->amount) < 0.01);
 
             if ($index === false) {
-                $this->splitPayments[] = $this->newSplitPart('credit_card', number_format((float) $payment->amount, 2, '.', ''));
+                $this->splitPayments[] = $this->newSplitPart($method, number_format((float) $payment->amount, 2, '.', ''));
                 $index = array_key_last($this->splitPayments);
             }
 
@@ -224,10 +238,7 @@ trait HasTerminalCharge
 
                 $parts = $this->buildSplitPartsForOrchestrator($manual);
 
-                if ($cash = collect($parts)->firstWhere('method', 'cash')) {
-                    $locked->cash_received = $cash['cash_received'];
-                    $locked->cash_change = max(0.0, round($cash['cash_received'] - $cash['amount'], 2));
-                }
+                $this->fillSplitCash($locked, $parts);
 
                 $balance = round((float) $locked->total - $locked->paidAmount(), 2);
                 $results = app(PaymentOrchestrator::class)->processSplit($locked, $parts, max(0.0, $balance));
@@ -321,7 +332,7 @@ trait HasTerminalCharge
         $terminal = $this->selectedIntegratedTerminal();
 
         if (! $terminal) {
-            $this->addError('order', 'Nenhuma maquininha integrada ativa. Registre o cartão manualmente.');
+            $this->addError('order', 'Nenhuma maquininha integrada ativa. Registre o pagamento manualmente.');
 
             return;
         }
@@ -330,7 +341,7 @@ trait HasTerminalCharge
             $payment = app(CardTerminalPaymentService::class)->start(
                 $order,
                 $terminal,
-                CardPaymentDetails::fromInput($this->cardDetails),
+                $this->terminalDetails($this->paymentMethod, $this->cardDetails),
                 (float) $order->total,
             );
         } catch (PdvPaymentException $e) {
@@ -410,7 +421,9 @@ trait HasTerminalCharge
         }
 
         if ($this->terminalCartSignature === $this->currentCartSignature()) {
-            if ($this->isIntegratedCardCharge()) {
+            if ($this->isIntegratedSingleCharge()) {
+                // Trocou cartão por Pix (ou o contrário) depois de uma recusa: o pedido acompanha.
+                $order->update(['payment_method' => $this->paymentMethod]);
                 $this->sendIntegratedCharge($order);
 
                 return false;
@@ -760,10 +773,14 @@ trait HasTerminalCharge
             return;
         }
 
-        DB::transaction(function () use ($order) {
-            $order->update(['status' => 'paid', 'payment_method' => 'credit_card']);
+        $method = $this->paymentMethod === 'pix' ? 'pix' : 'credit_card';
 
-            app(PaymentOrchestrator::class)->processCardMachine($order, null, CardPaymentDetails::fromInput($this->cardDetails));
+        DB::transaction(function () use ($order, $method) {
+            $order->update(['status' => 'paid', 'payment_method' => $method]);
+
+            $method === 'pix'
+                ? app(PaymentOrchestrator::class)->processPixManual($order)
+                : app(PaymentOrchestrator::class)->processCardMachine($order, null, CardPaymentDetails::fromInput($this->cardDetails));
 
             $this->audit('order_paid_manual_fallback', [
                 'order_id' => $order->id,

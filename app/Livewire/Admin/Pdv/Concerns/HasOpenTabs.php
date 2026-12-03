@@ -712,10 +712,7 @@ trait HasOpenTabs
                         }
                     }
 
-                    $cashPiece = collect($orderParts)->firstWhere('method', 'cash');
-                    if ($cashPiece) {
-                        $order->cash_received = $cashPiece['cash_received'];
-                        $order->cash_change = max(0.0, round($cashPiece['cash_received'] - $cashPiece['amount'], 2));
+                    if ($this->fillSplitCash($order, $orderParts)) {
                         $totalChangeCents += (int) round($order->cash_change * 100);
                     }
 

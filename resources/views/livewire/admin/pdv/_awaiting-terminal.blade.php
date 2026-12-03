@@ -5,6 +5,7 @@
     $charge = $this->terminalCharge;
     $chargeLabel = match ($charge?->card_type) {
         'debit' => 'Débito',
+        'pix' => 'Pix',
         'credit' => 'Crédito'.((int) $charge->installments > 1 ? ' em '.$charge->installments.'x' : ' à vista'),
         default => null,
     };
@@ -59,7 +60,7 @@
             </div>
         @else
             <p class="mt-4 text-sm text-neutral-700 dark:text-neutral-300">
-                Conclua o pagamento na maquininha. A venda fecha sozinha quando ela aprovar.
+                {{ $charge?->card_type === 'pix' ? 'Peça ao cliente para pagar o Pix na maquininha.' : 'Conclua o pagamento na maquininha.' }} A venda fecha sozinha quando ela aprovar.
             </p>
             <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
                 Se a máquina pedir, envie ou descarte o comprovante na tela final para o resultado chegar.

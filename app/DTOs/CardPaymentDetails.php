@@ -10,15 +10,20 @@ use App\Exceptions\PdvPaymentException;
  * pagamento; isto só descreve como o cliente pagou.
  *
  * Modos da empresa (`companies.pdv_card_details_mode`):
- * - basic: tipo (crédito/débito) e parcelas;
+ * - basic: tipo (crédito/débito);
  * - brand: + bandeira;
  * - full: + NSU (obrigatório) e código de autorização.
+ *
+ * O PDV não parcela: crédito e débito são sempre 1x, venha o que vier do navegador.
  */
 readonly class CardPaymentDetails
 {
     public const TYPE_CREDIT = 'credit';
 
     public const TYPE_DEBIT = 'debit';
+
+    /** Pix cobrado na maquininha integrada. Não é escolha do formulário de cartão (validationError recusa). */
+    public const TYPE_PIX = 'pix';
 
     public const MODE_BASIC = 'basic';
 
@@ -27,8 +32,6 @@ readonly class CardPaymentDetails
     public const MODE_FULL = 'full';
 
     public const MODES = [self::MODE_BASIC, self::MODE_BRAND, self::MODE_FULL];
-
-    public const MAX_INSTALLMENTS = 12;
 
     /** Bandeiras oferecidas no PDV: código gravado => rótulo. */
     public const BRANDS = [
@@ -45,23 +48,27 @@ readonly class CardPaymentDetails
 
     public function __construct(
         public string $type,
-        public int $installments = 1,
         public ?string $brand = null,
         public ?string $authCode = null,
         public ?string $nsu = null,
     ) {}
 
-    /** Padrão do formulário: crédito à vista, sem dados extras. */
+    public static function pix(): self
+    {
+        return new self(self::TYPE_PIX);
+    }
+
+    /** Padrão do formulário: crédito, sem dados extras. */
     public static function defaultInput(): array
     {
-        return ['type' => self::TYPE_CREDIT, 'installments' => 1, 'brand' => '', 'auth_code' => '', 'nsu' => ''];
+        return ['type' => self::TYPE_CREDIT, 'brand' => '', 'auth_code' => '', 'nsu' => ''];
     }
 
     /**
      * Valida a entrada do formulário conforme o modo da empresa. Retorna null se ok, senão a
      * mensagem para o operador.
      *
-     * @param  array{type?: mixed, installments?: mixed, brand?: mixed, auth_code?: mixed, nsu?: mixed}  $input
+     * @param  array{type?: mixed, brand?: mixed, auth_code?: mixed, nsu?: mixed}  $input
      */
     public static function validationError(array $input, string $mode): ?string
     {
@@ -69,14 +76,6 @@ readonly class CardPaymentDetails
 
         if (! in_array($type, [self::TYPE_CREDIT, self::TYPE_DEBIT], true)) {
             return 'Informe se o cartão é crédito ou débito.';
-        }
-
-        if ($type === self::TYPE_CREDIT) {
-            $installments = filter_var($input['installments'] ?? 1, FILTER_VALIDATE_INT);
-
-            if ($installments === false || $installments < 1 || $installments > self::MAX_INSTALLMENTS) {
-                return 'Parcelas devem estar entre 1 e '.self::MAX_INSTALLMENTS.'.';
-            }
         }
 
         if (in_array($mode, [self::MODE_BRAND, self::MODE_FULL], true)) {
@@ -109,17 +108,12 @@ readonly class CardPaymentDetails
     /**
      * Monta o DTO a partir da entrada do formulário (já validada por validationError()).
      *
-     * @param  array{type?: mixed, installments?: mixed, brand?: mixed, auth_code?: mixed, nsu?: mixed}  $input
+     * @param  array{type?: mixed, brand?: mixed, auth_code?: mixed, nsu?: mixed}  $input
      */
     public static function fromInput(array $input): self
     {
-        $type = (string) ($input['type'] ?? self::TYPE_CREDIT);
-        $isDebit = $type === self::TYPE_DEBIT;
-
         return new self(
-            type: $type,
-            // Débito não tem parcelamento: sempre 1x, independentemente do que veio no formulário.
-            installments: $isDebit ? 1 : (int) ($input['installments'] ?? 1),
+            type: (string) ($input['type'] ?? self::TYPE_CREDIT),
             brand: filled($input['brand'] ?? null) ? (string) $input['brand'] : null,
             authCode: filled($input['auth_code'] ?? null) ? trim((string) $input['auth_code']) : null,
             nsu: filled($input['nsu'] ?? null) ? trim((string) $input['nsu']) : null,
@@ -127,7 +121,7 @@ readonly class CardPaymentDetails
     }
 
     /**
-     * Reconstrói a partir do array gravado no split (chaves `type`, `installments`, `brand`,
+     * Reconstrói a partir do array gravado no split (chaves `type`, `brand`,
      * `nsu`, `auth_code`). Null = venda sem dados de cartão (ex.: chamadas antigas).
      *
      * @param  array<string, mixed>|null  $data
@@ -150,7 +144,7 @@ readonly class CardPaymentDetails
     {
         return [
             'card_type' => $this->type,
-            'installments' => $this->installments,
+            'installments' => 1,
             'card_brand' => $this->brand,
             'card_auth_code' => $this->authCode,
             'acquirer_transaction_id' => $this->nsu,

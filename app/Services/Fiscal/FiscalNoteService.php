@@ -107,8 +107,13 @@ class FiscalNoteService
             payments: $order->payments()->where('status', 'paid')->get()->map(fn ($payment) => [
                 'method' => match ($payment->payment_gateway) {
                     'cash' => 'cash',
-                    // Cartão registrado com tipo (PDV) ou cobrado na maquininha integrada: débito sai como 04.
-                    'card_machine', 'connecttef' => $payment->card_type === 'debit' ? 'debit_card' : 'credit_card',
+                    // Cartão registrado com tipo (PDV) ou cobrado na maquininha integrada: débito sai como 04
+                    // e o Pix feito na maquininha como 17.
+                    'card_machine', 'connecttef' => match ($payment->card_type) {
+                        'pix' => 'pix',
+                        'debit' => 'debit_card',
+                        default => 'credit_card',
+                    },
                     'pix_manual' => 'pix',
                     default => $order->payment_method,
                 },

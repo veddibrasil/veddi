@@ -19,7 +19,6 @@ test('venda no cartão com maquininha integrada aguarda o resultado e não fecha
         ->call('addProduct', $ctx['product']->id)
         ->call('proceedToPayment')
         ->set('paymentMethod', 'credit_card')
-        ->set('cardDetails.installments', 2)
         ->call('processOrder')
         ->assertHasNoErrors()
         ->assertSet('step', 'awaiting_terminal');
@@ -31,13 +30,13 @@ test('venda no cartão com maquininha integrada aguarda o resultado e não fecha
     expect($payment->payment_gateway)->toBe('connecttef');
     expect($payment->status)->toBe('pending');
     expect($payment->terminal_status)->toBe('sent');
-    expect($payment->installments)->toBe(2);
+    expect($payment->installments)->toBe(1);
     expect($payment->payment_terminal_id)->toBe($ctx['terminal']->id);
 
     Http::assertSent(fn ($request) => $request['referencia'] === $payment->terminal_charge_id
         && $request['valorCentavos'] === 800
-        && $request['parcelas'] === 2
-        && $request['parcelamento'] === 'estabelecimento'
+        && $request['parcelas'] === 1
+        && ! isset($request['parcelamento'])
         && $request['smartposId'] === 'SP-1'
         && $request['documentoCliente'] === PDV_CT_DOC
         && $request['modoExecucao'] === 'imediato');

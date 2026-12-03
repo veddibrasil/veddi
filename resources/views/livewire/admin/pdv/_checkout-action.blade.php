@@ -7,7 +7,7 @@
         $total = (float) $charges->sum(fn ($part) => \App\Support\MoneyInput::toFloat($part['amount']));
 
         if ($total > 0) {
-            $label = 'Cobrar R$ '.number_format($total, 2, ',', '.').($charges->count() > 1 ? ' em '.$charges->count().' cartões' : ' na maquininha');
+            $label = 'Cobrar R$ '.number_format($total, 2, ',', '.').($charges->count() > 1 ? ' em '.$charges->count().($charges->contains('method', 'pix') ? ' cobranças' : ' cartões') : ' na maquininha');
         } elseif ($this->hasApprovedSplitParts()) {
             $label = 'Concluir venda';
         }
@@ -20,7 +20,7 @@
     size="base"
     class="!h-auto min-h-10 !whitespace-normal py-2"
     wire:loading.attr="disabled"
-    :disabled="$isSplitPayment && abs($this->splitPaymentsRemaining) > 0.01"
+    :disabled="$isSplitPayment && abs($this->splitPaymentsRemaining) >= 0.005"
 >
     <span wire:loading.remove>{{ $label }}</span>
     <span wire:loading>Processando...</span>

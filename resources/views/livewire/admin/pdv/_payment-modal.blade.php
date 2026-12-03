@@ -247,7 +247,7 @@
 
                 @error('order')
                     {{-- A falha da maquininha já aparece em destaque junto da forma de pagamento. --}}
-                    @if ($paymentMethod !== 'credit_card' || $message !== $this->failedTerminalCharge?->terminal_message)
+                    @if (! in_array($paymentMethod, ['credit_card', 'pix'], true) || $message !== $this->failedTerminalCharge?->terminal_message)
                         <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
                     @endif
                 @enderror
@@ -335,7 +335,7 @@
                             <p class="px-3 py-2 border border-dashed rounded-xl text-xs text-neutral-500 dark:border-zinc-700 dark:text-neutral-400">
                                 @if (! $isSplitPayment && $paymentMethod === 'staff')
                                     Consumo de funcionário não é venda: não emite nota fiscal.
-                                @elseif ($fiscalAutoIssueOn && ($issueFiscalNote || ! ($this->isIntegratedCardCharge() || $this->isIntegratedSplit())))
+                                @elseif ($fiscalAutoIssueOn && ($issueFiscalNote || ! ($this->isIntegratedSingleCharge() || $this->isIntegratedSplit())))
                                     Nota fiscal: sai sozinha quando o pagamento for confirmado.
                                 @else
                                     Nota fiscal: emita pelo Controle de notas depois do pagamento.

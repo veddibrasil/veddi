@@ -138,7 +138,7 @@
                     <p class="font-mono text-sm font-semibold text-amber-600 dark:text-amber-400">{{ $charge->order->order_number }}</p>
                     <p class="text-xs text-neutral-500 dark:text-neutral-400">
                         {{ $charge->terminal?->name ?? 'Maquininha' }}
-                        · {{ $charge->card_type === 'debit' ? 'débito' : 'crédito' }}{{ $charge->card_type === 'credit' && (int) $charge->installments > 1 ? ' '.$charge->installments.'x' : '' }}
+                        · {{ match ($charge->card_type) { 'debit' => 'débito', 'pix' => 'Pix', default => 'crédito' } }}{{ $charge->card_type === 'credit' && (int) $charge->installments > 1 ? ' '.$charge->installments.'x' : '' }}
                         · solicitada {{ $charge->terminal_requested_at?->format('d/m H:i') ?? '—' }}
                         · {{ $charge->terminal_status === 'needs_review' ? 'em revisão' : 'sem retorno' }}
                     </p>
@@ -147,9 +147,13 @@
             </div>
 
             <div class="grid gap-3 md:grid-cols-4">
-                <flux:select wire:model="forms.{{ $charge->id }}.card_type" aria-label="Tipo de cartão">
-                    <flux:select.option value="credit">Crédito</flux:select.option>
-                    <flux:select.option value="debit">Débito</flux:select.option>
+                <flux:select wire:model="forms.{{ $charge->id }}.card_type" aria-label="Forma de pagamento">
+                    @if ($charge->card_type === 'pix')
+                        <flux:select.option value="pix">Pix</flux:select.option>
+                    @else
+                        <flux:select.option value="credit">Crédito</flux:select.option>
+                        <flux:select.option value="debit">Débito</flux:select.option>
+                    @endif
                 </flux:select>
                 <flux:input wire:model="forms.{{ $charge->id }}.nsu" placeholder="NSU do comprovante" maxlength="35" aria-label="NSU" />
                 <flux:input wire:model="forms.{{ $charge->id }}.authorization" placeholder="Autorização (opcional)" maxlength="64" aria-label="Autorização" />

@@ -44,11 +44,14 @@ Com uma loja piloto e valor baixo (é dinheiro real):
 | Venda no crédito à vista | testado | testado |
 | Recusa | não | testado |
 | Estorno aprovado | **não** (a única tentativa voltou `estorno.falhou`, "Impressão cancelada pelo usuário") | testado |
-| Débito, parcelado, cancelar cobrança em andamento, impressão | não | não |
+| Débito, cancelar cobrança em andamento, impressão | não | não |
 
 ## 6.1 Pagamento dividido na venda direta
 
-- A divisão abre ao meio com o primeiro valor selecionado; digitando um valor, os outros se ajustam.
+- O PDV não parcela: crédito e débito vão sempre em 1x (decisão de 03/12). Se a máquina devolver parcelas mesmo assim, o pagamento guarda o que ela informou.
+- A divisão abre ao meio com o primeiro valor selecionado; digitando um valor, os outros se ajustam. Com duas partes, a outra sempre completa o total; com três ou mais, o botão `+ valor` / `− valor` de cada parte joga nela a diferença.
+- Desconto, entrega ou itens mudando com a divisão aberta reajustam só as partes não digitadas. Parte marcada como "Recebido" (comanda) não muda sozinha.
+- A soma precisa bater no centavo. Várias partes em dinheiro são aceitas: o pedido guarda a soma do recebido e do troco.
 - Um toque em "Cobrar" envia os cartões à maquininha, um por vez e em sequência (a tela de espera mostra o que falta e o que receber por fora). "Já passei por fora" mantém o registro manual daquela parte.
 - Aprovado o último cartão, dinheiro, PIX e cartão manual são gravados e a venda fecha sozinha. Recusa, valor divergente ou tela recarregada voltam ao checkout ("Concluir venda" quando só falta o que é manual).
 - O pedido só vira pago quando os pagamentos cobrem o total, e só então vai para a produção.
@@ -57,6 +60,15 @@ Com uma loja piloto e valor baixo (é dinheiro real):
 - Se a venda ficar parada pela metade por 10 minutos, aparece em Conciliar maquininha como **Pagamento dividido incompleto**: o gerente registra como o restante foi recebido. Para desistir, estornar a parte aprovada na página do pedido.
 - Estorno "Na maquininha" de venda dividida devolve só o que passou na máquina; o que foi recebido por fora é devolvido na mão e registrado depois em Reembolso offline.
 - Valor aprovado diferente numa parte não segura o pedido: o saldo é recalculado e o caixa ajusta as outras partes (a nota automática fica travada).
+
+## 6.2 Pix na maquininha (venda direta)
+
+- Com maquininha ativa, "PIX" já vem em **Maquininha integrada** (padrão): envia `formaPagamento: "pix"` (sem `parcelas`) e a venda fecha na aprovação. **Já recebi o Pix** registra manualmente (`pix_manual`); no split é a caixa "Já recebi o Pix (não enviar à maquininha)". Sem maquininha ativa, segue manual.
+- Na máquina o dinheiro cai na conta da credenciadora, não na chave Pix da loja: avisar o cliente ao liberar.
+- Gravado como `payments.card_type = pix`: caixa e Relatório PDV contam como Pix; NFC-e sai com forma 17 integrada.
+- Cobrança de Pix aprovada como cartão (ou o contrário) vai para revisão e trava a nota automática.
+- **Ainda não testado em máquina real nem na homologação do ConnectTEF** (só com o provedor simulado, em 03/12). Validar antes de liberar: Pix habilitado na credenciadora, valor de `formaPagamento`/`autorizacao.tipoPagamento` no retorno, estorno de Pix pela máquina e emissão da NFC-e.
+- Comanda e totem não usam Pix na maquininha (o totem segue com o Pix na tela).
 
 ## 7. Limites conhecidos
 

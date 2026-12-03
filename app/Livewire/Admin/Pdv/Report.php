@@ -214,15 +214,16 @@ class Report extends Component
             ->when($this->effectiveBranchFilter(), fn ($q) => $q->where('orders.branch_id', $this->effectiveBranchFilter()))
             ->when($this->isCaixa, fn ($q) => $q->join('pdv_cash_sessions', 'pdv_cash_sessions.id', '=', 'orders.pdv_cash_session_id')
                 ->where('pdv_cash_sessions.user_id', auth()->id()))
-            ->selectRaw('payments.payment_gateway, COALESCE(SUM(payments.amount), 0) as total')
-            ->groupBy('payments.payment_gateway')
+            ->selectRaw('payments.payment_gateway, payments.card_type, COALESCE(SUM(payments.amount), 0) as total')
+            ->groupBy('payments.payment_gateway', 'payments.card_type')
             ->get();
 
         $gatewayMap = ['cash' => 'cash', 'card_machine' => 'credit_card', 'connecttef' => 'credit_card', 'pix_manual' => 'pix'];
         $paymentTotals = ['cash' => 0.0, 'pix' => 0.0, 'credit_card' => 0.0];
 
         foreach ($paymentRows as $row) {
-            $key = $gatewayMap[$row->payment_gateway] ?? null;
+            // Pix feito na maquininha conta como Pix, não como cartão.
+            $key = $row->card_type === 'pix' ? 'pix' : ($gatewayMap[$row->payment_gateway] ?? null);
             if ($key) {
                 $paymentTotals[$key] += (float) $row->total;
             }

@@ -738,7 +738,7 @@ class PaymentOrchestrator
             'status' => 'paid',
             'paid_at' => now(),
             'payment_token' => hash('sha256', 'card'.$order->id.now()->timestamp.Str::random(8)),
-            // Dados de conciliação (NSU, bandeira...) ficam só no banco: o log leva apenas tipo e parcelas.
+            // Dados de conciliação (NSU, bandeira...) ficam só no banco: o log leva apenas o tipo.
             ...($details?->toPaymentAttributes() ?? ['integration_type' => 'manual']),
         ]);
 
@@ -746,7 +746,6 @@ class PaymentOrchestrator
             'order_id' => $order->id,
             'amount' => $chargeAmount,
             'card_type' => $details?->type,
-            'installments' => $details?->installments,
         ]);
 
         return [

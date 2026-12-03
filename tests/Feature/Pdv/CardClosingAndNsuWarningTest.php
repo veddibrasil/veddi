@@ -20,7 +20,6 @@ function sellCardWithNsu(Company $company, array $ctx, string $nsu, array $extra
         ->set('paymentMethod', 'credit_card')
         ->set('cardDetails.brand', $extra['brand'] ?? 'visa')
         ->set('cardDetails.type', $extra['type'] ?? 'credit')
-        ->set('cardDetails.installments', $extra['installments'] ?? 1)
         ->set('cardDetails.nsu', $nsu)
         ->call('processOrder')
         ->assertHasNoErrors();
@@ -30,7 +29,7 @@ test('fechamento de caixa soma cartões por tipo, bandeira e lista os NSU', func
     $ctx = pdvContext();
     $this->actingAs($ctx['admin']);
 
-    sellCardWithNsu($ctx['company'], $ctx, 'NSU-A1', ['type' => 'credit', 'brand' => 'visa', 'installments' => 3]);
+    sellCardWithNsu($ctx['company'], $ctx, 'NSU-A1', ['type' => 'credit', 'brand' => 'visa']);
     sellCardWithNsu($ctx['company'], $ctx, 'NSU-B2', ['type' => 'debit', 'brand' => 'elo']);
 
     $session = PdvCashSession::withoutGlobalScopes()->where('company_id', $ctx['company']->id)->firstOrFail();

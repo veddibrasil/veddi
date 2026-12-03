@@ -329,8 +329,8 @@ class KioskOrderService
             throw new KioskOrderException('A maquininha deste totem não está disponível.');
         }
 
-        // Totem sem parcelamento (decisão de produto): sempre 1x, forma fixa (nunca omitida).
-        $details = new CardPaymentDetails(type: (string) $cardType, installments: 1);
+        // Forma fixa (nunca omitida); sem parcelamento, como no PDV.
+        $details = new CardPaymentDetails(type: (string) $cardType);
 
         try {
             return [$this->card->open($order, $terminal, $details, (float) $order->total, 'totem'), $terminal, $details];

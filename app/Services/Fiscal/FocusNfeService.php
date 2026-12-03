@@ -452,7 +452,10 @@ class FocusNfeService implements FiscalNoteProviderInterface
      */
     private function nfceCardFields(FiscalNoteDTO $dto, string $focusMethod, ?array $card): array
     {
-        if ($dto->model !== '65' || ! in_array($focusMethod, ['03', '04'], true)) {
+        // Pix só leva o grupo quando foi cobrado na maquininha; o Pix registrado à mão segue sem ele.
+        $integratedPix = $focusMethod === '17' && ! empty($card['integrated']);
+
+        if ($dto->model !== '65' || (! in_array($focusMethod, ['03', '04'], true) && ! $integratedPix)) {
             return [];
         }
 

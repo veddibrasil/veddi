@@ -400,7 +400,7 @@ class EscPosPrinterService implements PrinterServiceInterface
             foreach ($order->payments as $partPayment) {
                 $partLabel = match ($partPayment->payment_gateway) {
                     'cash' => 'Dinheiro',
-                    'card_machine', 'connecttef' => 'Cartao',
+                    'card_machine', 'connecttef' => $partPayment->card_type === 'pix' ? 'PIX' : 'Cartao',
                     'pix_manual' => 'PIX',
                     default => $partPayment->payment_gateway,
                 };

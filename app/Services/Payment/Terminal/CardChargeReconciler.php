@@ -36,7 +36,12 @@ class CardChargeReconciler
             throw new PdvPaymentException('Informe o NSU do comprovante (até 35 caracteres).');
         }
 
-        if (! in_array($cardType, [CardPaymentDetails::TYPE_CREDIT, CardPaymentDetails::TYPE_DEBIT], true)) {
+        // Cobrança pedida em Pix só concilia como Pix; as de cartão, como crédito ou débito.
+        $allowed = $payment->card_type === CardPaymentDetails::TYPE_PIX
+            ? [CardPaymentDetails::TYPE_PIX]
+            : [CardPaymentDetails::TYPE_CREDIT, CardPaymentDetails::TYPE_DEBIT];
+
+        if (! in_array($cardType, $allowed, true)) {
             throw new PdvPaymentException('Informe se o cartão é crédito ou débito.');
         }
 

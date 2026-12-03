@@ -7,8 +7,6 @@ return [
     // Um webhook por parceiro, com token Bearer. Sem token configurado, o endpoint recusa tudo.
     'webhook_token' => env('CONNECTTEF_WEBHOOK_TOKEN'),
     'timeout' => (int) env('CONNECTTEF_TIMEOUT', 10),
-    // Crédito parcelado: quem financia as parcelas (estabelecimento | administradora). Decisão P4.
-    'default_installment_mode' => env('CONNECTTEF_INSTALLMENT_MODE', 'estabelecimento'),
     // Cobrança sem resultado depois disso vira pendência (needs_review), sem cancelamento automático.
     // Largura (colunas) do texto enviado a /v1/print-jobs. Formato do base64 ainda a confirmar com o ConnectTEF.
     'print_width' => (int) env('CONNECTTEF_PRINT_WIDTH', 32),

@@ -15,7 +15,7 @@ function setCardDetailsMode(Company $company, string $mode): void
 
 // ─── Forma única ──────────────────────────────────────────────────────────────
 
-test('modo básico registra crédito parcelado sem exigir NSU', function () {
+test('modo básico registra crédito sempre em 1x sem exigir NSU', function () {
     ['admin' => $admin, 'product' => $product, 'company' => $company] = pdvContext();
     setCardDetailsMode($company, 'basic');
     $this->actingAs($admin);
@@ -24,6 +24,7 @@ test('modo básico registra crédito parcelado sem exigir NSU', function () {
         ->call('addProduct', $product->id)
         ->call('proceedToPayment')
         ->set('paymentMethod', 'credit_card')
+        // Navegador antigo ou adulterado mandando parcelas: o servidor ignora.
         ->set('cardDetails.installments', 3)
         ->call('processOrder')
         ->assertHasNoErrors()
@@ -32,12 +33,12 @@ test('modo básico registra crédito parcelado sem exigir NSU', function () {
     $payment = Payment::where('order_id', Order::withoutGlobalScopes()->first()->id)->firstOrFail();
     expect($payment->payment_gateway)->toBe('card_machine');
     expect($payment->card_type)->toBe('credit');
-    expect($payment->installments)->toBe(3);
+    expect($payment->installments)->toBe(1);
     expect($payment->acquirer_transaction_id)->toBeNull();
     expect($payment->integration_type)->toBe('manual');
 });
 
-test('débito sai sempre à vista, mesmo com parcelas selecionadas antes', function () {
+test('débito registra o tipo e sai em 1x', function () {
     ['admin' => $admin, 'product' => $product, 'company' => $company] = pdvContext();
     setCardDetailsMode($company, 'basic');
     $this->actingAs($admin);
@@ -46,7 +47,6 @@ test('débito sai sempre à vista, mesmo com parcelas selecionadas antes', funct
         ->call('addProduct', $product->id)
         ->call('proceedToPayment')
         ->set('paymentMethod', 'credit_card')
-        ->set('cardDetails.installments', 5)
         ->set('cardDetails.type', 'debit')
         ->call('processOrder')
         ->assertHasNoErrors();
@@ -147,7 +147,7 @@ test('split com dinheiro e cartão completo grava NSU só na parte do cartão', 
     expect($payments[1]->card_brand)->toBe('visa');
 });
 
-test('split com duas partes de cartão guarda tipo e parcelas de cada uma', function () {
+test('split com duas partes de cartão guarda o tipo de cada uma', function () {
     ['admin' => $admin, 'product' => $product, 'company' => $company] = pdvContext();
     setCardDetailsMode($company, 'basic');
     $this->actingAs($admin);
@@ -158,7 +158,6 @@ test('split com duas partes de cartão guarda tipo e parcelas de cada uma', func
         ->set('isSplitPayment', true)
         ->set('splitPayments.0.method', 'credit_card')
         ->set('splitPayments.0.amount', '5.00')
-        ->set('splitPayments.0.card.installments', 2)
         ->set('splitPayments.1.method', 'credit_card')
         ->set('splitPayments.1.amount', '3.00')
         ->set('splitPayments.1.card.type', 'debit')
@@ -168,7 +167,7 @@ test('split com duas partes de cartão guarda tipo e parcelas de cada uma', func
     $payments = Payment::where('order_id', Order::withoutGlobalScopes()->first()->id)->orderBy('id')->get();
     expect($payments)->toHaveCount(2);
     expect($payments[0]->card_type)->toBe('credit');
-    expect($payments[0]->installments)->toBe(2);
+    expect($payments[0]->installments)->toBe(1);
     expect($payments[1]->card_type)->toBe('debit');
     expect($payments[1]->installments)->toBe(1);
 });

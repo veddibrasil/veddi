@@ -112,10 +112,11 @@ class CardTerminalPaymentResolver
             $forma = mb_strtolower(Str::ascii(trim((string) ($data['formaPagamento'] ?? $authorization['tipoPagamento'] ?? ''))));
             $type = $this->cardType($forma);
 
-            // A cobrança sempre pede crédito ou débito. Pix/voucher vindo da máquina sairia como crédito na
-            // NFC-e (FiscalNoteService), e parcelas > 1 no totem (sem parcelamento) é fora do combinado:
+            // Pix só é esperado quando a cobrança pediu Pix (e vice-versa); voucher nunca é pedido. Trocar de forma
+            // na máquina muda onde o dinheiro cai e o que vai na NFC-e, e parcelas > 1 no totem (sem parcelamento) é fora do combinado:
             // o dinheiro entrou, então aceita, mas vai para revisão e a nota automática do pedido é travada.
-            $anomalousForm = $forma !== '' && $type === null;
+            $anomalousForm = $forma !== ''
+                && ($type === null || ($type === 'pix') !== ($payment->card_type === 'pix'));
             $unexpectedInstallments = $payment->origin === 'totem' && $parcelas > 1;
 
             if ($anomalousForm || $unexpectedInstallments) {
@@ -134,9 +135,9 @@ class CardTerminalPaymentResolver
                 'amount' => $realCents / 100,
                 'status' => 'paid',
                 'paid_at' => now(),
-                // Forma ausente no evento mantém o tipo pedido; pix/voucher fica sem tipo e já vai para revisão.
+                // Forma ausente no evento mantém o tipo pedido; voucher fica sem tipo e já vai para revisão.
                 'card_type' => $forma === '' ? $payment->card_type : $type,
-                'installments' => $type === 'debit' ? 1 : $parcelas,
+                'installments' => in_array($type, ['debit', 'pix'], true) ? 1 : $parcelas,
                 'card_brand' => $this->brandCode($data['bandeiraCartao'] ?? null) ?? $payment->card_brand,
                 // Cortados no tamanho da coluna; o valor integral fica em terminal_authorization (usado no estorno).
                 'card_auth_code' => filled($authorization['codigo'] ?? null) ? mb_substr((string) $authorization['codigo'], 0, 64) : null,
@@ -293,6 +294,7 @@ class CardTerminalPaymentResolver
         return match (true) {
             str_starts_with($forma, 'credit') => 'credit',
             str_starts_with($forma, 'debit') => 'debit',
+            str_starts_with($forma, 'pix') => 'pix',
             default => null,
         };
     }
