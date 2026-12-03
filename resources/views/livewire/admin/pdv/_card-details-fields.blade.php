@@ -15,11 +15,14 @@
     </flux:radio.group>
 
     @if (! $isDebit)
-        <flux:select wire:model="{{ $model }}.installments" size="sm" aria-label="Parcelas" id="{{ $idPrefix }}-installments">
-            @for ($i = 1; $i <= $maxInstallments; $i++)
-                <flux:select.option :value="$i">{{ $i }}x{{ $i === 1 ? ' à vista' : '' }}</flux:select.option>
-            @endfor
-        </flux:select>
+        {{-- Respiro entre Crédito/Débito e as parcelas, para não tocar a opção errada. --}}
+        <div class="pt-4">
+            <flux:select wire:model="{{ $model }}.installments" size="sm" aria-label="Parcelas" id="{{ $idPrefix }}-installments">
+                @for ($i = 1; $i <= $maxInstallments; $i++)
+                    <flux:select.option :value="$i">{{ $i }}x{{ $i === 1 ? ' à vista' : '' }}</flux:select.option>
+                @endfor
+            </flux:select>
+        </div>
     @endif
 
     @if (in_array($mode, [\App\DTOs\CardPaymentDetails::MODE_BRAND, \App\DTOs\CardPaymentDetails::MODE_FULL], true))

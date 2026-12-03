@@ -522,3 +522,20 @@ test('limpar o carrinho com cobrança aberta mantém o pedido e volta para a esp
     expect($component->get('cart'))->not->toBe([]);
     expect(Order::withoutGlobalScopes()->firstOrFail()->status)->toBe('awaiting_payment');
 });
+
+test('recusa mostra o motivo e a nova tentativa junto da forma de pagamento', function () {
+    Http::fake(['*/v1/payments' => Http::response(pdvAcceptedResponse(), 202)]);
+    $ctx = pdvIntegratedSetup();
+    $this->actingAs($ctx['admin']);
+
+    [$component, $payment] = pdvStartIntegratedSale($ctx);
+    pdvDecline($payment, 'evt_aviso');
+
+    $component->call('checkTerminalPayment')
+        ->assertSee('Pagamento recusado na maquininha: NEGADA')
+        ->assertSee('Tentar na maquininha')
+        // Registro manual do mesmo pedido só quando a cobrança nem chegou à máquina.
+        ->assertDontSeeHtml('wire:click="registerTerminalChargeManually"')
+        ->call('clearCart')
+        ->assertDontSee('Pagamento recusado na maquininha');
+});

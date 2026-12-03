@@ -245,7 +245,10 @@
                 </div>
 
                 @error('order')
-                    <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                    {{-- A falha da maquininha já aparece em destaque junto da forma de pagamento. --}}
+                    @if ($paymentMethod !== 'credit_card' || $message !== $this->failedTerminalCharge?->terminal_message)
+                        <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                    @endif
                 @enderror
             </div>
 

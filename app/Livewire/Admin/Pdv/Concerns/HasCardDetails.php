@@ -32,6 +32,26 @@ trait HasCardDetails
     #[Locked]
     public ?int $terminalPaymentId = null;
 
+    /**
+     * Última cobrança do pedido pendente, quando falhou (recusa, falha de envio ou cancelamento):
+     * o checkout mostra o motivo e como seguir junto da escolha da maquininha.
+     */
+    #[Computed]
+    public function failedTerminalCharge(): ?Payment
+    {
+        if (! $this->terminalOrderId) {
+            return null;
+        }
+
+        $payment = Payment::query()
+            ->where('order_id', $this->terminalOrderId)
+            ->where('payment_gateway', 'connecttef')
+            ->latest('id')
+            ->first();
+
+        return $payment?->status === 'failed' ? $payment : null;
+    }
+
     /** Maquininhas integradas ativas que a filial pode usar. */
     #[Computed]
     public function integratedTerminals(): \Illuminate\Support\Collection
