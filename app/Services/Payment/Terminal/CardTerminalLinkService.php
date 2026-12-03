@@ -24,10 +24,14 @@ class CardTerminalLinkService
 {
     public function __construct(private readonly CardTerminalGatewayInterface $gateway) {}
 
-    /** Documento (CNPJ ou CPF) dono das máquinas: o da própria empresa. */
+    /** Documento (CNPJ ou CPF) dono das máquinas: o da própria empresa, ou o de teste fora de produção. */
     public function documentFor(Company $company): string
     {
-        $document = FiscalRecipient::normalizeDocument($company->owner_cpf_cnpj);
+        $testDocument = app()->environment('production')
+            ? ''
+            : FiscalRecipient::normalizeDocument((string) config('connecttef.test_document'));
+
+        $document = $testDocument !== '' ? $testDocument : FiscalRecipient::normalizeDocument($company->owner_cpf_cnpj);
 
         if ($document === '' || ! ctype_digit($document)) {
             throw new PdvPaymentException('Cadastre o CNPJ da empresa em Dados fiscais antes de vincular maquininhas.');

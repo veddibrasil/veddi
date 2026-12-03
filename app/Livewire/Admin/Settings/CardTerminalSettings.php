@@ -102,10 +102,16 @@ class CardTerminalSettings extends Component
     #[Computed]
     public function customer(): ?CardTerminalCustomer
     {
+        try {
+            $document = app(CardTerminalLinkService::class)->documentFor(app('current.company'));
+        } catch (PdvPaymentException) {
+            return null;
+        }
+
         return CardTerminalCustomer::query()
             ->where('company_id', $this->branch->company_id)
             ->where('provider', 'connecttef')
-            ->where('document', preg_replace('/\D/', '', app('current.company')->owner_cpf_cnpj ?? ''))
+            ->where('document', $document)
             ->first();
     }
 

@@ -35,6 +35,7 @@
         <env name="CONNECTTEF_BASE_URL" value="http://connecttef.invalid" force="true"/>
         <env name="CONNECTTEF_API_KEY" value="test-key" force="true"/>
         <env name="CONNECTTEF_WEBHOOK_TOKEN" value="" force="true"/>
+        <env name="CONNECTTEF_TEST_DOCUMENT" value="" force="true"/>
         <env name="KEETA_ENABLED" value="false" force="true"/>
         <env name="KEETA_HOMOLOGATION_MODE" value="false" force="true"/>
         <env name="KEETA_CLIENT_ID" value="" force="true"/>

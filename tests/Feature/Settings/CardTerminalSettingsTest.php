@@ -6,6 +6,7 @@ use App\Models\CardTerminalCustomer;
 use App\Models\Company;
 use App\Models\PaymentTerminal;
 use App\Models\User;
+use App\Services\Payment\Terminal\CardTerminalLinkService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
@@ -430,3 +431,16 @@ test('maquininha criada na filial aparece somente no PDV daquela filial', functi
     $component->set('selectedBranchId', $other->id);
     expect($component->instance()->integratedTerminals()->pluck('id')->all())->toBe([$otherTerminal->id]);
 });
+
+test('documento de teste vale no vínculo fora de produção e é ignorado em produção', function (string $environment, string $expected) {
+    config(['connecttef.test_document' => '111.444.777-35']);
+    $company = settingsTerminalCompany();
+    app()->detectEnvironment(fn () => $environment);
+
+    expect(app(CardTerminalLinkService::class)->documentFor($company))->toBe($expected)
+        ->and($company->fresh()->owner_cpf_cnpj)->toBe('12345678000199');
+})->with([
+    'local' => ['local', '11144477735'],
+    'staging' => ['staging', '11144477735'],
+    'produção' => ['production', '12345678000199'],
+]);

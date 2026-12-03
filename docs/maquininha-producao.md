@@ -14,6 +14,8 @@ A integração **não está na `main` nem na `dev`**. A branch `feat/chat-deskto
 | `CONNECTTEF_WEBHOOK_TOKEN` | o mesmo token cadastrado no portal; vazio faz o webhook recusar tudo |
 | `CONNECTTEF_BASE_URL` | opcional (`https://api.connecttef.com.br`) |
 
+Fora de produção (`APP_ENV` diferente de `production`), `CONNECTTEF_TEST_DOCUMENT` faz o vínculo usar o CPF/CNPJ de um cliente de teste do portal no lugar do documento da empresa, sem mudar o cadastro nem os dados fiscais. Em produção a variável é ignorada. Nunca versionar o documento.
+
 Antes de clicar em "Gerar API Key" no portal, confira quem usa a chave atual: a nova substitui a anterior.
 
 ## 3. Portal ConnectTEF
