@@ -198,7 +198,9 @@
                 </fieldset>
 
                 @if (in_array('card', $methods, true))
-                    <flux:select wire:model="terminalId" label="Maquininha dedicada a este totem" placeholder="Escolha a maquininha">
+                    <flux:select wire:model="terminalId" wire:key="kiosk-terminal-{{ $branchId }}" label="Maquininha dedicada a este totem">
+                        {{-- Opção vazia habilitada: com `placeholder` (desabilitado) o navegador mostrava a 1ª maquininha sem escolhê-la. --}}
+                        <flux:select.option value="">Escolha a maquininha</flux:select.option>
                         @foreach ($this->terminals as $terminal)
                             <flux:select.option value="{{ $terminal->id }}">{{ $terminal->name }}</flux:select.option>
                         @endforeach

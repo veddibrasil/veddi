@@ -229,3 +229,20 @@ test('painel: excluir o totem solta a maquininha dedicada para usar em outro', f
     $second = Kiosk::withoutGlobalScopes()->create(['company_id' => $ctx['company']->id, 'branch_id' => $ctx['branch']->id, 'name' => 'Outro', 'payment_terminal_id' => $ctx['terminal']->id]);
     expect($second->payment_terminal_id)->toBe($ctx['terminal']->id);
 });
+
+test('painel: a escolha da maquininha começa vazia e é descartada ao trocar de filial', function () {
+    $ctx = kioskWithCard('v');
+    app()->instance('current.company', $ctx['company']);
+
+    $component = Livewire::actingAs(kioskAdmin($ctx))->test(Index::class)
+        ->call('create')
+        ->set('methods', ['card']);
+
+    // Opção vazia habilitada: um `placeholder` desabilitado faria a tela mostrar uma maquininha não escolhida.
+    preg_match('/<option([^>]*)>\s*Escolha a maquininha/', $component->html(), $option);
+    expect($option[1] ?? '')->toContain('value=""')->not->toContain('disabled');
+
+    $component->set('terminalId', $ctx['terminal']->id)
+        ->set('branchId', $ctx['branch']->id + 999)
+        ->assertSet('terminalId', null);
+});

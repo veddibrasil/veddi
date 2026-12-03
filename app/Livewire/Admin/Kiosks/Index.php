@@ -196,6 +196,13 @@ class Index extends Component
         return app(KioskTheme::class)->checks($this->company);
     }
 
+    /** A maquininha é da filial: trocar de filial descarta a escolha anterior. */
+    public function updatedBranchId(): void
+    {
+        $this->terminalId = null;
+        $this->resetErrorBag('terminalId');
+    }
+
     public function create(): void
     {
         $this->authorizeAdmin();
