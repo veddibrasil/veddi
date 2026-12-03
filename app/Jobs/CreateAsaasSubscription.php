@@ -6,10 +6,12 @@ use App\Contracts\AsaasServiceInterface;
 use App\Exceptions\AsaasCircuitOpenException;
 use App\Models\Company;
 use App\Models\Subscription;
+use App\Services\Company\ActivationPaymentService;
 use App\Services\Company\AddonModulePricing;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class CreateAsaasSubscription implements ShouldBeUnique, ShouldQueue
@@ -33,6 +35,8 @@ class CreateAsaasSubscription implements ShouldBeUnique, ShouldQueue
     public function __construct(
         public Company $company,
         public ?string $nextDueDate = null,
+        /** Disparado pela taxa de ativação: o checkout no cartão pode já ter criado a assinatura no Asaas. */
+        public bool $fromActivation = false,
     ) {
         $this->onQueue('default');
     }
@@ -46,6 +50,20 @@ class CreateAsaasSubscription implements ShouldBeUnique, ShouldQueue
             ]);
 
             return;
+        }
+
+        // Checkout da ativação ainda rodando: espera ele terminar antes de decidir criar.
+        if ($this->fromActivation) {
+            $lock = Cache::lock(ActivationPaymentService::lockKey($this->company), 30);
+
+            if (! $lock->get()) {
+                $this->release(60);
+
+                return;
+            }
+
+            $lock->release();
+            $this->company->refresh();
         }
 
         // Todo fluxo que despacha este job zera asaas_subscription_id antes. Se ele voltou
@@ -68,7 +86,12 @@ class CreateAsaasSubscription implements ShouldBeUnique, ShouldQueue
         $extraDescription = $extra['description'];
 
         try {
-            $result = $asaasService->createSubscription(
+            // Criada pelo checkout mas sem registro (gravação que falhou): adota em vez de abrir outra mensalidade.
+            $result = $this->fromActivation
+                ? app(ActivationPaymentService::class)->existingSubscription($this->company)
+                : null;
+
+            $result ??= $asaasService->createSubscription(
                 $this->company->asaas_customer_id,
                 $plan,
                 $billingType,
@@ -76,6 +99,7 @@ class CreateAsaasSubscription implements ShouldBeUnique, ShouldQueue
                 extraAmount: $extraAmount,
                 extraDescription: $extraDescription,
                 creditCardToken: $billingType === 'CREDIT_CARD' ? $this->company->asaas_credit_card_token : null,
+                externalReference: $this->fromActivation ? ActivationPaymentService::subscriptionReference($this->company) : null,
             );
         } catch (AsaasCircuitOpenException $e) {
             Log::channel('payments')->warning('Circuit aberto — CreateAsaasSubscription adiado 15 min', [

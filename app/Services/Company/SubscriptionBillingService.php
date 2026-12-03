@@ -378,6 +378,7 @@ class SubscriptionBillingService
         ?CreditCardDTO $creditCard,
         ?CreditCardHolderDTO $holderInfo,
         ?string $creditCardToken = null,
+        ?string $subscriptionReference = null,
     ): array {
         try {
             $subscription = $this->asaas->createSubscription(
@@ -390,6 +391,7 @@ class SubscriptionBillingService
                 extraAmount: $extra['amount'],
                 extraDescription: $extra['description'],
                 creditCardToken: $creditCardToken,
+                externalReference: $subscriptionReference,
             );
         } catch (RuntimeException $e) {
             // 4xx na criação com cartão é o Asaas/banco recusando o cartão (invalid_creditCard).

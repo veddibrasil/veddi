@@ -23,7 +23,22 @@ interface AsaasServiceInterface
         float $extraAmount = 0.0,
         string $extraDescription = '',
         ?string $creditCardToken = null,
+        ?string $externalReference = null,
     ): array;
+
+    /**
+     * Cobranças do cliente com esta referência. Falha da consulta lança: quem chama decide não cobrar.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getPaymentsByReference(string $customerId, string $externalReference): array;
+
+    /**
+     * Assinaturas do cliente com esta referência (inclui inativas). Falha da consulta lança.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getSubscriptionsByReference(string $customerId, string $externalReference): array;
 
     public function updateSubscriptionValue(string $subscriptionId, float $value, string $description): array;
 

@@ -36,6 +36,8 @@ function pendingActivationCompany(array $overrides = []): array
 function fakeApprovedActivation(): void
 {
     $asaas = Mockery::mock(AsaasServiceInterface::class);
+    $asaas->shouldReceive('getPaymentsByReference')->andReturn([]);
+    $asaas->shouldReceive('getSubscriptionsByReference')->andReturn([]);
     $asaas->shouldReceive('createSubscription')->once()->andReturn([
         'id' => 'sub_recuperada', 'value' => 59.0, 'nextDueDate' => now()->addMonth()->toDateString(),
     ]);

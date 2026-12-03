@@ -4,6 +4,7 @@ namespace App\Livewire\Concerns;
 
 use App\DTOs\CreditCardDTO;
 use App\DTOs\CreditCardHolderDTO;
+use App\Exceptions\ActivationPendingException;
 use App\Exceptions\CardPaymentDeclinedException;
 use App\Models\Company;
 use App\Services\Company\ActivationPaymentService;
@@ -163,6 +164,10 @@ trait PaysActivationByCard
             $this->cardProcessing = false;
 
             $this->afterActivation($company);
+        } catch (ActivationPendingException $e) {
+            // Mensagem escrita para o cliente: diz para não pagar de novo ou quando tentar.
+            $this->cardError = $e->getMessage();
+            $this->cardProcessing = false;
         } catch (CardPaymentDeclinedException $e) {
             // Motivo da recusa só no log: devolvê-lo na tela ajudava a testar cartões.
             Log::channel('payments')->warning('Onboarding: cartão da taxa de ativação recusado', [

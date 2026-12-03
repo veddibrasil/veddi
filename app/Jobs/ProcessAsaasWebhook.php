@@ -284,10 +284,9 @@ class ProcessAsaasWebhook implements ShouldBeUnique, ShouldQueue
             }
 
             // For plans with monthly subscription, kick off subscription creation now.
-            // When upgrading from free, start next month (first month already paid in setup fee charge).
+            // A cobrança da taxa já inclui o 1º mês (upgrade ou cadastro): a mensalidade começa no mês seguinte.
             if ($company->hasMonthlySubscription() && $company->asaas_subscription_id === null) {
-                $nextDueDate = $wasUpgradeFromFree ? now()->addMonth()->toDateString() : null;
-                CreateAsaasSubscription::dispatch($company->fresh(), $nextDueDate);
+                CreateAsaasSubscription::dispatch($company->fresh(), now()->addMonthNoOverflow()->toDateString(), true);
             }
 
             // Por último: se a conferência no Asaas falhar, o job tenta de novo e o que veio
