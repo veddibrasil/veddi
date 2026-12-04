@@ -33,6 +33,10 @@ Tambem ha integracoes de pagamento e webhook:
 - Laravel Pint com preset `laravel`
 - Reverb para eventos em tempo real
 
+## Navegacao no codigo (Graphify)
+
+@AGENTS.md
+
 ## Como o produto esta organizado
 
 ### Entrada publica
