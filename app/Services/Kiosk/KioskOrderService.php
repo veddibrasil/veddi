@@ -238,6 +238,39 @@ class KioskOrderService
             ->doesntContain(fn (Payment $payment) => $payment->terminal_message === Payment::TERMINAL_REMOVAL_FAILED);
     }
 
+    /**
+     * O atendente conferiu a maquininha: a cobrança sumiu e o cliente não pagou. Encerra a cobrança e cancela o
+     * pedido (estoque, cupom e senha voltam).
+     *
+     * @return bool false quando a máquina já respondeu ou há pagamento aprovado: nada é desfeito
+     */
+    public function releaseUnpaidCharge(Order $order): bool
+    {
+        $kiosk = $this->kioskOf($order);
+
+        $open = Payment::where('order_id', $order->id)
+            ->where('payment_gateway', 'connecttef')
+            ->where('status', 'pending')
+            ->get();
+
+        try {
+            $open->each(fn (Payment $payment) => $this->card->confirmNotPaid($payment, 'Cancelada no totem: o atendente conferiu que a maquininha não cobrou'));
+        } catch (PdvPaymentException) {
+            return false;
+        }
+
+        if (! $this->orders->cancelBySystem($order, 'Totem: atendente conferiu que a maquininha não cobrou', 'kiosk_attendant_release')) {
+            return false;
+        }
+
+        Log::channel('payments')->warning('Totem: cobrança encerrada pelo atendente', [
+            'order_id' => $order->id,
+            'kiosk_id' => $kiosk->id,
+        ]);
+
+        return true;
+    }
+
     /** Sem resposta da máquina no prazo da tela: vai direto para a conciliação do gerente. */
     public function markCardNoResponse(Order $order): void
     {

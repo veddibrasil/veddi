@@ -79,9 +79,11 @@ Com uma loja piloto e valor baixo (é dinheiro real):
 - CNPJ de credenciadora: ver a seção 9. Fora da lista, a NFC-e sai sem o CNPJ e o log avisa.
 - Comanda continua no registro manual do cartão.
 - Maquininha dedicada a um totem não aparece no PDV.
-- **Cancelar pelo sistema pode não tirar a cobrança da tela.** Pela FAQ do ConnectTEF, `/v1/queue-removals` também aborta enquanto a máquina pede o cartão só em PagBank e Stone; nas demais (inclusive Mercado Pago) não há garantia. Por isso PDV e totem mandam cancelar também na máquina. O totem fica na tela "Cancele também na maquininha" até a máquina responder ou o atendente encerrar em Conciliar maquininha. A resposta da remoção fica em `payments.terminal_message` e no log `payments`.
+- **Cancelar pelo sistema pode não tirar a cobrança da tela.** Pela FAQ do ConnectTEF, `/v1/queue-removals` também aborta enquanto a máquina pede o cartão só em PagBank e Stone; nas demais (inclusive Mercado Pago) não há garantia. Por isso PDV e totem mandam cancelar também na máquina. O totem fica na tela "Cancele também na maquininha" até a máquina responder, o atendente liberar no próprio totem (**Sou atendente** + PIN do totem, depois de conferir que nada foi cobrado) ou o gerente encerrar em Conciliar maquininha. Cancelamento feito na máquina pode não gerar webhook (visto em 03/12 na Mercado Pago) e a API não tem consulta. A resposta da remoção fica em `payments.terminal_message` e no log `payments`.
 - O pedido que ficou aguardando depois de uma falha é cancelado ao limpar o carrinho, trocar de filial ou reabrir o PDV no mesmo navegador. Se a sessão expirar, ele fica pendente e precisa ser cancelado em Pedidos.
-- Cancelar pelo botão "Cancelado" um pedido já pago cancela na hora e pede o estorno; se a máquina falhar, a empresa recebe aviso no sino e o dinheiro precisa ser devolvido à parte.
+- Cancelar um pedido pago na maquininha (Pedidos ou PDV) pede o estorno e **mantém o pedido** até a confirmação (`OrderService::settleTerminalBeforeCancel`); confirmado, vira "estornado" e o estoque volta. Estorno não confirmado não é reenviado pelo "cancelar": o operador confere a credenciadora e usa Iniciar Reembolso (offline ou na maquininha). Enquanto isso o pedido segue na cozinha como pago.
+- Cancelar um pedido com cobrança em aberto pede a remoção na máquina e é recusado: o desfecho é em Conciliar maquininha.
+- **Tela final da credenciadora:** pela FAQ do ConnectTEF, o app da adquirente pode segurar o resultado até alguém tocar na tela, e o ConnectTEF não controla isso. Para autoatendimento a FAQ indica PagBank, Stone, Sicredi, Caixa, Bin e Clover (Mercado Pago fora da lista).
 
 ## 8. Como desligar
 

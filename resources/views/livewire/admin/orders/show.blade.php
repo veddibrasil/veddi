@@ -900,15 +900,41 @@
                     $pendingTerminalRefunds = $order->refunds()->where('gateway', 'connecttef')->whereIn('status', ['requested', 'in_progress'])->get();
                     [$overdueRefunds, $waitingRefunds] = $pendingTerminalRefunds->partition(fn ($refund) => $refund->terminalReturnOverdue());
                 @endphp
-                @if ($waitingRefunds->isNotEmpty())
-                    <p class="mt-3 text-sm text-blue-700 dark:text-blue-400" role="status" wire:key="terminal-refund-waiting" wire:poll.5s>
-                        @if ($waitingRefunds->contains('external_status', \App\Models\PaymentRefund::TERMINAL_RECEIVED))
-                            A maquininha recebeu o estorno. Conclua na máquina; o pedido só muda quando ela confirmar.
-                        @else
-                            Estorno aguardando a maquininha. Conclua na máquina; o pedido só muda quando ela confirmar.
+                @foreach ($waitingRefunds as $waitingRefund)
+                    @php
+                        $waited = max(0, (int) $waitingRefund->requested_at?->diffInSeconds(now()));
+                        $limit = max(1, (int) config('connecttef.refund_stale_after_minutes', 7));
+                    @endphp
+                    <div class="mt-3 bg-blue-50 border border-blue-200 rounded-xl p-3 dark:bg-blue-900/20 dark:border-blue-700" role="status" wire:key="terminal-refund-waiting-{{ $waitingRefund->id }}" wire:poll.5s>
+                        <p class="flex items-center gap-2 text-sm font-semibold text-blue-800 dark:text-blue-300">
+                            <flux:icon.loading class="size-4" />
+                            Estorno aguardando a maquininha · R$ {{ number_format($waitingRefund->amount, 2, ',', '.') }} · {{ intdiv($waited, 60) }}min {{ str_pad((string) ($waited % 60), 2, '0', STR_PAD_LEFT) }}s
+                        </p>
+                        <p class="mt-1 text-xs text-blue-700 dark:text-blue-400">
+                            {{ $waitingRefund->external_status === \App\Models\PaymentRefund::TERMINAL_RECEIVED ? 'A maquininha recebeu o estorno.' : 'Estorno enviado.' }}
+                            Olhe a tela dela e conclua (senha e comprovante). O retorno pode levar alguns minutos; o pedido só muda quando ela confirmar.
+                            Sem retorno em {{ $limit }} minutos, você informa o resultado aqui. Não repita o estorno.
+                        </p>
+                    </div>
+                @endforeach
+                @php
+                    // Só o estorno mais recente de cada cobrança que continua paga: é o que pede ação.
+                    $unconfirmedRefunds = $order->refunds()->where('gateway', 'connecttef')->orderBy('id')->get()
+                        ->keyBy('payment_id')
+                        ->filter(fn ($refund) => in_array($refund->status, ['failed', 'canceled'], true)
+                            && $order->payments->contains(fn ($payment) => $payment->id === $refund->payment_id && $payment->status === 'paid'));
+                @endphp
+                @foreach ($unconfirmedRefunds as $unconfirmedRefund)
+                    <div class="mt-3 bg-red-50 border border-red-200 rounded-xl p-3 dark:bg-red-900/20 dark:border-red-700" role="alert" wire:key="terminal-refund-failed-{{ $unconfirmedRefund->id }}">
+                        <p class="text-sm font-semibold text-red-800 dark:text-red-300">Estorno de R$ {{ number_format($unconfirmedRefund->amount, 2, ',', '.') }} não confirmado</p>
+                        @if ($unconfirmedRefund->failure_message)
+                            <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $unconfirmedRefund->failure_message }}</p>
                         @endif
-                    </p>
-                @endif
+                        <p class="mt-1 text-xs text-red-700 dark:text-red-400">
+                            Confira no app da credenciadora antes de qualquer coisa. Se o valor já saiu, use Iniciar Reembolso › offline (não aciona a máquina). Se não saiu, tente de novo na maquininha.
+                        </p>
+                    </div>
+                @endforeach
                 @foreach ($overdueRefunds as $overdueRefund)
                     <div class="mt-3 bg-yellow-50 border border-yellow-200 rounded-xl p-3 dark:bg-yellow-900/20 dark:border-yellow-700" role="alert" wire:key="terminal-refund-overdue-{{ $overdueRefund->id }}">
                         <p class="text-sm font-semibold text-yellow-800 dark:text-yellow-300">Sem retorno da maquininha no estorno de R$ {{ number_format($overdueRefund->amount, 2, ',', '.') }}</p>

@@ -94,19 +94,38 @@ trait HasOrderCancellation
             return;
         }
 
+        $reasonOption = OrderCancellationReason::from($this->cancelReasonCode);
+        $reasonText = trim($this->cancelReasonDescription) !== ''
+            ? "{$reasonOption->label()}: {$this->cancelReasonDescription}"
+            : $reasonOption->label();
+
         try {
             app(OrderCancellationPolicy::class)->authorizeAdminCancel($order);
+            $awaitsTerminal = app(OrderService::class)->settleTerminalBeforeCancel($order, auth()->id(), $reasonText);
         } catch (\RuntimeException $e) {
             $this->failCancel($e->getMessage());
 
             return;
         }
 
+        // Venda paga na maquininha: o estorno foi enviado e o pedido só muda quando ela confirmar.
+        if ($awaitsTerminal) {
+            $this->audit('order_cancel_refund_requested', [
+                'order_id' => $order->id,
+                'amount' => (float) $order->total,
+                'reason' => $reasonText,
+                'metadata' => ['order_number' => $order->order_number],
+            ]);
+            $this->closeCancelOrderModal();
+            $this->dispatch('pdv-toast',
+                message: "Estorno de {$order->order_number} enviado à maquininha. Conclua nela; a venda só é cancelada quando ela confirmar.",
+                duration: 8000,
+            );
+
+            return;
+        }
+
         $previousStatus = $order->status;
-        $reasonOption = OrderCancellationReason::from($this->cancelReasonCode);
-        $reasonText = trim($this->cancelReasonDescription) !== ''
-            ? "{$reasonOption->label()}: {$this->cancelReasonDescription}"
-            : $reasonOption->label();
 
         $order->update([
             'status' => 'cancelled',

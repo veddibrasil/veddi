@@ -516,9 +516,9 @@
 
         {{-- T8b Desistência no cartão: a máquina pode não obedecer à remoção; só sai com resultado. --}}
         @case('card_cancel')
-            <div class="k-screen k-warnscr" wire:key="screen-card-cancel" wire:poll.2s="poll">
+            <div class="k-screen k-warnscr" wire:key="screen-card-cancel" wire:poll.2s="poll" x-data="{ attendant: false }">
                 @include('livewire.kiosk.partials.topbar')
-                <div class="k-center">
+                <div class="k-center" x-show="!attendant">
                     <h1 class="k-title">Cancele também na maquininha</h1>
                     <p class="k-big" style="max-width:900px" role="alert">
                         {{ $removalFailed ? 'A maquininha não recebeu o cancelamento.' : 'Ela ainda pode estar esperando o pagamento.' }}
@@ -527,6 +527,30 @@
                     <p class="k-big">Se a tela dela não mudar, chame um atendente e informe o código</p>
                     <div class="senha" style="font-size:110px;letter-spacing:.02em">T{{ $kiosk->id }}-{{ $pickupCode }}</div>
                     <div class="k-note" role="status">Aguardando a confirmação da maquininha</div>
+                    <button type="button" class="k-btn ghost sm" @click="attendant = true">Sou atendente</button>
+                </div>
+
+                {{-- Há maquininhas que não avisam o cancelamento: o atendente confere o aparelho e libera o totem. --}}
+                <div class="k-attendant" x-show="attendant" x-cloak x-data="kioskKeyboard('pin', 'pin', '')" @kiosk-pin-reset.window="value = ''">
+                    <div class="k-center">
+                        <h1 class="k-title">A maquininha cancelou?</h1>
+                        <p class="k-big" style="font-size:28px;max-width:900px">Confira nela e no comprovante que <strong>nada foi cobrado</strong>. Depois digite o PIN e toque em OK para cancelar o pedido.</p>
+                        <div class="dots k-dots-dark" role="img" x-bind:aria-label="value.length + ' de 6 dígitos'">
+                            <template x-for="i in 6" :key="i"><i :class="{ f: i <= value.length }"></i></template>
+                        </div>
+                        <div class="k-err" role="alert">{{ $error }}</div>
+                        <button type="button" class="k-btn ghost sm" @click="attendant = false; value = ''; sync()">Voltar</button>
+                    </div>
+                    <div class="k-kb num" role="group" aria-label="Teclado numérico">
+                        <template x-for="(row, i) in rows.pin.slice(0, 3)" :key="i">
+                            <div class="kr"><template x-for="k in row" :key="k"><button type="button" class="k-key" x-text="k" @click="press(k)"></button></template></div>
+                        </template>
+                        <div class="kr">
+                            <button type="button" class="k-key" aria-label="Apagar" @click="back()">⌫</button>
+                            <button type="button" class="k-key" @click="press('0')">0</button>
+                            <button type="button" class="k-key act" wire:click="releaseCancelledCharge">OK</button>
+                        </div>
+                    </div>
                 </div>
             </div>
             @break
@@ -593,12 +617,14 @@
             @break
 
         @case('no_reply')
-            <div class="k-screen k-warnscr" wire:key="screen-no-reply" x-data="kioskCountdown(30, () => $wire.restart())">
+            {{-- A confirmação pode chegar atrasada (a maquininha espera um toque na tela final): continua conferindo. --}}
+            <div class="k-screen k-warnscr" wire:key="screen-no-reply" wire:poll.3s="poll" x-data="kioskCountdown(60, () => $wire.restart())">
                 @include('livewire.kiosk.partials.topbar')
                 <div class="k-center">
                     <h1 class="k-title">Não conseguimos confirmar</h1>
                     <p class="k-big" style="max-width:900px">Procure um atendente e informe o código</p>
                     <div class="senha" style="font-size:110px;letter-spacing:.02em">T{{ $kiosk->id }}-{{ $pickupCode }}</div>
+                    <p class="k-muted" role="status">Se a maquininha mostrou aprovado, aguarde: ainda estamos conferindo. Não pague de novo.</p>
                     <div class="k-note">Voltando ao início em <span x-text="left"></span> s</div>
                     <button type="button" class="k-btn pri" wire:click="restart">Entendi</button>
                 </div>

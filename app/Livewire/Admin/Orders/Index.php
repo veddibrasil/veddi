@@ -530,9 +530,15 @@ class Index extends Component
         $this->closeCancelModal();
 
         try {
-            app(OrderService::class)->cancelOrderAsAdmin($order, auth()->id(), $reason);
+            $cancelled = app(OrderService::class)->cancelOrderAsAdmin($order, auth()->id(), $reason);
         } catch (\RuntimeException $e) {
             session()->flash('error', $e->getMessage());
+
+            return;
+        }
+
+        if (! $cancelled) {
+            session()->flash('status', "Estorno de {$order->order_number} enviado à maquininha. O pedido só é cancelado quando ela confirmar.");
 
             return;
         }

@@ -343,6 +343,19 @@ div.k-opt { cursor: default; }
 .dots { display: flex; gap: 16px; justify-content: center; height: 40px; }
 .dots i { width: 30px; height: 30px; border-radius: 50%; border: 3px solid #fff; }
 .dots i.f { background: #fff; }
+/* Teclado de PIN fora do menu escuro (liberação pelo atendente). */
+.k-dots-dark i { border-color: var(--k-ink); }
+.k-dots-dark i.f { background: var(--k-ink); }
+.k-attendant { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+/* Aviso curto e teclado precisam caber juntos em tela deitada. */
+.k-attendant .k-center { gap: 10px !important; padding: 10px 40px; }
+.k-attendant .k-title { font-size: 40px !important; }
+.k-attendant .k-err { min-height: 28px; }
+/* Tela baixa: aviso e teclado lado a lado, sem rolagem e com as teclas no tamanho de toque. */
+.k-short .k-attendant { flex-direction: row; }
+.k-short .k-attendant .k-kb { width: 440px; justify-content: center; }
+.k-short .k-attendant .k-kb.num .k-key { flex: 1 1 0; }
+.k-short .k-attendant .k-title { font-size: 34px !important; }
 .k-admin .k-err { color: #ffb3ac; }
 .shake { animation: k-shake .2s; }
 @keyframes k-shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }

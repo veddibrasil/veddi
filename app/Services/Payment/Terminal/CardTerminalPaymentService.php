@@ -167,7 +167,7 @@ class CardTerminalPaymentService
      *
      * @throws PdvPaymentException
      */
-    public function confirmNotPaid(Payment $payment): void
+    public function confirmNotPaid(Payment $payment, string $message = 'Cancelada no PDV: o operador conferiu que a maquininha não cobrou'): void
     {
         $updated = Payment::query()
             ->whereKey($payment->id)
@@ -176,7 +176,7 @@ class CardTerminalPaymentService
             ->update([
                 'status' => 'failed',
                 'terminal_status' => 'cancelled',
-                'terminal_message' => 'Cancelada no PDV: o operador conferiu que a maquininha não cobrou',
+                'terminal_message' => $message,
                 'terminal_resolved_at' => now(),
             ]);
 

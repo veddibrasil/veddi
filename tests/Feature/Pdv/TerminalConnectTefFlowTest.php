@@ -489,3 +489,42 @@ test('recusa mostra o motivo e a nova tentativa junto da forma de pagamento', fu
         ->call('clearCart')
         ->assertDontSee('Pagamento recusado na maquininha');
 });
+
+test('cancelar no PDV uma venda paga na maquininha pede o estorno e só encerra na confirmação', function () {
+    Http::fake([
+        '*/v1/payments' => Http::response(pdvAcceptedResponse(), 202),
+        '*/v1/refunds' => Http::response(['status' => 'processando'], 202),
+    ]);
+    $ctx = pdvIntegratedSetup();
+    $this->actingAs($ctx['admin']);
+
+    $component = Livewire::test(Terminal::class)
+        ->call('addProduct', $ctx['product']->id)
+        ->call('proceedToPayment')
+        ->set('paymentMethod', 'credit_card')
+        ->call('processOrder');
+
+    $payment = Payment::query()->firstOrFail();
+    $event = pdvWebhookEvent('pagamento.aprovado', [
+        'referencia' => $payment->terminal_charge_id,
+        'documentoCliente' => PDV_CT_DOC,
+        'valorCentavos' => 800,
+        'formaPagamento' => 'credito',
+        'autorizacao' => ['codigo' => 'A1', 'numeroTransacao' => 'NSU-9'],
+    ], 'evt_pdv_cancel');
+    ProcessCardTerminalEvent::dispatchSync($event->id);
+    $component->call('checkTerminalPayment');
+
+    $order = Order::withoutGlobalScopes()->firstOrFail();
+
+    $component
+        ->call('openCancelOrderModal', $order->id)
+        ->set('cancelReasonCode', 'customer_gave_up')
+        ->call('cancelPdvOrder', $order->id)
+        ->assertHasNoErrors()
+        ->assertSet('cancelModalOrderId', null);
+
+    expect($order->refresh()->status)->toBe('paid')
+        ->and($payment->refresh()->status)->toBe('paid');
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/v1/refunds') && $request['valorCentavos'] === 800);
+});

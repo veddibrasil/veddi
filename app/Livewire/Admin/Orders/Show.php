@@ -552,7 +552,7 @@ class Show extends Component
         ]);
 
         try {
-            app(OrderService::class)->cancelOrderAsAdmin($this->order, auth()->id(), $this->cancelReason);
+            $cancelled = app(OrderService::class)->cancelOrderAsAdmin($this->order, auth()->id(), $this->cancelReason);
         } catch (\RuntimeException $e) {
             $this->closeCancelModal();
             session()->flash('error', $e->getMessage());
@@ -562,6 +562,13 @@ class Show extends Component
 
         $this->closeCancelModal();
         $this->order->refresh();
+
+        if (! $cancelled) {
+            $this->order->load('payments');
+            session()->flash('status', 'Estorno enviado à maquininha. O pedido só é cancelado quando ela confirmar.');
+
+            return;
+        }
 
         OrderStatusUpdated::dispatch($this->order);
 

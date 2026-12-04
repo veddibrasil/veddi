@@ -214,6 +214,40 @@ class KioskApp extends Component
     {
         abort_unless($this->step === 'admin_pin', 403);
 
+        if (! $this->checkAdminPin()) {
+            return;
+        }
+
+        $this->step = 'admin';
+    }
+
+    /**
+     * Desistência no cartão sem resposta da máquina (há credenciadoras que não avisam o cancelamento): o atendente
+     * confere o aparelho, digita o PIN e libera o totem. Se a aprovação chegar depois, a conciliação sinaliza.
+     */
+    public function releaseCancelledCharge(KioskOrderService $service): void
+    {
+        abort_unless($this->step === 'card_cancel', 403);
+
+        if (! $this->checkAdminPin()) {
+            return;
+        }
+
+        $order = $this->order();
+
+        // Falso quando a máquina respondeu nesse meio-tempo: o poll decide a tela pelo resultado.
+        if ($order && ! $service->releaseUnpaidCharge($order)) {
+            $this->poll(app(KioskOrderStatus::class));
+
+            return;
+        }
+
+        $this->resetSession();
+    }
+
+    /** PIN do menu administrativo, com o mesmo limite de tentativas em qualquer tela que o peça. */
+    private function checkAdminPin(): bool
+    {
         $kiosk = Kiosk::withoutGlobalScopes()->findOrFail($this->kiosk()->id);
         $max = (int) config('kiosk.pin.max_attempts', 5);
 
@@ -222,7 +256,7 @@ class KioskApp extends Component
             $this->pin = '';
             $this->dispatch('kiosk-pin-reset');
 
-            return;
+            return false;
         }
 
         if (! $kiosk->admin_pin_hash || ! \Illuminate\Support\Facades\Hash::check($this->pin, $kiosk->admin_pin_hash)) {
@@ -240,13 +274,14 @@ class KioskApp extends Component
             $this->pin = '';
             $this->dispatch('kiosk-pin-reset');
 
-            return;
+            return false;
         }
 
         $kiosk->forceFill(['pin_failed_attempts' => 0, 'pin_locked_until' => null])->save();
         $this->pin = '';
         $this->error = null;
-        $this->step = 'admin';
+
+        return true;
     }
 
     /** Técnico (PIN já validado) libera o aparelho da tela cheia por alguns minutos: sair do app, instalar, desinstalar. */
@@ -829,7 +864,7 @@ class KioskApp extends Component
     {
         $order = $this->order();
 
-        if (! $order || ! in_array($this->step, ['card_wait', 'card_cancel', 'pix_wait', 'pix_expired', 'failed'], true)) {
+        if (! $order || ! in_array($this->step, ['card_wait', 'card_cancel', 'pix_wait', 'pix_expired', 'failed', 'no_reply'], true)) {
             return;
         }
 
@@ -852,7 +887,7 @@ class KioskApp extends Component
                 $this->error = 'Pagamento cancelado.';
                 $this->step = 'failed';
             }
-        } elseif ($status['state'] === KioskOrderStatus::DECLINED && $this->step === 'card_wait') {
+        } elseif ($status['state'] === KioskOrderStatus::DECLINED && in_array($this->step, ['card_wait', 'no_reply'], true)) {
             $this->error = $status['message'];
             $this->step = 'failed';
         } elseif ($status['state'] === KioskOrderStatus::REVIEW && $this->step === 'card_wait') {
