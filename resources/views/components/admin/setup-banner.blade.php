@@ -4,6 +4,8 @@
     $show = $company && $user && ! $user->isSuperAdmin()
         // No guia e no Dashboard o progresso já está na tela; no PDV nada pode empurrar o caixa.
         && ! request()->routeIs('admin.setup', 'admin.dashboard', 'admin.pdv*')
+        // Quem veio do guia já vê o botão de volta (x-admin.setup-return).
+        && request()->query('origem') !== 'guia'
         && $user->isCompanyAdmin($company)
         // Antes de pagar a ativação o guia redireciona de volta para a Assinatura.
         && $company->status !== 'PENDING_PAYMENT'

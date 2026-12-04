@@ -380,3 +380,165 @@ test('sem pagamento online o chat abre sem o e-mail da Vindi; com online ele con
     expect($company->fresh()->lacksPayoutEmail())->toBeTrue();
     $this->get(route('chat.company', $company->slug))->assertOk()->assertSee('Atendimento indisponível');
 });
+
+// --- Bloqueio de venda em loja nova ---
+
+function sgNewStore(): array
+{
+    $company = sgCompany(['status' => 'ACTIVE']);
+    $branch = sgComplete($company);
+    $company->forceFill(['setup_state' => ['redirect' => false]])->save();
+
+    return [$company->fresh(), $branch];
+}
+
+test('loja nova não vende enquanto a filial não tem endereço e horários', function () {
+    [$company, $branch] = sgNewStore();
+    $branch->update(['business_hours' => null]);
+    Illuminate\Support\Facades\Cache::flush();
+
+    $this->get(route('chat.company', $company->slug))->assertOk()->assertSee('Atendimento indisponível');
+
+    $branch->update(['business_hours' => array_fill(0, 7, ['opens_at' => '00:00', 'closes_at' => '23:59']), 'opens_at' => '00:00', 'closes_at' => '23:59']);
+    session()->flush();
+    Illuminate\Support\Facades\Cache::flush();
+
+    $this->get(route('chat.company', $company->slug))->assertOk()->assertDontSee('Atendimento indisponível');
+});
+
+test('loja anterior ao cadastro com guia segue vendendo sem endereço, mesmo depois de visitar o guia', function () {
+    $company = sgCompany(['status' => 'ACTIVE', 'email' => 'a@b.test']);
+    sgBranch($company);
+    app(SetupProgress::class)->skip($company, 'impressora');
+
+    expect($company->fresh()->requiresCompleteBranch())->toBeFalse();
+    $this->get(route('chat.company', $company->slug))->assertOk()->assertDontSee('Atendimento indisponível');
+});
+
+test('loja nova com duas filiais só oferece a completa e recusa a outra', function () {
+    [$company, $branch] = sgNewStore();
+    $incomplete = sgBranch($company, ['name' => 'Filial Sem Endereço']);
+    Illuminate\Support\Facades\Cache::flush();
+
+    $chat = new OrderChat;
+    $chat->companyId = $company->id;
+
+    expect($chat->getBranchesProperty()->pluck('id')->all())->toBe([$branch->id]);
+
+    $chat->selectBranch($incomplete->id);
+
+    expect($chat->selectedBranchId)->toBeNull();
+});
+
+// --- Guia: entrada, tela final e critérios ---
+
+test('menu mantém os primeiros passos depois da loja pronta, só para o administrador', function () {
+    $company = sgCompany();
+    $branch = sgComplete($company);
+
+    $this->actingAs(sgUser($company))->get(route('admin.dashboard'))->assertSee(route('admin.setup'));
+    $this->actingAs(sgUser($company, 'branch_manager', $branch))->get(route('admin.dashboard'))->assertDontSee(route('admin.setup'));
+});
+
+test('tela final oferece módulos e marketplaces; com loja incompleta não abre', function () {
+    $company = sgCompany(['plan' => 'free']);
+    sgComplete($company);
+
+    Livewire::actingAs(sgUser($company))->withQueryParams(['passo' => 'pronto'])->test(Wizard::class)
+        ->assertSet('step', 'pronto')
+        ->assertSee('Sua loja está pronta')
+        ->assertSee('Totem de autoatendimento')
+        ->assertSee('Pedidos do iFood')
+        ->assertSee('Ver planos')
+        ->assertSee('Ir para o painel')
+        ->assertSeeHtml('volta=pronto')
+        ->assertDontSee('Passo 0');
+
+    $other = sgCompany();
+    sgBranch($other);
+    app()->instance('current.company', $other->fresh());
+
+    Livewire::actingAs(sgUser($other))->withQueryParams(['passo' => 'pronto'])->test(Wizard::class)
+        ->assertNotSet('step', 'pronto');
+});
+
+test('título dos marketplaces lista só o que está ligado', function () {
+    config(['food99.enabled' => false, 'keeta.enabled' => false]);
+    $company = sgCompany(['pdv_module_enabled' => true]);
+    sgComplete($company);
+
+    expect(sgSteps($company)['integracoes']['title'])->toBe('iFood');
+
+    config(['keeta.enabled' => true, 'keeta.company_ids' => []]);
+
+    expect(sgSteps($company)['integracoes']['title'])->toBe('iFood e Keeta');
+});
+
+test('garçom tem passo próprio, concluído com um usuário do tipo', function () {
+    $this->seed(Database\Seeders\PermissionSeeder::class);
+    $company = sgCompany(['pdv_module_enabled' => true, 'waiter_module_enabled' => true]);
+    $branch = sgComplete($company);
+    sgUser($company, 'caixa', $branch);
+
+    expect(sgSteps($company)['garcom']['done'])->toBeFalse();
+
+    sgUser($company, 'garcom', $branch);
+
+    expect(sgSteps($company)['garcom']['done'])->toBeTrue();
+});
+
+test('totem só conclui com aparelho pareado e produto liberado', function () {
+    $company = sgCompany(['kiosk_module_enabled' => true]);
+    $branch = sgComplete($company);
+    $kiosk = App\Models\Kiosk::create(['company_id' => $company->id, 'branch_id' => $branch->id, 'name' => 'Totem 1']);
+
+    expect(sgSteps($company)['totem']['missing'])->toBe(['Liberar produtos em "Disponível no totem"', 'Parear o aparelho']);
+
+    Product::withoutGlobalScopes()->where('company_id', $company->id)->update(['available_in_totem' => true]);
+    App\Models\KioskDeviceToken::create(['company_id' => $company->id, 'kiosk_id' => $kiosk->id, 'token_hash' => hash('sha256', 'x')]);
+
+    expect(sgSteps($company)['totem']['done'])->toBeTrue();
+});
+
+test('tela aberta pelo guia mostra a volta ao mesmo passo', function () {
+    $company = sgCompany();
+    sgComplete($company);
+    $admin = sgUser($company);
+
+    $this->actingAs($admin)->get(route('admin.users.index', ['origem' => 'guia', 'passo' => 'equipe']))
+        ->assertSee('Voltar ao guia');
+    $this->actingAs($admin)->get(route('admin.users.index'))->assertDontSee('Voltar ao guia');
+});
+
+test('CPF do dono não é sugerido como CNPJ da filial', function () {
+    $company = sgCompany(['fiscal_notes_enabled' => true, 'owner_cpf_cnpj' => '52998224725']);
+    sgComplete($company);
+
+    Livewire::actingAs(sgUser($company))->test(App\Livewire\Admin\Fiscal\Config::class)
+        ->assertSet('branchCnpj', '');
+});
+
+test('Grátis com módulo vê a mensalidade e não vê taxa de ativação', function () {
+    $company = sgCompany(['plan' => 'free', 'status' => 'ACTIVE', 'pdv_module_enabled' => true]);
+    sgComplete($company);
+    $company->forceFill(['setup_fee_paid_at' => now(), 'asaas_subscription_id' => 'sub_x'])->save();
+    App\Models\Subscription::create(['company_id' => $company->id, 'asaas_subscription_id' => 'sub_x', 'status' => 'active', 'amount' => 99, 'next_due_date' => now()->addMonth(), 'plan' => 'free', 'billing_type' => 'CREDIT_CARD']);
+    Illuminate\Support\Facades\Http::fake(['*' => Illuminate\Support\Facades\Http::response(['data' => []])]);
+
+    Livewire::actingAs(sgUser($company))->test(App\Livewire\Admin\Settings\BillingSettings::class)
+        ->assertSee('Valor mensal')
+        ->assertSee('99,00')
+        ->assertDontSee('Taxa de ativação paga');
+});
+
+test('dados fiscais do produto só aparecem com o módulo de nota', function () {
+    $company = sgCompany();
+    sgComplete($company);
+    $admin = sgUser($company);
+
+    $this->actingAs($admin)->get(route('admin.products.create'))->assertOk()->assertDontSee('Dados fiscais do produto');
+
+    $company->update(['fiscal_notes_enabled' => true]);
+
+    $this->actingAs($admin)->get(route('admin.products.create'))->assertSee('Dados fiscais do produto');
+});

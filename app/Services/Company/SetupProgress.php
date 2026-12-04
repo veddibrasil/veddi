@@ -11,13 +11,16 @@ use App\Models\Food99Integration;
 use App\Models\IfoodIntegration;
 use App\Models\KeetaIntegration;
 use App\Models\Kiosk;
+use App\Models\KioskDeviceToken;
 use App\Models\Order;
 use App\Models\PaymentTerminal;
 use App\Models\PdvCashSession;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\RestaurantTable;
+use App\Models\Role;
 use App\Models\Scopes\CompanyScope;
+use App\Support\Marketplaces;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -43,7 +46,7 @@ class SetupProgress
     public function referenceBranch(Company $company): ?Branch
     {
         return $this->branches($company)
-            ->sortBy(fn (Branch $branch) => count($this->branchMissing($branch))
+            ->sortBy(fn (Branch $branch) => count($branch->missingStoreData())
                 + count($this->deliveryMissing($branch))
                 + ($branch->payment_methods === null ? 1 : 0)
                 + ($this->hasSellableProduct($company, $branch) ? 0 : 1))
@@ -62,7 +65,7 @@ class SetupProgress
 
         $steps = [
             'empresa' => ['Dados da empresa', true, $this->companyMissing($company)],
-            'filial' => ['Filial, endereço e horários', true, $branch ? $this->branchMissing($branch) : $noBranch],
+            'filial' => ['Filial, endereço e horários', true, $branch ? $branch->missingStoreData() : $noBranch],
             'entrega' => ['Entrega', true, $branch ? $this->deliveryMissing($branch) : $noBranch],
             'pagamentos' => ['Formas de pagamento', true, match (true) {
                 ! $branch => $noBranch,
@@ -170,19 +173,6 @@ class SetupProgress
     }
 
     /** @return array<int, string> */
-    private function branchMissing(Branch $branch): array
-    {
-        return array_values(array_filter([
-            blank($branch->address) ? 'Rua' : null,
-            blank($branch->city) ? 'Cidade' : null,
-            blank($branch->state) ? 'UF' : null,
-            blank($branch->cep) ? 'CEP' : null,
-            // O cadastro cria a filial sem horários: só passam a existir quando alguém salva a tela.
-            empty($branch->business_hours) ? 'Confirmar dias e horários de funcionamento' : null,
-        ]));
-    }
-
-    /** @return array<int, string> */
     private function deliveryMissing(Branch $branch): array
     {
         if (! $branch->offers_delivery) {
@@ -261,26 +251,59 @@ class SetupProgress
             $steps['pdv'] = ['Caixa de teste no PDV', false, array_values(array_filter([
                 $this->scoped(Product::class, $company)->where('active', true)->where('available_in_pdv', true)->exists()
                     ? null : 'Marcar "Disponível no PDV" nos produtos (o terminal está sem nenhum)',
+                $this->scoped(Order::class, $company)->whereNotNull('pdv_cash_session_id')->exists()
+                    ? null : 'Fazer uma venda de teste no caixa',
                 $this->scoped(PdvCashSession::class, $company)->whereNotNull('closed_at')->exists()
                     ? null : 'Abrir e fechar um caixa de teste',
             ]))];
             $steps['maquininha'] = ['Maquininha integrada', false, $this->scoped(PaymentTerminal::class, $company)->exists()
                 ? [] : ['Vincular uma maquininha, se você usa a integrada']];
+
+            if ($company->waiter_module_enabled) {
+                $steps['garcom'] = ['Garçom', false, $this->hasWaiter($company)
+                    ? [] : ['Cadastrar um usuário do tipo Garçom']];
+            }
         }
 
         if ($company->canUseKiosk()) {
-            $steps['totem'] = ['Totem de autoatendimento', false, $this->scoped(Kiosk::class, $company)->exists()
-                ? [] : ['Cadastrar e parear um totem']];
+            $steps['totem'] = ['Totem de autoatendimento', false, $this->kioskMissing($company)];
         }
 
         if ($company->canUseMarketplaceIntegrations()) {
             $connected = collect([IfoodIntegration::class, Food99Integration::class, KeetaIntegration::class])
                 ->contains(fn (string $model) => $this->scoped($model, $company)->get()->contains(fn ($integration) => $integration->isOperational(true)));
 
-            $steps['integracoes'] = ['iFood, 99Food e Keeta', false, $connected ? [] : ['Conectar a plataforma em que você vende']];
+            $steps['integracoes'] = [Marketplaces::label($company), false, $connected ? [] : ['Conectar a plataforma em que você vende']];
         }
 
         return $steps;
+    }
+
+    private function hasWaiter(Company $company): bool
+    {
+        // Tipos criados pela empresa também contam, desde que operem como garçom.
+        $slugs = Role::query()
+            ->whereHas('permissions', fn (Builder $query) => $query->where('name', 'pdv.waiter_operate'))
+            ->where(fn (Builder $query) => $query->whereNull('company_id')->orWhere('company_id', $company->id))
+            ->pluck('slug')
+            ->diff(['company_admin', 'branch_manager'])
+            ->all();
+
+        return $company->users()->wherePivotIn('role', $slugs)->exists();
+    }
+
+    /** @return array<int, string> */
+    private function kioskMissing(Company $company): array
+    {
+        $kiosks = $this->scoped(Kiosk::class, $company)->pluck('id');
+
+        return array_values(array_filter([
+            $kiosks->isEmpty() ? 'Cadastrar um totem' : null,
+            $this->scoped(Product::class, $company)->where('active', true)->where('available_in_totem', true)->exists()
+                ? null : 'Liberar produtos em "Disponível no totem"',
+            KioskDeviceToken::withoutGlobalScopes()->whereIn('kiosk_id', $kiosks)->exists()
+                ? null : 'Parear o aparelho',
+        ]));
     }
 
     private function hasAcceptedChatOrder(Company $company): bool

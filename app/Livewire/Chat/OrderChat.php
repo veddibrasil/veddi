@@ -396,7 +396,7 @@ class OrderChat extends Component
         $hasOpenBranch = Cache::remember(
             "open_branches:company:{$companyId}",
             now()->addMinutes(1),
-            function () use ($companyId) {
+            function () use ($company, $companyId) {
                 $now = now(config('app.timezone'));
                 $nowTime = $now->format('H:i:s');
                 $currentDay = (int) $now->format('w');
@@ -425,7 +425,8 @@ class OrderChat extends Component
                     ->with('pauses')
                     ->get();
 
-                return $candidates->contains(fn (Branch $branch) => ! $branch->isPaused($now));
+                return $candidates->contains(fn (Branch $branch) => ! $branch->isPaused($now)
+                    && (! $company || $branch->canReceiveChatOrders($company)));
             }
         );
 
@@ -667,13 +668,19 @@ class OrderChat extends Component
     {
         $companyId = $this->companyId;
 
-        return Cache::remember("branches:company:{$companyId}", now()->addMinutes(10), fn () => Branch::withoutGlobalScopes()
+        $branches = Cache::remember("branches:company:{$companyId}", now()->addMinutes(10), fn () => Branch::withoutGlobalScopes()
             ->where('active', true)
             ->where('company_id', $companyId)
             ->with('deliverySetting')
             ->orderBy('name')
             ->get()
         );
+
+        $company = $this->currentCompany();
+
+        return $company?->requiresCompleteBranch()
+            ? $branches->filter(fn (Branch $branch) => $branch->canReceiveChatOrders($company))->values()
+            : $branches;
     }
 
     public function getMenuProperty()
@@ -787,7 +794,10 @@ class OrderChat extends Component
     protected function companyAcceptsOrders(?\App\Models\Company $company): bool
     {
         return $company !== null && $company->active && ($company->isActive() || $company->isOverdue())
-            && ! $company->lacksPayoutEmail();
+            && ! $company->lacksPayoutEmail()
+            && (! $company->requiresCompleteBranch() || Branch::withoutGlobalScopes()
+                ->where('company_id', $company->id)->where('active', true)->get()
+                ->contains(fn (Branch $branch) => $branch->canReceiveChatOrders($company)));
     }
 
     private function transitionTo(string $step): void

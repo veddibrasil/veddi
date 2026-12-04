@@ -40,10 +40,19 @@ class Company extends Model
 
     /** Diferenciais mostrados no chat enquanto a empresa não cadastra os próprios. */
     public const DEFAULT_CHAT_HIGHLIGHTS = [
-        ['icon' => '🥟', 'title' => 'Salgados fresquinhos', 'description' => 'Feitos na hora, com ingredientes selecionados'],
-        ['icon' => '⚡', 'title' => 'Pedido rápido',        'description' => 'Faça seu pedido em poucos cliques pelo chat'],
-        ['icon' => '💳', 'title' => 'Pague por PIX',        'description' => 'Confirmação automática e entrega ágil'],
+        ['icon' => '🛍️', 'title' => 'Cardápio na mão',  'description' => 'Escolha os itens e monte seu pedido'],
+        ['icon' => '⚡', 'title' => 'Pedido rápido',     'description' => 'Faça seu pedido em poucos cliques pelo chat'],
+        ['icon' => '💳', 'title' => 'Pagamento simples', 'description' => 'Escolha como pagar ao finalizar'],
     ];
+
+    /**
+     * Loja criada pelo cadastro público (só ele grava a chave `redirect`): o chat só vende em
+     * filial com endereço e horários confirmados. Lojas anteriores seguem como estavam.
+     */
+    public function requiresCompleteBranch(): bool
+    {
+        return array_key_exists('redirect', (array) $this->setup_state);
+    }
 
     /** @return array<int, array{icon: string, title: string, description: string}> */
     public function chatHighlights(): array

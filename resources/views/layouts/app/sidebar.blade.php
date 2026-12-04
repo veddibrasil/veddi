@@ -141,6 +141,12 @@
                             <flux:sidebar.item icon="home" :href="route('admin.dashboard')" :current="request()->routeIs('admin.dashboard')" wire:navigate>
                                 {{ __('Dashboard') }}
                             </flux:sidebar.item>
+                            {{-- Fixo: depois dos obrigatórios o cartão do Dashboard some e o guia ficava sem entrada. --}}
+                            @if($user?->isCompanyAdmin($company) && $can('company.settings'))
+                                <flux:sidebar.item icon="flag" :href="route('admin.setup')" :current="request()->routeIs('admin.setup')">
+                                    {{ __('Primeiros passos') }}
+                                </flux:sidebar.item>
+                            @endif
                         </flux:sidebar.group>
                     @endif
 

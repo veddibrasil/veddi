@@ -18,6 +18,12 @@ class Wizard extends Component
     /** Tela que reúne os passos opcionais, para a lista do guia ficar curta. */
     public const OPTIONAL_HUB = 'opcionais';
 
+    /** Tela final, fora da lista numerada: loja pronta e o que dá para acrescentar. */
+    public const DONE = 'pronto';
+
+    /** Passos de módulo contratado: têm o atalho de volta para a tela final. */
+    private const MODULE_STEPS = ['fiscal', 'pdv', 'maquininha', 'garcom', 'totem', 'integracoes'];
+
     /** Passos cujos dados são de uma filial. */
     private const BRANCH_STEPS = ['filial', 'entrega', 'pagamentos', 'produtos', 'operacao', 'impressora', 'fiscal'];
 
@@ -38,7 +44,8 @@ class Wizard extends Component
 
         $steps = $progress->steps($company, $branches->firstWhere('id', $this->branchId));
         $requested = (string) request()->query('passo');
-        if (isset($steps[$requested]) || $requested === self::OPTIONAL_HUB) {
+        $done = $requested === self::DONE && $progress->isReady($progress->steps($company));
+        if (isset($steps[$requested]) || $requested === self::OPTIONAL_HUB || $done) {
             $this->step = $requested;
         } else {
             // Pendência opcional abre a tela que reúne os opcionais, não o item solto.
@@ -62,7 +69,9 @@ class Wizard extends Component
         $progress->skip($company, $this->step);
 
         if ($this->step === 'teste') {
-            $this->redirect(route('admin.dashboard'));
+            $this->redirect($progress->isReady($progress->steps($company))
+                ? $this->stepUrl(self::DONE)
+                : route('admin.dashboard'));
 
             return;
         }
@@ -97,6 +106,14 @@ class Wizard extends Component
             'teste' => $steps['teste'],
         ];
 
+        $flowDone = [
+            'key' => self::DONE,
+            'title' => 'Sua loja está pronta',
+            'required' => false,
+            'done' => true,
+            'skipped' => false,
+            'missing' => [],
+        ];
         $insideHub = $optional->has($this->step);
         $navKey = $insideHub ? self::OPTIONAL_HUB : $this->step;
         $keys = array_keys($flow);
@@ -111,7 +128,8 @@ class Wizard extends Component
             'optional' => $optional,
             'insideHub' => $insideHub,
             'navKey' => $navKey,
-            'current' => $steps[$this->step] ?? $flow[$this->step],
+            'current' => $this->step === self::DONE ? $flowDone : ($steps[$this->step] ?? $flow[$this->step]),
+            'moduleStep' => in_array($this->step, self::MODULE_STEPS, true),
             'position' => $position + 1,
             'previousStep' => $keys[$position - 1] ?? null,
             'nextStep' => $keys[$position + 1] ?? null,

@@ -37,11 +37,11 @@ test('os diferenciais cadastrados pela empresa aparecem no início da conversa',
         ->assertSee('mc-intro', false)
         ->assertSee('Forno a lenha')
         ->assertSee('Assado na hora')
-        ->assertDontSee('Salgados fresquinhos');
+        ->assertDontSee('Cardápio na mão');
 });
 
 test('sem diferenciais próprios o chat mostra os padrões', function () {
     $company = introCompany();
 
-    $this->get('/'.$company->slug)->assertOk()->assertSee('Salgados fresquinhos');
+    $this->get('/'.$company->slug)->assertOk()->assertSee('Cardápio na mão');
 });

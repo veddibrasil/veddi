@@ -213,6 +213,29 @@ class Branch extends Model
         return $this->hasMany(Order::class);
     }
 
+    /**
+     * O que falta para o cliente saber onde e quando a loja atende.
+     *
+     * @return array<int, string>
+     */
+    public function missingStoreData(): array
+    {
+        return array_values(array_filter([
+            blank($this->address) ? 'Rua' : null,
+            blank($this->city) ? 'Cidade' : null,
+            blank($this->state) ? 'UF' : null,
+            blank($this->cep) ? 'CEP' : null,
+            // O cadastro cria a filial sem horários: só passam a existir quando alguém salva a tela.
+            empty($this->business_hours) ? 'Confirmar dias e horários de funcionamento' : null,
+        ]));
+    }
+
+    /** Se o chat pode receber pedido nesta filial (ver Company::requiresCompleteBranch). */
+    public function canReceiveChatOrders(Company $company): bool
+    {
+        return ! $company->requiresCompleteBranch() || $this->missingStoreData() === [];
+    }
+
     public function deliverySetting(): HasOne
     {
         return $this->hasOne(DeliverySetting::class);

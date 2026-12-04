@@ -64,6 +64,10 @@ class BillingSettings extends Component
     #[Locked]
     public bool $fromSetup = false;
 
+    /** Passo do guia para onde o botão de volta leva. */
+    #[Locked]
+    public string $setupReturn = 'modulos';
+
     public bool $confirmingPlanChange = false;
 
     public string $targetPlan = '';
@@ -229,6 +233,7 @@ class BillingSettings extends Component
     {
         $company = app('current.company');
         $this->fromSetup = request()->query('origem') === 'guia';
+        $this->setupReturn = request()->query('volta') === 'pronto' ? 'pronto' : 'modulos';
 
         $this->plan = $company->plan?->value ?? 'free';
         $this->status = $company->status ?? 'ACTIVE';

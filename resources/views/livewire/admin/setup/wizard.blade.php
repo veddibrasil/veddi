@@ -16,22 +16,28 @@
         'totem' => 'Cadastre o totem, libere produtos para ele e pareie o aparelho.',
         'integracoes' => 'Receba os pedidos dos marketplaces no mesmo painel.',
         'teste' => 'Antes de divulgar, faça um pedido como cliente.',
+        'garcom' => 'Crie o login de quem atende as mesas. Ele só vê comandas, sem o caixa.',
         'opcionais' => 'Nada aqui impede de vender. Abra o que fizer sentido agora ou continue e volte depois.',
+        'pronto' => 'Seus clientes já podem pedir. Abaixo, o que dá para acrescentar quando quiser.',
     ];
+
+    // As telas abertas a partir daqui mostram o botão de voltar ao mesmo passo.
+    $back = ['origem' => 'guia', 'passo' => $step];
 
     $links = match ($step) {
         'operacao' => array_filter([
-            ['Prazo de aceite e agendamento', route('admin.settings')],
+            ['Prazo de aceite e agendamento', route('admin.settings', $back)],
             // Mesas e taxa de serviço só existem com o módulo PDV: sem ele as telas devolvem 403.
-            $branch && $company->pdv_module_enabled ? ['Mesas e comandas', route('admin.branches.tables', $branch)] : null,
-            $branch && $company->pdv_module_enabled ? ['Taxa de serviço e couvert', route('admin.branches.service-charges', $branch)] : null,
+            $branch && $company->pdv_module_enabled ? ['Mesas e comandas', route('admin.branches.tables', [$branch, ...$back])] : null,
+            $branch && $company->pdv_module_enabled ? ['Taxa de serviço e couvert', route('admin.branches.service-charges', [$branch, ...$back])] : null,
         ]),
-        'equipe' => [['Usuários', route('admin.users.index')], ['Tipos de usuário', route('admin.roles.index')]],
-        'fiscal' => [['Dados fiscais', route('admin.fiscal.config')], ['Tributação em lote (NCM e CFOP)', route('admin.fiscal.templates')]],
-        'pdv' => [['Produtos', route('admin.products.index')], ['Abrir o PDV', route('admin.pdv')]],
-        'maquininha' => $branch ? [['Maquininhas desta filial', route('admin.branches.card-terminals', $branch)]] : [],
-        'totem' => [['Totens', route('admin.kiosks.index')]],
-        'integracoes' => [['Integrações', route('admin.integrations.index')]],
+        'equipe' => [['Usuários', route('admin.users.index', $back)], ['Tipos de usuário', route('admin.roles.index', $back)]],
+        'fiscal' => [['Dados fiscais', route('admin.fiscal.config', $back)], ['Tributação em lote (NCM e CFOP)', route('admin.fiscal.templates', $back)]],
+        'pdv' => [['Produtos', route('admin.products.index', $back)], ['Abrir o PDV', route('admin.pdv', $back)]],
+        'maquininha' => $branch ? [['Maquininhas desta filial', route('admin.branches.card-terminals', [$branch, ...$back])]] : [],
+        'garcom' => [['Usuários', route('admin.users.index', $back)]],
+        'totem' => [['Totens', route('admin.kiosks.index', $back)], ['Produtos', route('admin.products.index', $back)]],
+        'integracoes' => [['Integrações', route('admin.integrations.index', $back)]],
         default => [],
     };
 @endphp
@@ -60,7 +66,9 @@
             </button>
         </div>
         <p class="text-sm text-neutral-500 dark:text-neutral-400">
-            @if ($ready)
+            @if ($step === 'pronto')
+                O essencial está pronto: sua loja já pode vender.
+            @elseif ($ready)
                 O essencial está pronto: sua loja já pode vender.
             @elseif ($storeReady && $branch)
                 Sua loja já pode vender. A filial {{ $branch->name }} ainda não: {{ $requiredDone }} de {{ $requiredTotal }} passos obrigatórios concluídos.
@@ -108,7 +116,9 @@
 
         <div class="min-w-0 space-y-4">
             <div class="space-y-1">
-                <p class="text-xs font-semibold uppercase tracking-wide text-neutral-400">Passo {{ $position }} de {{ count($flow) }}{{ $insideHub ? ' · Ajustes opcionais' : '' }}</p>
+                @if ($step !== 'pronto')
+                    <p class="text-xs font-semibold uppercase tracking-wide text-neutral-400">Passo {{ $position }} de {{ count($flow) }}{{ $insideHub ? ' · Ajustes opcionais' : '' }}</p>
+                @endif
                 <h2 class="text-xl font-bold text-neutral-800 dark:text-neutral-100">{{ $current['title'] }}</h2>
                 <p class="text-sm text-neutral-600 dark:text-neutral-400">{{ $intros[$step] }}</p>
             </div>
@@ -123,7 +133,7 @@
                 </div>
             @endif
 
-            @if (in_array($step, ['modulos', 'opcionais'], true))
+            @if (in_array($step, ['modulos', 'opcionais', 'pronto'], true))
                 {{-- Vitrine e lista de opcionais: nada "falta" aqui, então sem caixa de pendência. --}}
             @elseif ($current['done'])
                 {{-- Salvar fica no meio da tela: o caminho adiante precisa estar visível sem rolar até o rodapé. --}}
@@ -149,6 +159,10 @@
 
             {{-- Abaixo do "Passo concluído": este some sozinho e não pode mover o botão "Próximo". --}}
             <x-admin.flash-status />
+
+            @if ($step === 'filial' && $branch && $company->requiresCompleteBranch() && ! $branch->canReceiveChatOrders($company))
+                <p class="text-sm font-medium text-neutral-700 dark:text-neutral-200">Esta filial só recebe pedidos pelo chat depois que o endereço e os horários forem salvos.</p>
+            @endif
 
             {{-- Uma explicação só sobre a Vindi, com a saída para quem não vai receber online. --}}
             @if ($step === 'empresa' && blank($company->email))
@@ -178,6 +192,12 @@
                     @include('livewire.admin.setup._optional')
                 @elseif ($step === 'modulos')
                     @include('livewire.admin.setup._modules')
+                @elseif ($step === 'pronto')
+                    <x-admin.form-card title="Link da sua loja">
+                        <x-admin.copy-field :value="route('chat.company', $company->slug)" label="Endereço" />
+                        <flux:button :href="route('chat.company', $company->slug)" target="_blank" icon-trailing="arrow-top-right-on-square">Abrir a loja</flux:button>
+                    </x-admin.form-card>
+                    @include('livewire.admin.setup._modules')
                 @elseif ($step === 'categorias')
                     @livewire(\App\Livewire\Admin\Categories\Index::class, ['setupStep' => $step], key('setup-categorias'))
                 @elseif ($step === 'produtos')
@@ -203,12 +223,17 @@
                     </x-admin.form-card>
                     <x-admin.form-card title="Roteiro do teste">
                         <ol class="list-decimal list-inside space-y-1 text-sm text-neutral-700 dark:text-neutral-300">
-                            <li>Faça um pedido de entrega e um de retirada, escolhendo pagar ao receber (não gera cobrança)</li>
-                            <li>Confira frete, formas de pagamento e total</li>
+                            @if ($branch?->canDeliver())
+                                <li>Faça um pedido de entrega e um de retirada, escolhendo pagar ao receber (não gera cobrança)</li>
+                                <li>Confira frete, formas de pagamento e total</li>
+                            @else
+                                <li>Faça um pedido de retirada, escolhendo pagar ao receber (não gera cobrança)</li>
+                                <li>Confira formas de pagamento e total</li>
+                            @endif
                             <li>Aceite o pedido no painel e avance até "Entregue", ou cancele</li>
                         </ol>
                         <p class="text-sm text-neutral-500 dark:text-neutral-400">O pedido de teste aparece nos relatórios{{ $company->isFree() ? ' e conta no limite do plano Grátis' : '' }}. Cancele depois de conferir.</p>
-                        <flux:button variant="primary" :href="route('admin.orders.index')">Ver pedidos</flux:button>
+                        <flux:button variant="primary" :href="route('admin.orders.index', ['origem' => 'guia', 'passo' => 'teste'])">Ver pedidos</flux:button>
                     </x-admin.form-card>
                 @else
                     <div class="flex flex-wrap gap-2">
@@ -220,20 +245,29 @@
             </div>
 
             <nav aria-label="Navegação entre passos" class="flex flex-wrap items-center gap-3 rounded-xl border bg-white p-4 dark:bg-zinc-800 dark:border-zinc-700">
-                @if ($insideHub)
+                @if ($step === 'pronto')
+                    <flux:button icon="arrow-left" :href="$this->stepUrl('teste')">Voltar</flux:button>
+                @elseif ($insideHub)
                     <flux:button icon="arrow-left" :href="$this->stepUrl('opcionais')">Voltar aos opcionais</flux:button>
                 @elseif ($previousStep)
                     <flux:button icon="arrow-left" :href="$this->stepUrl($previousStep)">Voltar</flux:button>
                 @endif
                 <div class="ml-auto flex flex-wrap items-center gap-3">
+                    @if ($moduleStep && $storeReady)
+                        <flux:button variant="ghost" icon-trailing="arrow-right" :href="$this->stepUrl('pronto')">Concluir guia</flux:button>
+                    @endif
                     @if ($step === 'opcionais')
                         <flux:button variant="primary" icon-trailing="arrow-right" :href="$this->stepUrl('teste')">Continuar</flux:button>
                     @elseif (! $current['required'] && ! $current['done'])
                         <flux:button icon-trailing="forward" wire:click="skip">{{ $step === 'modulos' ? 'Seguir sem módulos' : 'Fazer depois' }}</flux:button>
                     @endif
-                    @if ($step !== 'opcionais' && ! $insideHub && $current['done'] && $forwardStep)
+                    @if ($step === 'pronto')
+                        <flux:button variant="primary" :href="route('admin.dashboard')">Ir para o painel</flux:button>
+                    @elseif ($step === 'teste' && $current['done'] && $storeReady)
+                        <flux:button variant="primary" icon-trailing="arrow-right" :href="$this->stepUrl('pronto')">Concluir</flux:button>
+                    @elseif ($step !== 'opcionais' && ! $insideHub && $current['done'] && $forwardStep)
                         <flux:button variant="primary" icon-trailing="arrow-right" :href="$this->stepUrl($forwardStep)">Continuar</flux:button>
-                    @elseif ($step !== 'opcionais' && ! $insideHub && $ready)
+                    @elseif ($step !== 'opcionais' && $step !== 'teste' && ! $insideHub && $ready)
                         <flux:button :href="route('admin.dashboard')">Ir para o painel</flux:button>
                     @elseif (! $insideHub && $current['required'] && ! $current['done'] && $nextStep)
                         {{-- Quem espera um dado (conta Vindi, CEP) segue sem travar; o passo continua pendente. --}}

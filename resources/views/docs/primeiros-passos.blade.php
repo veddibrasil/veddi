@@ -15,7 +15,7 @@
             'link' => 'filiais',
             'required' => ['Nome da filial', 'CEP, rua, cidade e UF', 'Dias de funcionamento com horário de abertura e fechamento'],
             'optional' => ['Telefone (obrigatório para Pix no totem)', 'Número, bairro e complemento', 'Iniciais dos pedidos da filial'],
-            'warning' => 'O cadastro inicial cria a filial só com nome e telefone. Endereço, cidade, UF e CEP precisam ser preenchidos aqui; sem CEP o cliente não consegue pagar retirada com PIX ou cartão.',
+            'warning' => 'O cadastro inicial cria a filial só com nome e telefone. Endereço, cidade, UF e CEP precisam ser preenchidos aqui; sem CEP o cliente não consegue pagar retirada com PIX ou cartão. Em loja nova, a filial só recebe pedidos pelo chat depois que o endereço e os horários forem salvos.',
         ],
         [
             'title' => 'Entrega',
@@ -95,7 +95,7 @@
 <x-docs.section id="primeiros-passos" title="Primeiros passos" icon="rocket-launch"
     subtitle="O que cadastrar, em que ordem, para deixar a loja pronta para vender">
     <div class="info-box-blue">
-        <p class="text-sm text-blue-800">O painel tem um guia passo a passo com estes itens em <strong>/admin/primeiros-passos</strong> (só para o administrador). Ele abre no primeiro acesso, mostra o que falta e também pode ser aberto pelo cartão <strong>Configure sua conta</strong> do Dashboard. No computador o menu lateral fica recolhido no guia (botão <strong>Mostrar menu</strong>). Os itens que não impedem de vender ficam juntos em <strong>Ajustes opcionais</strong>. O item <strong>Módulos extras</strong> explica PDV, Garçom, Nota fiscal e Totem, com preço e exemplo; nada é cobrado sem confirmar em Assinatura.</p>
+        <p class="text-sm text-blue-800">O painel tem um guia passo a passo com estes itens em <strong>/admin/primeiros-passos</strong> (só para o administrador). Ele abre no primeiro acesso, mostra o que falta e também pode ser aberto a qualquer momento pelo item <strong>Primeiros passos</strong> do menu ou pelo cartão <strong>Configure sua conta</strong> do Dashboard. No computador o menu lateral fica recolhido no guia (botão <strong>Mostrar menu</strong>). Os itens que não impedem de vender ficam juntos em <strong>Ajustes opcionais</strong>. O item <strong>Módulos extras</strong> explica PDV, Garçom, Nota fiscal e Totem, com preço e exemplo; nada é cobrado sem confirmar em Assinatura. Com os obrigatórios prontos, o guia termina na tela <strong>Sua loja está pronta</strong>, com o link da loja e o que dá para acrescentar.</p>
     </div>
 
     <ol class="space-y-3">

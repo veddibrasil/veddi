@@ -776,6 +776,7 @@
         $fiscalBranches = collect($branches)->filter(fn ($b) => in_array((string) $b->id, array_map('strval', $selectedBranches), true));
         $fiscalExceptions = $fiscalBranches->filter(fn ($b) => $branchFiscalProfiles[$b->id]['enabled'] ?? false);
     @endphp
+    @if($this->showsFiscalData)
     <details id="dados-fiscais" class="bg-white border rounded-xl p-4 dark:bg-zinc-800 dark:border-zinc-700" @if($returnTo) open @endif>
         <summary class="cursor-pointer font-semibold">Dados fiscais do produto</summary>
         @if($returnTo)
@@ -844,6 +845,7 @@
             @endforeach
         </div>
     </details>
+    @endif
 
     <div class="flex gap-3 pb-8">
         <flux:button wire:click="save" class="!bg-amber-500 !text-white hover:!bg-amber-600"

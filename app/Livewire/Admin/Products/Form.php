@@ -235,6 +235,16 @@ class Form extends Component
         return app()->bound('current.company') ? (bool) app('current.company')->pdv_module_enabled : false;
     }
 
+    /** Dados fiscais só com o módulo de nota; o link de correção de pendência sempre abre a seção. */
+    public function getShowsFiscalDataProperty(): bool
+    {
+        $company = $this->isSuperAdmin
+            ? Company::find($this->company_id)
+            : (app()->bound('current.company') ? app('current.company') : null);
+
+        return $this->returnTo !== null || (bool) $company?->canUseFiscalNotes();
+    }
+
     /** Canal iFood só aparece (e só restringe nome/foto) para empresa com o módulo de integrações. */
     public function getIfoodEnabledProperty(): bool
     {

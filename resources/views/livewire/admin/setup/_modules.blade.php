@@ -19,7 +19,7 @@
             'what' => 'Login para o garçom anotar pedidos nas mesas e comandas, sem acesso ao caixa.',
             'fits' => 'Salão com atendimento na mesa. Exige o módulo PDV.',
             'example' => 'O garçom abre a comanda no celular, ao lado do cliente, sem precisar ir até o balcão.',
-            'configure' => 'equipe',
+            'configure' => 'garcom',
             'needs' => $company->pdv_module_enabled ? null : 'Ative antes o módulo PDV',
         ],
         'fiscal' => [
@@ -74,19 +74,30 @@
                 @elseif ($module['needs'] ?? null)
                     <p class="text-sm italic text-neutral-500 dark:text-neutral-400">{{ $module['needs'] }}</p>
                 @else
-                    <flux:button icon-trailing="arrow-right" :href="route('admin.billing', ['origem' => 'guia']).'#modulo-'.$key">Ver e contratar</flux:button>
+                    <flux:button icon-trailing="arrow-right" :href="route('admin.billing', array_filter(['origem' => 'guia', 'volta' => $step === 'pronto' ? 'pronto' : null])).'#modulo-'.$key">Ver e contratar</flux:button>
                 @endif
             </div>
         </article>
     @endforeach
 </div>
 
+<x-admin.form-card :title="'Pedidos do '.\App\Support\Marketplaces::label($company)">
+    <p class="text-sm text-neutral-600 dark:text-neutral-400">
+        Os pedidos do marketplace chegam no mesmo painel. Incluso nos planos pagos e para quem tem PDV, Nota fiscal ou Garçom, sem mensalidade própria.
+    </p>
+    @if ($company->canUseMarketplaceIntegrations())
+        <flux:button icon-trailing="arrow-right" :href="$this->stepUrl('integracoes')">Configurar</flux:button>
+    @else
+        <flux:button icon-trailing="arrow-right" :href="route('admin.billing', ['origem' => 'guia'])">Ver planos</flux:button>
+    @endif
+</x-admin.form-card>
+
 <x-admin.form-card title="Já incluso, sem custo extra">
     <dl class="space-y-3 text-sm">
         @foreach ([
-            ['Cupons', route('admin.coupons.index'), 'Desconto em % ou valor, entrega grátis ou produto grátis. Exemplo: BEMVINDO10 com 10% de desconto.'],
-            ['Estoque', route('admin.stock.index'), 'Ligue "Controlar estoque" no produto. Exemplo: restam 20 coxinhas na filial, o sistema não vende a 21ª.'],
-            ['Relatórios', route('admin.orders.report'), 'Vendas por período, com exportação. Exemplo: quanto entrou na sexta à noite.'],
+            ['Cupons', route('admin.coupons.index', ['origem' => 'guia', 'passo' => $step]), 'Desconto em % ou valor, entrega grátis ou produto grátis. Exemplo: BEMVINDO10 com 10% de desconto.'],
+            ['Estoque', route('admin.stock.index', ['origem' => 'guia', 'passo' => $step]), 'Ligue "Controlar estoque" no produto. Exemplo: restam 20 coxinhas na filial, o sistema não vende a 21ª.'],
+            ['Relatórios', route('admin.orders.report', ['origem' => 'guia', 'passo' => $step]), 'Vendas por período, com exportação. Exemplo: quanto entrou na sexta à noite.'],
         ] as [$name, $href, $text])
             <div>
                 <dt><a href="{{ $href }}" class="font-semibold text-purple-700 underline dark:text-purple-300">{{ $name }}</a></dt>

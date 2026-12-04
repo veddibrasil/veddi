@@ -27,7 +27,7 @@
         {{-- Fixo: o link do guia rola direto até o módulo e o botão de volta sairia da tela. --}}
         <div class="sticky top-2 z-20 shadow-md flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-4 dark:bg-zinc-800 dark:border-zinc-700">
             <p class="text-sm text-neutral-600 dark:text-neutral-300">Você veio dos primeiros passos. Ative o módulo abaixo, se quiser, e volte para o guia.</p>
-            <flux:button icon="arrow-left" :href="route('admin.setup', ['passo' => 'modulos'])">Voltar aos primeiros passos</flux:button>
+            <flux:button icon="arrow-left" :href="route('admin.setup', ['passo' => $setupReturn])">Voltar aos primeiros passos</flux:button>
         </div>
     @endif
 
@@ -113,11 +113,13 @@
             </div>
         @endif
 
-        @if($setupFeePaidAt)
+        {{-- O Grátis não tem taxa: a data gravada no cadastro é só a da ativação. --}}
+        @if($setupFeePaidAt && $plan !== 'free')
             <p class="text-xs text-neutral-600 dark:text-neutral-400">Taxa de ativação paga em {{ $setupFeePaidAt }}</p>
         @endif
 
-        @if(in_array($plan, ['essencial', 'pro']) && $amount)
+        {{-- No Grátis com módulos também há mensalidade. --}}
+        @if($asaasSubscriptionId && $amount)
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
                 <div class="space-y-0.5">
                     <p class="text-xs text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Valor mensal</p>
@@ -339,6 +341,10 @@
             'essencial' => ['label' => 'Essencial', 'price' => config('plans.essencial.monthly_price', 59.00), 'icon' => '📦', 'features' => ['Pedidos ilimitados', 'Zero taxas por pedido', '1 filial']],
             'pro'       => ['label' => 'PRO',       'price' => config('plans.pro.monthly_price', 119.00),      'icon' => '🚀', 'features' => ['Pedidos ilimitados', 'Zero taxas por pedido', 'Até 3 filiais']],
         ];
+        $marketplaces = \App\Support\Marketplaces::label(app('current.company'));
+        foreach (array_keys($upgradePlans) as $key) {
+            $upgradePlans[$key]['features'][] = 'Pedidos do '.$marketplaces.' no painel';
+        }
         $availableUpgrades = collect($upgradePlans)->filter(fn($p, $key) => $key !== $plan);
     @endphp
 
@@ -383,7 +389,7 @@
     @endunless
 
     {{-- Cobranças Recentes --}}
-    @if(in_array($plan, ['essencial', 'pro']) && $asaasSubscriptionId)
+    @if($asaasSubscriptionId)
         <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
             <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Cobranças Recentes</h2>
 
@@ -867,9 +873,11 @@
                     </div>
                     <p class="font-semibold text-neutral-800 dark:text-neutral-100">Pagamento confirmado!</p>
                     <p class="text-sm text-neutral-500 dark:text-neutral-400">Módulo PDV ativado.</p>
-                    <flux:modal.close>
-                        <flux:button variant="primary">Fechar</flux:button>
-                    </flux:modal.close>
+                    <div class="flex flex-wrap justify-center gap-2">
+                        <flux:button variant="primary" icon-trailing="arrow-right" :href="route('admin.setup', ['passo' => 'pdv'])">Configurar agora</flux:button>
+                        {{-- Recarrega para o menu mostrar o módulo novo. --}}
+                        <flux:button x-on:click="window.location.reload()">Fechar</flux:button>
+                    </div>
                 </div>
             @else
 
@@ -1152,9 +1160,11 @@
                     </div>
                     <p class="font-semibold text-neutral-800 dark:text-neutral-100">Pagamento confirmado!</p>
                     <p class="text-sm text-neutral-500 dark:text-neutral-400">Módulo Fiscal ativado. Configure o CRT, inscrição estadual e demais dados em <a href="{{ route('admin.fiscal.config') }}" wire:navigate class="text-[#7A00A3] hover:underline">Dados fiscais</a>.</p>
-                    <flux:modal.close>
-                        <flux:button variant="primary">Fechar</flux:button>
-                    </flux:modal.close>
+                    <div class="flex flex-wrap justify-center gap-2">
+                        <flux:button variant="primary" icon-trailing="arrow-right" :href="route('admin.setup', ['passo' => 'fiscal'])">Configurar agora</flux:button>
+                        {{-- Recarrega para o menu mostrar o módulo novo. --}}
+                        <flux:button x-on:click="window.location.reload()">Fechar</flux:button>
+                    </div>
                 </div>
             @else
 
@@ -1437,9 +1447,11 @@
                     </div>
                     <p class="font-semibold text-neutral-800 dark:text-neutral-100">Pagamento confirmado!</p>
                     <p class="text-sm text-neutral-500 dark:text-neutral-400">Módulo Garçom ativado.</p>
-                    <flux:modal.close>
-                        <flux:button variant="primary">Fechar</flux:button>
-                    </flux:modal.close>
+                    <div class="flex flex-wrap justify-center gap-2">
+                        <flux:button variant="primary" icon-trailing="arrow-right" :href="route('admin.setup', ['passo' => 'garcom'])">Configurar agora</flux:button>
+                        {{-- Recarrega para o menu mostrar o módulo novo. --}}
+                        <flux:button x-on:click="window.location.reload()">Fechar</flux:button>
+                    </div>
                 </div>
             @else
 
@@ -1722,9 +1734,11 @@
                     </div>
                     <p class="font-semibold text-neutral-800 dark:text-neutral-100">Pagamento confirmado!</p>
                     <p class="text-sm text-neutral-500 dark:text-neutral-400">Módulo Totem ativado.</p>
-                    <flux:modal.close>
-                        <flux:button variant="primary">Fechar</flux:button>
-                    </flux:modal.close>
+                    <div class="flex flex-wrap justify-center gap-2">
+                        <flux:button variant="primary" icon-trailing="arrow-right" :href="route('admin.setup', ['passo' => 'totem'])">Configurar agora</flux:button>
+                        {{-- Recarrega para o menu mostrar o módulo novo. --}}
+                        <flux:button x-on:click="window.location.reload()">Fechar</flux:button>
+                    </div>
                 </div>
             @else
 

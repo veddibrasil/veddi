@@ -314,6 +314,13 @@ trait HasPaymentFlow
             ->where('active', true)
             ->first();
 
+        $company = $this->currentCompany();
+        if ($branch !== null && $company && ! $branch->canReceiveChatOrders($company)) {
+            $this->addMessage('bot', "A filial {$branch->name} ainda não está recebendo pedidos.");
+
+            return false;
+        }
+
         $refusal = match (true) {
             $branch === null => 'A filial escolhida não está disponível no momento.',
             $scheduledAt !== null => $this->scheduleRefusal($branch, $scheduledAt),
