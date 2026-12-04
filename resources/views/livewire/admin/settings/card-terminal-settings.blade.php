@@ -37,6 +37,32 @@
                 @endif
             </x-admin.form-card>
 
+            @if ($this->needsBranchDocument || $editingDocument)
+                <x-admin.form-card :title="$this->needsBranchDocument ? '2. Cadastre o CPF ou CNPJ da filial' : 'CPF ou CNPJ da filial'">
+                    <p class="text-sm text-neutral-600 dark:text-neutral-400">
+                        @if ($this->needsBranchDocument)
+                            Para vincular uma maquininha, cadastre o CPF ou CNPJ de {{ $branch->name }}. Use o documento do titular das maquininhas.
+                        @else
+                            O novo documento vale para as próximas maquininhas. As já vinculadas continuam como estão.
+                        @endif
+                    </p>
+                    <form wire:submit="saveDocument" class="space-y-4">
+                        <flux:input wire:model="branchDocument" label="CPF ou CNPJ" placeholder="Somente números ou com pontuação" maxlength="18" inputmode="numeric" autocomplete="off" required />
+                        <div class="flex flex-col gap-3 sm:flex-row">
+                            <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="saveDocument">Salvar CPF/CNPJ</flux:button>
+                            @if ($editingDocument)
+                                <flux:button type="button" wire:click="cancelDocumentEdit">Cancelar</flux:button>
+                            @endif
+                        </div>
+                    </form>
+                </x-admin.form-card>
+            @elseif ($this->branchDocumentInUse)
+                <div class="flex flex-col gap-3 rounded-xl border border-neutral-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-700 dark:bg-zinc-800">
+                    <p class="text-sm text-neutral-600 dark:text-neutral-400">CPF/CNPJ usado nas maquininhas desta filial: <span class="font-medium text-neutral-800 dark:text-neutral-100">{{ $this->branchDocumentInUse }}</span></p>
+                    <flux:button size="sm" wire:click="editDocument">Alterar</flux:button>
+                </div>
+            @endif
+
             @if ($qrCode)
                 <x-admin.form-card title="2. Leia o QR na maquininha">
                     <div class="space-y-4 text-center">
@@ -53,7 +79,7 @@
                         <flux:button wire:click="cancelLinking" wire:loading.attr="disabled">Cancelar vínculo</flux:button>
                     </div>
                 </x-admin.form-card>
-            @else
+            @elseif (! $this->needsBranchDocument)
                 <x-admin.form-card title="2. Adicione a maquininha">
                     <p class="text-sm text-neutral-600 dark:text-neutral-400">Dê um nome para identificar a máquina no PDV desta filial. Depois, leia o QR pelo aplicativo da maquininha.</p>
                     <form wire:submit="startLinking" class="flex flex-col items-stretch gap-4 sm:flex-row sm:items-end">
@@ -101,7 +127,7 @@
                                 <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $terminal->status === 'active' ? 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-400' : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300' }}">
                                     {{ $terminal->status === 'active' ? 'Ativa' : 'Aguardando vínculo' }}
                                 </span>
-                                @if ($terminal->status === 'pending_identification' && ! $pendingTerminalId && app('current.company')->pdv_module_enabled)
+                                @if ($terminal->status === 'pending_identification' && ! $pendingTerminalId && app('current.company')->pdv_module_enabled && ! $this->needsBranchDocument)
                                     <flux:button size="sm" wire:click="restartLinking({{ $terminal->id }})" wire:loading.attr="disabled">Gerar novo QR</flux:button>
                                 @endif
                                 <flux:button size="sm" wire:click="deactivate({{ $terminal->id }})" wire:loading.attr="disabled" wire:confirm="Inativar esta maquininha? Ela sairá do PDV desta filial.">Inativar</flux:button>

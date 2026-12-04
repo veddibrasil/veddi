@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\ProvisionCardTerminalCustomer;
 use App\Livewire\Admin\Settings\CardTerminalSettings;
 use App\Models\Branch;
 use App\Models\CardTerminalCustomer;
@@ -9,6 +10,7 @@ use App\Models\User;
 use App\Services\Payment\Terminal\CardTerminalLinkService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -444,3 +446,121 @@ test('documento de teste vale no vínculo fora de produção e é ignorado em pr
     'staging' => ['staging', '11144477735'],
     'produção' => ['production', '12345678000199'],
 ]);
+
+function settingsTerminalCompanyWithoutDocument(array $attributes = []): Company
+{
+    return Company::create(array_merge([
+        'name' => 'Empresa Sem Documento', 'slug' => 'semdoc-'.uniqid(), 'order_prefix' => 'SDC', 'active' => true,
+        'status' => 'ACTIVE', 'plan' => 'essencial', 'pdv_module_enabled' => true,
+    ], $attributes))->fresh();
+}
+
+test('sem documento a tela pede o CPF ou CNPJ da filial e libera o vínculo depois de salvo', function (string $typed, string $stored) {
+    Queue::fake();
+    Http::fake([
+        '*/qrcode' => Http::response(['qrCode' => 'QR-PAYLOAD', 'referencia' => 'x', 'expiresAt' => now()->addMinutes(5)->timestamp], 201),
+        '*' => Http::response([], 201),
+    ]);
+    $company = settingsTerminalCompanyWithoutDocument();
+    app()->instance('current.company', $company);
+    $branch = settingsTerminalBranch($company);
+
+    $component = Livewire::actingAs(settingsTerminalAdmin($company))
+        ->test(CardTerminalSettings::class, ['branch' => $branch])
+        ->assertSee('cadastre o CPF ou CNPJ')
+        ->assertDontSee('Gerar QR de vínculo');
+
+    Queue::assertNothingPushed();
+
+    $component->set('branchDocument', $typed)
+        ->call('saveDocument')
+        ->assertHasNoErrors()
+        ->assertSee('Gerar QR de vínculo');
+
+    expect($branch->fresh()->card_terminal_document)->toBe($stored)
+        ->and($branch->fresh()->cnpj)->toBeNull()
+        ->and($company->fresh()->owner_cpf_cnpj)->toBeNull();
+    Queue::assertPushed(ProvisionCardTerminalCustomer::class, fn ($job) => $job->branchId === $branch->id);
+
+    $component->set('name', 'Caixa 1')->call('startLinking')->assertHasNoErrors()->assertSet('qrCode', 'QR-PAYLOAD');
+
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/qrcode') && str_contains($request->body(), $stored));
+    expect(CardTerminalCustomer::withoutGlobalScopes()->where('company_id', $company->id)->value('document'))->toBe($stored);
+})->with([
+    'CPF com pontuação' => ['111.444.777-35', '11144477735'],
+    'CNPJ' => ['11.222.333/0001-81', '11222333000181'],
+]);
+
+test('documento inválido ou de outra empresa não é salvo', function (string $typed) {
+    Queue::fake();
+    Http::fake();
+    settingsTerminalCompany(['owner_cpf_cnpj' => '11222333000181']);
+    $company = settingsTerminalCompanyWithoutDocument();
+    app()->instance('current.company', $company);
+    $branch = settingsTerminalBranch($company);
+
+    Livewire::actingAs(settingsTerminalAdmin($company))
+        ->test(CardTerminalSettings::class, ['branch' => $branch])
+        ->set('branchDocument', $typed)
+        ->call('saveDocument')
+        ->assertHasErrors('branchDocument');
+
+    expect($branch->fresh()->card_terminal_document)->toBeNull();
+    Http::assertNothingSent();
+})->with([
+    'vazio' => [''],
+    'curto' => ['123'],
+    'CPF com dígito errado' => ['111.444.777-00'],
+    'letras' => ['abc11144477735'],
+    'de outra empresa' => ['11222333000181'],
+]);
+
+test('com documento da empresa a filial não informa outro', function () {
+    Queue::fake();
+    $company = settingsTerminalCompany();
+    app()->instance('current.company', $company);
+    $branch = settingsTerminalBranch($company);
+
+    Livewire::actingAs(settingsTerminalAdmin($company))
+        ->test(CardTerminalSettings::class, ['branch' => $branch])
+        ->assertDontSee('CPF ou CNPJ da filial')
+        ->set('branchDocument', '111.444.777-35')
+        ->call('saveDocument')
+        ->assertForbidden();
+
+    expect($branch->fresh()->card_terminal_document)->toBeNull();
+});
+
+test('documento da filial: informado na tela vale sobre o fiscal e perde para o da empresa', function () {
+    $links = app(CardTerminalLinkService::class);
+    $company = settingsTerminalCompanyWithoutDocument();
+    $branch = settingsTerminalBranch($company);
+
+    $branch->update(['cnpj' => '11222333000181']);
+    expect($links->documentFor($company, $branch))->toBe('11222333000181');
+
+    $branch->update(['card_terminal_document' => '11144477735']);
+    expect($links->documentFor($company, $branch))->toBe('11144477735');
+
+    $company->update(['owner_cpf_cnpj' => '12345678000199']);
+    expect($links->documentFor($company, $branch))->toBe('12345678000199');
+});
+
+test('documento de filial de outra empresa nunca é usado', function () {
+    $other = settingsTerminalCompanyWithoutDocument();
+    $branch = settingsTerminalBranch($other);
+    $branch->update(['card_terminal_document' => '11144477735']);
+
+    expect(fn () => app(CardTerminalLinkService::class)->documentFor(settingsTerminalCompanyWithoutDocument(), $branch))
+        ->toThrow(\App\Exceptions\PdvPaymentException::class);
+});
+
+test('job de cadastro sem documento termina sem erro e sem chamar o provedor', function () {
+    Http::fake();
+    $company = settingsTerminalCompanyWithoutDocument();
+
+    (new ProvisionCardTerminalCustomer($company->id))->handle(app(CardTerminalLinkService::class));
+
+    Http::assertNothingSent();
+    expect(CardTerminalCustomer::withoutGlobalScopes()->count())->toBe(0);
+});

@@ -6,6 +6,7 @@ use App\Contracts\CardTerminalGatewayInterface;
 use App\Exceptions\CardTerminalEventRejected;
 use App\Exceptions\ConnectTefException;
 use App\Exceptions\PdvPaymentException;
+use App\Helpers\Validation;
 use App\Models\Branch;
 use App\Models\CardTerminalCustomer;
 use App\Models\Company;
@@ -24,25 +25,70 @@ class CardTerminalLinkService
 {
     public function __construct(private readonly CardTerminalGatewayInterface $gateway) {}
 
-    /** Documento (CNPJ ou CPF) dono das máquinas: o da própria empresa, ou o de teste fora de produção. */
-    public function documentFor(Company $company): string
+    /**
+     * Documento (CNPJ ou CPF) dono das máquinas: o da empresa; sem ele, o da filial. Fora de produção o
+     * documento de teste vale sobre todos.
+     *
+     * @throws PdvPaymentException
+     */
+    public function documentFor(Company $company, ?Branch $branch = null): string
     {
-        $testDocument = app()->environment('production')
-            ? ''
-            : FiscalRecipient::normalizeDocument((string) config('connecttef.test_document'));
+        $document = $this->companyDocument($company) ?? $this->branchDocument($company, $branch);
 
-        $document = $testDocument !== '' ? $testDocument : FiscalRecipient::normalizeDocument($company->owner_cpf_cnpj);
-
-        if ($document === '' || ! ctype_digit($document)) {
-            throw new PdvPaymentException('Cadastre o CNPJ da empresa em Dados fiscais antes de vincular maquininhas.');
+        if ($document === null) {
+            throw new PdvPaymentException('Cadastre o CPF ou CNPJ desta filial para vincular maquininhas.');
         }
 
         return $document;
     }
 
-    public function ensureCustomer(Company $company): CardTerminalCustomer
+    /** Documento que vale para todas as filiais, ou null quando cada filial precisa informar o seu. */
+    public function companyDocument(Company $company): ?string
     {
-        $document = $this->documentFor($company);
+        $testDocument = app()->environment('production') ? null : config('connecttef.test_document');
+
+        return $this->usableDocument($testDocument) ?? $this->usableDocument($company->owner_cpf_cnpj);
+    }
+
+    /** O informado na tela de maquininhas; sem ele, o CNPJ dos Dados fiscais da filial. */
+    public function branchDocument(Company $company, ?Branch $branch): ?string
+    {
+        if (! $branch || (int) $branch->company_id !== (int) $company->id) {
+            return null;
+        }
+
+        return $this->usableDocument($branch->card_terminal_document) ?? $this->usableDocument($branch->cnpj);
+    }
+
+    /**
+     * Grava o CPF ou CNPJ da filial usado no vínculo das próximas maquininhas.
+     *
+     * @throws PdvPaymentException
+     */
+    public function saveBranchDocument(Company $company, Branch $branch, string $document): void
+    {
+        abort_unless((int) $branch->company_id === (int) $company->id, 403);
+
+        $document = FiscalRecipient::normalizeDocument($document);
+        $valid = ctype_digit($document) && match (strlen($document)) {
+            11 => Validation::isValidCpf($document),
+            14 => Validation::isValidCnpj($document),
+            default => false,
+        };
+
+        if (! $valid) {
+            throw new PdvPaymentException('Informe um CPF ou CNPJ válido.');
+        }
+
+        $this->assertDocumentAvailable($company, $document);
+
+        $branch->update(['card_terminal_document' => $document]);
+    }
+
+    public function ensureCustomer(Company $company, ?Branch $branch = null): CardTerminalCustomer
+    {
+        $document = $this->documentFor($company, $branch);
+        $this->assertDocumentAvailable($company, $document);
 
         // O identificador muda com o documento: o ConnectTEF recusa reutilizá-lo com dados diferentes.
         return CardTerminalCustomer::withoutGlobalScopes()->firstOrCreate(
@@ -51,18 +97,39 @@ class CardTerminalLinkService
         );
     }
 
+    private function usableDocument(?string $document): ?string
+    {
+        $document = FiscalRecipient::normalizeDocument($document);
+
+        return ctype_digit($document) ? $document : null;
+    }
+
+    /** Cada documento pertence a uma única empresa no provedor (índice único). */
+    private function assertDocumentAvailable(Company $company, string $document): void
+    {
+        $taken = CardTerminalCustomer::withoutGlobalScopes()
+            ->where('provider', 'connecttef')
+            ->where('document', $document)
+            ->where('company_id', '!=', $company->id)
+            ->exists();
+
+        if ($taken) {
+            throw new PdvPaymentException('Não é possível usar este CPF ou CNPJ. Fale com o suporte.');
+        }
+    }
+
     /**
      * Cadastra gratuitamente a empresa no provedor, de forma idempotente. O cadastro prévio não é
      * exigido para pedir o QR: se a API de gestão não puder ser usada (chave de homologação) ou o
      * cliente já tiver sido criado no portal, segue adiante e o /qrcode decide se o libera.
      */
-    public function provisionCustomer(Company $company): CardTerminalCustomer
+    public function provisionCustomer(Company $company, ?Branch $branch = null): CardTerminalCustomer
     {
         if (! $company->pdv_module_enabled) {
             throw new PdvPaymentException('Ative o módulo PDV antes de vincular uma maquininha.');
         }
 
-        $customer = $this->ensureCustomer($company);
+        $customer = $this->ensureCustomer($company, $branch);
 
         if (filled($customer->activation_code) || ($company->card_terminal_provisioned_at && ! $customer->wasRecentlyCreated)) {
             return $customer;
@@ -123,11 +190,15 @@ class CardTerminalLinkService
      */
     public function startLinking(Company $company, string $name, ?int $branchId = null): array
     {
-        if ($branchId !== null && ! Branch::withoutGlobalScopes()->where('company_id', $company->id)->whereKey($branchId)->exists()) {
+        $branch = $branchId !== null
+            ? Branch::withoutGlobalScopes()->where('company_id', $company->id)->find($branchId)
+            : null;
+
+        if ($branchId !== null && ! $branch) {
             throw new PdvPaymentException('A filial informada não pertence a esta empresa.');
         }
 
-        $customer = $this->provisionCustomer($company);
+        $customer = $this->provisionCustomer($company, $branch);
 
         $terminal = DB::transaction(function () use ($company, $name, $branchId, $customer) {
             return PaymentTerminal::withoutGlobalScopes()->create([

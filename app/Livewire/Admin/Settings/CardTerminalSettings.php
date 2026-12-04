@@ -7,6 +7,7 @@ use App\Jobs\ProvisionCardTerminalCustomer;
 use App\Models\Branch;
 use App\Models\CardTerminalCustomer;
 use App\Models\PaymentTerminal;
+use App\Services\Fiscal\FiscalRecipient;
 use App\Services\Payment\Terminal\CardTerminalLinkService;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Computed;
@@ -39,14 +40,91 @@ class CardTerminalSettings extends Component
     #[Locked]
     public ?string $flash = null;
 
+    /** CPF ou CNPJ digitado quando a empresa não tem documento. */
+    public string $branchDocument = '';
+
+    #[Locked]
+    public bool $editingDocument = false;
+
     public function mount(Branch $branch): void
     {
         $this->branch = $branch;
         $this->authorizeCompanyAdmin();
+        $this->provisionInBackground();
+    }
 
+    #[Computed]
+    public function needsBranchDocument(): bool
+    {
+        $links = app(CardTerminalLinkService::class);
         $company = app('current.company');
-        if ($company->pdv_module_enabled && ! $company->cardTerminalCustomer()->exists()) {
-            ProvisionCardTerminalCustomer::dispatch($company->id);
+
+        return $links->companyDocument($company) === null && $links->branchDocument($company, $this->branch) === null;
+    }
+
+    /** Documento da filial em uso, formatado; null quando vale o da empresa ou ainda não há nenhum. */
+    #[Computed]
+    public function branchDocumentInUse(): ?string
+    {
+        $links = app(CardTerminalLinkService::class);
+        $company = app('current.company');
+
+        if ($links->companyDocument($company) !== null) {
+            return null;
+        }
+
+        $document = $links->branchDocument($company, $this->branch);
+
+        return $document === null ? null : FiscalRecipient::formatDocument($document);
+    }
+
+    public function editDocument(): void
+    {
+        $this->authorizeCompanyAdmin();
+        $this->branchDocument = (string) $this->branchDocumentInUse;
+        $this->editingDocument = true;
+    }
+
+    public function cancelDocumentEdit(): void
+    {
+        $this->authorizeCompanyAdmin();
+        $this->reset('branchDocument', 'editingDocument');
+        $this->resetErrorBag('branchDocument');
+    }
+
+    public function saveDocument(CardTerminalLinkService $links): void
+    {
+        $this->authorizeCompanyAdmin();
+        $company = app('current.company');
+        // Com documento da empresa a filial não escolhe outro.
+        abort_unless($company->pdv_module_enabled && $links->companyDocument($company) === null, 403);
+        $this->resetErrorBag('branchDocument');
+
+        try {
+            $links->saveBranchDocument($company, $this->branch, $this->branchDocument);
+        } catch (PdvPaymentException $e) {
+            $this->addError('branchDocument', $e->getMessage());
+
+            return;
+        }
+
+        // QR aberto foi pedido com o documento anterior.
+        if ($this->pendingTerminalId) {
+            $this->cancelLinking();
+        }
+
+        $this->reset('branchDocument', 'editingDocument');
+        unset($this->needsBranchDocument, $this->branchDocumentInUse, $this->customer);
+        $this->provisionInBackground();
+        $this->flash = 'CPF/CNPJ da filial salvo. Agora você pode gerar o QR de vínculo.';
+    }
+
+    private function provisionInBackground(): void
+    {
+        $company = app('current.company');
+
+        if ($company->pdv_module_enabled && ! $this->needsBranchDocument && ! $this->customer) {
+            ProvisionCardTerminalCustomer::dispatch($company->id, $this->branch->id);
         }
     }
 
@@ -103,7 +181,7 @@ class CardTerminalSettings extends Component
     public function customer(): ?CardTerminalCustomer
     {
         try {
-            $document = app(CardTerminalLinkService::class)->documentFor(app('current.company'));
+            $document = app(CardTerminalLinkService::class)->documentFor(app('current.company'), $this->branch);
         } catch (PdvPaymentException) {
             return null;
         }

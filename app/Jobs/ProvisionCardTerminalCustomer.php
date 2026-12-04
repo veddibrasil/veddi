@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Models\Branch;
 use App\Models\Company;
 use App\Services\Payment\Terminal\CardTerminalLinkService;
 use Illuminate\Bus\Queueable;
@@ -20,7 +21,13 @@ class ProvisionCardTerminalCustomer implements ShouldQueue
 
     public int $tries = 3;
 
-    public function __construct(public readonly int $companyId) {}
+    /** Fora do construtor: job enfileirado antes desta propriedade continua desserializando. */
+    public ?int $branchId = null;
+
+    public function __construct(public readonly int $companyId, ?int $branchId = null)
+    {
+        $this->branchId = $branchId;
+    }
 
     public function handle(CardTerminalLinkService $links): void
     {
@@ -30,6 +37,15 @@ class ProvisionCardTerminalCustomer implements ShouldQueue
             return;
         }
 
-        $links->provisionCustomer($company);
+        $branch = $this->branchId
+            ? Branch::withoutGlobalScopes()->where('company_id', $company->id)->find($this->branchId)
+            : null;
+
+        // Sem documento não há o que cadastrar: a tela de maquininhas pede o CPF ou CNPJ da filial.
+        if ($links->companyDocument($company) === null && $links->branchDocument($company, $branch) === null) {
+            return;
+        }
+
+        $links->provisionCustomer($company, $branch);
     }
 }

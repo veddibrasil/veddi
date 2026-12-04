@@ -20,6 +20,7 @@ class Branch extends Model
         'name',
         'order_prefix',
         'cnpj',
+        'card_terminal_document',
         'address_id',
         // virtual address fields (persisted on addresses table)
         'address',
@@ -42,8 +43,11 @@ class Branch extends Model
         'requires_delivery_config',
     ];
 
-    /** O token do painel de senhas só sai pela tela de Totens (company_admin), nunca em serialização. */
-    protected $hidden = ['queue_display_token'];
+    /**
+     * O token do painel de senhas só sai pela tela de Totens (company_admin), nunca em serialização.
+     * O documento das maquininhas pode ser um CPF.
+     */
+    protected $hidden = ['queue_display_token', 'card_terminal_document'];
 
     protected $casts = [
         'active' => 'boolean',
