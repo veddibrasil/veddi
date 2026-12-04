@@ -2302,7 +2302,7 @@
                 <input id="chat-tracking-link" type="text" readonly value="{{ $trackingLink }}" class="mc-input text-xs" x-on:click="$event.target.select()" aria-describedby="chat-tracking-link-hint" />
                 <p id="chat-tracking-link-hint" class="text-xs text-gray-500">Guarde o link: ele mostra o andamento do pedido por 7 dias.</p>
                 <a href="{{ $trackingLink }}" target="_blank" rel="noopener noreferrer"
-                    class="mc-desk-only mc-btn-primary w-full min-h-11 items-center justify-center gap-2">
+                    class="mc-btn-primary w-full min-h-11 flex items-center justify-center gap-2">
                     Abrir acompanhamento <span aria-hidden="true">↗</span><span class="sr-only">(abre em nova aba)</span>
                 </a>
                 <div class="flex gap-2">
