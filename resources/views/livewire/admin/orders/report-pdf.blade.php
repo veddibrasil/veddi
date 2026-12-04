@@ -49,16 +49,8 @@
         $totalCount    = $orders->count();
         $totalRevenue  = $orders->sum('total');
         $averageTicket = $totalCount > 0 ? $totalRevenue / $totalCount : 0;
-        $topPayment    = $orders->isNotEmpty()
-            ? $orders->groupBy('payment_method')->map->count()->sortDesc()->keys()->first()
-            : null;
-        $topLabel = match(strtolower($topPayment ?? '')) {
-            'pix'  => 'PIX',
-            'card' => 'Cartão',
-            'cash' => 'Dinheiro',
-            'split' => 'Dividido',
-            default => $topPayment ?? '—',
-        };
+        $topLabel      = $orders->countBy(fn ($o) => \App\Support\Orders\OrderFulfillment::methodName($o->payment_method))
+            ->sortDesc()->keys()->first() ?? '—';
     @endphp
 
     <table class="summary">
@@ -93,21 +85,14 @@
                         $order->status === 'awaiting_payment'            => 'badge-yellow',
                         default                                          => 'badge-gray',
                     };
-                    $payLabel = match(strtolower($order->payment_method)) {
-                        'pix'  => 'PIX',
-                        'card' => 'Cartão',
-                        'cash' => 'Dinheiro',
-                        'split' => 'Dividido',
-                        default => $order->payment_method,
-                    };
                 @endphp
                 <tr>
                     <td class="mono">{{ $order->order_number }}</td>
                     <td>{{ $order->customer->name ?? '—' }}</td>
                     <td>{{ $order->branch->name ?? '—' }}</td>
                     <td>{{ $order->created_at->format('d/m/Y H:i') }}</td>
-                    <td>{{ $payLabel }}</td>
-                    <td>{{ $order->order_type === 'delivery' ? 'Entrega' : 'Retirada' }}</td>
+                    <td>{{ \App\Support\Orders\OrderFulfillment::methodName($order->payment_method) }}</td>
+                    <td>{{ \App\Support\Orders\OrderFulfillment::for($order)->label() }}</td>
                     <td><span class="badge {{ $statusClass }}">{{ $order->status_label }}</span></td>
                     <td class="right">R$ {{ number_format($order->total, 2, ',', '.') }}</td>
                 </tr>

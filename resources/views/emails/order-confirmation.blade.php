@@ -42,7 +42,7 @@
             <p style="margin: 0 0 8px; font-size: 14px;"><span style="color: #888;">Número do pedido:</span> &nbsp;<strong style="color: #111;">#{{ $order->order_number }}</strong></p>
             <p style="margin: 0 0 8px; font-size: 14px;"><span style="color: #888;">Data:</span> &nbsp;{{ $order->created_at->format('d/m/Y H:i') }}</p>
             @if($order->payment_method)
-            <p style="margin: 0; font-size: 14px;"><span style="color: #888;">Pagamento:</span> &nbsp;{{ $order->paymentOnDeliveryLabel() ?? Str::upper($order->payment_method) }}</p>
+            <p style="margin: 0; font-size: 14px;"><span style="color: #888;">Pagamento:</span> &nbsp;{{ $order->paymentOnDeliveryLabel() ?? \App\Support\Orders\OrderFulfillment::methodName($order->payment_method) }}</p>
             @endif
         </div>
 

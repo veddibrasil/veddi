@@ -60,8 +60,8 @@ class ReportPdfController extends Controller
             ->when($request->status, fn ($q) => $q->where('status', $request->status))
             ->when($lockedBranchId, fn ($q) => $q->where('branch_id', $lockedBranchId))
             ->when($request->branch_id, fn ($q) => $q->where('branch_id', $request->branch_id))
-            ->when($request->payment_method, fn ($q) => $q->where('payment_method', $request->payment_method))
-            ->when($request->order_type, fn ($q) => $q->where('order_type', $request->order_type))
+            ->when($request->payment_method, fn ($q) => $q->ofPaymentMethod($request->payment_method))
+            ->when($request->order_type, fn ($q) => $q->ofFulfillment($request->order_type))
             ->latest()
             ->get();
 

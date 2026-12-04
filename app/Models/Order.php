@@ -426,8 +426,9 @@ class Order extends Model
             return null;
         }
 
+        // 'credit_card' vem do recebimento no caixa (totem pago no balcão).
         $method = match ($this->payment_method) {
-            'card' => 'Cartão',
+            'card', 'credit_card' => 'Cartão',
             'pix' => 'PIX',
             default => 'Dinheiro',
         };
@@ -593,6 +594,25 @@ class Order extends Model
     public function scopeExcludingStaffConsumption(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
     {
         return $query->whereNull($query->getModel()->qualifyColumn('staff_user_id'));
+    }
+
+    /** Filtro por forma de pagamento dos relatórios: o chat grava 'card' e o PDV 'credit_card'. */
+    public function scopeOfPaymentMethod(\Illuminate\Database\Eloquent\Builder $query, string $method): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query->whereIn('payment_method', $method === 'card' ? ['card', 'credit_card'] : [$method]);
+    }
+
+    /** Filtro "Tipo" dos relatórios (delivery, pickup, on_premises), mesmo critério de OrderFulfillment::kind(). */
+    public function scopeOfFulfillment(\Illuminate\Database\Eloquent\Builder $query, string $type): \Illuminate\Database\Eloquent\Builder
+    {
+        return match ($type) {
+            'delivery' => $query->handoff()->deliveryOnly(),
+            'pickup' => $query->handoff()->where(fn ($q) => $q
+                ->where('order_type', 'pickup')
+                ->orWhere(fn ($pdv) => $pdv->where('order_type', 'pdv')->whereNull('delivery_address_id'))),
+            'on_premises' => $query->onPremises(),
+            default => $query->where('order_type', $type),
+        };
     }
 
     public function scopeDeliveryOnly(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder

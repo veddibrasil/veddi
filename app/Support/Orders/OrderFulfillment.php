@@ -173,6 +173,9 @@ final class OrderFulfillment
             'card', 'credit_card' => 'Cartão',
             'split' => 'Dividido',
             'staff' => 'Consumo de funcionário',
+            'ifood' => 'iFood',
+            '99food' => '99Food',
+            'keeta' => 'Keeta',
             '' => 'Não informado',
             default => ucfirst((string) $method),
         };

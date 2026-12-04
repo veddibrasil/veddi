@@ -95,6 +95,7 @@
                         <flux:select.option value="">Todos</flux:select.option>
                         <flux:select.option value="delivery">Entrega</flux:select.option>
                         <flux:select.option value="pickup">Retirada</flux:select.option>
+                        <flux:select.option value="on_premises">Balcão / Mesa</flux:select.option>
                     </flux:select>
                 </div>
 
@@ -159,15 +160,10 @@
                     <p class="text-sm text-neutral-600 dark:text-neutral-400">{{ $order->branch->name ?? '—' }}</p>
                     <p class="text-xs text-neutral-400 dark:text-neutral-500">{{ $order->created_at->format('d/m/Y H:i') }}</p>
                     <p class="text-xs text-neutral-600 dark:text-neutral-300">
-                        @if($order->payment_method === 'pix') PIX
-                        @elseif($order->payment_method === 'card') Cartão
-                        @elseif($order->payment_method === 'cash') Dinheiro
-                        @elseif($order->payment_method === 'split') Dividido
-                        @else {{ $order->payment_method }}
-                        @endif
+                        {{ \App\Support\Orders\OrderFulfillment::methodName($order->payment_method) }}
                     </p>
                     <p class="text-xs text-neutral-600 dark:text-neutral-300">
-                        {{ $order->order_type === 'delivery' ? 'Entrega' : 'Retirada' }}
+                        {{ \App\Support\Orders\OrderFulfillment::for($order)->label() }}
                     </p>
                     <span class="text-xs px-2 py-1 rounded-full text-center inline-block
                         @if(in_array($order->status, ['paid','delivered'])) bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-400
