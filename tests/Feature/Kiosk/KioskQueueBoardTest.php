@@ -4,9 +4,11 @@ use App\Livewire\Admin\Kiosks\Index;
 use App\Models\Branch;
 use App\Models\Order;
 use App\Models\User;
+use App\Rules\ReservedSlug;
 use App\Services\Kiosk\QueueBoard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -190,7 +192,7 @@ test('totem instalável: manifest, service worker e tela offline públicos', fun
     $manifest = $this->get(route('kiosk.manifest'))->assertOk();
     expect($manifest->headers->get('Content-Type'))->toContain('manifest+json');
     $json = $manifest->json();
-    expect($json['start_url'])->toBe('/totem/')->and($json['scope'])->toBe('/totem/')->and($json['display'])->toBe('fullscreen')
+    expect($json['start_url'])->toBe('/totem/app')->and($json['scope'])->toBe('/totem/')->and($json['display'])->toBe('fullscreen')
         ->and(collect($json['icons'])->pluck('sizes')->all())->toContain('192x192', '512x512');
 
     foreach ($json['icons'] as $icon) {
@@ -213,3 +215,53 @@ function kioskPanelAdmin(array $ctx): User
 
     return $user;
 }
+
+test('instala o totem e a fila como dois PWAs separados, com escopos que não se cruzam', function () {
+    $token = boardToken(kioskFixture('p'));
+
+    $totem = $this->get(route('kiosk.manifest'))->assertOk()->json();
+    $board = $this->get(route('kiosk.board.manifest', $token))->assertOk()->json();
+
+    foreach (['id', 'name', 'short_name', 'start_url', 'scope', 'theme_color'] as $key) {
+        expect($board[$key])->not->toBe($totem[$key]);
+    }
+
+    expect(array_column($totem['icons'], 'src'))->not->toContain(...array_column($board['icons'], 'src'))
+        ->and($totem['start_url'])->toStartWith($totem['scope'])
+        ->and($board['start_url'])->toStartWith($board['scope'])
+        ->and($board['scope'])->not->toStartWith($totem['scope'])
+        ->and($totem['scope'])->not->toStartWith($board['scope']);
+
+    foreach ([...$totem['icons'], ...$board['icons']] as $icon) {
+        expect(public_path($icon['src']))->toBeFile();
+    }
+
+    $this->get(route('kiosk.board.sw'))->assertOk()->assertHeader('Service-Worker-Allowed', '/painel-senhas/')->assertSee('veddi-fila-', false);
+    $this->get(route('kiosk.sw'))->assertOk()->assertHeader('Service-Worker-Allowed', '/totem/')->assertSee('veddi-totem-', false)->assertSee('startsWith(CACHE_PREFIX)', false);
+    $this->get(route('kiosk.board.offline'))->assertOk()->assertSee('Painel de senhas sem conexão');
+    $this->get(route('kiosk.board', $token))->assertOk()->assertSee(route('kiosk.board.manifest', $token, false), false);
+});
+
+test('mantém os endereços antigos, nega manifest de link inválido e reserva o slug', function () {
+    $token = boardToken(kioskFixture('p'));
+
+    $this->get('/totem')->assertRedirect('/totem/app');
+    $this->get('/totem/painel/'.$token)->assertRedirect(route('kiosk.board', $token));
+    $this->get(route('kiosk.board.manifest', str_repeat('a', 40)))->assertNotFound();
+    $this->get(route('kiosk.board', str_repeat('a', 40)))->assertNotFound()->assertSee('painel de senhas não está ativo');
+
+    expect(Validator::make(['slug' => 'painel-senhas'], ['slug' => [new ReservedSlug]])->fails())->toBeTrue();
+
+    // Nomes de rota repetidos só estouram no route:cache do deploy.
+    expect(fn () => app('router')->getRoutes()->compile())->not->toThrow(LogicException::class);
+});
+
+test('manifest do site tem nome da marca e ícones que existem', function () {
+    $manifest = json_decode(file_get_contents(public_path('favicon/site.webmanifest')), true, flags: JSON_THROW_ON_ERROR);
+
+    expect($manifest['name'])->toBe('Veddi')->and($manifest['short_name'])->toBe('Veddi');
+
+    foreach ($manifest['icons'] as $icon) {
+        expect(public_path($icon['src']))->toBeFile();
+    }
+});

@@ -12,10 +12,12 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="Totem">
-    <link rel="apple-touch-icon" href="/favicon/apple-touch-icon.png">
+    <link rel="apple-touch-icon" href="/favicon/pwa/totem-180.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon/pwa/totem-192.png">
     <title>{{ isset($currentCompany) ? $currentCompany->name.' · Totem' : 'Totem' }}</title>
     <link rel="preconnect" href="https://fonts.bunny.net" crossorigin>
-    <link href="https://fonts.bunny.net/css?family=nunito-sans:600,700&display=swap" rel="stylesheet">
+    {{-- Sem bloquear a pintura: com a CDN de fontes fora do ar o aparelho ficaria em branco. --}}
+    <link href="https://fonts.bunny.net/css?family=nunito-sans:600,700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     {{-- Formato da tela antes da primeira pintura (retrato/grande/compacto); kiosk.js refaz com a escala da interface. --}}
     <script>
         (function () {

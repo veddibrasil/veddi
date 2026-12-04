@@ -9,7 +9,9 @@
     <meta name="theme-color" content="#ffffff">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <link rel="apple-touch-icon" href="/favicon/apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-title" content="Totem">
+    <link rel="apple-touch-icon" href="/favicon/pwa/totem-180.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon/pwa/totem-192.png">
     @vite(['resources/css/app.css'])
 </head>
 <body class="min-h-dvh bg-zinc-100 font-sans text-zinc-900 flex items-center justify-center p-6">

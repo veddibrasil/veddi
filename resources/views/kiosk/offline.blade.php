@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
     <meta name="robots" content="noindex, nofollow">
-    <title>Totem sem conexão</title>
+    <title>{{ $title }}</title>
     <style>
         html, body { height: 100%; margin: 0; }
         body { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 2vmin; padding: 6vmin; text-align: center;
@@ -15,14 +15,22 @@
 </head>
 <body>
     <h1>Estamos sem conexão</h1>
-    <p>Tentando reconectar sozinho. Se demorar, chame um atendente.</p>
+    <p>{{ $message }}</p>
     <script>
-        // Volta para o totem assim que a rede responder.
-        setInterval(function () {
-            fetch('/totem/manifest.webmanifest', { cache: 'no-store' })
-                .then(function (r) { if (r.ok) { location.replace('/totem/'); } })
-                .catch(function () {});
-        }, 5000);
+        // O service worker mostra esta página no lugar da que falhou (o endereço não muda): quando a rede
+        // responder, basta recarregar para voltar exatamente para onde estava.
+        (function () {
+            var SELF = @json($selfUrl);
+            var HOME = @json($homeUrl);
+            setInterval(function () {
+                fetch(SELF, { cache: 'no-store' })
+                    .then(function (r) {
+                        if (!r.ok) { return; }
+                        if (location.pathname !== SELF) { location.reload(); } else if (HOME) { location.replace(HOME); }
+                    })
+                    .catch(function () {});
+            }, 5000);
+        })();
     </script>
 </body>
 </html>

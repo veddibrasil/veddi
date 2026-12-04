@@ -49,7 +49,7 @@
                             <li><strong>iPad (Safari):</strong> toque em Compartilhar e em "Adicionar à Tela de Início".</li>
                         </ul>
                     </li>
-                    <li><strong>Abra o app instalado</strong> (ícone "Totem") e, aqui, clique em <em>Gerar código de pareamento</em> no totem desejado.</li>
+                    <li><strong>Abra o app instalado</strong> (ícone roxo "Totem") e, aqui, clique em <em>Gerar código de pareamento</em> no totem desejado.</li>
                     <li><strong>Digite o código no app.</strong> Ele vale {{ config('kiosk.pairing.ttl_minutes') }} minutos, serve uma vez e liga o aparelho a este totem e a esta filial. Pareie sempre dentro do app instalado.</li>
                     <li>
                         <strong>Trave o aparelho no totem.</strong> O app só funciona instalado (no navegador a tela fica coberta pedindo a instalação) e só libera com o PIN (toque longo de 3 s no logo da tela inicial, depois "Liberar o aparelho"). Para impedir também o Home e os atalhos do sistema, ligue o bloqueio do próprio aparelho:
@@ -164,13 +164,18 @@
             </div>
 
             <details class="rounded-lg border border-neutral-200 p-4 dark:border-zinc-700">
-                <summary class="cursor-pointer text-sm font-semibold text-neutral-800 dark:text-neutral-100">Como colocar na TV</summary>
+                <summary class="cursor-pointer text-sm font-semibold text-neutral-800 dark:text-neutral-100">Como colocar na TV e instalar o app da fila</summary>
                 <ol class="mt-3 list-decimal space-y-2 pl-5 text-sm text-neutral-700 dark:text-neutral-300">
                     <li>Abra o navegador da TV (Smart TV, TV box, Fire Stick ou um computador ligado por HDMI) e digite o link do painel. Não precisa de login.</li>
-                    <li>Clique em "Tela cheia" (aparece no canto ao mexer o mouse ou tocar) ou aperte F11 no computador.</li>
+                    <li>
+                        <strong>Instale o app "Senhas"</strong> (é um app separado do totem, com ícone verde; os dois podem ficar no mesmo aparelho):
+                        no Chrome ou Edge, clique em "Instalar o painel" (aparece no canto ao mexer o mouse ou tocar) ou no ícone de instalar da barra de endereço;
+                        no iPad, Compartilhar › "Adicionar à Tela de Início". Instalado, ele abre direto no painel em tela cheia.
+                    </li>
+                    <li>Se o navegador da TV não instala apps, clique em "Tela cheia" (no mesmo canto) ou aperte F11 no computador.</li>
                     <li>Deixe a TV sem desligar a tela: o painel tenta manter a tela acesa e se atualiza sozinho a cada poucos segundos.</li>
                 </ol>
-                <p class="mt-3 text-xs text-neutral-500">Quem tem o link vê o painel. Não divulgue e use "Trocar link" se ele vazar. Ao desativar o módulo Totem o painel também para.</p>
+                <p class="mt-3 text-xs text-neutral-500">Quem tem o link vê o painel. Não divulgue e use "Trocar link" se ele vazar (o app instalado precisa ser removido e instalado de novo pelo link novo). Ao desativar o módulo Totem o painel também para.</p>
             </details>
         </x-admin.form-card>
     @endif
@@ -287,7 +292,7 @@
                             <flux:select.option value="sharp">Retos</flux:select.option>
                             <flux:select.option value="round">Bem redondos</flux:select.option>
                         </flux:select>
-                        <flux:select wire:model="uiScale" label="Tamanho da interface" description="Acima de 1,2× só em tela de 15 polegadas ou mais.">
+                        <flux:select wire:model="uiScale" label="Tamanho da interface" description:trailing="Acima de 1,2× só em tela de 15 polegadas ou mais.">
                             <flux:select.option value="0.80">0,8×</flux:select.option>
                             <flux:select.option value="1.00">1,0× (padrão)</flux:select.option>
                             <flux:select.option value="1.20">1,2×</flux:select.option>

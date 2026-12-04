@@ -131,7 +131,7 @@ Route::view('/politica-de-privacidade', 'legal.privacy')->name('legal.privacy');
 
 // --- Chat Público ---
 // --- Totem de autoatendimento (aparelho pareado; tenant vem do token, nunca da URL) ---
-// Antes de /{company}: 'totem' é slug reservado (ReservedSlug).
+// Antes de /{company}: 'totem' e 'painel-senhas' são slugs reservados (ReservedSlug).
 Route::prefix('totem')->name('kiosk.')->group(function () {
     Route::get('/parear', [\App\Http\Controllers\Kiosk\PairKioskController::class, 'show'])->name('pair');
     Route::post('/parear', [\App\Http\Controllers\Kiosk\PairKioskController::class, 'store'])->middleware('throttle:30,1')->name('pair.store');
@@ -141,15 +141,27 @@ Route::prefix('totem')->name('kiosk.')->group(function () {
     Route::get('/sw.js', [\App\Http\Controllers\Kiosk\PwaController::class, 'serviceWorker'])->name('sw');
     Route::get('/offline', [\App\Http\Controllers\Kiosk\PwaController::class, 'offline'])->name('offline');
 
-    // Painel de senhas da TV: sem login, link secreto por filial (token), só mostra senhas.
-    Route::middleware('throttle:300,1')->group(function () {
-        Route::get('/painel/{token}', [\App\Http\Controllers\Kiosk\QueueBoardController::class, 'show'])->name('board');
-        Route::get('/painel/{token}/dados', [\App\Http\Controllers\Kiosk\QueueBoardController::class, 'data'])->name('board.data');
-    });
+    // O app fica em /totem/app: /totem (sem barra) ficaria fora do escopo /totem/ do PWA.
+    Route::redirect('/', '/totem/app')->name('entry');
+    // Endereço antigo do painel de senhas (TVs já configuradas).
+    Route::get('/painel/{token}', fn (string $token) => redirect()->route('kiosk.board', ['token' => $token]))->where('token', '[A-Za-z0-9]{40}')->name('board.legacy');
 
     Route::middleware(['kiosk.device', 'throttle:60,1'])->group(function () {
-        Route::get('/', \App\Livewire\Kiosk\KioskApp::class)->name('app');
+        Route::get('/app', \App\Livewire\Kiosk\KioskApp::class)->name('app');
         Route::post('/api/heartbeat', \App\Http\Controllers\Kiosk\HeartbeatController::class)->name('heartbeat');
+    });
+});
+
+// Painel de senhas da TV: sem login, link secreto por filial (token), só mostra senhas. É um PWA separado
+// do totem, por isso fora do prefixo /totem.
+Route::prefix('painel-senhas')->name('kiosk.board')->group(function () {
+    Route::get('/sw.js', [\App\Http\Controllers\Kiosk\PwaController::class, 'boardServiceWorker'])->name('.sw');
+    Route::get('/offline', [\App\Http\Controllers\Kiosk\PwaController::class, 'boardOffline'])->name('.offline');
+
+    Route::middleware('throttle:300,1')->group(function () {
+        Route::get('/{token}', [\App\Http\Controllers\Kiosk\QueueBoardController::class, 'show'])->name('');
+        Route::get('/{token}/dados', [\App\Http\Controllers\Kiosk\QueueBoardController::class, 'data'])->name('.data');
+        Route::get('/{token}/manifest.webmanifest', [\App\Http\Controllers\Kiosk\PwaController::class, 'boardManifest'])->name('.manifest');
     });
 });
 

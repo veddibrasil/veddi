@@ -11,8 +11,17 @@
     <meta name="robots" content="noindex, nofollow">
     <meta name="referrer" content="no-referrer">
     <title>Senhas · {{ $company->name }}</title>
+    {{-- Fila instalável (PWA próprio, separado do totem): ver PwaController. --}}
+    <link rel="manifest" href="{{ route('kiosk.board.manifest', ['token' => $token], false) }}">
+    <meta name="theme-color" content="#15803d">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Senhas">
+    <link rel="apple-touch-icon" href="/favicon/pwa/fila-180.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon/pwa/fila-192.png">
     <link rel="preconnect" href="https://fonts.bunny.net" crossorigin>
-    <link href="https://fonts.bunny.net/css?family=nunito-sans:600,800,900&display=swap" rel="stylesheet">
+    {{-- Sem bloquear a pintura: com a CDN de fontes fora do ar o aparelho ficaria em branco. --}}
+    <link href="https://fonts.bunny.net/css?family=nunito-sans:600,800,900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <style>
         :root { --primary: {{ $primary }}; --on-primary: {{ $onPrimary }}; --ready: #15803d; --ready-soft: #dcfce7; }
         * { box-sizing: border-box; }
@@ -55,9 +64,13 @@
         #offline { display: none; color: #b45309; font-weight: 800; }
         #offline.on { display: inline; }
 
-        #fs { position: fixed; right: 2vmin; bottom: 7vmin; font: 700 18px/1 inherit; padding: 12px 18px; border-radius: 999px; border: 2px solid #18181b;
-              background: #fff; color: #18181b; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .2s; }
-        body.show-cursor #fs { opacity: 1; pointer-events: auto; }
+        #actions { position: fixed; right: 2vmin; bottom: 8vmin; display: flex; gap: 12px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+        #actions button { font-family: inherit; font-size: 18px; font-weight: 800; padding: 12px 18px; border-radius: 999px; border: 2px solid #18181b;
+                          background: #fff; color: #18181b; cursor: pointer; }
+        #actions button[hidden] { display: none; }
+        /* Botão focado pelo controle da TV/teclado também aparece. */
+        body.show-cursor #actions, #actions:focus-within { opacity: 1; pointer-events: auto; }
+        #gone { color: #b91c1c; font-weight: 800; }
 
         @media (orientation: portrait) {
             main { grid-template-columns: 1fr; grid-template-rows: 1.2fr 1fr; }
@@ -101,9 +114,13 @@
         <footer>
             <span>Acompanhe a sua senha: quando ela aparecer em <strong>Pronto</strong>, é só retirar.</span>
             <span id="offline" role="status">Sem conexão, tentando de novo…</span>
+            <span id="gone" role="alert" hidden>Este painel foi desativado. Abra o novo link do painel.</span>
         </footer>
     </div>
-    <button type="button" id="fs">Tela cheia</button>
+    <div id="actions">
+        <button type="button" id="install" hidden>Instalar o painel</button>
+        <button type="button" id="fs">Tela cheia</button>
+    </div>
 
     <script>
         (function () {
@@ -117,6 +134,10 @@
 
             function render(id, codes, total, fresh) {
                 var box = el(id);
+                // Lista igual à da tela: não recria, senão o pulso da senha recém-pronta era cortado no poll seguinte.
+                var signature = codes.join(',') + '|' + total;
+                if (box.dataset.signature === signature) { return; }
+                box.dataset.signature = signature;
                 box.textContent = '';
                 box.className = 'tickets' + (codes.length > 18 ? ' s-xs' : (codes.length > 12 ? ' s-sm' : (codes.length > 6 ? ' s-md' : '')));
                 codes.forEach(function (code) {
@@ -146,10 +167,25 @@
                 render('ready', ready, data.ready_total || 0, fresh);
             }
 
+            // Link trocado ou desativado no painel (404): limpa as senhas, senão a TV mostraria uma fila velha.
+            function gone(off) {
+                el('gone').hidden = !off;
+                if (off) {
+                    el('offline').classList.remove('on');
+                    seenReady = null;
+                    render('preparing', [], 0, null);
+                    render('ready', [], 0, null);
+                }
+            }
+
             function poll() {
                 fetch(DATA_URL, { cache: 'no-store', headers: { 'Accept': 'application/json' } })
-                    .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.json(); })
-                    .then(function (data) { failures = 0; el('offline').classList.remove('on'); apply(data); })
+                    .then(function (r) {
+                        if (r.status === 404) { failures = 0; gone(true); return null; }
+                        if (!r.ok) { throw new Error(r.status); }
+                        return r.json();
+                    })
+                    .then(function (data) { if (data) { failures = 0; el('offline').classList.remove('on'); gone(false); apply(data); } })
                     .catch(function () { failures++; if (failures >= 2) { el('offline').classList.add('on'); } })
                     .then(function () { setTimeout(poll, POLL_MS); });
             }
@@ -162,8 +198,29 @@
             tick(); setInterval(tick, 15000);
             setTimeout(poll, POLL_MS);
 
-            // A TV fica dias ligada: recarrega de tempos em tempos para pegar versão nova.
-            setTimeout(function () { location.reload(); }, 6 * 60 * 60 * 1000);
+            // A TV fica dias ligada: recarrega de tempos em tempos para pegar versão nova (só com rede).
+            setTimeout(function () { if (navigator.onLine) { location.reload(); } }, 6 * 60 * 60 * 1000);
+
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register(@json(route('kiosk.board.sw', [], false)), { scope: @json(\App\Http\Controllers\Kiosk\PwaController::BOARD_SCOPE) }).catch(function () {});
+            }
+
+            // Instalar como app (Chrome/Edge/TV box). Rodando instalado não há o que instalar nem precisa de "Tela cheia".
+            var installPrompt = null;
+            var installed = ['fullscreen', 'standalone', 'minimal-ui'].some(function (m) { return window.matchMedia('(display-mode: ' + m + ')').matches; }) || navigator.standalone === true;
+            window.addEventListener('beforeinstallprompt', function (e) {
+                e.preventDefault();
+                installPrompt = e;
+                el('install').hidden = false;
+                reveal();
+            });
+            window.addEventListener('appinstalled', function () { installPrompt = null; el('install').hidden = true; });
+            el('install').addEventListener('click', function () {
+                if (!installPrompt) { return; }
+                installPrompt.prompt();
+                installPrompt.userChoice.finally(function () { installPrompt = null; el('install').hidden = true; });
+            });
+            if (installed) { el('fs').hidden = true; }
 
             // Tela não apaga (quando o navegador permite).
             var lock = null;

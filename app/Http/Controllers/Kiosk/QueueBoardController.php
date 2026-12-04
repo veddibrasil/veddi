@@ -15,7 +15,12 @@ class QueueBoardController extends Controller
 {
     public function show(string $token, QueueBoard $board): Response
     {
-        $branch = $board->resolve($token) ?? abort(404);
+        $branch = $board->resolve($token);
+
+        // App instalado com link antigo abre aqui: explicar em vez do 404 padrão.
+        if (! $branch) {
+            return response()->view('kiosk.queue-board-gone', [], 404)->withHeaders($this->privateHeaders());
+        }
 
         return response()->view('kiosk.queue-board', [
             'company' => $branch->company,

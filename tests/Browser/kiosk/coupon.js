@@ -4,6 +4,8 @@ const fs = require('fs');
 
 const TARGET_URL = 'http://127.0.0.1:8123';
 const SC = process.env.SC; // pasta descartável (stub.log, code.txt)
+// Roda PHP no app de teste (mesmo ambiente descartável do servidor).
+const terminal = (value) => require('child_process').execSync(`php artisan tinker --execute="\\App\\Models\\Kiosk::withoutGlobalScopes()->whereKey(1)->update(['payment_terminal_id' => ${value}]);"`, { env: process.env });
 const PAIR_CODE = fs.readFileSync(`${SC}/code.txt`, 'utf8').trim();
 const SHOTS = '/tmp/kiosk-coupon';
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -143,6 +145,8 @@ const lastCharge = () => {
   await restart();
 
   // ── 4. Cupom só Pix ──
+  // Com maquininha o Pix vai para ela; o QR na tela (e o CPF) só aparece sem maquininha.
+  terminal('null');
   await toReview();
   await applyCoupon('SOPIX');
   await waitText('Vale só no Pix');
@@ -164,6 +168,7 @@ const lastCharge = () => {
   await waitText('Toque para começar');
 
   // ── 5. Cartão com cupom, aprovado por webhook ──
+  terminal(1);
   await toReview();
   await applyCoupon('BEMVINDO10');
   await waitText('Cupom BEMVINDO10');

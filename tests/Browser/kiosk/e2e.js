@@ -140,6 +140,8 @@ const lastCharge = () => {
   await btn('Novo pedido').click();
 
   // ── 6. Pix com CPF ──
+  // Com maquininha dedicada o Pix vai para ela; o QR na tela (e o CPF) só aparece sem maquininha.
+  artisan("\\App\\Models\\Kiosk::withoutGlobalScopes()->whereKey(1)->update(['payment_terminal_id'=>null]); echo 'ok';");
   await startOrder('Para levar');
   await addBurger();
   await toPayment();

@@ -14,7 +14,7 @@ Fluxo da tela: atração → consumo (aqui/levar) → cardápio → sugestões �
 |---|---|
 | Canal e regras de canal | `app/Enums/OrderChannel.php` (totem **não** é marketplace) |
 | Aparelho, tokens, pareamento | `app/Models/Kiosk*.php`, `app/Services/Kiosk/KioskPairingService.php`, `app/Http/Middleware/EnsureKioskDevice.php` (persistente no Livewire) |
-| Rotas | `routes/web.php`, prefixo `/totem` (`totem` é slug reservado): `/totem/parear`, `/totem`, `/totem/api/heartbeat` |
+| Rotas | `routes/web.php`, prefixo `/totem` (`totem` é slug reservado): `/totem/parear`, `/totem/app` (`/totem` redireciona), `/totem/api/heartbeat` |
 | Tela do cliente | `app/Livewire/Kiosk/KioskApp.php`, `resources/views/livewire/kiosk/kiosk-app.blade.php`, `resources/css/kiosk.css`, `resources/js/kiosk/kiosk.js` |
 | Tema (cores da empresa, contraste) | `app/Services/Kiosk/KioskTheme.php` |
 | Cardápio e cotação do carrinho | `app/Services/Kiosk/KioskCatalog.php` (cache `kiosk:menu:*`, invalidado por `MenuCache`) |
@@ -25,8 +25,8 @@ Fluxo da tela: atração → consumo (aqui/levar) → cardápio → sugestões �
 | Alerta de totem offline | `php artisan kiosk:report-offline` (a cada 5 min) |
 | Painel do lojista | `/admin/kiosks` (`app/Livewire/Admin/Kiosks/Index.php`), só `company_admin` |
 | Módulo pago | `AddonModulePricing::MODULES['kiosk']`, `config/kiosk.php` |
-| Totem instalável (PWA) | `PwaController` (`/totem/manifest.webmanifest`, `/totem/sw.js`, `/totem/offline`), views `kiosk/sw.blade.php` e `kiosk/offline.blade.php`, tags no `layouts/kiosk` e em `kiosk/pair` |
-| Painel de senhas (TV) | `app/Services/Kiosk/QueueBoard.php`, `QueueBoardController`, view `kiosk/queue-board.blade.php`, rotas `/totem/painel/{token}` e `/totem/painel/{token}/dados`, coluna `branches.queue_display_token` |
+| Dois PWAs separados | `PwaController`. **Totem**: `/totem/manifest.webmanifest`, `/totem/sw.js`, `/totem/offline`, escopo `/totem/`, abre em `/totem/app`, ícone roxo; tags no `layouts/kiosk` e em `kiosk/pair`. **Fila de senhas**: `/painel-senhas/{token}/manifest.webmanifest`, `/painel-senhas/sw.js`, `/painel-senhas/offline`, escopo `/painel-senhas/`, ícone verde. Views `kiosk/sw.blade.php` e `kiosk/offline.blade.php` servem os dois; ícones em `public/favicon/pwa/`. Os escopos não se cruzam, cada service worker só apaga o próprio cache e `start_url` fica sempre dentro do escopo (sem redirect de barra final) |
+| Painel de senhas (TV) | `app/Services/Kiosk/QueueBoard.php`, `QueueBoardController`, view `kiosk/queue-board.blade.php`, rotas `/painel-senhas/{token}` e `/painel-senhas/{token}/dados` (`painel-senhas` é slug reservado; `/totem/painel/{token}` redireciona), link trocado ou desativado limpa a TV, coluna `branches.queue_display_token` |
 
 ## Layout da tela do cliente
 
@@ -97,14 +97,14 @@ Teste do bloqueio: `tests/Browser/kiosk/lock.js` (camada de instalação, app in
 
 ### Instalar o app no aparelho (PWA)
 
-O totem é instalável: o Chrome/Edge/Safari abrem `/totem` em tela cheia, sem a barra do navegador. A tela **Totens** (`/admin/kiosks`) mostra o endereço do totem e do pareamento com botão Copiar e o passo a passo para o lojista. Resumo:
+O totem é instalável: o Chrome/Edge/Safari abrem `/totem/app` em tela cheia, sem a barra do navegador. A tela **Totens** (`/admin/kiosks`) mostra o endereço do totem e do pareamento com botão Copiar e o passo a passo para o lojista. Resumo:
 
 1. Abrir `https://<domínio>/totem` no aparelho (Chrome no Android/Windows, Edge no Windows, Safari no iPad).
 2. Instalar: Android = botão "Instalar o totem" na tela de pareamento ou menu ⋮ › Instalar app; Windows = ícone de instalar na barra de endereço; iPad = Compartilhar › Adicionar à Tela de Início.
 3. Abrir o app instalado e **parear dentro dele** (no iPad o app instalado tem armazenamento separado do Safari, então o cookie do pareamento precisa nascer lá).
 4. Travar o aparelho no app (Android: fixar tela/app de quiosque; Windows: acesso atribuído).
 
-Detalhes: manifest com `display: fullscreen`, `start_url`/`scope` `/totem/`, ícones em `public/favicon/`. O service worker só cobre a **navegação** (se a rede cair mostra `/totem/offline`, que volta sozinho); nenhum dado de Livewire, pagamento ou cliente passa por cache. Para forçar atualização nos aparelhos, troque `CACHE` em `kiosk/sw.blade.php`. Não é um APK: o app Android nativo (K7) continua pendente.
+Detalhes: manifest com `display: fullscreen`, `start_url` `/totem/app`, `scope` `/totem/`, ícones em `public/favicon/pwa/`. O service worker só cobre a **navegação** (se a rede cair mostra `/totem/offline`, que volta sozinho); nenhum dado de Livewire, pagamento ou cliente passa por cache. Para forçar atualização nos aparelhos, troque a versão do cache em `PwaController` (`serviceWorker` ou `boardServiceWorker`). Não é um APK: o app Android nativo (K7) continua pendente.
 
 Maquininha dedicada: some do seletor do PDV, só pode estar em **um** totem e precisa ser da **mesma filial** e estar `active`.
 
@@ -154,7 +154,7 @@ Testes: `tests/Feature/Kiosk/KioskPrintingTest.php`. **Falta testar em hardware 
 
 ## Painel de senhas (TV do salão)
 
-Tela branca, sem login, para a TV: duas colunas, **Preparando** (pedidos do totem pagos e liberados, status `paid`/`preparing`) e **Pronto** (status `ready`, some depois de `kiosk.queue_board.ready_minutes`, 20 min). Mostra só a senha (nunca nome, valor, itens ou telefone). Senha que acaba de ficar pronta pulsa por alguns segundos. Atualiza por polling em `/totem/painel/{token}/dados` a cada 3 s, mantém a tela acesa (Wake Lock), tem botão de tela cheia (aparece ao mexer o mouse/tocar) e recarrega a cada 6 h.
+Tela branca, sem login, para a TV: duas colunas, **Preparando** (pedidos do totem pagos e liberados, status `paid`/`preparing`) e **Pronto** (status `ready`, some depois de `kiosk.queue_board.ready_minutes`, 20 min). Mostra só a senha (nunca nome, valor, itens ou telefone). Senha que acaba de ficar pronta pulsa por alguns segundos. É instalável como app próprio ("Senhas", botão "Instalar o painel"). Atualiza por polling em `/painel-senhas/{token}/dados` a cada 3 s, mantém a tela acesa (Wake Lock), tem botão de tela cheia (aparece ao mexer o mouse/tocar) e recarrega a cada 6 h.
 
 - **Acesso:** link secreto por filial (`branches.queue_display_token`, 40 caracteres). Em `/admin/kiosks` o `company_admin` cria, troca (o link antigo morre na hora) ou desativa. Só filial com totem ganha painel. Módulo desligado, filial inativa ou token inválido = 404.
 - **Privacidade:** o token está na URL, então a resposta sai com `Cache-Control: no-store`, `Referrer-Policy: no-referrer` (o `SecurityHeaders` respeita a política já definida) e `noindex`. A consulta usa `withoutGlobalScopes()` com `company_id` explícito.
