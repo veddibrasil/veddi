@@ -61,6 +61,8 @@ class CartOptionPricing
 
             $groupNormalized = $groupData;
             $groupNormalized['id'] = $groupId;
+            // Cozinha, cupom e acompanhamento leem os nomes daqui; o totem só manda ids e quantidades.
+            $groupNormalized['group_name'] ??= $group->name;
 
             $selections = $groupData['selections'] ?? [];
             if (! is_array($selections)) {
@@ -97,6 +99,7 @@ class CartOptionPricing
 
                 $selNorm = $sel;
                 $selNorm['id'] = $optionId;
+                $selNorm['name'] ??= $opt->name;
                 $selNorm['qty'] = $qty;
                 $selNorm['additional_price'] = $additional;
                 $normSelections[$optionId] = $selNorm;

@@ -61,6 +61,9 @@
         <a href="{{ route('admin.orders.show', $order) }}" wire:navigate class="min-w-0 flex-1 space-y-1.5" aria-label="Abrir pedido {{ $order->displayNumber() }}">
             <div class="flex flex-wrap items-center gap-1.5">
                 <span class="text-xs font-bold px-2 py-0.5 rounded-md {{ $kindChip }}">{{ $kindLabel }}</span>
+                @if ($ticket = $order->totemTicket())
+                    <span class="text-xs font-bold px-2 py-0.5 rounded-md bg-neutral-900 text-white dark:bg-white dark:text-neutral-900">SENHA {{ $ticket }}</span>
+                @endif
                 @if ($marketplace)
                     <span class="text-xs font-medium px-2 py-0.5 rounded-md bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300">{{ $marketplace->channelLabel() }} · {{ $marketplace->orderTypeLabel() }}</span>
                 @endif

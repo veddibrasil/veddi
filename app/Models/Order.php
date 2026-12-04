@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\OrderChannel;
 use App\Models\Concerns\BelongsToCompany;
+use App\Services\Kiosk\PickupCodeGenerator;
 use App\Support\Food99\Food99OrderDetails;
 use App\Support\Ifood\IfoodOrderDetails;
 use App\Support\Keeta\KeetaOrderDetails;
@@ -535,6 +536,14 @@ class Order extends Model
     public function marketplaceDetails(): ?MarketplaceOrderDetails
     {
         return $this->ifoodDetails() ?? $this->food99Details() ?? $this->keetaDetails();
+    }
+
+    /** Senha de retirada do totem ("001"): é o que o cliente ouve chamar e vê na TV. Nulo nos outros canais. */
+    public function totemTicket(): ?string
+    {
+        return $this->channel === OrderChannel::Totem->value && $this->pickup_code
+            ? PickupCodeGenerator::format((int) $this->pickup_code)
+            : null;
     }
 
     /** Número pra exibir: "iFood #1234"/"99Food #12" no marketplace, order_number nos demais. */

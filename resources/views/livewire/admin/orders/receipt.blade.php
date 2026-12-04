@@ -61,6 +61,12 @@
             <td>Pedido</td>
             <td class="right order-number">{{ $marketplace ? $marketplace->channelLabel().' #'.$marketplace->displayId() : $order->order_number }}</td>
         </tr>
+        @if ($order->totemTicket())
+            <tr>
+                <td>Senha</td>
+                <td class="right order-number">{{ $order->totemTicket() }}</td>
+            </tr>
+        @endif
         @if ($marketplace)
             <tr>
                 <td class="sm muted">Sistema</td>

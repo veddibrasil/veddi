@@ -87,6 +87,12 @@ class EscPosPrinterService implements PrinterServiceInterface
 
         $printer->text($marketplace ? "Pedido: {$marketplace->channelLabel()} #{$marketplace->displayId()} ({$order->order_number})\n" : "Pedido: {$order->order_number}\n");
 
+        if ($ticket = $order->totemTicket()) {
+            $printer->setEmphasis(true);
+            $printer->text("Senha: {$ticket}\n");
+            $printer->setEmphasis(false);
+        }
+
         if ($order->table_label) {
             $printer->text("Mesa/Comanda: {$order->table_label}\n");
         }
