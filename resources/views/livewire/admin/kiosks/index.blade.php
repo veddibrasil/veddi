@@ -197,13 +197,13 @@
                 <fieldset class="space-y-2">
                     <legend class="text-sm font-medium text-neutral-800 dark:text-neutral-200">Formas de pagamento</legend>
                     <flux:checkbox wire:model.live="methods" value="counter" label="Pagar no caixa (o cliente recebe a senha e paga no balcão)" />
-                    <flux:checkbox wire:model.live="methods" value="pix" label="Pix (na maquininha; sem ela, QR na tela com CPF)" />
+                    <flux:checkbox wire:model.live="methods" value="pix" label="Pix (na maquininha; QR na tela com CPF só em totem sem maquininha)" />
                     <flux:checkbox wire:model.live="methods" value="card" label="Cartão na maquininha dedicada (exige o módulo PDV)" />
                     @error('methods') <p class="text-sm text-red-600" role="alert">{{ $message }}</p> @enderror
                 </fieldset>
 
                 @if (array_intersect(['card', 'pix'], $methods) || $printerMode === 'smartpos')
-                    <flux:select wire:model="terminalId" wire:key="kiosk-terminal-{{ $branchId }}" label="Maquininha dedicada a este totem">
+                    <flux:select wire:model.live="terminalId" wire:key="kiosk-terminal-{{ $branchId }}" label="Maquininha dedicada a este totem">
                         {{-- Opção vazia habilitada: com `placeholder` (desabilitado) o navegador mostrava a 1ª maquininha sem escolhê-la. --}}
                         <flux:select.option value="">Escolha a maquininha</flux:select.option>
                         @foreach ($this->terminals as $terminal)
@@ -306,7 +306,7 @@
                     <flux:checkbox wire:model="lowMode" label="Modo baixo (tela vertical alta): conteúdo na metade de baixo, ao alcance de quem está sentado" />
                 </fieldset>
 
-                <flux:input wire:model="pin" type="password" inputmode="numeric" maxlength="{{ config('kiosk.pin.length') }}" label="PIN do menu administrativo{{ $lockScreen ? ' (obrigatório com o bloqueio ligado)' : ' (opcional)' }}" description="{{ config('kiosk.pin.length') }} números. Deixe em branco para manter o atual." autocomplete="new-password" />
+                <flux:input wire:model="pin" type="password" inputmode="numeric" maxlength="{{ config('kiosk.pin.length') }}" label="PIN do menu administrativo{{ $lockScreen ? ' (obrigatório com o bloqueio ligado)' : ($terminalId && array_intersect($methods, ['card', 'pix']) ? ' (obrigatório com a maquininha)' : ' (opcional)') }}" description="{{ config('kiosk.pin.length') }} números. Deixe em branco para manter o atual." autocomplete="new-password" />
 
                 <div class="rounded-lg bg-neutral-50 p-3 text-sm dark:bg-zinc-900">
                     <p class="font-medium">Cores da sua empresa no totem (contraste)</p>

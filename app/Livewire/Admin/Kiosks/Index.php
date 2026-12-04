@@ -314,6 +314,13 @@ class Index extends Component
             return;
         }
 
+        // Cancelamento feito na maquininha pode não avisar o sistema: o PIN é como o atendente libera o aparelho.
+        if ($data['terminalId'] && array_intersect($data['methods'], [Kiosk::METHOD_CARD, Kiosk::METHOD_PIX]) && ! $hasPin) {
+            $this->addError('pin', 'Defina o PIN: com a maquininha, é com ele que o atendente libera o totem depois de um cancelamento.');
+
+            return;
+        }
+
         if (in_array(Kiosk::METHOD_CARD, $data['methods'], true) && ! $this->company->pdv_module_enabled) {
             $this->addError('methods', 'Cartão no totem usa a maquininha do módulo PDV: ative o PDV ou desmarque o cartão.');
 

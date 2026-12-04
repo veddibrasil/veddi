@@ -124,6 +124,19 @@ test('painel: cartão exige maquininha dedicada e módulo PDV', function () {
     expect($component->instance()->terminals->pluck('id')->all())->not->toContain($ctx['terminal']->id);
 });
 
+test('painel: maquininha com cartão ou Pix exige PIN, mesmo com o bloqueio desligado', function () {
+    $ctx = kioskWithCard('pn');
+    $ctx['kiosk']->forceFill(['admin_pin_hash' => null])->save();
+    $admin = kioskAdmin($ctx);
+    app()->instance('current.company', $ctx['company']);
+
+    Livewire::actingAs($admin)->test(Index::class)->call('edit', $ctx['kiosk']->id)
+        ->set('lockScreen', false)->set('pin', '')->call('save')->assertHasErrors('pin');
+
+    Livewire::actingAs($admin)->test(Index::class)->call('edit', $ctx['kiosk']->id)
+        ->set('lockScreen', false)->set('pin', '654321')->call('save')->assertHasNoErrors();
+});
+
 test('painel: código de pareamento aparece uma vez e funciona; revogar derruba o aparelho', function () {
     $ctx = kioskFixture('p');
     $admin = kioskAdmin($ctx);

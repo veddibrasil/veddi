@@ -62,7 +62,8 @@ class CardChargeReconciler
                 'terminal_resolved_at' => now(),
             ]);
 
-            $stillPending = Payment::query()
+            // Totem não divide pagamento: coberto o total, outra cobrança pendente não segura o pedido.
+            $stillPending = $locked->origin !== 'totem' && Payment::query()
                 ->where('order_id', $order->id)
                 ->where('id', '!=', $locked->id)
                 ->where('status', 'pending')

@@ -281,8 +281,9 @@ Regras que nao podem quebrar:
 - preco e total so no servidor; o aparelho nunca escolhe maquininha, filial nem canal (estado da tela e `#[Locked]`, o carrinho vai ao `OrderService` sem preco);
 - `OrderChannel::isMarketplace()` nunca inclui o totem; chat, marketplaces e relatorios tem filtro proprio "Totem";
 - pedido do totem so vai a cozinha/impressao/NFC-e depois de pago e uma vez so (`KioskPaidHandler`, `orders.kiosk_released_at`); cartao, Pix (webhook e polling) e recebimento no caixa chamam o mesmo ponto;
-- desistencia no cartao nunca vira "nao pagou" sozinha (`cancel_requested`/`needs_review`); cobranca de cartao aberta nunca e cancelada por job; uma cobranca aberta por totem; sem parcelamento;
-- Pix vai para a maquininha do totem quando ha uma conectada (`KioskOrderService::pixOnTerminal`, sem CPF); sem ela, ou ocupada/recusando o envio, sai o QR na tela, que exige CPF; QR vencido cancela o pedido (estoque volta) e abre outro com a mesma senha; pagamento tardio cai no estorno automatico de pedido encerrado;
+- quem cancela e a maquininha: a espera nao tem botao de cancelar (a remocao pelo sistema cala o aviso da maquina); troca de forma fica no mesmo pedido;
+- desistencia no cartao nunca vira "nao pagou" sozinha (`cancel_requested`/`needs_review`); cobranca de cartao aberta nunca e cancelada por job; uma cobranca aberta por totem, menos a cancelada pelo cliente com remocao aceita (o totem libera sozinho, a cobranca fica na conciliacao e aprovacao tardia avisa o admin); sem parcelamento;
+- Pix vai para a maquininha do totem quando ha uma conectada (`KioskOrderService::pixOnTerminal`, sem CPF); o QR na tela (exige CPF) so existe em totem sem maquininha conectada, nunca como saida de maquina ocupada ou que recusou o envio; QR vencido cancela o pedido (estoque volta) e abre outro com a mesma senha; pagamento tardio cai no estorno automatico de pedido encerrado;
 - maquininha dedicada a um unico totem (unique) e fora do PDV; produto novo nasce `available_in_totem=false`;
 - token do aparelho (so o sha256 no banco), PIN, codigo de pareamento, CPF e telefone nunca vao para log; consultas fora de request usam `withoutGlobalScopes()` com `company_id` explicito.
 

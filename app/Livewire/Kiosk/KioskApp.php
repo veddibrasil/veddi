@@ -118,13 +118,13 @@ class KioskApp extends Component
 
     public ?string $notice = null;
 
+    /** O cliente cancelou a cobrança (remoção aceita) e está escolhendo outra forma. */
+    #[Locked]
+    public bool $cancelledByCustomer = false;
+
     /** Desistência no cartão cuja remoção da fila não foi aceita pela maquininha. */
     #[Locked]
     public bool $removalFailed = false;
-
-    /** A maquininha recusou o envio: o próximo Pix deste cliente sai com QR na tela. */
-    #[Locked]
-    public bool $screenPix = false;
 
     /** Vias já pedidas de cada documento (limite em kiosk.print.max_copies). */
     #[Locked]
@@ -141,7 +141,7 @@ class KioskApp extends Component
     {
         $state = $store->load($this->kiosk());
 
-        foreach (['step', 'cart', 'consumption', 'orderId', 'pickupCode', 'suggestionsShown', 'pix', 'identity', 'paidVia', 'categoryId', 'coupon', 'removalFailed', 'screenPix'] as $key) {
+        foreach (['step', 'cart', 'consumption', 'orderId', 'pickupCode', 'suggestionsShown', 'pix', 'identity', 'paidVia', 'categoryId', 'coupon', 'removalFailed', 'cancelledByCustomer'] as $key) {
             if (array_key_exists($key, $state)) {
                 $this->{$key} = $state[$key];
             }
@@ -797,7 +797,7 @@ class KioskApp extends Component
             }
         }
 
-        $pixOnTerminal = $method === 'pix' && ! $this->screenPix && $service->pixOnTerminal($this->kiosk());
+        $pixOnTerminal = $method === 'pix' && $service->pixOnTerminal($this->kiosk());
 
         if ($method === 'pix' && ! $pixOnTerminal && ($this->identity['cpf'] ?? '') === '') {
             // Pix online exige CPF (mesma regra do chat): volta para a identificação.
@@ -819,7 +819,6 @@ class KioskApp extends Component
                 $this->consumption,
                 $this->netTotal(),
                 couponId: $this->coupon['id'] ?? null,
-                screenPix: $this->screenPix,
             );
         } catch (CouponException $e) {
             $this->dropCoupon($e->getMessage());
@@ -887,8 +886,14 @@ class KioskApp extends Component
                 $this->error = 'Pagamento cancelado.';
                 $this->step = 'failed';
             }
+        } elseif ($this->step === 'failed' && $this->cancelledByCustomer && $status['state'] === KioskOrderStatus::CANCELLED) {
+            // O gerente encerrou a cobrança na conciliação: não há mais pedido para trocar de forma.
+            $this->resetSession();
+
+            return;
         } elseif ($status['state'] === KioskOrderStatus::DECLINED && in_array($this->step, ['card_wait', 'no_reply'], true)) {
             $this->error = $status['message'];
+            $this->cancelledByCustomer = $status['cancelled'] ?? false;
             $this->step = 'failed';
         } elseif ($status['state'] === KioskOrderStatus::REVIEW && $this->step === 'card_wait') {
             $this->step = 'no_reply';
@@ -906,7 +911,8 @@ class KioskApp extends Component
 
         try {
             $service->retryCard($this->requireOrder(), $cardType);
-            $this->paidVia = 'card';
+            $this->paidVia = $cardType === 'pix' ? 'pix' : 'card';
+            $this->cancelledByCustomer = false;
             $this->error = null;
             $this->step = 'card_wait';
         } catch (KioskOrderException $e) {
@@ -919,6 +925,19 @@ class KioskApp extends Component
     public function switchToCounter(KioskOrderService $service): void
     {
         abort_unless($this->step === 'failed', 403);
+
+        // Cobrança cancelada ainda sem retorno fica no pedido antigo (conciliação); no caixa vai um pedido limpo.
+        if (($order = $this->order()) && $service->hasOpenChargeFor($order)) {
+            // O pedido da sessão só muda se o novo for criado (estoque ou cupom podem faltar).
+            $this->pay('counter');
+
+            if ($this->step === 'counter_done') {
+                $this->cancelledByCustomer = false;
+                $this->persist();
+            }
+
+            return;
+        }
 
         try {
             $service->switchToCounter($this->requireOrder());
@@ -940,9 +959,14 @@ class KioskApp extends Component
         // Antes de cancelar o pedido atual: cupom preso a outra forma não troca para Pix.
         abort_unless($this->coupon === null || in_array(Kiosk::METHOD_PIX, $this->payMethods(), true), 403);
 
-        // Envio recusado = máquina fora: insistir nela não adianta, o Pix sai na tela.
-        $this->screenPix = $this->screenPix
-            || $this->order()?->payments()->latest('id')->value('terminal_status') === 'send_failed';
+        $order = $this->order();
+
+        // Com maquininha, a troca fica no mesmo pedido (mesma senha, sem segurar estoque e cupom duas vezes).
+        if ($this->step === 'failed' && $order && $service->pixOnTerminal($this->kiosk())) {
+            $this->retryCard('pix', $service);
+
+            return;
+        }
 
         $this->releaseOrderForNewPayment($orders, $service);
         $this->step = 'payment';
@@ -994,7 +1018,6 @@ class KioskApp extends Component
                 $this->consumption, $this->netTotal(),
                 ['code' => (int) $old?->pickup_code, 'date' => $old?->pickup_date?->toDateString()],
                 $this->coupon['id'] ?? null,
-                screenPix: true,
             );
         } catch (CouponException $e) {
             $this->dropCoupon($e->getMessage());
@@ -1017,9 +1040,16 @@ class KioskApp extends Component
         }
 
         $this->orderId = $result['order']->id;
-        $this->pix = ['copy_paste' => $result['pix']['copy_paste'] ?? null, 'expires_in' => (int) $this->kiosk()->pix_wait_seconds];
         $this->notice = null;
-        $this->step = 'pix_wait';
+
+        // Maquininha vinculada depois do primeiro QR: a nova cobrança já vai para ela.
+        if ($result['on_terminal']) {
+            $this->pix = [];
+            $this->step = 'card_wait';
+        } else {
+            $this->pix = ['copy_paste' => $result['pix']['copy_paste'] ?? null, 'expires_in' => (int) $this->kiosk()->pix_wait_seconds];
+            $this->step = 'pix_wait';
+        }
         $this->persist();
     }
 
@@ -1050,7 +1080,10 @@ class KioskApp extends Component
         // No cartão a cobrança pode continuar na tela da máquina: o totem pede para cancelar nela e espera.
         if ($order && $this->step === 'card_wait') {
             $this->removalFailed = ! $service->requestCardCancel($order);
-            $this->step = 'card_cancel';
+            // Remoção aceita: o cliente já pode escolher outra forma. Recusada: fica preso até haver resultado.
+            $this->cancelledByCustomer = ! $this->removalFailed;
+            $this->error = null;
+            $this->step = $this->removalFailed ? 'card_cancel' : 'failed';
             $this->persist();
 
             return;
@@ -1063,14 +1096,18 @@ class KioskApp extends Component
         $this->resetSession();
     }
 
-    /** Sem resposta da maquininha no prazo da tela: conciliação e "procure um atendente". */
+    /**
+     * Sem resposta no prazo da tela (cliente foi embora ou a máquina travou): pede a remoção para o totem não ficar
+     * preso. Aceita, a cobrança deixa de bloquear; recusada, vai para a conciliação e segue bloqueando. A tela ainda
+     * confere por um minuto, porque a aprovação pode chegar atrasada.
+     */
     public function cardNoReply(KioskOrderService $service): void
     {
         abort_unless($this->step === 'card_wait', 403);
 
         $order = $this->order();
 
-        if ($order) {
+        if ($order && ! $service->requestCardCancel($order)) {
             $service->markCardNoResponse($order);
         }
 
@@ -1090,7 +1127,7 @@ class KioskApp extends Component
 
     public function resetSession(): void
     {
-        $this->reset(['cart', 'consumption', 'orderId', 'pickupCode', 'lastKey', 'suggestionsShown', 'pix', 'paidVia', 'categoryId', 'sheetProductId', 'selections', 'name', 'cpf', 'error', 'notice', 'added', 'needCpf', 'lastQty', 'suggestionBaseQty', 'coupon', 'couponNotice', 'couponError', 'phone', 'removalFailed', 'screenPix', 'printed', 'printNotice', 'ticketFailed']);
+        $this->reset(['cart', 'consumption', 'orderId', 'pickupCode', 'lastKey', 'suggestionsShown', 'pix', 'paidVia', 'categoryId', 'sheetProductId', 'selections', 'name', 'cpf', 'error', 'notice', 'added', 'needCpf', 'lastQty', 'suggestionBaseQty', 'coupon', 'couponNotice', 'couponError', 'phone', 'removalFailed', 'cancelledByCustomer', 'printed', 'printNotice', 'ticketFailed']);
         $this->identity = ['name' => '', 'cpf' => '', 'phone' => ''];
         $this->sheetQty = 1;
         $this->step = 'attract';
@@ -1439,7 +1476,7 @@ class KioskApp extends Component
             'categoryId' => $this->categoryId,
             'coupon' => $this->coupon,
             'removalFailed' => $this->removalFailed,
-            'screenPix' => $this->screenPix,
+            'cancelledByCustomer' => $this->cancelledByCustomer,
         ]);
     }
 }

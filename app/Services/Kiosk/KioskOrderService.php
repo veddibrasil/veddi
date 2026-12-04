@@ -44,7 +44,6 @@ class KioskOrderService
      * @param  array<int|string, array<string, mixed>>  $cart
      * @param  array{name?: ?string, cpf?: ?string, phone?: ?string}  $buyer
      * @param  array{code: int, date: string}|null  $reusePickup  Novo QR Pix: mantém a senha do pedido cancelado.
-     * @param  bool  $screenPix  Força o QR na tela (a maquininha acabou de recusar o envio).
      * @return array{order: Order, payment: ?Payment, pix: ?array<string, mixed>, on_terminal: bool}
      *
      * @throws KioskOrderException
@@ -60,7 +59,6 @@ class KioskOrderService
         ?float $expectedTotal = null,
         ?array $reusePickup = null,
         ?int $couponId = null,
-        bool $screenPix = false,
     ): array {
         $branch = $this->assertCanSell($kiosk, $method, $cart);
         $cpf = $this->normalizeCpf($buyer['cpf'] ?? null);
@@ -69,11 +67,11 @@ class KioskOrderService
             throw new KioskOrderException('Escolha crédito ou débito.');
         }
 
-        $result = DB::transaction(function () use ($kiosk, $branch, $cart, $method, $cardType, $buyer, $cpf, $consumption, $expectedTotal, $reusePickup, $couponId, $screenPix) {
+        $result = DB::transaction(function () use ($kiosk, $branch, $cart, $method, $cardType, $buyer, $cpf, $consumption, $expectedTotal, $reusePickup, $couponId) {
             // Uma venda por vez por totem: o lock serializa carrinho, senha e cobrança.
             $locked = Kiosk::withoutGlobalScopes()->whereKey($kiosk->id)->lockForUpdate()->firstOrFail();
 
-            $pixOnTerminal = $method === Kiosk::METHOD_PIX && ! $screenPix && $this->pixOnTerminal($locked, $branch);
+            $pixOnTerminal = $method === Kiosk::METHOD_PIX && $this->pixOnTerminal($locked);
             $onTerminal = $method === Kiosk::METHOD_CARD || $pixOnTerminal;
 
             if ($onTerminal && $this->hasOpenCharge($locked)) {
@@ -178,16 +176,21 @@ class KioskOrderService
         return ['order' => $result['order'], 'payment' => $result['payment'], 'pix' => $pix, 'on_terminal' => $result['on_terminal']];
     }
 
-    /** Nova tentativa de cartão no mesmo pedido (recusa ou falha de envio). */
+    /**
+     * Nova cobrança na maquininha no mesmo pedido (recusa, falha de envio ou troca depois de cancelar), em crédito,
+     * débito ou Pix. Ficar no mesmo pedido faz uma cobrança antiga ainda na tela da máquina pagar o próprio cliente.
+     */
     public function retryCard(Order $order, string $cardType): Payment
     {
         $kiosk = $this->kioskOf($order);
 
-        if (! in_array($cardType, [CardPaymentDetails::TYPE_CREDIT, CardPaymentDetails::TYPE_DEBIT], true)) {
-            throw new KioskOrderException('Escolha crédito ou débito.');
+        if (! in_array($cardType, [CardPaymentDetails::TYPE_CREDIT, CardPaymentDetails::TYPE_DEBIT, CardPaymentDetails::TYPE_PIX], true)) {
+            throw new KioskOrderException('Escolha crédito, débito ou Pix.');
         }
 
-        [$payment, $terminal, $details] = DB::transaction(function () use ($order, $kiosk, $cardType) {
+        $method = $cardType === CardPaymentDetails::TYPE_PIX ? Kiosk::METHOD_PIX : Kiosk::METHOD_CARD;
+
+        [$payment, $terminal, $details] = DB::transaction(function () use ($order, $kiosk, $cardType, $method) {
             $locked = Kiosk::withoutGlobalScopes()->whereKey($kiosk->id)->lockForUpdate()->firstOrFail();
             $fresh = Order::withoutGlobalScopes()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
@@ -195,26 +198,34 @@ class KioskOrderService
                 throw new KioskOrderException('Este pedido não está aguardando pagamento.');
             }
 
-            $attempts = Payment::where('order_id', $fresh->id)->where('payment_gateway', 'connecttef')->count();
-            if ($attempts >= (int) config('kiosk.card.max_attempts', 3)) {
-                throw new KioskOrderException('Limite de tentativas no cartão. Pague com Pix ou no caixa.');
+            // Cancelamento feito pelo cliente e máquina ocupada não gastam o limite de recusas.
+            $charges = Payment::where('order_id', $fresh->id)->where('payment_gateway', 'connecttef')->get();
+            $refused = $charges->reject(fn (Payment $payment) => $payment->terminal_message === Payment::TERMINAL_REMOVAL_REQUESTED
+                || $payment->cancelledOnTerminal() || $payment->terminalWasBusy())->count();
+
+            if ($refused >= (int) config('kiosk.card.max_attempts', 3) || $charges->count() >= (int) config('kiosk.card.max_charges', 10)) {
+                throw new KioskOrderException('Limite de tentativas na maquininha. Pague no caixa ou chame um atendente.');
             }
 
-            $this->assertMethodAvailable($locked, Kiosk::METHOD_CARD);
+            $this->assertMethodAvailable($locked, $method);
+
+            if ($method === Kiosk::METHOD_PIX && ! $this->pixOnTerminal($locked)) {
+                throw new KioskOrderException('A maquininha deste totem não está disponível.');
+            }
 
             if ($this->hasOpenCharge($locked)) {
                 throw new KioskOrderException('Já existe uma cobrança aberta neste totem. Procure um atendente.');
             }
 
-            // Veio de um Pix na maquininha que não passou: o pedido deixa de ser Pix.
-            if (strtolower((string) $fresh->payment_method) !== 'card') {
+            // O pedido passa a ser da forma escolhida agora.
+            if (strtolower((string) $fresh->payment_method) !== $method) {
                 $coupon = $fresh->coupon_id ? Coupon::withoutGlobalScopes()->find($fresh->coupon_id) : null;
 
-                if ($coupon && ! $coupon->allowsPaymentMethod(KioskCoupon::PAYMENT_CODES[Kiosk::METHOD_CARD])) {
+                if ($coupon && ! $coupon->allowsPaymentMethod(KioskCoupon::PAYMENT_CODES[$method])) {
                     throw new KioskOrderException('O cupom deste pedido vale só no '.$coupon->paymentMethodLabel().'.');
                 }
 
-                $fresh->update(['payment_method' => 'card']);
+                $fresh->update(['payment_method' => $method]);
             }
 
             return $this->openCardCharge($locked, $fresh, $cardType);
@@ -224,8 +235,12 @@ class KioskOrderService
         return $this->sendCardCharge($payment, $terminal, $details);
     }
 
-    /** Cliente desistiu do cartão: pede a remoção da fila. Quem decide "não pagou" é a conciliação. */
-    /** @return bool false quando a remoção não foi aceita (a máquina segue com a cobrança na tela) */
+    /**
+     * Pede a remoção da fila das cobranças pendentes do pedido (cliente desistiu, ou o pedido já foi pago por outra).
+     * Quem decide "não pagou" é a conciliação.
+     *
+     * @return bool false quando a remoção não foi aceita (a máquina segue com a cobrança na tela)
+     */
     public function requestCardCancel(Order $order): bool
     {
         $this->kioskOf($order);
@@ -233,6 +248,8 @@ class KioskOrderService
         return Payment::where('order_id', $order->id)
             ->where('payment_gateway', 'connecttef')
             ->where('status', 'pending')
+            // A que já teve a remoção aceita não é pedida de novo (a recusa dessa segunda vez travaria o totem).
+            ->notRemovalRequested()
             ->get()
             ->map(fn (Payment $payment) => $this->card->requestCancel($payment))
             ->doesntContain(fn (Payment $payment) => $payment->terminal_message === Payment::TERMINAL_REMOVAL_FAILED);
@@ -351,27 +368,26 @@ class KioskOrderService
     }
 
     /**
-     * O Pix vai para a maquininha quando há uma conectada. Com cobrança ainda aberta nela, cai no QR da
-     * tela (se a filial conseguir gerar) em vez de mandar uma segunda cobrança para a mesma máquina.
+     * Com maquininha conectada o Pix é sempre cobrado nela, nunca na tela: com cobrança aberta ou envio recusado
+     * o cliente escolhe outra saída. O QR na tela é só para o totem sem maquininha.
      */
-    public function pixOnTerminal(Kiosk $kiosk, ?Branch $branch = null): bool
+    public function pixOnTerminal(Kiosk $kiosk): bool
     {
-        if (! $this->config->cardReady($kiosk)) {
-            return false;
-        }
-
-        $branch ??= Branch::withoutGlobalScopes()->where('company_id', $kiosk->company_id)->find($kiosk->branch_id);
-
-        return ! $this->hasOpenCharge($kiosk) || ! $branch || ! $this->config->screenPixReady($branch);
+        return $this->config->cardReady($kiosk);
     }
 
-    /** Cobrança na maquininha (cartão ou Pix) aberta em qualquer pedido do totem (a máquina é dedicada). */
+    /**
+     * Cobrança na maquininha (cartão ou Pix) aberta em qualquer pedido do totem (a máquina é dedicada). A que teve a
+     * remoção aceita não bloqueia novas vendas: há maquininhas que nunca avisam o cancelamento. Ela segue pendente,
+     * com o pedido, até a conciliação.
+     */
     public function hasOpenCharge(Kiosk $kiosk): bool
     {
         return Payment::query()
             ->where('payment_gateway', 'connecttef')
             ->where('status', 'pending')
             ->whereIn('terminal_status', self::OPEN_CHARGE_STATES)
+            ->notRemovalRequested()
             ->whereIn('order_id', Order::withoutGlobalScopes()->where('kiosk_id', $kiosk->id)->where('status', 'awaiting_payment')->select('id'))
             ->exists();
     }
@@ -407,7 +423,7 @@ class KioskOrderService
         try {
             return [$this->card->open($order, $terminal, $details, (float) $order->total, 'totem'), $terminal, $details];
         } catch (PdvPaymentException $e) {
-            throw new KioskOrderException('A maquininha está indisponível. Pague com Pix ou no caixa.', previous: $e);
+            throw new KioskOrderException('A maquininha está indisponível. Tente de novo ou pague no caixa.', previous: $e);
         }
     }
 

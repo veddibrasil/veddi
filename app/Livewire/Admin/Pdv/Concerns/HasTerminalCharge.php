@@ -319,7 +319,7 @@ trait HasTerminalCharge
         $this->terminalOrderId = $order->id;
         $this->paymentMethod = 'cash';
 
-        $pending = $order->payments()->where('payment_gateway', 'connecttef')->where('status', 'pending')->latest('id')->first();
+        $pending = $order->payments()->where('payment_gateway', 'connecttef')->where('status', 'pending')->reorder('id', 'desc')->first();
         $this->terminalPaymentId = $pending?->id;
         $this->step = $pending ? 'awaiting_terminal' : 'payment';
         $this->syncApprovedSplitParts();

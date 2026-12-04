@@ -23,7 +23,7 @@ class KioskOrderStatus
 
     public const COUNTER = 'counter';
 
-    /** @return array{state: string, message: ?string, pickup_code: ?string} */
+    /** @return array{state: string, message: ?string, pickup_code: ?string, cancelled?: bool} */
     public function for(Order $order): array
     {
         $base = ['message' => null, 'pickup_code' => $order->pickup_code ? PickupCodeGenerator::format((int) $order->pickup_code) : null];
@@ -45,17 +45,25 @@ class KioskOrderStatus
         }
 
         /** @var Payment|null $payment */
-        $payment = $order->payments()->latest('id')->first();
+        $payment = $order->payments()->reorder('id', 'desc')->first(); // a relação já vem ordenada: latest() devolveria a primeira
 
         if (! $payment) {
             return ['state' => self::WAITING] + $base;
         }
 
         if ($payment->payment_gateway === 'connecttef') {
+            if ($payment->cancelledOnTerminal()) {
+                return ['state' => self::DECLINED, 'message' => 'Escolha como quer pagar.', 'cancelled' => true] + $base;
+            }
+
+            if ($payment->terminalWasBusy()) {
+                return ['state' => self::DECLINED, 'message' => 'A maquininha ainda está em outra operação. Aperte cancelar nela e tente de novo.'] + $base;
+            }
+
             return match ($payment->terminal_status) {
                 'needs_review', Payment::TERMINAL_AMOUNT_MISMATCH => ['state' => self::REVIEW] + $base,
                 // Texto do terminal é para o operador (cita Configurações/ConnectTEF): ao cliente vai mensagem própria.
-                'send_failed' => ['state' => self::DECLINED, 'message' => 'A maquininha está indisponível. Pague com Pix ou no caixa.'] + $base,
+                'send_failed' => ['state' => self::DECLINED, 'message' => 'A maquininha está indisponível. Tente de novo ou pague no caixa.'] + $base,
                 'declined', 'cancelled' => ['state' => self::DECLINED, 'message' => $payment->terminal_message ?: 'Pagamento não aprovado.'] + $base,
                 default => $payment->status === 'failed'
                     ? ['state' => self::DECLINED, 'message' => 'Pagamento não aprovado.'] + $base

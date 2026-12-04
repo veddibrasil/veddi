@@ -484,7 +484,7 @@
 
         {{-- T8 Espera do cartão --}}
         @case('card_wait')
-            <div class="k-screen" wire:key="screen-card-wait" wire:poll.2s="poll" x-data="kioskCountdown({{ (int) $kiosk->payment_wait_seconds }}, () => $wire.cardNoReply())">
+            <div class="k-screen k-cardwait" wire:key="screen-card-wait" wire:poll.2s="poll" x-data="kioskCountdown({{ (int) $kiosk->payment_wait_seconds }}, () => $wire.cardNoReply())">
                 @include('livewire.kiosk.partials.topbar')
                 <div class="k-center">
                     <h1 class="k-title">{{ $paidVia === 'pix' ? 'Pague o Pix na maquininha' : 'Siga na maquininha' }}</h1>
@@ -501,33 +501,43 @@
                             <div><span class="n">3</span>Aguarde a confirmação</div>
                         </div>
                     </div>
-                    <div class="k-row" style="gap:40px" x-data="{ sure: false }">
+                    <div class="k-row" style="gap:40px">
                         @include('livewire.kiosk.partials.ring')
                         <div class="k-tot">Valor {{ $money($this->total) }}</div>
-                        <button type="button" class="k-btn" x-show="!sure" @click="sure = true">Cancelar pagamento</button>
+                    </div>
+                    {{-- Quem cancela é a máquina: só assim ela avisa o sistema e fica livre para a próxima cobrança. --}}
+                    <p class="k-note" role="status">Para cancelar ou trocar a forma, aperte <strong>cancelar na maquininha</strong></p>
+                    {{-- Só depois de um tempo: a remoção pelo sistema pode calar o aviso da máquina. --}}
+                    <div class="k-row" x-data="{ sure: false }" x-show="total - left >= 20" x-cloak>
+                        <button type="button" class="k-btn ghost sm" x-show="!sure" @click="sure = true">A maquininha não respondeu</button>
                         <span class="k-row" x-show="sure" x-cloak>
-                            <button type="button" class="k-btn" wire:click="cancelPayment">Sim, cancelar</button>
-                            <button type="button" class="k-btn pri" @click="sure = false">Continuar pagando</button>
+                            <button type="button" class="k-btn sm" wire:click="cancelPayment">Cancelar por aqui</button>
+                            <button type="button" class="k-btn pri sm" @click="sure = false">Continuar esperando</button>
                         </span>
                     </div>
                 </div>
             </div>
             @break
 
-        {{-- T8b Desistência no cartão: a máquina pode não obedecer à remoção; só sai com resultado. --}}
+        {{-- T8b A maquininha recusou a remoção: só sai com resultado. Remoção aceita vai direto à troca de forma. --}}
         @case('card_cancel')
             <div class="k-screen k-warnscr" wire:key="screen-card-cancel" wire:poll.2s="poll" x-data="{ attendant: false }">
                 @include('livewire.kiosk.partials.topbar')
                 <div class="k-center" x-show="!attendant">
                     <h1 class="k-title">Cancele também na maquininha</h1>
                     <p class="k-big" style="max-width:900px" role="alert">
-                        {{ $removalFailed ? 'A maquininha não recebeu o cancelamento.' : 'Ela ainda pode estar esperando o pagamento.' }}
+                        A maquininha não recebeu o cancelamento.
                         Aperte cancelar ou voltar nela. {{ $paidVia === 'pix' ? 'Não pague o Pix.' : 'Não aproxime o cartão.' }}
                     </p>
-                    <p class="k-big">Se a tela dela não mudar, chame um atendente e informe o código</p>
+                    <p class="k-big" style="max-width:900px">Já cancelou? A maquininha nem sempre avisa o sistema: chame um atendente e informe o código</p>
                     <div class="senha" style="font-size:110px;letter-spacing:.02em">T{{ $kiosk->id }}-{{ $pickupCode }}</div>
                     <div class="k-note" role="status">Aguardando a confirmação da maquininha</div>
-                    <button type="button" class="k-btn ghost sm" @click="attendant = true">Sou atendente</button>
+                    @if ($kiosk->admin_pin_hash)
+                        <button type="button" class="k-btn ghost sm" @click="attendant = true">Sou atendente</button>
+                    @else
+                        {{-- Sem PIN o aparelho não libera nada: a única saída é a conciliação no painel. --}}
+                        <p class="k-muted">Atendente: confira a maquininha e encerre a cobrança no painel, em Conciliar maquininha.</p>
+                    @endif
                 </div>
 
                 {{-- Há maquininhas que não avisam o cancelamento: o atendente confere o aparelho e libera o totem. --}}
@@ -601,8 +611,15 @@
                 @include('livewire.kiosk.partials.topbar')
                 <div class="k-center">
                     <div class="k-failico" aria-hidden="true">!</div>
-                    <h1 class="k-title">Pagamento não aprovado</h1>
-                    <p class="k-big" role="alert">{{ $error ?: 'Não foi possível concluir o pagamento.' }}</p>
+                    @if ($cancelledByCustomer)
+                        <h1 class="k-title">Pagamento cancelado</h1>
+                        <p class="k-big" style="max-width:900px" role="alert">
+                            {{ $error ?: 'Aperte cancelar na maquininha e depois escolha como pagar. '.($paidVia === 'pix' ? 'Não pague o Pix anterior.' : 'Não aproxime o cartão ainda.') }}
+                        </p>
+                    @else
+                        <h1 class="k-title">Pagamento não aprovado</h1>
+                        <p class="k-big" role="alert">{{ $error ?: 'Não foi possível concluir o pagamento.' }}</p>
+                    @endif
                     <div class="k-row">
                         @if (in_array('card', $methods))
                             <button type="button" class="k-btn pri" wire:click="retryCard('credit')">Tentar no crédito</button>

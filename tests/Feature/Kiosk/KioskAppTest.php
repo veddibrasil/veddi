@@ -307,11 +307,12 @@ function kioskAwaitingCard(array $ctx): \Livewire\Features\SupportTesting\Testab
         ->call('pay', 'card', 'debit')->assertSet('step', 'card_wait');
 }
 
-test('cartão: na espera do cancelamento a revisão não libera o totem e a recusa da máquina oferece saídas', function () {
+test('cartão: com a remoção recusada a revisão não libera o totem e a recusa da máquina oferece saídas', function () {
+    $this->gateway->queueRemovalResponse = ['status' => 'falha_remocao'];
     $ctx = kioskWithCard();
     $screen = kioskAwaitingCard($ctx)->call('cancelPayment')
         ->assertSet('step', 'card_cancel')
-        ->assertSet('removalFailed', false)
+        ->assertSet('removalFailed', true)
         ->assertSee('Cancele também na maquininha');
 
     \App\Models\Payment::query()->update(['terminal_status' => 'needs_review']);

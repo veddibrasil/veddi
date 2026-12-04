@@ -125,4 +125,30 @@ class Payment extends Model
     {
         return $this->hasMany(PaymentRefund::class);
     }
+
+    /**
+     * O cliente cancelou na própria máquina. A Mercado Pago também usa este texto em algumas recusas (saldo), e outras
+     * credenciadoras podem escrever diferente: aí a cobrança conta como recusa comum.
+     */
+    public function cancelledOnTerminal(): bool
+    {
+        return $this->terminal_status === 'declined' && str_contains($this->normalizedTerminalMessage(), 'OPERACAO CANCELADA');
+    }
+
+    /** A máquina recusou a cobrança porque ainda estava em outra operação. */
+    public function terminalWasBusy(): bool
+    {
+        return $this->terminal_status === 'declined' && str_contains($this->normalizedTerminalMessage(), 'TERMINAL OCUPADO');
+    }
+
+    private function normalizedTerminalMessage(): string
+    {
+        return mb_strtoupper(\Illuminate\Support\Str::ascii((string) $this->terminal_message));
+    }
+
+    /** Cobranças pendentes que não tiveram a remoção aceita (as aceitas não travam nova cobrança no totem). */
+    public function scopeNotRemovalRequested(\Illuminate\Database\Eloquent\Builder $query): void
+    {
+        $query->where(fn ($q) => $q->whereNull('terminal_message')->orWhere('terminal_message', '!=', self::TERMINAL_REMOVAL_REQUESTED));
+    }
 }

@@ -60,7 +60,11 @@ class CardTerminalPaymentResolver
                 ->where('status', 'paid')
                 ->sum('amount'), 2);
             $paidElsewhere = $otherPaid > 0 && $otherPaid + $realCents / 100 > round((float) $order->total, 2) + 0.009;
-            $needsReview = $orderClosed || $paidElsewhere || in_array($payment->terminal_status, ['cancel_requested', 'cancelled', 'send_failed'], true);
+            // Totem liberado após remoção aceita: a aprovação pode chegar com o cliente já longe (ou ser o próximo
+            // cliente pagando a cobrança antiga), mesmo depois de o job ter trocado o estado para revisão.
+            $releasedByTotem = $payment->origin === 'totem' && $payment->terminal_message === Payment::TERMINAL_REMOVAL_REQUESTED;
+
+            $needsReview = $orderClosed || $releasedByTotem || $paidElsewhere || in_array($payment->terminal_status, ['cancel_requested', 'cancelled', 'send_failed'], true);
 
             if ($reportedCents === null) {
                 $needsReview = true;
@@ -165,8 +169,15 @@ class CardTerminalPaymentResolver
                 return null;
             }
 
+            // No totem, segundo pagamento do mesmo pedido também avisa, mesmo sem a cobrança ter sido cancelada.
+            if (($releasedByTotem || ($payment->origin === 'totem' && $paidElsewhere)) && ! $orderClosed) {
+                $this->notifyPaidAfterCancel($order, $paidElsewhere);
+            }
+
             // Só fecha o pedido quando nenhuma outra parte está pendente e os pagamentos cobrem o total.
-            $stillPending = Payment::query()
+            // O totem nunca divide pagamento: coberto o total, outra cobrança pendente (cancelada pelo cliente ou a nova)
+            // não segura o pedido.
+            $stillPending = $payment->origin !== 'totem' && Payment::query()
                 ->where('order_id', $order->id)
                 ->where('id', '!=', $payment->id)
                 ->where('status', 'pending')
@@ -277,6 +288,20 @@ class CardTerminalPaymentResolver
             'title' => 'Maquininha aprovou valor diferente',
             'subtitle' => "Pedido {$order->order_number} está segurado. Confira e libere ou cancele em Conciliar maquininha.",
             'link' => route('admin.pdv.card-reconcile'),
+        ]);
+    }
+
+    private function notifyPaidAfterCancel(Order $order, bool $paidTwice): void
+    {
+        CompanyNotification::create([
+            'company_id' => $order->company_id,
+            'type' => 'card_paid_after_cancel',
+            'is_admin_only' => true,
+            'title' => $paidTwice ? 'Dois pagamentos no mesmo pedido do totem' : 'Pagamento aprovado depois de cancelar no totem',
+            'subtitle' => $paidTwice
+                ? "Pedido {$order->order_number} recebeu dois pagamentos. Confira e devolva um deles."
+                : "Pedido {$order->order_number} foi para o preparo. Confira quem pagou: o cliente já pode ter saído.",
+            'link' => route('admin.orders.show', $order->id),
         ]);
     }
 

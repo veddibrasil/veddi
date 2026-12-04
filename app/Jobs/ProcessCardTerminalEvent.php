@@ -10,6 +10,7 @@ use App\Models\CardTerminalCustomer;
 use App\Models\CardTerminalEvent;
 use App\Models\Order;
 use App\Services\Fiscal\FiscalRecipient;
+use App\Services\Kiosk\KioskOrderService;
 use App\Services\Kiosk\KioskPaidHandler;
 use App\Services\Payment\Terminal\CardTerminalLinkService;
 use App\Services\Payment\Terminal\CardTerminalPaymentResolver;
@@ -70,6 +71,11 @@ class ProcessCardTerminalEvent implements ShouldQueue
                 $this->afterCommit(fn () => $paidOrder->channel === OrderChannel::Totem->value
                     ? app(KioskPaidHandler::class)->handle($paidOrder)
                     : NewOrderPlaced::dispatch($paidOrder->load('customer')));
+
+                // Pedido do totem já pago: as outras cobranças dele não podem ficar esperando alguém pagar.
+                if ($paidOrder->channel === OrderChannel::Totem->value) {
+                    $this->afterCommit(fn () => app(KioskOrderService::class)->requestCardCancel($paidOrder));
+                }
             }
 
             $event->update(['processed_at' => now(), 'error' => null]);

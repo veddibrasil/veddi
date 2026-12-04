@@ -237,9 +237,22 @@ test('cartão: desistência pede remoção da fila e deixa a cobrança em cancel
         ->and($order->fresh()->status)->toBe('awaiting_payment')
         ->and($this->gateway->queueRemovals)->toBe(1);
 
-    // Cobrança aberta continua bloqueando nova venda no cartão.
+    // Remoção aceita: o totem vende de novo. O pedido antigo segue preso à cobrança (nada de caixa nem recobrança).
+    expect($service->hasOpenCharge($ctx['kiosk']->fresh()))->toBeFalse()
+        ->and($service->hasOpenChargeFor($order->fresh()))->toBeTrue()
+        ->and(fn () => $service->switchToCounter($order->fresh()))->toThrow(KioskOrderException::class, 'cobrança em andamento');
+});
+
+test('cartão: remoção recusada continua bloqueando nova venda na maquininha', function () {
+    $this->gateway->queueRemovalResponse = ['status' => 'falha_remocao'];
+    $ctx = kioskWithCard();
+    $service = app(KioskOrderService::class);
+    $order = $service->place($ctx['kiosk'], kioskCart($ctx), 'card', cardType: 'credit')['order'];
+
+    $service->requestCardCancel($order->fresh());
+
     expect(fn () => $service->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'card', cardType: 'credit'))
-        ->toThrow(KioskOrderException::class);
+        ->toThrow(KioskOrderException::class, 'cobrança aberta');
 });
 
 test('cartão: sem resposta vai para a conciliação', function () {

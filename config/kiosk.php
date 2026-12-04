@@ -47,6 +47,8 @@ return [
 
     'card' => [
         'max_attempts' => 3,
+        // Teto de segurança por pedido, contando também cancelamentos e "terminal ocupado".
+        'max_charges' => 10,
     ],
 
     // Impressão pedida na tela do totem. A senha sai sozinha; recibo e nota só se o cliente tocar.
