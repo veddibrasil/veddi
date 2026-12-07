@@ -20,6 +20,7 @@ class Permission extends Model
         'products' => 'Produtos',
         'roles' => 'Tipos de usuário',
         'stock' => 'Estoque',
+        'supplies' => 'Estoque Geral',
         'users' => 'Usuários',
     ];
 

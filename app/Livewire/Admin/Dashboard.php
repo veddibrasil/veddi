@@ -114,10 +114,44 @@ class Dashboard extends Component
             );
         }
 
+        // Estoque geral: resumo de alertas (abaixo do mínimo, saldo negativo e atalhos)
+        $stockAlerts = null;
+        $canViewStock = $company && $company->canUseSupplyStock() && $company->stock_module_enabled
+            && ($isSuperAdmin || $user?->hasPermission('supplies.view', $company) || $user?->hasPermission('supplies.manage', $company));
+        $canViewCostReports = \App\Support\Stock\StockNavigation::canViewCostReports($user, $company);
+
+        if ($canViewStock) {
+            $lockedBranchId = $company && $user?->isBranchScoped($company)
+                ? $user->branchIdForCompany($company)
+                : null;
+
+            $stockCacheKey = $lockedBranchId
+                ? "dashboard:stock:branch:{$lockedBranchId}"
+                : "dashboard:stock:company:{$company->id}";
+
+            $stockAlerts = Cache::remember($stockCacheKey, now()->addMinutes(2), function () use ($company, $lockedBranchId) {
+                $base = \App\Models\BranchStockItem::withoutGlobalScopes()
+                    ->join('stock_items', 'stock_items.id', '=', 'branch_stock_item.stock_item_id')
+                    ->where('branch_stock_item.company_id', $company->id)
+                    ->where('stock_items.active', true)
+                    ->whereNull('stock_items.deleted_at')
+                    ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_stock_item.branch_id', $lockedBranchId));
+
+                $negative = (clone $base)->where('branch_stock_item.quantity', '<', 0)->count();
+                $low = (clone $base)
+                    ->where('branch_stock_item.min_quantity', '>', 0)
+                    ->whereColumn('branch_stock_item.quantity', '<=', 'branch_stock_item.min_quantity')
+                    ->count();
+
+                return ['negative' => $negative, 'low' => $low];
+            });
+        }
+
         return view('livewire.admin.dashboard', compact(
             'todayOrders', 'todayRevenue', 'pendingOrders', 'totalOrders', 'isCaixa',
             'canViewOrders', 'canViewBranches', 'canViewProducts', 'canSettings',
-            'monthlyOrderCount', 'monthlyOrderLimit'
+            'monthlyOrderCount', 'monthlyOrderLimit',
+            'canViewStock', 'canViewCostReports', 'stockAlerts'
         ) + ['currentCompany' => $company])->layout('layouts.app', ['title' => 'Dashboard']);
     }
 }

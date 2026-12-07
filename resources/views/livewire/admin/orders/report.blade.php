@@ -4,7 +4,13 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Relatório de Pedidos</h1>
 
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+            @if (\App\Support\Stock\StockNavigation::canViewCostReports(auth()->user(), app()->bound('current.company') ? app('current.company') : null))
+                <a href="{{ route('admin.stock.cost-reports') }}" wire:navigate
+                   class="inline-flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-neutral-300 text-neutral-700 hover:bg-neutral-50 transition-colors dark:border-zinc-600 dark:text-neutral-300 dark:hover:bg-zinc-700">
+                    Relatórios de custo (CMV)
+                </a>
+            @endif
             {{-- Export CSV --}}
             <button wire:click="exportCsv"
                     wire:loading.attr="disabled"

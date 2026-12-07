@@ -178,7 +178,7 @@
                         <div class="relative group">
                             <a href="{{ route('admin.products.recipe', $product) }}" wire:navigate
                                 aria-label="Ficha técnica de {{ $product->name }}"
-                                class="inline-flex items-center justify-center p-3 sm:p-2 rounded text-neutral-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:text-amber-400 dark:hover:bg-amber-900/20 transition-colors">
+                                class="inline-flex items-center justify-center p-3 sm:p-2 rounded text-neutral-600 dark:text-neutral-300 hover:text-amber-600 hover:bg-amber-50 dark:hover:text-amber-400 dark:hover:bg-amber-900/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500">
                                 <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
                                 </svg>
@@ -187,24 +187,26 @@
                         </div>
                         @endif
 
-                        {{-- Estoque --}}
+                        {{-- Estoque (Revenda) --}}
+                        @if ($canViewStock)
                         <div class="relative group">
-                            <a href="{{ route('admin.stock.index', ['search' => $product->name]) }}" wire:navigate
+                            <a href="{{ route($stockRouteName, ['search' => $product->name]) }}" wire:navigate
                                 aria-label="Estoque de {{ $product->name }}"
-                                class="inline-flex items-center justify-center p-3 sm:p-2 rounded text-neutral-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:text-amber-400 dark:hover:bg-amber-900/20 transition-colors">
+                                class="inline-flex items-center justify-center p-3 sm:p-2 rounded text-neutral-600 dark:text-neutral-300 hover:text-amber-600 hover:bg-amber-50 dark:hover:text-amber-400 dark:hover:bg-amber-900/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500">
                                 <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
                                 </svg>
                             </a>
                             <span class="pointer-events-none absolute bottom-full right-0 mb-1.5 px-2 py-1 rounded bg-neutral-800 text-white text-xs whitespace-nowrap opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity z-10 dark:bg-zinc-600">Estoque</span>
                         </div>
+                        @endif
 
                         {{-- Editar --}}
                         @if($canUpdate)
                         <div class="relative group">
                             <a href="{{ route('admin.products.edit', $product) }}"
                                 aria-label="Editar {{ $product->name }}"
-                                class="inline-flex items-center justify-center p-3 sm:p-2 rounded text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/20 transition-colors">
+                                class="inline-flex items-center justify-center p-3 sm:p-2 rounded text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500">
                                 <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                                 </svg>
@@ -218,7 +220,7 @@
                         <div class="relative group">
                             <button type="button" wire:click="confirmDelete({{ $product->id }})"
                                 aria-label="Excluir {{ $product->name }}"
-                                class="inline-flex items-center justify-center p-3 sm:p-2 rounded text-neutral-400 hover:text-red-600 hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-900/20 transition-colors">
+                                class="inline-flex items-center justify-center p-3 sm:p-2 rounded text-neutral-600 dark:text-neutral-300 hover:text-red-600 hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-900/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500">
                                 <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                                 </svg>

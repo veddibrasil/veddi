@@ -66,6 +66,14 @@ class PermissionSeeder extends Seeder
             ['name' => 'fiscal.view',     'group' => 'fiscal', 'label' => 'Visualizar notas fiscais'],
             ['name' => 'fiscal.issue',    'group' => 'fiscal', 'label' => 'Emitir/cancelar notas fiscais'],
             ['name' => 'fiscal.settings', 'group' => 'fiscal', 'label' => 'Configurações fiscais'],
+
+            // Estoque Geral (Insumos)
+            ['name' => 'supplies.view',    'group' => 'supplies', 'label' => 'Visualizar estoque de insumos'],
+            ['name' => 'supplies.manage',  'group' => 'supplies', 'label' => 'Gerenciar insumos, fichas e regras'],
+            ['name' => 'supplies.receive', 'group' => 'supplies', 'label' => 'Registrar entradas de compra e NF-e'],
+            ['name' => 'supplies.count',   'group' => 'supplies', 'label' => 'Realizar contagens de estoque'],
+            ['name' => 'supplies.loss',    'group' => 'supplies', 'label' => 'Registrar perdas e uso interno'],
+            ['name' => 'suppliers.manage', 'group' => 'supplies', 'label' => 'Gerenciar fornecedores'],
         ];
 
         foreach ($permissions as $data) {
@@ -85,6 +93,7 @@ class PermissionSeeder extends Seeder
             'pdv.operate',
             'pdv.card_terminal_reconcile',
             'fiscal.view', 'fiscal.issue', 'fiscal.settings',
+            'supplies.view', 'supplies.manage', 'supplies.receive', 'supplies.count', 'supplies.loss', 'suppliers.manage',
         ];
 
         $branchManagerPermissions = [
@@ -94,6 +103,7 @@ class PermissionSeeder extends Seeder
             'branches.view',
             'stock.view', 'stock.adjust', 'stock.toggle',
             'fiscal.view',
+            'supplies.view', 'supplies.manage', 'supplies.receive', 'supplies.count', 'supplies.loss', 'suppliers.manage',
         ];
 
         $roles = [
@@ -116,21 +126,21 @@ class PermissionSeeder extends Seeder
                 'slug' => 'cozinha',
                 'company_id' => null,
                 'is_system' => true,
-                'permissions' => ['orders.view', 'orders.update', 'pdv.sell', 'products.pause'],
+                'permissions' => ['orders.view', 'orders.update', 'pdv.sell', 'products.pause', 'supplies.view', 'supplies.count', 'supplies.loss'],
             ],
             [
                 'name' => 'Caixa',
                 'slug' => 'caixa',
                 'company_id' => null,
                 'is_system' => true,
-                'permissions' => ['orders.view', 'orders.update', 'pdv.operate', 'products.pause'],
+                'permissions' => ['orders.view', 'orders.update', 'pdv.operate', 'products.pause', 'supplies.view'],
             ],
             [
                 'name' => 'Bar',
                 'slug' => 'bar',
                 'company_id' => null,
                 'is_system' => true,
-                'permissions' => ['orders.view', 'orders.update', 'products.pause'],
+                'permissions' => ['orders.view', 'orders.update', 'products.pause', 'supplies.view', 'supplies.count', 'supplies.loss'],
             ],
             [
                 'name' => 'Entrega',

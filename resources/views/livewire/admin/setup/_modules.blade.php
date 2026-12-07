@@ -43,7 +43,7 @@
         'stock' => [
             'name' => 'Controle de estoque geral',
             'icon' => 'archive-box',
-            'active' => $company->hasSupplyStockModule(),
+            'active' => (bool) $company->stock_module_enabled,
             'included' => $company->hasStockIncludedByBundle(),
             'what' => 'Controle de insumos, embalagens, fichas técnicas, entradas por XML/NF-e, contagem, perdas, lista de compras e CMV.',
             'fits' => 'Quem quer controlar custo real e insumos por pedido. Grátis ao contratar PDV + Nota fiscal.',
@@ -91,6 +91,8 @@
                     @endif
                 @elseif ($module['needs'] ?? null)
                     <p class="text-sm italic text-neutral-500 dark:text-neutral-400">{{ $module['needs'] }}</p>
+                @elseif (($module['included'] ?? false) && ! $module['active'])
+                    <flux:button icon-trailing="arrow-right" :href="route('admin.billing', array_filter(['origem' => 'guia', 'volta' => $step === 'pronto' ? 'pronto' : null])).'#modulo-'.$key">Ativar grátis</flux:button>
                 @else
                     <flux:button icon-trailing="arrow-right" :href="route('admin.billing', array_filter(['origem' => 'guia', 'volta' => $step === 'pronto' ? 'pronto' : null])).'#modulo-'.$key">Ver e contratar</flux:button>
                 @endif
@@ -114,7 +116,7 @@
     <dl class="space-y-3 text-sm">
         @foreach ([
             ['Cupons', route('admin.coupons.index', ['origem' => 'guia', 'passo' => $step]), 'Desconto em % ou valor, entrega grátis ou produto grátis. Exemplo: BEMVINDO10 com 10% de desconto.'],
-            ['Estoque', route('admin.stock.index', ['origem' => 'guia', 'passo' => $step]), 'Ligue "Controlar estoque" no produto. Exemplo: restam 20 coxinhas na filial, o sistema não vende a 21ª.'],
+            ['Estoque por produto (revenda)', route($company->canUseSupplyStock() && $company->stock_module_enabled ? 'admin.stock.products' : 'admin.stock.index', ['origem' => 'guia', 'passo' => $step]), 'Ligue "Controlar estoque" no produto. Exemplo: restam 20 coxinhas na filial, o sistema não vende a 21ª.'],
             ['Relatórios', route('admin.orders.report', ['origem' => 'guia', 'passo' => $step]), 'Vendas por período, com exportação. Exemplo: quanto entrou na sexta à noite.'],
         ] as [$name, $href, $text])
             <div>

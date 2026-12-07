@@ -240,6 +240,7 @@ class Index extends Component
             $product->delete();
             session()->flash('status', 'Produto desativado pois possui pedidos vinculados.');
         } else {
+            \App\Models\RecipeLine::withoutGlobalScopes()->where('product_id', $product->id)->delete();
             $product->forceDelete();
             session()->flash('status', 'Produto removido.');
         }
@@ -296,10 +297,11 @@ class Index extends Component
 
         $company = app()->bound('current.company') ? app('current.company') : null;
         $user = auth()->user();
-        $canManageRecipe = $company
-            && $company->canUseSupplyStock()
-            && $company->stock_module_enabled
+        $hasSupplyModule = (bool) ($company && $company->canUseSupplyStock() && $company->stock_module_enabled);
+        $canManageRecipe = $hasSupplyModule
             && ($user?->isSuperAdmin() || $user?->hasPermission('supplies.manage', $company));
+        $canViewStock = $user?->isSuperAdmin() || ($company && $user?->hasPermission('stock.view', $company));
+        $stockRouteName = $hasSupplyModule ? 'admin.stock.products' : 'admin.stock.index';
 
         return view('livewire.admin.products.index', [
             'products' => $products,
@@ -309,6 +311,8 @@ class Index extends Component
             'companies' => $companies,
             'isSuperAdmin' => $this->isSuperAdmin,
             'canManageRecipe' => $canManageRecipe,
+            'canViewStock' => $canViewStock,
+            'stockRouteName' => $stockRouteName,
         ])->layout('layouts.app', ['title' => 'Produtos']);
     }
 }

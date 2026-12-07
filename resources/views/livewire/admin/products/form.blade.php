@@ -1,7 +1,7 @@
 <div class="w-full space-y-6">
     <div data-setup-hide class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3">
-            <a href="{{ route('admin.products.index') }}" wire:navigate class="text-neutral-400 hover:text-neutral-600 dark:text-neutral-500 dark:hover:text-neutral-300">←</a>
+            <a href="{{ route('admin.products.index') }}" wire:navigate aria-label="Voltar para produtos" class="text-neutral-500 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-200">←</a>
             <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">
                 {{ $isEditing ? 'Editar Produto' : 'Novo Produto' }}
             </h1>
@@ -767,6 +767,23 @@
                 </div>
                 @endif
             </div>
+            @else
+                @php
+                    $stockRoute = app()->bound('current.company') && app('current.company')->canUseSupplyStock() && app('current.company')->stock_module_enabled
+                        ? route('admin.stock.products', ['search' => $product?->name])
+                        : route('admin.stock.index', ['search' => $product?->name]);
+                @endphp
+                <div class="bg-white border rounded-xl shadow-sm p-5 flex flex-wrap items-center justify-between gap-3 dark:bg-zinc-800 dark:border-zinc-700">
+                    <div>
+                        <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Estoque (Revenda)</h2>
+                        <p class="text-xs text-neutral-600 dark:text-neutral-400 mt-0.5">
+                            Gerencie saldo, estoque mínimo e controle por filial na tela de Estoque.
+                        </p>
+                    </div>
+                    <flux:button size="sm" variant="ghost" icon="archive-box" :href="$stockRoute" wire:navigate>
+                        Gerenciar estoque
+                    </flux:button>
+                </div>
             @endif
         </div>
 

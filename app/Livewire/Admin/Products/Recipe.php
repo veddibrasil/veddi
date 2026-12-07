@@ -151,9 +151,27 @@ class Recipe extends Component
             'quickItemName.required' => 'Informe o nome do insumo.',
         ]);
 
+        $itemName = trim($validated['quickItemName']);
+        $existing = StockItem::withoutGlobalScopes()
+            ->withTrashed()
+            ->where('company_id', $company->id)
+            ->where('name', $itemName)
+            ->first();
+
+        if ($existing) {
+            $this->addError(
+                'quickItemName',
+                $existing->trashed()
+                    ? 'Já existe um insumo arquivado com este nome. Restaure-o na aba Itens.'
+                    : 'Já existe um insumo cadastrado com este nome.'
+            );
+
+            return;
+        }
+
         $item = StockItem::create([
             'company_id' => $company->id,
-            'name' => trim($validated['quickItemName']),
+            'name' => $itemName,
             'kind' => $validated['quickItemKind'],
             'unit' => $validated['quickItemUnit'],
             'purchase_unit_factor' => 1,
@@ -315,10 +333,11 @@ class Recipe extends Component
 
         $sourceLines = RecipeLine::withoutGlobalScopes()
             ->where('product_id', $this->productId)
+            ->whereNull('product_option_id')
             ->get();
 
         if ($sourceLines->isEmpty()) {
-            $this->addError('batchTargetProductIds', 'Adicione ao menos uma linha nesta ficha antes de aplicar em lote.');
+            $this->addError('batchTargetProductIds', 'Adicione ao menos uma linha base nesta ficha antes de aplicar em lote.');
 
             return;
         }
@@ -357,6 +376,10 @@ class Recipe extends Component
             $applied++;
         }
 
+        if ($applied > 0) {
+            $this->dispatchSupplyPauseRecheck($company->id);
+        }
+
         $this->batchTargetProductIds = [];
         $this->batchSearch = '';
         Flux::modal('batch-copy-recipe')->close();
@@ -370,8 +393,9 @@ class Recipe extends Component
 
     public function removeLine(int $id): void
     {
-        $this->authorizeManage();
+        $company = $this->authorizeManage();
         $this->findLine($id)->delete();
+        $this->dispatchSupplyPauseRecheck($company->id);
         session()->flash('status', 'Linha removida.');
     }
 
@@ -394,7 +418,12 @@ class Recipe extends Component
             return;
         }
 
-        // Remove linhas existentes e copia as da fonte.
+        $allowedOptionIds = ProductOption::withoutGlobalScopes()
+            ->whereHas('group', fn ($q) => $q->whereHas('products', fn ($p) => $p->where('products.id', $this->productId)))
+            ->pluck('id')
+            ->all();
+
+        // Remove linhas existentes e copia as da fonte (mantendo apenas opções que existem neste produto).
         RecipeLine::withoutGlobalScopes()->where('product_id', $this->productId)->delete();
 
         $sourceLines = RecipeLine::withoutGlobalScopes()
@@ -402,6 +431,9 @@ class Recipe extends Component
             ->get();
 
         foreach ($sourceLines as $line) {
+            if ($line->product_option_id !== null && ! in_array($line->product_option_id, $allowedOptionIds, true)) {
+                continue;
+            }
             RecipeLine::create([
                 'company_id' => $company->id,
                 'product_id' => $this->productId,
@@ -412,10 +444,21 @@ class Recipe extends Component
             ]);
         }
 
+        $this->dispatchSupplyPauseRecheck($company->id);
         $this->copyFromProductId = null;
         $this->copySearch = '';
         session()->flash('status', 'Ficha copiada de "'.$source->name.'".');
         Flux::modal('copy-recipe')->close();
+    }
+
+    private function dispatchSupplyPauseRecheck(int $companyId): void
+    {
+        $branchIds = Branch::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->pluck('id');
+        foreach ($branchIds as $branchId) {
+            \App\Jobs\PauseProductsBySupplyJob::dispatch((int) $branchId, $companyId);
+        }
     }
 
     private function findLine(int $id): RecipeLine
@@ -454,9 +497,15 @@ class Recipe extends Component
             ? $this->costBranchId
             : $branches->first()?->id;
 
-        $totalCost = 0.0;
+        // Custo base do produto: sempre + maior entre viagem/salão (exclui adicionais opcionais).
+        $alwaysCost = 0.0;
+        $toGoCost = 0.0;
+        $dineInCost = 0.0;
         $hasCost = false;
         foreach ($lines as $line) {
+            if ($line->product_option_id !== null) {
+                continue;
+            }
             $avgCost = null;
             if ($branchId) {
                 $avgCost = BranchStockItem::withoutGlobalScopes()
@@ -466,9 +515,17 @@ class Recipe extends Component
             }
             if ($avgCost !== null) {
                 $hasCost = true;
-                $totalCost += (float) $line->quantity * (float) $avgCost;
+                $lineCost = (float) $line->quantity * (float) $avgCost;
+                if ($line->context === 'to_go') {
+                    $toGoCost += $lineCost;
+                } elseif ($line->context === 'dine_in') {
+                    $dineInCost += $lineCost;
+                } else {
+                    $alwaysCost += $lineCost;
+                }
             }
         }
+        $totalCost = $alwaysCost + max($toGoCost, $dineInCost);
 
         $stockItems = StockItem::withoutGlobalScopes()
             ->where('company_id', $company->id)

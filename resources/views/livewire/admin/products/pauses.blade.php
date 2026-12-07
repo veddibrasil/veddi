@@ -58,19 +58,24 @@
             @forelse ($items as $item)
                 @php
                     $outOfStock = $item->track_stock && (int) $item->quantity <= 0;
+                    $supplyBlocked = $item->supply_blocked_at !== null;
                 @endphp
-                <li class="flex items-center justify-between gap-3 px-4 py-3 {{ $item->paused_at ? 'bg-red-50/60 dark:bg-red-900/10' : '' }}"
+                <li class="flex items-center justify-between gap-3 px-4 py-3 {{ $item->paused_at ? 'bg-red-50/60 dark:bg-red-900/10' : ($supplyBlocked ? 'bg-yellow-50/70 dark:bg-yellow-950/20' : '') }}"
                     wire:key="pause-{{ $item->product_id }}" data-test="pause-row-{{ $item->product_id }}">
                     <div class="min-w-0">
                         <p class="font-semibold text-sm text-neutral-800 dark:text-neutral-100 truncate">{{ $item->product_name }}</p>
-                        <p class="text-xs text-neutral-400 dark:text-neutral-500">{{ $item->category_name }}</p>
+                        <p class="text-xs text-neutral-600 dark:text-neutral-400">{{ $item->category_name }}</p>
                         @if ($item->paused_at)
                             <p class="text-xs text-red-600 dark:text-red-400 mt-0.5">
                                 Pausado{{ $item->paused_by_name ? ' por '.$item->paused_by_name : '' }}
                                 {{ $item->paused_at->isToday() ? 'às '.$item->paused_at->format('H:i') : 'em '.$item->paused_at->format('d/m H:i') }}
                             </p>
+                        @elseif ($supplyBlocked)
+                            <p class="text-xs text-yellow-800 dark:text-yellow-300 mt-0.5">
+                                Pausado por falta de insumo{{ ! empty($item->depleted_supplies) ? ': '.implode(', ', $item->depleted_supplies) : '' }}. Volta sozinho ao repor o estoque.
+                            </p>
                         @elseif ($outOfStock)
-                            <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">Sem estoque: volta sozinho quando repuser.</p>
+                            <p class="text-xs text-neutral-600 dark:text-neutral-400 mt-0.5">Sem estoque: volta sozinho quando repuser.</p>
                         @endif
                     </div>
 
@@ -79,6 +84,11 @@
                             <span class="hidden sm:inline-flex text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300">Pausado</span>
                             <flux:button wire:click="resume({{ $item->product_id }})" wire:loading.attr="disabled" variant="primary" size="sm" icon="play">
                                 Retomar
+                            </flux:button>
+                        @elseif ($supplyBlocked)
+                            <span class="inline-flex text-xs px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-900 dark:bg-yellow-900/40 dark:text-yellow-200">Sem insumo</span>
+                            <flux:button wire:click="pause({{ $item->product_id }})" wire:loading.attr="disabled" variant="ghost" size="sm" icon="pause">
+                                Pausar manual
                             </flux:button>
                         @else
                             @if ($outOfStock || ! $item->available)

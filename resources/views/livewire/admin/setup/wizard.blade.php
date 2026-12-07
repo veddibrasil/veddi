@@ -14,6 +14,7 @@
         'pdv' => 'Abra o caixa, faça uma venda de teste e feche. Produtos cadastrados antes de ativar o PDV precisam ter "Disponível no PDV" marcado.',
         'maquininha' => 'Opcional: o PDV envia a cobrança direto para a maquininha.',
         'totem' => 'Cadastre o totem, libere produtos para ele e pareie o aparelho.',
+        'estoque' => 'Cadastre os insumos (ou use a Lista pronta), faça a contagem/entrada inicial e vincule as fichas técnicas dos produtos.',
         'integracoes' => 'Receba os pedidos dos marketplaces no mesmo painel.',
         'teste' => 'Antes de divulgar, faça um pedido como cliente.',
         'garcom' => 'Crie o login de quem atende as mesas. Ele só vê comandas, sem o caixa.',
@@ -37,6 +38,12 @@
         'maquininha' => $branch ? [['Maquininhas desta filial', route('admin.branches.card-terminals', [$branch, ...$back])]] : [],
         'garcom' => [['Usuários', route('admin.users.index', $back)]],
         'totem' => [['Totens', route('admin.kiosks.index', $back)], ['Produtos', route('admin.products.index', $back)]],
+        'estoque' => [
+            ['Itens de estoque (Lista pronta)', route('admin.stock.index', $back)],
+            ['Entradas de compra', route('admin.stock.entries', $back)],
+            ['Contagem inicial', route('admin.stock.counts', $back)],
+            ['Fichas pendentes', route('admin.stock.coverage', $back)],
+        ],
         'integracoes' => [['Integrações', route('admin.integrations.index', $back)]],
         default => [],
     };

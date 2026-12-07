@@ -269,6 +269,18 @@ class SetupProgress
             $steps['totem'] = ['Totem de autoatendimento', false, $this->kioskMissing($company)];
         }
 
+        if ($company->canUseSupplyStock() && $company->stock_module_enabled) {
+            $steps['estoque'] = ['Estoque geral (insumos)', false, array_values(array_filter([
+                $this->scoped(\App\Models\StockItem::class, $company)->where('active', true)->exists()
+                    ? null : 'Cadastrar seus primeiros insumos (ou importar pela Lista pronta)',
+                ($this->scoped(\App\Models\StockEntry::class, $company)->where('status', 'posted')->exists()
+                    || $this->scoped(\App\Models\StockCount::class, $company)->where('status', 'closed')->exists())
+                    ? null : 'Lançar uma entrada de compra ou fechar a contagem inicial',
+                $this->scoped(\App\Models\RecipeLine::class, $company)->exists()
+                    ? null : 'Montar a ficha técnica de ao menos um produto',
+            ]))];
+        }
+
         if ($company->canUseMarketplaceIntegrations()) {
             $connected = collect([IfoodIntegration::class, Food99Integration::class, KeetaIntegration::class])
                 ->contains(fn (string $model) => $this->scoped($model, $company)->get()->contains(fn ($integration) => $integration->isOperational(true)));

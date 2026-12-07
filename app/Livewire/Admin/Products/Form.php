@@ -966,6 +966,15 @@ class Form extends Component
 
         $normalizedBarcode = \App\Services\Supply\BarcodeResolver::normalize((string) ($validated['barcode'] ?? ''));
 
+        if ($normalizedBarcode !== '') {
+            $companyIdForBarcode = $this->product?->company_id ?? $this->company_id ?? (app()->bound('current.company') ? app('current.company')->id : null);
+            if ($companyIdForBarcode && app(\App\Services\Supply\BarcodeResolver::class)->isProductBarcodeTakenInCompany((int) $companyIdForBarcode, $normalizedBarcode, $this->product?->id)) {
+                $this->addError('barcode', 'Este código de barras já está em uso em outro produto ou insumo desta empresa.');
+
+                return;
+            }
+        }
+
         $data = [
             'product_category_id' => $validated['product_category_id'],
             'name' => $validated['name'],
@@ -1052,7 +1061,7 @@ class Form extends Component
         } else {
             foreach ($branchIds as $branchId) {
                 $branchSync[$branchId] = [
-                    'available' => true,
+                    'available' => ! $this->trackStock || (int) $this->initialQuantity > 0,
                     'track_stock' => $this->trackStock,
                     'min_quantity' => (int) $this->minQuantity,
                     'quantity' => 0,
@@ -1123,9 +1132,16 @@ class Form extends Component
             ]);
 
             $keptOptionIds = collect($groupData['options'])->pluck('id')->filter()->values();
-            ProductOption::where('product_option_group_id', $group->id)
+            $removedOptionIds = ProductOption::where('product_option_group_id', $group->id)
                 ->whereNotIn('id', $keptOptionIds)
-                ->delete();
+                ->pluck('id')
+                ->all();
+            if ($removedOptionIds !== []) {
+                \App\Models\RecipeLine::withoutGlobalScopes()
+                    ->whereIn('product_option_id', $removedOptionIds)
+                    ->delete();
+                ProductOption::whereIn('id', $removedOptionIds)->delete();
+            }
 
             foreach ($groupData['options'] as $optData) {
                 // Só opção do próprio grupo (já validado acima); id de outro grupo vira opção nova.

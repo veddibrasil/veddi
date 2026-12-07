@@ -22,7 +22,7 @@ class Wizard extends Component
     public const DONE = 'pronto';
 
     /** Passos de módulo contratado: têm o atalho de volta para a tela final. */
-    private const MODULE_STEPS = ['fiscal', 'pdv', 'maquininha', 'garcom', 'totem', 'integracoes'];
+    private const MODULE_STEPS = ['fiscal', 'pdv', 'maquininha', 'garcom', 'totem', 'estoque', 'integracoes'];
 
     /** Passos cujos dados são de uma filial. */
     private const BRANCH_STEPS = ['filial', 'entrega', 'pagamentos', 'produtos', 'operacao', 'impressora', 'fiscal'];

@@ -1,13 +1,13 @@
 <div class="space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <div class="flex flex-wrap items-center gap-2 text-sm text-neutral-500 dark:text-neutral-400 mb-1">
+            <nav aria-label="Caminho" class="flex flex-wrap items-center gap-2 text-sm text-neutral-600 dark:text-neutral-400 mb-1">
                 <a href="{{ route('admin.products.index') }}" wire:navigate class="hover:underline">Produtos</a>
-                <span>/</span>
+                <span aria-hidden="true">/</span>
                 <a href="{{ route('admin.products.edit', $product) }}" wire:navigate class="hover:underline">{{ $product->name }}</a>
-                <span>/</span>
-                <span>Ficha técnica</span>
-            </div>
+                <span aria-hidden="true">/</span>
+                <span aria-current="page">Ficha técnica</span>
+            </nav>
             <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Ficha técnica</h1>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -24,7 +24,7 @@
                     Aplicar em lote
                 </flux:button>
             @endif
-            <flux:button size="sm" variant="primary" icon="plus" wire:click="openCreate">
+            <flux:button size="sm" variant="ghost" icon="plus" wire:click="openCreate">
                 Adicionar linha
             </flux:button>
         </div>
@@ -55,7 +55,7 @@
                 </div>
             @endif
             @if (! $hasCost && $lines->isNotEmpty())
-                <span class="text-xs text-neutral-400">Sem custo médio cadastrado nas filiais.</span>
+                <span class="text-xs text-neutral-600 dark:text-neutral-400">Sem custo médio cadastrado nas filiais.</span>
             @endif
             @if ($branches->count() > 1)
                 <div class="ml-auto min-w-[180px]">
@@ -87,17 +87,12 @@
                         + Novo insumo
                     </button>
                 </div>
-                <select
-                    id="quick-recipe-item"
-                    x-ref="quickItemSelect"
-                    wire:model="quick_stock_item_id"
-                    class="w-full min-h-10 text-sm border border-neutral-300 rounded-lg px-2.5 py-2 bg-white text-neutral-800 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-100"
-                >
-                    <option value="">Selecione um insumo...</option>
+                <flux:select id="quick-recipe-item" x-ref="quickItemSelect" wire:model="quick_stock_item_id" aria-label="Adicionar insumo rápido">
+                    <flux:select.option value="">Selecione um insumo...</flux:select.option>
                     @foreach ($stockItems as $si)
-                        <option value="{{ $si->id }}">{{ $si->name }} ({{ $si->unit }})</option>
+                        <flux:select.option value="{{ $si->id }}">{{ $si->name }} ({{ $si->unit }})</flux:select.option>
                     @endforeach
-                </select>
+                </flux:select>
                 @error('quick_stock_item_id') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
             </div>
             <div class="sm:col-span-3">
@@ -129,7 +124,7 @@
         @else
             <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
                 <thead class="bg-neutral-50 dark:bg-zinc-700/50">
-                    <tr class="text-xs font-medium text-neutral-400 uppercase tracking-wide">
+                    <tr class="text-xs font-medium text-neutral-600 dark:text-neutral-300 uppercase tracking-wide">
                         <th class="px-4 py-2.5 text-left">Insumo</th>
                         <th class="px-4 py-2.5 text-left">Quantidade</th>
                         <th class="px-4 py-2.5 text-left">Contexto</th>
@@ -249,7 +244,8 @@
                         <li class="px-3 py-2 flex items-center justify-between hover:bg-neutral-50 dark:hover:bg-zinc-700">
                             <span class="text-sm text-neutral-800 dark:text-neutral-100">{{ $p->name }}</span>
                             <flux:button size="sm" variant="ghost"
-                                wire:click="$set('copyFromProductId', {{ $p->id }}); copyFromProduct()">
+                                wire:click="$set('copyFromProductId', {{ $p->id }}); copyFromProduct()"
+                                wire:confirm="Substituir todas as linhas atuais desta ficha técnica pelas de '{{ addslashes($p->name) }}'?">
                                 Copiar
                             </flux:button>
                         </li>
@@ -295,8 +291,13 @@
                 <flux:modal.close>
                     <flux:button variant="ghost">Cancelar</flux:button>
                 </flux:modal.close>
-                <flux:button variant="primary" wire:click="applyBatchCopy" wire:loading.attr="disabled" wire:target="applyBatchCopy">
-                    Aplicar ficha
+                <flux:button variant="primary" wire:click="applyBatchCopy"
+                    wire:confirm="Substituir a ficha técnica de {{ count($batchTargetProductIds) }} produto(s) selecionado(s)?"
+                    wire:loading.attr="disabled" wire:target="applyBatchCopy">
+                    <span wire:loading.remove wire:target="applyBatchCopy">
+                        {{ count($batchTargetProductIds) > 0 ? 'Aplicar em '.count($batchTargetProductIds).' produto(s)' : 'Aplicar ficha' }}
+                    </span>
+                    <span wire:loading wire:target="applyBatchCopy">Aplicando...</span>
                 </flux:button>
             </div>
         </div>

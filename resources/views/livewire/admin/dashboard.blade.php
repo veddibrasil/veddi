@@ -77,8 +77,38 @@
     @endif
 
     @if (session('status'))
-        <div class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
+        <div role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
             {{ session('status') }}
+        </div>
+    @endif
+
+    @if ($canViewStock && $stockAlerts && (($stockAlerts['negative'] ?? 0) > 0 || ($stockAlerts['low'] ?? 0) > 0))
+        <div class="rounded-xl border border-yellow-300 bg-yellow-50 p-4 flex flex-wrap items-center justify-between gap-3 dark:border-yellow-700/70 dark:bg-yellow-950/30">
+            <div class="flex items-start gap-3">
+                <flux:icon name="exclamation-triangle" class="size-5 shrink-0 text-yellow-700 dark:text-yellow-400 mt-0.5" aria-hidden="true" />
+                <div class="text-sm text-yellow-900 dark:text-yellow-100">
+                    <p class="font-semibold">Atenção no estoque de insumos</p>
+                    <p class="text-xs text-yellow-800 dark:text-yellow-200 mt-0.5">
+                        @if (($stockAlerts['negative'] ?? 0) > 0)
+                            <strong>{{ $stockAlerts['negative'] }}</strong> item(ns) com saldo negativo
+                        @endif
+                        @if (($stockAlerts['negative'] ?? 0) > 0 && ($stockAlerts['low'] ?? 0) > 0)
+                            ·
+                        @endif
+                        @if (($stockAlerts['low'] ?? 0) > 0)
+                            <strong>{{ $stockAlerts['low'] }}</strong> item(ns) abaixo do estoque mínimo
+                        @endif
+                    </p>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                @if (($stockAlerts['low'] ?? 0) > 0)
+                    <flux:button size="sm" variant="filled" :href="route('admin.stock.shopping')" wire:navigate>Ver lista de compras</flux:button>
+                @endif
+                @if (($stockAlerts['negative'] ?? 0) > 0)
+                    <flux:button size="sm" variant="ghost" :href="route('admin.stock.counts')" wire:navigate>Fazer contagem</flux:button>
+                @endif
+            </div>
         </div>
     @endif
 
@@ -237,10 +267,21 @@
                     @endif
                     @if($canViewProducts)
                         <a href="{{ route('admin.products.index') }}" class="flex items-start gap-3 p-3 rounded-xl border border-gray-100 hover:border-purple-200 transition-all dark:border-zinc-700 dark:hover:border-purple-800/50 dark:hover:bg-purple-900/20">
-                            <div class="w-8 h-8 rounded-lg bg-green-100 dark:bg-green-900/30 flex items-center justify-center shrink-0 text-base">🥟</div>
+                            <div class="w-8 h-8 rounded-lg bg-green-100 dark:bg-green-900/30 flex items-center justify-center shrink-0 text-base" aria-hidden="true">🥟</div>
                             <div>
                                 <p class="text-sm font-bold text-neutral-800 dark:text-neutral-100 leading-tight">Produtos</p>
                                 <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">Gerencie cardápio, preços e disponibilidade por filial.</p>
+                            </div>
+                        </a>
+                    @endif
+                    @if($canViewStock)
+                        <a href="{{ route('admin.stock.index') }}" wire:navigate class="flex items-start gap-3 p-3 rounded-xl border border-gray-100 hover:border-purple-200 transition-all dark:border-zinc-700 dark:hover:border-purple-800/50 dark:hover:bg-purple-900/20">
+                            <div class="w-8 h-8 rounded-lg bg-purple-100 dark:bg-purple-900/30 flex items-center justify-center shrink-0 text-purple-700 dark:text-purple-300">
+                                <flux:icon name="archive-box" class="size-4" aria-hidden="true" />
+                            </div>
+                            <div>
+                                <p class="text-sm font-bold text-neutral-800 dark:text-neutral-100 leading-tight">Estoque</p>
+                                <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">Insumos, compras, NF-e, contagem{{ $canViewCostReports ? ' e CMV' : '' }}.</p>
                             </div>
                         </a>
                     @endif

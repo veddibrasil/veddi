@@ -26,6 +26,8 @@ class SalesInsightsService
 
     private const CHANNEL_LABELS = ['chat' => 'no chat', 'pdv' => 'no PDV', 'totem' => 'no totem', 'ifood' => 'no iFood', '99food' => 'na 99Food'];
 
+    private ?Company $activeCompany = null;
+
     public function __construct(private SoldItemsReportService $reports) {}
 
     /**
@@ -33,6 +35,7 @@ class SalesInsightsService
      */
     public function generate(Company $company, SoldItemsFilters $filters, string $context = 'all', array $productIds = []): array
     {
+        $this->activeCompany = $company;
         $window = $filters->withMinimumWindow((int) config('sales_insights.min_window_days', 28));
 
         // Cache curto: catálogo e estoque mudam rápido, mas busca/ordenação/paginação da tela
@@ -1002,9 +1005,14 @@ class SalesInsightsService
 
     private function stockAction(string $productName, ?int $branchId = null, string $label = 'Ver estoque'): array
     {
+        $company = $this->activeCompany ?? (app()->bound('current.company') ? app('current.company') : null);
+        $route = ($company && $company->canUseSupplyStock() && $company->stock_module_enabled)
+            ? 'admin.stock.products'
+            : 'admin.stock.index';
+
         return [
             'label' => $label,
-            'route' => 'admin.stock.index',
+            'route' => $route,
             'params' => array_filter(['search' => $productName, 'filial' => $branchId]),
         ];
     }
