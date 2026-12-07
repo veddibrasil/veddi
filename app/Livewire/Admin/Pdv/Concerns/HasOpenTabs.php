@@ -230,6 +230,11 @@ trait HasOpenTabs
             return;
         }
 
+        // Registra envio à produção para decisão de devolução de insumos em eventual cancelamento (§6.6).
+        if ($order->production_sent_at === null) {
+            $order->update(['production_sent_at' => now()]);
+        }
+
         $stations = $order->branch->printers()
             ->where('active', true)
             ->whereIn('station', ['cozinha', 'bar'])

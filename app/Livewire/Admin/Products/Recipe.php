@@ -4,10 +4,12 @@ namespace App\Livewire\Admin\Products;
 
 use App\Models\Branch;
 use App\Models\BranchStockItem;
+use App\Models\Company;
 use App\Models\Product;
 use App\Models\ProductOption;
 use App\Models\RecipeLine;
 use App\Models\StockItem;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -56,16 +58,31 @@ class Recipe extends Component
 
     public function mount(Product $product): void
     {
+        $this->productId = $product->id;
+        $this->authorizeManage($product);
+    }
+
+    private function authorizeManage(?Product $product = null): Company
+    {
         $user = auth()->user();
         $company = app()->bound('current.company') ? app('current.company') : null;
+        $product ??= Product::withoutGlobalScopes()->findOrFail($this->productId);
 
         if (! $user->isSuperAdmin()) {
-            abort_unless($company, 403);
+            abort_unless($company && $company->canUseSupplyStock() && $company->stock_module_enabled, 403);
             abort_unless($user->hasPermission('supplies.manage', $company), 403);
             abort_unless($product->company_id === $company->id, 404);
         }
 
-        $this->productId = $product->id;
+        return $company ?? $product->company()->firstOrFail();
+    }
+
+    private function productTracksUnitStock(): bool
+    {
+        return DB::table('branch_product')
+            ->where('product_id', $this->productId)
+            ->where('track_stock', true)
+            ->exists();
     }
 
     public function openCreate(): void
@@ -91,7 +108,30 @@ class Recipe extends Component
 
     public function saveLine(): void
     {
+        $company = $this->authorizeManage();
+
+        if ($this->productTracksUnitStock()) {
+            $this->addError('form_stock_item_id', 'Este produto usa controle de estoque por unidade em uma filial. Desative antes de cadastrar ficha técnica.');
+
+            return;
+        }
+
         $data = $this->validate($this->rules(), $this->messages());
+
+        // Isolamento multi-tenant (§10): insumo e opção (via grupo) devem pertencer à mesma empresa.
+        $stockItemBelongs = StockItem::withoutGlobalScopes()
+            ->where('id', $data['form_stock_item_id'])
+            ->where('company_id', $company->id)
+            ->exists();
+        abort_unless($stockItemBelongs, 403);
+
+        if ($data['form_product_option_id'] !== null) {
+            $optionBelongs = ProductOption::withoutGlobalScopes()
+                ->where('id', $data['form_product_option_id'])
+                ->whereHas('group', fn ($q) => $q->where('company_id', $company->id))
+                ->exists();
+            abort_unless($optionBelongs, 403);
+        }
 
         // Valida unicidade: mesmo stock_item_id + context + product_option_id.
         $exists = RecipeLine::withoutGlobalScopes()
@@ -109,7 +149,7 @@ class Recipe extends Component
         }
 
         $fill = [
-            'company_id' => $this->currentCompany()->id,
+            'company_id' => $company->id,
             'product_id' => $this->productId,
             'stock_item_id' => $data['form_stock_item_id'],
             'quantity' => $data['form_quantity'],
@@ -131,18 +171,27 @@ class Recipe extends Component
 
     public function removeLine(int $id): void
     {
+        $this->authorizeManage();
         $this->findLine($id)->delete();
         session()->flash('status', 'Linha removida.');
     }
 
     public function copyFromProduct(): void
     {
+        $company = $this->authorizeManage();
+
+        if ($this->productTracksUnitStock()) {
+            $this->addError('copyFromProductId', 'Este produto usa controle de estoque por unidade em uma filial. Desative antes de copiar ficha técnica.');
+
+            return;
+        }
+
         if (! $this->copyFromProductId) {
             return;
         }
 
         $source = Product::withoutGlobalScopes()->find($this->copyFromProductId);
-        if (! $source || $source->company_id !== $this->currentCompany()->id) {
+        if (! $source || $source->company_id !== $company->id) {
             return;
         }
 
@@ -155,7 +204,7 @@ class Recipe extends Component
 
         foreach ($sourceLines as $line) {
             RecipeLine::create([
-                'company_id' => $this->currentCompany()->id,
+                'company_id' => $company->id,
                 'product_id' => $this->productId,
                 'stock_item_id' => $line->stock_item_id,
                 'quantity' => $line->quantity,

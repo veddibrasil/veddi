@@ -317,30 +317,44 @@ class SupplyStockService
         }
 
         // Ficha dos adicionais selecionados.
-        // As opções ficam no JSON order_items.options; extrai os IDs de todas as seleções.
-        $optionIds = $this->extractOptionIds($item->options ?? []);
+        // As opções ficam no JSON order_items.options; extrai IDs e quantidades de cada seleção.
+        $optionQuantities = $this->extractOptionQuantities($item->options ?? []);
 
-        if (! empty($optionIds)) {
+        if ($optionQuantities !== []) {
             $optionLines = RecipeLine::withoutGlobalScopes()
                 ->where('company_id', $companyId)
-                ->whereIn('product_option_id', $optionIds)
+                ->whereIn('product_option_id', array_keys($optionQuantities))
                 ->get();
 
+            // Agrupa por opção e insumo: linha (produto + opção) substitui a linha geral da opção (§6.3),
+            // e o resultado soma à ficha base do produto (ex.: burger com queijo + adicional queijo extra).
+            $resolvedByOption = [];
             foreach ($optionLines as $line) {
                 $lineCtx = SupplyContext::tryFrom($line->context) ?? SupplyContext::Always;
                 if (! $context->matches($lineCtx)) {
                     continue;
                 }
 
-                // Linha (produto + opção) substitui a linha geral da opção.
-                if ($line->product_id && $line->product_id === $item->product_id) {
-                    // Linha específica para este produto: substitui a geral.
-                    $lines[$line->stock_item_id] = (float) $line->quantity;
-                } elseif ($line->product_id === null) {
-                    // Linha geral da opção: só aplica se não houver linha específica.
-                    if (! isset($lines[$line->stock_item_id])) {
-                        $lines[$line->stock_item_id] = (float) $line->quantity;
-                    }
+                $optId = (int) $line->product_option_id;
+                $stockId = (int) $line->stock_item_id;
+
+                if ($line->product_id && (int) $line->product_id === (int) $item->product_id) {
+                    $resolvedByOption[$optId][$stockId] = [
+                        'qty' => (float) $line->quantity,
+                        'specific' => true,
+                    ];
+                } elseif ($line->product_id === null && ! ($resolvedByOption[$optId][$stockId]['specific'] ?? false)) {
+                    $resolvedByOption[$optId][$stockId] = [
+                        'qty' => (float) $line->quantity,
+                        'specific' => false,
+                    ];
+                }
+            }
+
+            foreach ($resolvedByOption as $optId => $stockMap) {
+                $optQty = $optionQuantities[$optId] ?? 1;
+                foreach ($stockMap as $stockId => $entry) {
+                    $lines[$stockId] = ($lines[$stockId] ?? 0) + ($entry['qty'] * $optQty);
                 }
             }
         }
@@ -350,39 +364,71 @@ class SupplyStockService
 
     private function buildSignature(mixed $item): string
     {
-        $optionIds = $this->extractOptionIds($item->options ?? []);
-        sort($optionIds);
+        $optionQuantities = $this->extractOptionQuantities($item->options ?? []);
+        ksort($optionQuantities);
 
-        return md5($item->product_id.'|'.implode(',', $optionIds));
+        $parts = [];
+        foreach ($optionQuantities as $id => $qty) {
+            $parts[] = "{$id}:{$qty}";
+        }
+
+        return md5($item->product_id.'|'.implode(',', $parts));
     }
 
     /**
-     * Extrai IDs de opções do JSON order_items.options.
-     * O formato é: array de grupos, cada grupo tem 'selections' (array de ['id' => x, ...]).
+     * Extrai mapa [option_id => qty] do JSON order_items.options.
+     * Suporta seleções indexadas por optionId (CartOptionPricing) ou listas com ['id' => x, 'qty' => n].
+     *
+     * @return array<int, int>
      */
-    private function extractOptionIds(array $options): array
+    private function extractOptionQuantities(array $options): array
     {
-        $ids = [];
+        $quantities = [];
         foreach ($options as $group) {
             if (! is_array($group)) {
                 continue;
             }
             $selections = $group['selections'] ?? ($group['options'] ?? []);
-            foreach ($selections as $sel) {
-                if (is_array($sel) && isset($sel['id'])) {
-                    $ids[] = (int) $sel['id'];
+            if (! is_array($selections)) {
+                continue;
+            }
+            foreach ($selections as $key => $sel) {
+                $id = null;
+                $qty = 1;
+
+                if (is_array($sel)) {
+                    if (isset($sel['id']) && (int) $sel['id'] > 0) {
+                        $id = (int) $sel['id'];
+                    } elseif ((is_int($key) || (is_string($key) && ctype_digit($key))) && (int) $key > 0) {
+                        $id = (int) $key;
+                    }
+                    $qty = (int) ($sel['qty'] ?? $sel['quantity'] ?? 1);
                 } elseif (is_int($sel) || (is_string($sel) && ctype_digit($sel))) {
-                    $ids[] = (int) $sel;
+                    $id = (int) $sel;
+                }
+
+                if ($id !== null && $id > 0 && $qty > 0) {
+                    $quantities[$id] = ($quantities[$id] ?? 0) + $qty;
                 }
             }
         }
 
-        return $ids;
+        return $quantities;
+    }
+
+    /**
+     * Regra padrão de manutenção de insumos ao cancelar/estornar segundo o status anterior (§6.6).
+     * `pending`, `awaiting_payment`, `scheduled`, `paid` → devolve (false);
+     * `preparing`, `ready`, `out_for_delivery`, `delivered` → mantém (true).
+     */
+    public static function shouldKeepOnCancel(?string $previousStatus): bool
+    {
+        return in_array($previousStatus, ['preparing', 'ready', 'out_for_delivery', 'delivered'], true);
     }
 
     /**
      * Decide se o consumo deve ser mantido no cancelamento (§6.6).
-     * Retorna true quando supply_kept_on_cancel = true (decisão já tomada pela UI).
+     * Retorna true quando supply_kept_on_cancel = true (decisão já tomada pela UI ou política de cancelamento).
      */
     private function shouldKeepStock(Order $order): bool
     {

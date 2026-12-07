@@ -18,6 +18,7 @@ use App\Models\PaymentRefund;
 use App\Models\Product;
 use App\Services\Kiosk\KioskOrderService;
 use App\Services\Payment\Terminal\CardTerminalPaymentService;
+use App\Services\Supply\SupplyStockService;
 use App\Support\BranchPaymentMethods;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -634,18 +635,26 @@ class OrderService implements OrderServiceInterface
 
         $previousStatus = $order->status;
 
-        $order->update($order->channel === 'chat' ? [
-            'status' => 'cancelled',
-            'cancellation_reason' => $reason ?: 'Cancelado pelo cliente.',
-            'cancelled_at' => now(),
-        ] : ['status' => 'cancelled']);
+        DB::transaction(function () use ($order, $customerId, $reason, $previousStatus) {
+            $update = $order->channel === 'chat' ? [
+                'status' => 'cancelled',
+                'cancellation_reason' => $reason ?: 'Cancelado pelo cliente.',
+                'cancelled_at' => now(),
+            ] : ['status' => 'cancelled'];
 
-        app(StockService::class)->restoreForOrder($order);
+            if ($order->supply_kept_on_cancel === null) {
+                $update['supply_kept_on_cancel'] = SupplyStockService::shouldKeepOnCancel($previousStatus);
+            }
 
-        $this->recordStatusHistory($order, null, $previousStatus, 'cancelled', $reason, [
-            'source' => 'customer_cancel',
-            'customer_id' => $customerId,
-        ]);
+            $order->update($update);
+
+            app(StockService::class)->restoreForOrder($order);
+
+            $this->recordStatusHistory($order, null, $previousStatus, 'cancelled', $reason, [
+                'source' => 'customer_cancel',
+                'customer_id' => $customerId,
+            ]);
+        });
 
         Log::channel('orders')->info('Pedido cancelado pelo cliente', [
             'order_id' => $order->id,
@@ -690,18 +699,26 @@ class OrderService implements OrderServiceInterface
 
         $previousStatus = $order->status;
 
-        $order->update([
-            'status' => 'cancelled',
-            'cancellation_reason' => $reason,
-            'cancelled_by' => $adminUserId,
-            'cancelled_at' => now(),
-        ]);
+        DB::transaction(function () use ($order, $adminUserId, $reason, $previousStatus) {
+            $update = [
+                'status' => 'cancelled',
+                'cancellation_reason' => $reason,
+                'cancelled_by' => $adminUserId,
+                'cancelled_at' => now(),
+            ];
 
-        app(StockService::class)->restoreForOrder($order);
+            if ($order->supply_kept_on_cancel === null) {
+                $update['supply_kept_on_cancel'] = SupplyStockService::shouldKeepOnCancel($previousStatus);
+            }
 
-        $this->recordStatusHistory($order, $adminUserId, $previousStatus, 'cancelled', $reason, [
-            'source' => 'admin_cancel',
-        ]);
+            $order->update($update);
+
+            app(StockService::class)->restoreForOrder($order);
+
+            $this->recordStatusHistory($order, $adminUserId, $previousStatus, 'cancelled', $reason, [
+                'source' => 'admin_cancel',
+            ]);
+        });
 
         Log::channel('orders')->info('Pedido cancelado pelo admin', [
             'order_id' => $order->id,

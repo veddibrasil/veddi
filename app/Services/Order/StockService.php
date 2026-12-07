@@ -12,6 +12,7 @@ use App\Models\Branch;
 use App\Models\IfoodIntegration;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\RecipeLine;
 use App\Models\StockMovement;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -198,6 +199,8 @@ class StockService
             ->first();
 
         if (! $pivot || ! $pivot->track_stock) {
+            SyncOrderSuppliesJob::dispatch($order->id)->afterCommit();
+
             return;
         }
 
@@ -413,6 +416,10 @@ class StockService
      */
     public function toggleTracking(Branch $branch, Product $product, bool $track): void
     {
+        if ($track && RecipeLine::withoutGlobalScopes()->where('product_id', $product->id)->exists()) {
+            throw new \RuntimeException('Este produto possui ficha técnica de insumos e não pode usar controle de estoque por unidade.');
+        }
+
         DB::transaction(function () use ($branch, $product, $track) {
             $pivot = DB::table('branch_product')
                 ->where('branch_id', $branch->id)
@@ -479,7 +486,10 @@ class StockService
                 return false;
             }
 
-            $available = $pause ? false : (! $pivot->track_stock || (int) $pivot->quantity > 0);
+            $available = $pause ? false : $this->sellable((object) [
+                'paused_at' => null,
+                'supply_blocked_at' => $pivot->supply_blocked_at ?? null,
+            ], ! $pivot->track_stock || (int) $pivot->quantity > 0);
 
             DB::table('branch_product')
                 ->where('branch_id', $branch->id)

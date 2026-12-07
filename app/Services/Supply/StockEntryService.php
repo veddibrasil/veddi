@@ -183,6 +183,22 @@ class StockEntryService
 
     private function reverseProductLine(StockEntry $entry, StockEntryLine $line, Branch $branch): void
     {
+        $hasTracking = DB::table('branch_product')
+            ->where('branch_id', $branch->id)
+            ->where('product_id', $line->product_id)
+            ->where('track_stock', true)
+            ->exists();
+
+        if (! $hasTracking) {
+            Log::channel('stock')->warning('Estorno: produto sem track_stock na filial, pulado', [
+                'entry_id' => $entry->id,
+                'product_id' => $line->product_id,
+                'branch_id' => $branch->id,
+            ]);
+
+            return;
+        }
+
         $qtyUnits = (int) round($line->quantity * $line->purchase_unit_factor);
         $this->stockService->adjust($branch, $line->product, -$qtyUnits, "Estorno entrada #{$entry->id}");
     }

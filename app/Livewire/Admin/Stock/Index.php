@@ -233,7 +233,11 @@ class Index extends Component
         $branch = Branch::withoutGlobalScope(CompanyScope::class)->findOrFail($branchId);
         $product = Product::withoutGlobalScope(CompanyScope::class)->findOrFail($productId);
 
-        app(StockService::class)->toggleTracking($branch, $product, ! ($pivot?->track_stock ?? false));
+        try {
+            app(StockService::class)->toggleTracking($branch, $product, ! ($pivot?->track_stock ?? false));
+        } catch (\RuntimeException $e) {
+            session()->flash('error', $e->getMessage());
+        }
     }
 
     public function render()

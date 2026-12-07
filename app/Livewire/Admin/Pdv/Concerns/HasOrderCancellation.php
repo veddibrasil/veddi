@@ -7,6 +7,8 @@ use App\Models\Order;
 use App\Services\Order\OrderCancellationPolicy;
 use App\Services\Order\OrderService;
 use App\Services\Order\StockService;
+use App\Services\Supply\SupplyStockService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 
@@ -127,17 +129,25 @@ trait HasOrderCancellation
 
         $previousStatus = $order->status;
 
-        $order->update([
-            'status' => 'cancelled',
-            'cancellation_reason' => $reasonText,
-            'cancelled_by' => auth()->id(),
-            'cancelled_at' => now(),
-        ]);
-        app(StockService::class)->restoreForOrder($order);
+        DB::transaction(function () use ($order, $previousStatus, $reasonText) {
+            $update = [
+                'status' => 'cancelled',
+                'cancellation_reason' => $reasonText,
+                'cancelled_by' => auth()->id(),
+                'cancelled_at' => now(),
+            ];
 
-        app(OrderService::class)->recordStatusHistory($order, auth()->id(), $previousStatus, 'cancelled', $reasonText, [
-            'source' => 'pdv_cancel',
-        ]);
+            if ($order->supply_kept_on_cancel === null) {
+                $update['supply_kept_on_cancel'] = SupplyStockService::shouldKeepOnCancel($previousStatus);
+            }
+
+            $order->update($update);
+            app(StockService::class)->restoreForOrder($order);
+
+            app(OrderService::class)->recordStatusHistory($order, auth()->id(), $previousStatus, 'cancelled', $reasonText, [
+                'source' => 'pdv_cancel',
+            ]);
+        });
 
         $this->dispatch('pdv-toast', message: "Pedido {$order->order_number} cancelado.");
 

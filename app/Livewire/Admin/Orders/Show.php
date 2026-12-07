@@ -27,6 +27,7 @@ use App\Services\Order\OrderService;
 use App\Services\Order\StockService;
 use App\Services\Payment\PaymentOrchestrator;
 use App\Services\Payment\Terminal\CardTerminalRefundResolver;
+use App\Services\Supply\SupplyStockService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Computed;
@@ -554,13 +555,28 @@ class Show extends Component
             'cancelReason' => ['required', 'string', 'min:5', 'max:500'],
         ]);
 
-        // Pedido pago com produção já enviada: perguntar se insumos foram consumidos.
+        // Regra de cancelamento por status (§6.6 do plano de estoque geral):
+        // - ready/out_for_delivery/delivered: mantém insumos sem perguntar
+        // - preparing, PDV pago, ou comanda enviada à produção: pergunta "Já foi produzido?"
+        // - demais (pending/awaiting_payment/scheduled/paid online): devolve sem perguntar
         $order = $this->order;
-        if ($order->production_sent_at !== null && in_array($order->status, \App\Models\Order::CONFIRMED_STATUSES, true) && $order->company?->stock_module_enabled) {
-            $this->showCancelModal = false;
-            $this->showProductionKeptModal = true;
+        if ($order->company?->stock_module_enabled) {
+            if (in_array($order->status, ['ready', 'out_for_delivery', 'delivered'], true)) {
+                $this->doCancelOrder(supplyKeptOnCancel: true);
 
-            return;
+                return;
+            }
+
+            $shouldAsk = $order->status === 'preparing'
+                || ($order->status === 'paid' && ($order->order_type === 'pdv' || $order->production_sent_at !== null))
+                || ($order->status === 'pending' && $order->production_sent_at !== null);
+
+            if ($shouldAsk) {
+                $this->showCancelModal = false;
+                $this->showProductionKeptModal = true;
+
+                return;
+            }
         }
 
         $this->doCancelOrder(supplyKeptOnCancel: false);
@@ -582,8 +598,8 @@ class Show extends Component
 
     private function doCancelOrder(bool $supplyKeptOnCancel): void
     {
-        if ($supplyKeptOnCancel) {
-            $this->order->update(['supply_kept_on_cancel' => true]);
+        if ($this->order->company?->stock_module_enabled) {
+            $this->order->update(['supply_kept_on_cancel' => $supplyKeptOnCancel]);
         }
 
         try {
@@ -1656,20 +1672,29 @@ class Show extends Component
                 ? $this->manualRefundJustification
                 : 'Reembolso via gateway solicitado pelo admin.';
 
-            $this->order->update([
-                'status' => 'cancelled',
-                'cancellation_reason' => $cancellationReason,
-                'cancelled_by' => auth()->id(),
-                'cancelled_at' => now(),
-            ]);
-            $this->order->refresh();
-            app(StockService::class)->restoreForOrder($this->order);
-            OrderStatusUpdated::dispatch($this->order);
+            DB::transaction(function () use ($previousStatus, $cancellationReason) {
+                $update = [
+                    'status' => 'cancelled',
+                    'cancellation_reason' => $cancellationReason,
+                    'cancelled_by' => auth()->id(),
+                    'cancelled_at' => now(),
+                ];
 
-            app(OrderService::class)->recordStatusHistory($this->order, auth()->id(), $previousStatus, 'cancelled', $cancellationReason, [
-                'source' => 'manual_refund',
-                'refund_type' => $this->manualRefundType,
-            ]);
+                if ($this->order->supply_kept_on_cancel === null) {
+                    $update['supply_kept_on_cancel'] = SupplyStockService::shouldKeepOnCancel($previousStatus);
+                }
+
+                $this->order->update($update);
+                $this->order->refresh();
+                app(StockService::class)->restoreForOrder($this->order);
+
+                app(OrderService::class)->recordStatusHistory($this->order, auth()->id(), $previousStatus, 'cancelled', $cancellationReason, [
+                    'source' => 'manual_refund',
+                    'refund_type' => $this->manualRefundType,
+                ]);
+            });
+
+            OrderStatusUpdated::dispatch($this->order);
         }
 
         // Venda dividida: dinheiro, PIX e cartão passado por fora não têm o que estornar na máquina. Ficam como

@@ -14,6 +14,7 @@ use App\Models\PaymentRefund;
 use App\Services\Finance\BalanceService;
 use App\Services\Order\OrderService;
 use App\Services\Order\StockService;
+use App\Services\Supply\SupplyStockService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -156,7 +157,12 @@ class RefundService implements RefundServiceInterface
                 return;
             }
 
-            $refund->order->update(['status' => 'refunded']);
+            $orderUpdate = ['status' => 'refunded'];
+            if ($refund->order->supply_kept_on_cancel === null) {
+                $orderUpdate['supply_kept_on_cancel'] = SupplyStockService::shouldKeepOnCancel($previousStatus);
+            }
+
+            $refund->order->update($orderUpdate);
 
             // Maquininha: o pedido não é cancelado antes da confirmação, então o estoque volta aqui
             // (restoreForOrder não devolve duas vezes se o pedido já tinha sido cancelado).
