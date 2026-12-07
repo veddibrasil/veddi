@@ -265,6 +265,8 @@ class User extends Authenticatable
             ['products.view', 'admin.products.index', true],
             ['categories.view', 'admin.categories.index', true],
             ['stock.view', 'admin.stock.index', true],
+            ['supplies.manage', 'admin.stock.cost-reports', $company->canUseSupplyStock() && $company->stock_module_enabled],
+            ['supplies.receive', 'admin.stock.cost-reports', $company->canUseSupplyStock() && $company->stock_module_enabled],
             ['coupons.view', 'admin.coupons.index', true],
             ['branches.view', 'admin.branches.index', true],
             ['orders.report', 'admin.orders.report', true],

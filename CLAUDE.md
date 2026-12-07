@@ -309,6 +309,12 @@ Regras que nao podem quebrar:
 
 Comandos: `marketing:dispatch-scheduled` (a cada minuto), `marketing:run-automations` (a cada 15 min) e `marketing:prune-events` (diario), agendados em `routes/console.php`.
 
+### Relatorios de custo do estoque
+
+`Admin/Stock/CostReports` consulta uma filial permitida por vez, com o estoque geral ativo e permissao `supplies.manage` ou `supplies.receive`. `StockCostReport` cruza movimentos, fotos de consumo e vendas confirmadas. A margem bruta usa o subtotal dos itens, custo historico de insumos e, na revenda, estimativa pelo custo da ultima entrada lancada ate a venda. Perdas por cancelamento com consumo mantido aparecem pelo periodo dos movimentos.
+
+O CMV real por insumo exige duas contagens fechadas no periodo. O calculo usa os saldos conciliados no fechamento mais compras liquidas entre as contagens, e compara com o custo das baixas liquidas de vendas no mesmo intervalo. A revenda tem CMV estimado pelas vendas do periodo, pois a contagem cobre insumos.
+
 ## Boas praticas para contribuir neste projeto
 
 ### Regras gerais

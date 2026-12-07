@@ -77,7 +77,7 @@ return new class extends Migration
             $table->text('notes')->nullable();
             $table->timestamps();
 
-            $table->index(['company_id', 'branch_id', 'stock_item_id', 'created_at']);
+            $table->index(['company_id', 'branch_id', 'stock_item_id', 'created_at'], 'stock_movements_lookup_idx');
             $table->index(['order_id', 'type']);
             $table->foreign('branch_id')->references('id')->on('branches')->cascadeOnDelete();
             $table->foreign('stock_item_id')->references('id')->on('stock_items')->cascadeOnDelete();

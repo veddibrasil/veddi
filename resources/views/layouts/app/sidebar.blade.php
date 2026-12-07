@@ -193,7 +193,10 @@
                         $showBranches   = $can('branches.view') && (!$isBranchScoped || $isBranchManager);
                         $showCategories = $can('categories.view');
                         $showProducts   = $can('products.view');
-                        $showStock      = $can('stock.view') || $can('supplies.view');
+                        $showCostReports = ($isAdmin || $isCustomRole || $user?->isSuperAdmin())
+                            && $company?->canUseSupplyStock() && $company->stock_module_enabled
+                            && ($can('supplies.manage') || $can('supplies.receive'));
+                        $showStock      = $can('stock.view') || $can('supplies.view') || $showCostReports;
                         $showCoupons    = $can('coupons.view');
                         $showPauses     = $canPauseProducts;
                         $showCardapio   = $showCategories || $showProducts || $showCoupons || $showPauses;
@@ -273,6 +276,11 @@
                             @if($can('supplies.view'))
                                 <flux:sidebar.item icon="shopping-cart" :href="route('admin.stock.shopping')" :current="request()->routeIs('admin.stock.shopping')" wire:navigate>
                                     Comprar
+                                </flux:sidebar.item>
+                            @endif
+                            @if($showCostReports)
+                                <flux:sidebar.item icon="chart-bar" :href="route('admin.stock.cost-reports')" :current="request()->routeIs('admin.stock.cost-reports')" wire:navigate>
+                                    Relatórios de custo
                                 </flux:sidebar.item>
                             @endif
                             @if($company && $user?->isCompanyAdmin($company))
