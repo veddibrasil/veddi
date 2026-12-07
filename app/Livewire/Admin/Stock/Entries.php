@@ -3,10 +3,12 @@
 namespace App\Livewire\Admin\Stock;
 
 use App\Models\Branch;
+use App\Models\CompanyFiscalConfig;
 use App\Models\StockEntry;
 use App\Models\StockEntryLine;
 use App\Models\StockItem;
 use App\Models\Supplier;
+use App\Services\Supply\FocusReceivedNfeService;
 use App\Services\Supply\NfeXmlParser;
 use App\Services\Supply\StockEntryService;
 use Illuminate\Support\Facades\Gate;
@@ -332,6 +334,35 @@ class Entries extends Component
         }
     }
 
+    public function syncFocusNfes(FocusReceivedNfeService $service): void
+    {
+        $this->authorize('supplies.receive');
+
+        $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+
+        $configs = CompanyFiscalConfig::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('received_nfe_enabled', true)
+            ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
+            ->get();
+
+        $created = 0;
+        foreach ($configs as $config) {
+            try {
+                $created += $service->syncForConfig($config);
+            } catch (\Throwable $e) {
+                $this->dispatch('toast', message: 'Erro ao sincronizar Focus NFe: '.$e->getMessage(), type: 'error');
+
+                return;
+            }
+        }
+
+        $this->dispatch('toast', message: $created > 0
+            ? "{$created} rascunho(s) recebido(s) da Focus NFe."
+            : 'Nenhuma nota nova completa encontrada na Focus NFe.', type: 'success');
+    }
+
     public function branches()
     {
         return Branch::where('company_id', app('current.company')->id)
@@ -366,11 +397,19 @@ class Entries extends Component
             ->latest('entry_date')
             ->latest('id');
 
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+        $hasFocusReceivedNfe = CompanyFiscalConfig::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('received_nfe_enabled', true)
+            ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
+            ->exists();
+
         return view('livewire.admin.stock.entries', [
             'entries' => $query->paginate(20),
             'branches' => $this->branches(),
             'suppliers' => $this->suppliers(),
             'stockItems' => $this->stockItems(),
+            'hasFocusReceivedNfe' => $hasFocusReceivedNfe,
         ]);
     }
 }

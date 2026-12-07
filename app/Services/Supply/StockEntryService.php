@@ -213,9 +213,9 @@ class StockEntryService
      *
      * @throws RuntimeException em caso de chave duplicada ou XML inválido
      */
-    public function importFromXml(Branch $branch, array $parsed): StockEntry
+    public function importFromXml(Branch $branch, array $parsed, string $source = 'xml'): StockEntry
     {
-        return DB::transaction(function () use ($branch, $parsed) {
+        return DB::transaction(function () use ($branch, $parsed, $source) {
             $companyId = $branch->company_id;
 
             // Chave de acesso única por empresa.
@@ -252,7 +252,7 @@ class StockEntryService
                 'entry_date' => $parsed['issued_at'],
                 'total' => $parsed['total'],
                 'status' => 'draft',
-                'source' => 'xml',
+                'source' => in_array($source, ['xml', 'focus', 'manual'], true) ? $source : 'xml',
             ]);
 
             foreach ($parsed['items'] as $item) {

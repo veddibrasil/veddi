@@ -2,7 +2,12 @@
     <div class="flex items-center justify-between">
         <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Entradas de Estoque</h1>
         @if ($canReceive)
-            <div class="flex gap-2">
+            <div class="flex flex-wrap gap-2">
+                @if ($hasFocusReceivedNfe)
+                    <flux:button size="sm" variant="ghost" icon="arrow-path" wire:click="syncFocusNfes" wire:loading.attr="disabled">
+                        Buscar Focus NFe
+                    </flux:button>
+                @endif
                 <flux:button size="sm" variant="ghost" icon="document-arrow-up" wire:click="openXmlImport">
                     Importar XML NF-e
                 </flux:button>
@@ -204,6 +209,11 @@
                                 </td>
                                 <td class="px-4 py-3 text-neutral-500 dark:text-neutral-400">
                                     {{ $entry->reference_number ?? '—' }}
+                                    @if ($entry->source === 'focus')
+                                        <span class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300">Focus NFe</span>
+                                    @elseif ($entry->source === 'xml')
+                                        <span class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-neutral-100 text-neutral-600 dark:bg-zinc-700 dark:text-neutral-300">XML</span>
+                                    @endif
                                 </td>
                                 <td class="px-4 py-3 text-right font-medium dark:text-neutral-200">
                                     R$ {{ number_format($entry->total ?? 0, 2, ',', '.') }}

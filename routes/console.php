@@ -325,6 +325,14 @@ Schedule::command('stock:reconcile-orders')
     ->withoutOverlapping()
     ->onOneServer();
 
+// Estoque geral E6: busca NF-es recebidas via Focus NFe (MD-e) para filiais habilitadas.
+Schedule::command('stock:sync-focus-nfes')
+    ->name('stock-sync-focus-nfes')
+    ->everyThirtyMinutes()
+    ->when(fn () => (bool) config('stock.enabled'))
+    ->withoutOverlapping(expiresAt: 25)
+    ->onOneServer();
+
 // E-mail marketing: inicia campanhas agendadas, decide teste A/B e retoma lotes (inclusive após o
 // limite diário de aquecimento). Os envios em si rodam na fila 'marketing'.
 Schedule::command('marketing:dispatch-scheduled')

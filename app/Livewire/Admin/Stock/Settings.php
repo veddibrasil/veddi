@@ -4,8 +4,10 @@ namespace App\Livewire\Admin\Stock;
 
 use App\Models\Branch;
 use App\Models\Company;
+use App\Models\CompanyFiscalConfig;
 use App\Models\OrderSupplyRule;
 use App\Models\StockItem;
+use App\Services\Supply\FocusReceivedNfeService;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -124,11 +126,59 @@ class Settings extends Component
 
     public function saveCounterContext(int $branchId, string $value): void
     {
+        $company = $this->authorizeAdmin();
         abort_unless(in_array($value, ['to_go', 'dine_in'], true), 422);
         $branch = Branch::withoutGlobalScopes()->findOrFail($branchId);
-        abort_unless($branch->company_id === $this->currentCompany()->id, 404);
+        abort_unless($branch->company_id === $company->id, 404);
         $branch->update(['counter_supply_context' => $value]);
         session()->flash('status', 'Configuração de balcão salva.');
+    }
+
+    public function toggleReceivedNfe(int $fiscalConfigId, FocusReceivedNfeService $service): void
+    {
+        $company = $this->authorizeAdmin();
+        $config = CompanyFiscalConfig::withoutGlobalScopes()->findOrFail($fiscalConfigId);
+        abort_unless($config->company_id === $company->id, 404);
+
+        try {
+            if ($config->received_nfe_enabled) {
+                $service->disableForConfig($config);
+                session()->flash('status', 'Recebimento automático de NF-e (Focus NFe) desligado.');
+            } else {
+                $service->enableForConfig($config);
+                session()->flash('status', 'Recebimento automático de NF-e (Focus NFe) ligado. Novas notas entrarão como rascunho.');
+            }
+        } catch (\Throwable $e) {
+            session()->flash('error', $e->getMessage());
+        }
+    }
+
+    public function syncReceivedNfe(int $fiscalConfigId, FocusReceivedNfeService $service): void
+    {
+        $company = $this->authorizeAdmin();
+        $config = CompanyFiscalConfig::withoutGlobalScopes()->findOrFail($fiscalConfigId);
+        abort_unless($config->company_id === $company->id, 404);
+
+        try {
+            $created = $service->syncForConfig($config);
+            session()->flash('status', $created > 0
+                ? "{$created} rascunho(s) de entrada importado(s) da Focus NFe."
+                : 'Nenhuma nota nova completa encontrada na Focus NFe.');
+        } catch (\Throwable $e) {
+            session()->flash('error', $e->getMessage());
+        }
+    }
+
+    private function authorizeAdmin(): Company
+    {
+        $user = auth()->user();
+        $company = $this->currentCompany();
+
+        if (! $user->isSuperAdmin()) {
+            abort_unless($user->isCompanyAdmin($company), 403);
+        }
+
+        return $company;
     }
 
     private function findRule(int $id): OrderSupplyRule
@@ -167,7 +217,13 @@ class Settings extends Component
 
         $contexts = ['always' => 'Sempre', 'to_go' => 'Viagem', 'dine_in' => 'Salão'];
 
-        return view('livewire.admin.stock.settings', compact('branches', 'stockItems', 'rules', 'contexts'))
+        $fiscalConfigs = CompanyFiscalConfig::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->with('branch')
+            ->orderBy('id')
+            ->get();
+
+        return view('livewire.admin.stock.settings', compact('branches', 'stockItems', 'rules', 'contexts', 'fiscalConfigs'))
             ->layout('layouts.app', ['title' => 'Configurações de estoque']);
     }
 }

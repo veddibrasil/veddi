@@ -258,6 +258,97 @@ class FocusNfeService implements FiscalNoteProviderInterface
     }
 
     /**
+     * Consulta NF-es emitidas contra o CNPJ (MD-e) com sincronização incremental por `versao`.
+     *
+     * @return array{items: array<int, array<string, mixed>>, max_version: int, total_count: int}
+     */
+    public function listReceivedNfes(string $cnpj, int $sinceVersion = 0): array
+    {
+        $query = ['cnpj' => preg_replace('/\D/', '', $cnpj)];
+        if ($sinceVersion > 0) {
+            $query['versao'] = $sinceVersion;
+        }
+
+        $response = $this->client()->get("{$this->baseUrl}/v2/nfes_recebidas", $query);
+
+        if (! $response->successful()) {
+            $body = $response->json() ?? [];
+
+            throw new FocusNfeCompanyRegistrationException(
+                message: $body['mensagem'] ?? 'Erro ao consultar NF-es recebidas na Focus NFe',
+                statusCode: $response->status(),
+                errors: $body['erros'] ?? [],
+                rawResponse: $body,
+            );
+        }
+
+        $items = $response->json();
+
+        return [
+            'items' => is_array($items) ? array_values(array_filter($items, 'is_array')) : [],
+            'max_version' => (int) ($response->header('X-Max-Version') ?: $sinceVersion),
+            'total_count' => (int) ($response->header('X-Total-Count') ?: 0),
+        ];
+    }
+
+    /**
+     * Baixa o XML completo de uma NF-e recebida pela chave de acesso (44 dígitos).
+     * Retorna null quando o XML completo ainda não está disponível (404).
+     */
+    public function getReceivedNfeXml(string $accessKey): ?string
+    {
+        $key = preg_replace('/\D/', '', $accessKey);
+        $response = $this->client()->get("{$this->baseUrl}/v2/nfes_recebidas/{$key}.xml");
+
+        if ($response->status() === 404) {
+            return null;
+        }
+
+        if (! $response->successful()) {
+            $body = $response->json() ?? [];
+
+            throw new FocusNfeCompanyRegistrationException(
+                message: $body['mensagem'] ?? 'Erro ao baixar XML da NF-e recebida na Focus NFe',
+                statusCode: $response->status(),
+                errors: $body['erros'] ?? [],
+                rawResponse: $body,
+            );
+        }
+
+        $xml = $response->body();
+
+        return str_contains($xml, '<') ? $xml : null;
+    }
+
+    /**
+     * Envia manifestação do destinatário (ex.: 'ciencia' para destravar o XML completo na SEFAZ).
+     *
+     * @return array<string, mixed>
+     */
+    public function manifestReceivedNfe(string $accessKey, string $type = 'ciencia', ?string $justification = null): array
+    {
+        $key = preg_replace('/\D/', '', $accessKey);
+        $payload = ['tipo' => $type];
+        if ($justification !== null && $justification !== '') {
+            $payload['justificativa'] = $justification;
+        }
+
+        $response = $this->client()->post("{$this->baseUrl}/v2/nfes_recebidas/{$key}/manifesto", $payload);
+        $body = $response->json() ?? [];
+
+        if (! $response->successful()) {
+            throw new FocusNfeCompanyRegistrationException(
+                message: $body['mensagem'] ?? 'Erro ao manifestar NF-e recebida na Focus NFe',
+                statusCode: $response->status(),
+                errors: $body['erros'] ?? [],
+                rawResponse: $body,
+            );
+        }
+
+        return $body;
+    }
+
+    /**
      * Focus NFe retorna caminho_danfe/caminho_xml_nota_fiscal como paths relativos
      * ao host da API (ex.: "/v2/nfce/xxx.pdf"), não URLs absolutas. Sem prefixar o
      * host, o link no navegador resolve contra o domínio do painel, não da Focus.

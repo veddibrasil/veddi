@@ -315,6 +315,10 @@ Comandos: `marketing:dispatch-scheduled` (a cada minuto), `marketing:run-automat
 
 O CMV real por insumo exige duas contagens fechadas no periodo. O calculo usa os saldos conciliados no fechamento mais compras liquidas entre as contagens, e compara com o custo das baixas liquidas de vendas no mesmo intervalo. A revenda tem CMV estimado pelas vendas do periodo, pois a contagem cobre insumos.
 
+### Notas recebidas via Focus NFe (MD-e / E6)
+
+`FocusReceivedNfeService` integra `/v2/nfes_recebidas` (listagem incremental por `versao`/`X-Max-Version`, download `.xml` e manifestacao `ciencia`). Ativacao e opt-in por filial/CNPJ em `Admin/Stock/Settings` (`company_fiscal_configs.received_nfe_enabled`), habilitando `habilita_manifestacao` na Focus NFe e registrando webhook `nfe_recebida` em `POST /webhooks/fiscal/received` (`FocusReceivedNfeWebhookController`, autenticado por `x-focus-nfe-token`). Cada nota completa entra como rascunho (`source = 'focus'`) via `NfeXmlParser` + `StockEntryService::importFromXml`, idempotente por `access_key`. Fallback agendado: `stock:sync-focus-nfes` a cada 30 min em `routes/console.php`.
+
 ## Boas praticas para contribuir neste projeto
 
 ### Regras gerais

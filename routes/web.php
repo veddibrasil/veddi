@@ -5,6 +5,7 @@ use App\Http\Controllers\AsaasSimulatePaymentController;
 use App\Http\Controllers\AsaasWebhookController;
 use App\Http\Controllers\EmailProviderWebhookController;
 use App\Http\Controllers\FiscalWebhookController;
+use App\Http\Controllers\FocusReceivedNfeWebhookController;
 use App\Http\Controllers\Food99WebhookController;
 use App\Http\Controllers\IfoodWebhookController;
 use App\Http\Controllers\KeetaAuthorizationWebhookController;
@@ -56,6 +57,11 @@ Route::post('/webhooks/vindi', VindiWebhookController::class)
 Route::post('/webhooks/fiscal', FiscalWebhookController::class)
     ->middleware('throttle:60,1')
     ->name('webhook.fiscal');
+
+// --- Webhook Focus NFe MD-e: NF-es recebidas → rascunho de entrada no estoque (E6) ---
+Route::post('/webhooks/fiscal/received', FocusReceivedNfeWebhookController::class)
+    ->middleware('throttle:60,1')
+    ->name('webhook.fiscal.received');
 
 // --- Webhook iFood (sem auth, sem CSRF — coberto por webhooks/* em bootstrap/app.php) ---
 Route::post('/webhooks/ifood', IfoodWebhookController::class)
