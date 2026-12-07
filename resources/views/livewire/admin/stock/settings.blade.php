@@ -27,8 +27,12 @@
             </div>
             <div class="shrink-0">
                 @if ($stockIncludedByBundle || auth()->user()?->isSuperAdmin())
-                    <flux:checkbox wire:click="toggleStockModule" :checked="$stockEnabled" id="stock-enabled" />
-                    <label for="stock-enabled" class="sr-only">Ligar estoque de insumos</label>
+                    <flux:switch
+                        wire:click="toggleStockModule"
+                        :checked="$stockEnabled"
+                        aria-label="Ligar ou desligar estoque de insumos"
+                        wire:confirm="{{ $stockEnabled ? 'Desligar o Estoque Geral? Novos pedidos deixarão de baixar insumos e produtos pausados por falta de insumo serão desbloqueados.' : '' }}"
+                    />
                 @elseif ($stockEnabled)
                     <a href="{{ route('admin.billing') }}#modulo-stock" wire:navigate
                        class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-medium bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-zinc-700 dark:text-neutral-200 dark:hover:bg-zinc-600">
@@ -45,16 +49,24 @@
         @if ($stockIncludedByBundle && $stockEnabled)
             <div class="mt-3 bg-green-50 border border-green-200 text-green-700 px-3 py-2 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
                 Estoque ligado — <strong>incluso gratuitamente</strong> com PDV + Nota Fiscal. Os pedidos novos registrarão o consumo de insumos.
-                <a href="{{ route('admin.stock.counts') }}" wire:navigate class="font-medium underline ml-1">Abrir contagem inicial →</a>
+                @if ($stockItems->isEmpty())
+                    <a href="{{ route('admin.stock.index') }}" wire:navigate class="font-medium underline ml-1">Cadastrar insumos primeiro →</a>
+                @else
+                    <a href="{{ route('admin.stock.counts') }}" wire:navigate class="font-medium underline ml-1">Abrir contagem inicial →</a>
+                @endif
             </div>
         @elseif ($stockIncludedByBundle)
             <div class="mt-3 bg-emerald-50 border border-emerald-200 text-emerald-700 px-3 py-2 rounded-lg text-sm dark:bg-emerald-900/30 dark:border-emerald-700 dark:text-emerald-300">
-                Seu combo <strong>PDV + Nota Fiscal</strong> dá direito gratuito ao Estoque Geral. Marque acima para ativar o registro de insumos.
+                Seu combo <strong>PDV + Nota Fiscal</strong> dá direito gratuito ao Estoque Geral. Ative acima para iniciar o registro de insumos.
             </div>
         @elseif ($stockEnabled)
             <div class="mt-3 bg-green-50 border border-green-200 text-green-700 px-3 py-2 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
                 Estoque ligado (Módulo R$ {{ number_format($stockAddonAmount, 2, ',', '.') }}/mês). Os pedidos novos registrarão o consumo de insumos.
-                <a href="{{ route('admin.stock.counts') }}" wire:navigate class="font-medium underline ml-1">Abrir contagem inicial →</a>
+                @if ($stockItems->isEmpty())
+                    <a href="{{ route('admin.stock.index') }}" wire:navigate class="font-medium underline ml-1">Cadastrar insumos primeiro →</a>
+                @else
+                    <a href="{{ route('admin.stock.counts') }}" wire:navigate class="font-medium underline ml-1">Abrir contagem inicial →</a>
+                @endif
             </div>
         @else
             <div class="mt-3 bg-amber-50 border border-amber-200 text-amber-800 px-3 py-2 rounded-lg text-sm dark:bg-amber-900/20 dark:border-amber-700 dark:text-amber-300">
@@ -76,11 +88,12 @@
             </flux:button>
         </div>
         @if ($rules->isEmpty())
-            <p class="text-center py-10 text-sm text-neutral-400 dark:text-neutral-500">Nenhuma regra cadastrada.</p>
+            <p class="text-center py-10 text-sm text-neutral-500 dark:text-neutral-400">Nenhuma regra cadastrada.</p>
         @else
-            <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
-                <thead class="bg-neutral-50 dark:bg-zinc-700/50">
-                    <tr class="text-xs font-medium text-neutral-400 uppercase tracking-wide">
+            <div class="overflow-x-auto">
+                <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
+                    <thead class="bg-neutral-50 dark:bg-zinc-700/50">
+                        <tr class="text-xs font-medium text-neutral-600 dark:text-neutral-300 uppercase tracking-wide">
                         <th class="px-4 py-2.5 text-left">Insumo</th>
                         <th class="px-4 py-2.5 text-left">Qtd</th>
                         <th class="px-4 py-2.5 text-left">Contexto</th>
@@ -111,6 +124,7 @@
                     @endforeach
                 </tbody>
             </table>
+            </div>
         @endif
     </div>
 
@@ -123,11 +137,12 @@
             </p>
         </div>
         @if ($branches->isEmpty())
-            <p class="text-center py-10 text-sm text-neutral-400 dark:text-neutral-500">Nenhuma filial ativa.</p>
+            <p class="text-center py-10 text-sm text-neutral-500 dark:text-neutral-400">Nenhuma filial ativa.</p>
         @else
-            <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
-                <thead class="bg-neutral-50 dark:bg-zinc-700/50">
-                    <tr class="text-xs font-medium text-neutral-400 uppercase tracking-wide">
+            <div class="overflow-x-auto">
+                <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
+                    <thead class="bg-neutral-50 dark:bg-zinc-700/50">
+                        <tr class="text-xs font-medium text-neutral-600 dark:text-neutral-300 uppercase tracking-wide">
                         <th class="px-4 py-2.5 text-left">Filial</th>
                         <th class="px-4 py-2.5 text-left">Balcão</th>
                     </tr>
@@ -149,6 +164,7 @@
                     @endforeach
                 </tbody>
             </table>
+            </div>
         @endif
     </div>
 
@@ -161,51 +177,64 @@
             </p>
         </div>
         @if ($fiscalConfigs->isEmpty())
-            <p class="text-center py-8 px-4 text-sm text-neutral-400 dark:text-neutral-500">
-                Nenhuma configuração fiscal da Focus NFe cadastrada.
+            <p class="text-center py-8 px-4 text-sm text-neutral-600 dark:text-neutral-400">
                 @if (app('current.company')?->canUseFiscalNotes())
+                    Nenhuma configuração fiscal da Focus NFe cadastrada.
                     <a href="{{ route('admin.fiscal.config') }}" wire:navigate class="text-amber-600 hover:underline dark:text-amber-400 ml-1">Configurar dados fiscais →</a>
                 @else
-                    Cadastre o certificado em Dados fiscais primeiro.
+                    Importação automática requer o módulo de Nota Fiscal (Focus NFe). Você pode continuar importando XMLs manualmente em
+                    <a href="{{ route('admin.stock.entries') }}" wire:navigate class="text-amber-600 hover:underline dark:text-amber-400">Entradas → Importar XML NF-e</a>.
                 @endif
             </p>
         @else
-            <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
-                <thead class="bg-neutral-50 dark:bg-zinc-700/50">
-                    <tr class="text-xs font-medium text-neutral-400 uppercase tracking-wide">
-                        <th class="px-4 py-2.5 text-left">Filial / CNPJ</th>
-                        <th class="px-4 py-2.5 text-left">Última sincronização</th>
-                        <th class="px-4 py-2.5 text-right">Recebimento automático</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
-                    @foreach ($fiscalConfigs as $cfg)
-                        <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/40">
-                            <td data-label="Filial / CNPJ" class="px-4 py-3 text-sm">
-                                <div class="font-medium text-neutral-800 dark:text-neutral-100">{{ $cfg->branch?->name ?? 'Empresa (padrão)' }}</div>
-                                <div class="text-xs text-neutral-500 dark:text-neutral-400 font-mono">{{ $cfg->issuer_cnpj ?: 'CNPJ não informado' }}</div>
-                            </td>
-                            <td data-label="Última sincronização" class="px-4 py-3 text-xs text-neutral-500 dark:text-neutral-400">
-                                {{ $cfg->received_nfe_synced_at ? $cfg->received_nfe_synced_at->format('d/m/Y H:i') : 'Nunca sincronizado' }}
-                            </td>
-                            <td data-label="Recebimento automático" class="px-4 py-3 text-right">
-                                <div class="inline-flex items-center gap-3">
-                                    @if ($cfg->received_nfe_enabled)
-                                        <flux:button size="xs" variant="ghost" wire:click="syncReceivedNfe({{ $cfg->id }})" wire:loading.attr="disabled">
-                                            Buscar agora
-                                        </flux:button>
-                                    @endif
-                                    @if ($cfg->isRegisteredWithFocus())
-                                        <flux:checkbox wire:click="toggleReceivedNfe({{ $cfg->id }})" :checked="(bool) $cfg->received_nfe_enabled" />
-                                    @else
-                                        <span class="text-xs text-neutral-400">Registre na Focus primeiro</span>
-                                    @endif
-                                </div>
-                            </td>
+            <div class="overflow-x-auto">
+                <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
+                    <thead class="bg-neutral-50 dark:bg-zinc-700/50">
+                        <tr class="text-xs font-medium text-neutral-600 dark:text-neutral-300 uppercase tracking-wide">
+                            <th class="px-4 py-2.5 text-left">Filial / CNPJ</th>
+                            <th class="px-4 py-2.5 text-left">Última sincronização</th>
+                            <th class="px-4 py-2.5 text-right">Recebimento automático</th>
                         </tr>
-                    @endforeach
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
+                        @foreach ($fiscalConfigs as $cfg)
+                            @php
+                                $cnpjDigits = preg_replace('/\D/', '', (string) $cfg->issuer_cnpj);
+                                $formattedCnpj = strlen($cnpjDigits) === 14
+                                    ? preg_replace('/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/', '$1.$2.$3/$4-$5', $cnpjDigits)
+                                    : ($cfg->issuer_cnpj ?: 'CNPJ não informado');
+                            @endphp
+                            <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/40">
+                                <td data-label="Filial / CNPJ" class="px-4 py-3 text-sm">
+                                    <div class="font-medium text-neutral-800 dark:text-neutral-100">{{ $cfg->branch?->name ?? 'Empresa (padrão)' }}</div>
+                                    <div class="text-xs text-neutral-600 dark:text-neutral-400 font-mono">{{ $formattedCnpj }}</div>
+                                </td>
+                                <td data-label="Última sincronização" class="px-4 py-3 text-xs text-neutral-600 dark:text-neutral-400">
+                                    {{ $cfg->received_nfe_synced_at ? $cfg->received_nfe_synced_at->format('d/m/Y H:i') : 'Nunca sincronizado' }}
+                                </td>
+                                <td data-label="Recebimento automático" class="px-4 py-3 text-right">
+                                    <div class="inline-flex items-center gap-3">
+                                        @if ($cfg->received_nfe_enabled)
+                                            <flux:button size="xs" variant="ghost" wire:click="syncReceivedNfe({{ $cfg->id }})" wire:loading.attr="disabled" wire:target="syncReceivedNfe({{ $cfg->id }})">
+                                                Buscar agora
+                                            </flux:button>
+                                        @endif
+                                        @if ($cfg->isRegisteredWithFocus())
+                                            <flux:checkbox
+                                                aria-label="Recebimento automático de NF-e para {{ $cfg->branch?->name ?? 'Empresa' }}"
+                                                wire:click="toggleReceivedNfe({{ $cfg->id }})"
+                                                :checked="(bool) $cfg->received_nfe_enabled"
+                                            />
+                                        @else
+                                            <span class="text-xs text-neutral-500 dark:text-neutral-400">Registre na Focus primeiro</span>
+                                        @endif
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
         @endif
     </div>
 
@@ -306,7 +335,7 @@
                             <p class="text-xs font-semibold text-neutral-700 dark:text-neutral-200">Cadastrar embalagem rápida</p>
                             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                                 <div class="sm:col-span-2">
-                                    <flux:input size="sm" wire:model="quickItemName" placeholder="Ex: Sacola kraft M *" />
+                                    <flux:input size="sm" wire:model="quickItemName" aria-label="Nome da embalagem rápida" placeholder="Ex: Sacola kraft M *" />
                                     @error('quickItemName') <p class="text-[11px] text-red-500 mt-0.5">{{ $message }}</p> @enderror
                                 </div>
                                 <flux:select size="sm" wire:model="quickItemUnit" aria-label="Unidade">

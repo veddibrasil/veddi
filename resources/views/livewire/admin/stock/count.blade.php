@@ -31,15 +31,21 @@
                         @endif
                     </p>
                 </div>
-                <div class="flex flex-wrap gap-2">
+                <div class="flex flex-wrap gap-2 print:hidden">
+                    <flux:button size="sm" variant="ghost" icon="printer" type="button" x-on:click="window.print()">
+                        Imprimir folha
+                    </flux:button>
                     <flux:button size="sm" variant="ghost" wire:click="closeCountPanel">
                         Fechar painel
                     </flux:button>
                     @if ($canCount)
                         <flux:button size="sm" variant="primary"
                                      wire:click="closeCount"
+                                     wire:loading.attr="disabled"
+                                     wire:target="closeCount"
                                      wire:confirm="Fechar a contagem? Os saldos serão ajustados pela diferença contada.">
-                            Fechar contagem
+                            <span wire:loading.remove wire:target="closeCount">Fechar contagem</span>
+                            <span wire:loading wire:target="closeCount">Fechando...</span>
                         </flux:button>
                     @endif
                 </div>
@@ -53,6 +59,7 @@
                             <button
                                 type="button"
                                 wire:click="$set('scanMode', 'increment')"
+                                aria-pressed="{{ $scanMode === 'increment' ? 'true' : 'false' }}"
                                 class="min-h-9 px-3 rounded-md text-xs font-medium transition-colors {{ $scanMode === 'increment' ? 'bg-amber-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}"
                             >
                                 Somar (+1 por bip)
@@ -60,6 +67,7 @@
                             <button
                                 type="button"
                                 wire:click="$set('scanMode', 'locate')"
+                                aria-pressed="{{ $scanMode === 'locate' ? 'true' : 'false' }}"
                                 class="min-h-9 px-3 rounded-md text-xs font-medium transition-colors {{ $scanMode === 'locate' ? 'bg-amber-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}"
                             >
                                 Localizar e digitar
@@ -80,24 +88,34 @@
                 <div class="space-y-2.5">
                     <div class="flex items-center justify-between text-xs text-neutral-600 dark:text-neutral-300">
                         <span class="font-medium">Progresso: {{ $countedActiveLines }} / {{ $totalActiveLines }} contados ({{ $progressPct }}%)</span>
-                        <span class="text-neutral-400">Salva automaticamente ao sair do campo</span>
+                        <span class="text-neutral-500 dark:text-neutral-400">Salva automaticamente ao sair do campo</span>
                     </div>
-                    <div class="w-full h-2 rounded-full bg-neutral-100 dark:bg-zinc-700 overflow-hidden">
+                    <div
+                        role="progressbar"
+                        aria-label="Progresso da contagem"
+                        aria-valuenow="{{ $progressPct }}"
+                        aria-valuemin="0"
+                        aria-valuemax="100"
+                        class="w-full h-2 rounded-full bg-neutral-100 dark:bg-zinc-700 overflow-hidden"
+                    >
                         <div class="h-full bg-amber-500 transition-all duration-200" style="width: {{ $progressPct }}%"></div>
                     </div>
 
-                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1 print:hidden">
                         <div class="inline-flex rounded-lg border border-neutral-200 dark:border-zinc-700 p-0.5 bg-neutral-50 dark:bg-zinc-900">
                             <button type="button" wire:click="$set('activeFilter', 'all')"
+                                aria-pressed="{{ $activeFilter === 'all' ? 'true' : 'false' }}"
                                 class="min-h-9 px-3 rounded-md text-xs font-medium {{ $activeFilter === 'all' ? 'bg-amber-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
                                 Todos ({{ $totalActiveLines }})
                             </button>
                             <button type="button" wire:click="$set('activeFilter', 'pending')"
+                                aria-pressed="{{ $activeFilter === 'pending' ? 'true' : 'false' }}"
                                 class="min-h-9 px-3 rounded-md text-xs font-medium {{ $activeFilter === 'pending' ? 'bg-amber-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
                                 Pendentes ({{ $totalActiveLines - $countedActiveLines }})
                             </button>
                             @if (! $activeCount->blind)
                                 <button type="button" wire:click="$set('activeFilter', 'divergent')"
+                                    aria-pressed="{{ $activeFilter === 'divergent' ? 'true' : 'false' }}"
                                     class="min-h-9 px-3 rounded-md text-xs font-medium {{ $activeFilter === 'divergent' ? 'bg-amber-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
                                     Com divergência
                                 </button>
@@ -105,7 +123,7 @@
                         </div>
 
                         <div class="w-full sm:w-64">
-                            <flux:input wire:model.live.debounce.200ms="activeSearch" size="sm" icon="magnifying-glass" placeholder="Filtrar item na contagem..." clearable />
+                            <flux:input wire:model.live.debounce.200ms="activeSearch" size="sm" icon="magnifying-glass" aria-label="Filtrar item na contagem" placeholder="Filtrar item na contagem..." clearable />
                         </div>
                     </div>
                 </div>
@@ -125,7 +143,7 @@
                                 @if (!$activeCount->blind)
                                     <th class="text-right px-3 py-2.5 w-28">Diferença</th>
                                 @endif
-                                <th class="w-20"></th>
+                                <th class="w-20"><span class="sr-only">Ações</span></th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
@@ -190,8 +208,8 @@
                                             $diff = $lineCounted !== null ? $lineCounted - (float)($line->expected ?? 0) : null;
                                         @endphp
                                         <td data-label="Diferença" class="px-3 py-2 text-right text-xs font-medium
-                                            {{ $diff === null ? 'text-neutral-400' : ($diff > 0 ? 'text-green-600 dark:text-green-400' : ($diff < 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-500')) }}">
-                                            {{ $diff !== null ? number_format($diff, 3, ',', '.') : '—' }}
+                                            {{ $diff === null ? 'text-neutral-500 dark:text-neutral-400' : ($diff > 0 ? 'text-green-600 dark:text-green-400' : ($diff < 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-600 dark:text-neutral-400')) }}">
+                                            {{ $diff !== null ? ($diff > 0 ? '+' : '').number_format($diff, 3, ',', '.') : '—' }}
                                         </td>
                                     @endif
                                     <td class="px-3 py-2 text-right whitespace-nowrap">
@@ -309,7 +327,7 @@
                                     {{ $count->closed_at?->format('d/m/Y H:i') ?? '—' }}
                                 </td>
                                 <td class="px-4 py-3">
-                                    <div class="flex gap-1 justify-end">
+                                    <div class="flex gap-1 justify-end flex-wrap">
                                         @if ($count->status === 'open')
                                             <flux:button size="xs" variant="ghost"
                                                          wire:click="openCount({{ $count->id }})">
@@ -322,6 +340,11 @@
                                                     Descartar
                                                 </flux:button>
                                             @endif
+                                        @else
+                                            <flux:button size="xs" variant="ghost"
+                                                         wire:click="openView({{ $count->id }})">
+                                                Ver detalhes
+                                            </flux:button>
                                         @endif
                                     </div>
                                 </td>
@@ -418,8 +441,73 @@
 
             <div class="flex justify-end gap-2 pt-2 border-t dark:border-zinc-700">
                 <flux:button variant="ghost" wire:click="$set('showBarcodeLinkModal', false)">Cancelar</flux:button>
-                <flux:button variant="primary" wire:click="linkUnknownBarcodeToItem">Vincular e contar</flux:button>
+                <flux:button variant="primary" wire:click="linkUnknownBarcodeToItem" wire:loading.attr="disabled" wire:target="linkUnknownBarcodeToItem">
+                    <span wire:loading.remove wire:target="linkUnknownBarcodeToItem">Vincular e contar</span>
+                    <span wire:loading wire:target="linkUnknownBarcodeToItem">Vinculando...</span>
+                </flux:button>
             </div>
         </div>
+    </flux:modal>
+
+    {{-- Modal: visualização somente leitura de contagem fechada --}}
+    <flux:modal wire:model.self="showViewModal" @close="closeView" class="w-full max-w-2xl">
+        @if ($viewingCount)
+            <div class="space-y-4">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                        <flux:heading size="lg">Contagem #{{ $viewingCount->id }} — {{ $viewingCount->branch?->name ?? '—' }}</flux:heading>
+                        <flux:subheading class="mt-1">
+                            {{ $viewingCount->blind ? 'Contagem cega' : 'Contagem aberta' }}
+                            @if ($viewingCount->scope) · Local: {{ $viewingCount->scope }} @endif
+                            @if ($viewingCount->closed_at) · Fechada em {{ $viewingCount->closed_at->format('d/m/Y H:i') }} @endif
+                        </flux:subheading>
+                    </div>
+                    <flux:button size="xs" variant="ghost" icon="printer" type="button" x-on:click="window.print()" class="print:hidden">
+                        Imprimir
+                    </flux:button>
+                </div>
+
+                <div class="border rounded-xl overflow-x-auto dark:border-zinc-700 max-h-[60vh]">
+                    <table class="w-full text-sm">
+                        <thead class="bg-neutral-50 dark:bg-zinc-700/50 text-xs uppercase tracking-wide text-neutral-600 dark:text-neutral-300">
+                            <tr>
+                                <th class="text-left px-3 py-2">Item</th>
+                                <th class="text-right px-3 py-2">Esperado</th>
+                                <th class="text-right px-3 py-2">Contado</th>
+                                <th class="text-right px-3 py-2">Diferença</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
+                            @foreach ($viewingCount->lines as $vl)
+                                @php
+                                    $vUnit = $vl->stockItem?->unit ?? 'un';
+                                    $vDiff = $vl->counted !== null ? (float) $vl->counted - (float) ($vl->expected ?? 0) : null;
+                                @endphp
+                                <tr>
+                                    <td class="px-3 py-2 text-neutral-800 dark:text-neutral-100">{{ $vl->stockItem?->name ?? '—' }}</td>
+                                    <td class="px-3 py-2 text-right font-mono text-xs text-neutral-600 dark:text-neutral-300">
+                                        {{ \App\Support\StockUnit::format((float) ($vl->expected ?? 0), $vUnit) }}
+                                    </td>
+                                    <td class="px-3 py-2 text-right font-mono text-xs text-neutral-800 dark:text-neutral-100">
+                                        {{ $vl->counted !== null ? \App\Support\StockUnit::format((float) $vl->counted, $vUnit) : 'Não contado' }}
+                                    </td>
+                                    <td class="px-3 py-2 text-right font-mono text-xs font-semibold {{ $vDiff === null ? 'text-neutral-500' : ($vDiff > 0 ? 'text-green-600 dark:text-green-400' : ($vDiff < 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-500')) }}">
+                                        @if ($vDiff === null)
+                                            —
+                                        @else
+                                            {{ $vDiff > 0 ? '+' : '' }}{{ \App\Support\StockUnit::format($vDiff, $vUnit) }}
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="flex justify-end pt-2 border-t dark:border-zinc-700 print:hidden">
+                    <flux:button variant="ghost" wire:click="closeView">Fechar</flux:button>
+                </div>
+            </div>
+        @endif
     </flux:modal>
 </div>

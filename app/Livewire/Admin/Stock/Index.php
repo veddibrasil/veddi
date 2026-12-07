@@ -5,6 +5,7 @@ namespace App\Livewire\Admin\Stock;
 use App\Models\Branch;
 use App\Models\Product;
 use App\Models\Scopes\CompanyScope;
+use App\Models\StockMovement;
 use App\Services\Order\StockService;
 use App\Services\Supply\BarcodeResolver;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +39,15 @@ class Index extends Component
     public string $adjustNotes = '';
 
     public int $currentQuantity = 0;
+
+    // Modal de histórico de movimentações de revenda
+    public ?int $historyProductId = null;
+
+    public ?int $historyBranchId = null;
+
+    public string $historyProductName = '';
+
+    public bool $showHistoryModal = false;
 
     // Travados: o navegador reescrevia isSuperAdmin=true e pulava as checagens de empresa.
     #[Locked]
@@ -267,6 +277,25 @@ class Index extends Component
         session()->flash('status', 'Estoque atualizado com sucesso.');
     }
 
+    public function openHistoryModal(int $productId, int $branchId): void
+    {
+        $this->assertBelongsToCurrentCompany($productId, $branchId);
+        $product = Product::withoutGlobalScope(CompanyScope::class)->find($productId);
+
+        $this->historyProductId = $productId;
+        $this->historyBranchId = $branchId;
+        $this->historyProductName = $product?->name ?? '';
+        $this->showHistoryModal = true;
+    }
+
+    public function closeHistoryModal(): void
+    {
+        $this->showHistoryModal = false;
+        $this->historyProductId = null;
+        $this->historyBranchId = null;
+        $this->historyProductName = '';
+    }
+
     public function toggleTracking(int $productId, int $branchId): void
     {
         $this->checkPermission('stock.toggle');
@@ -353,7 +382,19 @@ class Index extends Component
             ->when(! $this->isSuperAdmin && $this->currentCompanyId(), fn ($q) => $q->where('products.company_id', $this->currentCompanyId()))
             ->count();
 
-        return view('livewire.admin.stock.index', compact('items', 'branches', 'lowStockCount'))
+        $historyMovements = collect();
+        if ($this->showHistoryModal && $this->historyProductId && $this->historyBranchId) {
+            $historyMovements = StockMovement::withoutGlobalScopes()
+                ->with(['user', 'order'])
+                ->where('branch_id', $this->historyBranchId)
+                ->where('product_id', $this->historyProductId)
+                ->when(! $this->isSuperAdmin && $this->currentCompanyId(), fn ($q) => $q->where('company_id', $this->currentCompanyId()))
+                ->latest('id')
+                ->limit(30)
+                ->get();
+        }
+
+        return view('livewire.admin.stock.index', compact('items', 'branches', 'lowStockCount', 'historyMovements'))
             ->layout('layouts.app', ['title' => 'Controle de Estoque']);
     }
 }

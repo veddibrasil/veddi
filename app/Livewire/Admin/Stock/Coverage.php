@@ -101,9 +101,28 @@ class Coverage extends Component
             'quickItemName.required' => 'Informe o nome do insumo.',
         ]);
 
+        $company = $this->currentCompany();
+        $itemName = trim($validated['quickItemName']);
+        $existing = StockItem::withoutGlobalScopes()
+            ->withTrashed()
+            ->where('company_id', $company->id)
+            ->where('name', $itemName)
+            ->first();
+
+        if ($existing) {
+            $this->addError(
+                'quickItemName',
+                $existing->trashed()
+                    ? 'Já existe um insumo arquivado com este nome. Restaure-o na aba Itens.'
+                    : 'Já existe um insumo cadastrado com este nome.'
+            );
+
+            return;
+        }
+
         $item = StockItem::create([
-            'company_id' => $this->currentCompany()->id,
-            'name' => trim($validated['quickItemName']),
+            'company_id' => $company->id,
+            'name' => $itemName,
             'kind' => $validated['quickItemKind'],
             'unit' => $validated['quickItemUnit'],
             'purchase_unit_factor' => 1,
@@ -242,7 +261,7 @@ class Coverage extends Component
         $existingLinks = MarketplaceItemLink::withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->get()
-            ->keyBy(fn ($l) => $l->channel.'|'.strtolower(trim($l->external_name)));
+            ->keyBy(fn ($l) => $l->channel.'|'.mb_strtolower(trim($l->external_name)));
 
         $stockItems = StockItem::withoutGlobalScopes()
             ->where('company_id', $company->id)

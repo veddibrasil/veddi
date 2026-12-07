@@ -6,8 +6,9 @@
         @if ($canReceive)
             <div class="flex flex-wrap items-center gap-2">
                 @if ($hasFocusReceivedNfe)
-                    <flux:button size="sm" variant="ghost" icon="arrow-path" wire:click="syncFocusNfes" wire:loading.attr="disabled">
-                        Buscar Focus NFe
+                    <flux:button size="sm" variant="ghost" icon="arrow-path" wire:click="syncFocusNfes" wire:loading.attr="disabled" wire:target="syncFocusNfes">
+                        <span wire:loading.remove wire:target="syncFocusNfes">Buscar Focus NFe</span>
+                        <span wire:loading wire:target="syncFocusNfes">Buscando...</span>
                     </flux:button>
                 @endif
                 <flux:button size="sm" variant="ghost" icon="document-arrow-up" wire:click="openXmlImport">
@@ -32,10 +33,14 @@
         </div>
     @endif
 
-    @if (! $showForm && $canReceive)
+    @if ($canReceive)
         <x-admin.barcode-bar
             :continuous-camera="true"
-            placeholder="Bipe um produto para abrir nova entrada automaticamente..."
+            :placeholder="! $showForm
+                ? 'Bipe um produto para abrir nova entrada automaticamente...'
+                : (in_array($form_source, ['xml', 'focus'], true)
+                    ? 'Bipe os produtos físicos para conferir contra a NF-e...'
+                    : 'Bipe um código de barras para adicionar ou somar +1...')"
         />
     @endif
 
@@ -95,15 +100,6 @@
                 </div>
             @endif
 
-            {{-- Leitor de código de barras (manual: adiciona/+1; NF-e: conferência) --}}
-            <x-admin.barcode-bar
-                :continuous-camera="true"
-                :compact="true"
-                :placeholder="in_array($form_source, ['xml', 'focus'], true)
-                    ? 'Bipe os produtos físicos para conferir contra a NF-e...'
-                    : 'Bipe um código de barras para adicionar ou somar +1...'"
-            />
-
             {{-- Linhas --}}
             <div class="space-y-2">
                 <div class="flex items-center justify-between gap-2">
@@ -113,7 +109,7 @@
                          class="relative">
                         <flux:button
                             size="sm"
-                            variant="primary"
+                            variant="ghost"
                             icon="plus"
                             x-on:click="open = !open"
                             x-bind:aria-expanded="open ? 'true' : 'false'"
@@ -123,7 +119,7 @@
                         </flux:button>
                         <div x-show="open" x-cloak x-on:click.outside="open = false"
                              role="listbox"
-                             class="absolute right-0 mt-1 w-80 bg-white border border-neutral-200 rounded-xl shadow-lg z-20 dark:bg-zinc-800 dark:border-zinc-700 p-2">
+                             class="absolute right-0 mt-1 w-80 max-w-[calc(100vw-2rem)] bg-white border border-neutral-200 rounded-xl shadow-lg z-20 dark:bg-zinc-800 dark:border-zinc-700 p-2">
                             <input type="text" x-model="search" placeholder="Buscar insumo ou produto..."
                                    aria-label="Buscar insumo ou produto"
                                    class="w-full text-sm border border-neutral-200 rounded-lg px-2.5 py-1.5 mb-2 focus:outline-none focus:ring-2 focus:ring-amber-400 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-100" />
@@ -183,10 +179,10 @@
                                     @if (in_array($form_source, ['xml', 'focus'], true))
                                         <th class="text-center px-3 py-2.5 w-24">Conferido</th>
                                     @endif
-                                    <th class="text-left px-3 py-2.5 w-24">Unid. compra</th>
+                                    <th class="text-left px-3 py-2.5 w-36">Unid. / Fator</th>
                                     <th class="text-right px-3 py-2.5 w-32">Custo/unid.</th>
                                     <th class="text-right px-3 py-2.5 w-28">Total</th>
-                                    <th class="w-10"></th>
+                                    <th class="w-10"><span class="sr-only">Ações</span></th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
@@ -195,7 +191,7 @@
                                         <td data-label="Item" class="px-3 py-2 font-medium dark:text-neutral-200">
                                             @if (empty($line['stock_item_id']) && empty($line['product_id']))
                                                 <div class="space-y-1">
-                                                    <div class="text-xs text-amber-600 dark:text-amber-400">
+                                                    <div class="text-xs font-medium text-yellow-800 dark:text-yellow-300">
                                                         Sem vínculo: {{ $line['supplier_name'] ?? $line['item_label'] }}
                                                         @if (! empty($line['supplier_code']))
                                                             <span class="font-mono">({{ $line['supplier_code'] }})</span>
@@ -256,7 +252,7 @@
                                                     ? 'bg-neutral-100 text-neutral-500 dark:bg-zinc-700 dark:text-neutral-400'
                                                     : (abs($checkedQty - $lineQty) < 0.001
                                                         ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
-                                                        : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300');
+                                                        : 'bg-yellow-100 text-yellow-900 dark:bg-yellow-900/40 dark:text-yellow-300');
                                             @endphp
                                             <td data-label="Conferido" class="px-3 py-2 text-center">
                                                 <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium {{ $checkClass }}">
@@ -264,8 +260,26 @@
                                                 </span>
                                             </td>
                                         @endif
-                                        <td data-label="Unid. compra" class="px-3 py-2 text-neutral-500 dark:text-neutral-400 text-xs">
-                                            {{ $line['unit_name'] ?: '—' }}
+                                        <td data-label="Unid. / Fator" class="px-3 py-2 text-xs">
+                                            @php
+                                                $baseUnit = $line['base_unit'] ?? 'un';
+                                                $lineFactor = is_numeric($line['factor'] ?? null) ? (float) $line['factor'] : 1.0;
+                                                $lineQtyCalc = is_numeric($line['qty'] ?? null) ? (float) $line['qty'] : 0.0;
+                                                $baseTotal = $lineQtyCalc * $lineFactor;
+                                            @endphp
+                                            <div class="flex items-center gap-1">
+                                                <span class="text-neutral-600 dark:text-neutral-300 truncate max-w-[68px]" title="{{ $line['unit_name'] ?: $baseUnit }}">{{ $line['unit_name'] ?: $baseUnit }}</span>
+                                                <flux:input type="number" step="0.001" min="0.001" size="xs"
+                                                            aria-label="Fator de conversão de {{ $line['item_label'] }}"
+                                                            wire:model.blur="lines.{{ $i }}.factor"
+                                                            class="w-20 text-right" />
+                                            </div>
+                                            @if ($baseTotal > 0)
+                                                <p class="text-[11px] text-neutral-600 dark:text-neutral-400 mt-0.5">
+                                                    = {{ \App\Support\StockUnit::format($baseTotal, $baseUnit) }}
+                                                </p>
+                                            @endif
+                                            @error("lines.{$i}.factor") <p role="alert" class="text-xs text-red-600 dark:text-red-400 mt-0.5">{{ $message }}</p> @enderror
                                         </td>
                                         <td data-label="Custo/unid." class="px-3 py-2">
                                             <flux:input type="number" step="0.01" min="0" size="sm"
@@ -277,7 +291,7 @@
                                                     $curCost = is_numeric($line['unit_cost'] ?? null) ? (float) $line['unit_cost'] : null;
                                                     $variation = ($curCost !== null && $refCost > 0) ? abs($curCost - $refCost) / $refCost : 0;
                                                 @endphp
-                                                <p class="text-[11px] mt-0.5 text-right {{ $variation > 0.30 ? 'text-amber-700 dark:text-amber-300 font-medium' : 'text-neutral-400' }}">
+                                                <p class="text-[11px] mt-0.5 text-right {{ $variation > 0.30 ? 'text-yellow-800 dark:text-yellow-300 font-medium' : 'text-neutral-500 dark:text-neutral-400' }}">
                                                     Último: R$ {{ number_format($refCost, 2, ',', '.') }}
                                                     @if ($variation > 0.30)
                                                         · variação > 30%
@@ -291,7 +305,7 @@
                                         </td>
                                         <td class="px-3 py-2 text-right">
                                             <flux:button size="xs" variant="ghost" icon="x-mark"
-                                                         aria-label="Remover linha"
+                                                         aria-label="Remover {{ $line['item_label'] }}"
                                                          wire:click="removeLine({{ $i }})" />
                                         </td>
                                     </tr>
@@ -431,8 +445,13 @@
                                     @endif
                                 </td>
                                 <td class="px-4 py-3">
-                                    @if ($canReceive)
-                                        <div class="flex gap-1 justify-end flex-wrap">
+                                    <div class="flex gap-1 justify-end flex-wrap">
+                                        @if ($entry->status !== 'draft')
+                                            <flux:button size="xs" variant="ghost" wire:click="openView({{ $entry->id }})">
+                                                Ver detalhes
+                                            </flux:button>
+                                        @endif
+                                        @if ($canReceive)
                                             @if ($entry->status === 'draft')
                                                 <flux:button size="xs" variant="ghost" wire:click="openEdit({{ $entry->id }})">
                                                     Editar
@@ -462,8 +481,8 @@
                                                     Estornar
                                                 </flux:button>
                                             @endif
-                                        </div>
-                                    @endif
+                                        @endif
+                                    </div>
                                 </td>
                             </tr>
                         @endforeach
@@ -504,11 +523,11 @@
                 </flux:select>
 
                 <div>
-                    <flux:label class="block mb-1.5">Arquivo XML *</flux:label>
-                    <input type="file" wire:model="xmlFile" accept=".xml,application/xml,text/xml"
+                    <label for="xml-upload-input" class="block text-sm font-medium text-neutral-800 dark:text-neutral-200 mb-1.5">Arquivo XML *</label>
+                    <input id="xml-upload-input" type="file" wire:model="xmlFile" accept=".xml,application/xml,text/xml"
                            class="block w-full text-sm text-neutral-700 dark:text-neutral-200 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-neutral-100 file:text-neutral-700 dark:file:bg-zinc-700 dark:file:text-neutral-200 hover:file:bg-neutral-200 dark:hover:file:bg-zinc-600">
                     @error('xmlFile')
-                        <p class="text-xs text-red-500 mt-1">{{ $message }}</p>
+                        <p role="alert" class="text-xs text-red-500 mt-1">{{ $message }}</p>
                     @enderror
                 </div>
             </div>
@@ -558,8 +577,9 @@
                 </select>
                 @error('linkTarget') <p class="text-xs text-red-500">{{ $message }}</p> @enderror
                 <div class="flex justify-end">
-                    <flux:button size="sm" variant="primary" wire:click="linkUnknownBarcode">
-                        Vincular e adicionar
+                    <flux:button size="sm" variant="primary" wire:click="linkUnknownBarcode" wire:loading.attr="disabled" wire:target="linkUnknownBarcode">
+                        <span wire:loading.remove wire:target="linkUnknownBarcode">Vincular e adicionar</span>
+                        <span wire:loading wire:target="linkUnknownBarcode">Vinculando...</span>
                     </flux:button>
                 </div>
             </div>
@@ -586,8 +606,9 @@
                         </flux:select>
                     </div>
                     <div class="flex justify-end">
-                        <flux:button size="sm" variant="ghost" wire:click="quickCreateBarcodeItem">
-                            Criar e adicionar à entrada
+                        <flux:button size="sm" variant="ghost" wire:click="quickCreateBarcodeItem" wire:loading.attr="disabled" wire:target="quickCreateBarcodeItem">
+                            <span wire:loading.remove wire:target="quickCreateBarcodeItem">Criar e adicionar à entrada</span>
+                            <span wire:loading wire:target="quickCreateBarcodeItem">Criando...</span>
                         </flux:button>
                     </div>
                 </div>
@@ -690,4 +711,93 @@
             </div>
         </flux:modal>
     @endif
+
+    {{-- Modal: visualização somente leitura de entrada lançada/estornada --}}
+    <flux:modal wire:model.self="showViewModal" @close="closeView" class="w-full max-w-2xl">
+        @if ($viewingEntry)
+            <div class="space-y-4">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                        <flux:heading size="lg">Entrada #{{ $viewingEntry->id }}</flux:heading>
+                        <flux:subheading class="mt-1">
+                            {{ $viewingEntry->entry_date?->format('d/m/Y') }} · {{ $viewingEntry->branch?->name ?? '—' }}
+                            @if ($viewingEntry->supplier) · {{ $viewingEntry->supplier->name }} @endif
+                        </flux:subheading>
+                    </div>
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {{ $viewingEntry->status === 'posted' ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400' : 'bg-neutral-100 text-neutral-700 dark:bg-zinc-700 dark:text-neutral-300' }}">
+                        {{ $viewingEntry->status === 'posted' ? 'Lançado' : ($viewingEntry->status === 'reversed' ? 'Estornado' : 'Rascunho') }}
+                    </span>
+                </div>
+
+                @if ($viewingEntry->reference_number || $viewingEntry->access_key || $viewingEntry->original_access_key || $viewingEntry->notes)
+                    <div class="rounded-lg bg-neutral-50 dark:bg-zinc-900/50 border border-neutral-200 dark:border-zinc-700 p-3 text-xs space-y-1 text-neutral-700 dark:text-neutral-300">
+                        @if ($viewingEntry->reference_number)
+                            <div><strong>Referência:</strong> {{ $viewingEntry->reference_number }}</div>
+                        @endif
+                        @if ($viewingEntry->access_key || $viewingEntry->original_access_key)
+                            <div class="break-all"><strong>Chave NF-e:</strong> <span class="font-mono">{{ $viewingEntry->access_key ?? $viewingEntry->original_access_key }}</span></div>
+                        @endif
+                        @if ($viewingEntry->notes)
+                            <div><strong>Observações:</strong> {{ $viewingEntry->notes }}</div>
+                        @endif
+                    </div>
+                @endif
+
+                <div class="border rounded-xl overflow-x-auto dark:border-zinc-700">
+                    <table class="w-full text-sm">
+                        <thead class="bg-neutral-50 dark:bg-zinc-700/50 text-xs uppercase tracking-wide text-neutral-600 dark:text-neutral-300">
+                            <tr>
+                                <th class="text-left px-3 py-2">Item</th>
+                                <th class="text-right px-3 py-2">Qtd compra</th>
+                                <th class="text-right px-3 py-2">Qtd base</th>
+                                <th class="text-right px-3 py-2">Custo/unid.</th>
+                                <th class="text-right px-3 py-2">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
+                            @foreach ($viewingEntry->lines as $vl)
+                                @php
+                                    $vLabel = $vl->product?->name ?? $vl->stockItem?->name ?? $vl->supplier_item_name ?? '—';
+                                    $vBaseUnit = $vl->product_id ? 'un' : ($vl->stockItem?->unit ?? 'un');
+                                    $vBaseQty = (float) $vl->quantity * (float) ($vl->purchase_unit_factor ?: 1);
+                                @endphp
+                                <tr>
+                                    <td class="px-3 py-2 text-neutral-800 dark:text-neutral-100">
+                                        {{ $vLabel }}
+                                        @if ($vl->product_id)
+                                            <span class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-neutral-100 text-neutral-700 dark:bg-zinc-700 dark:text-neutral-300">Revenda</span>
+                                        @endif
+                                    </td>
+                                    <td class="px-3 py-2 text-right font-mono text-xs text-neutral-600 dark:text-neutral-300">
+                                        {{ rtrim(rtrim(number_format((float) $vl->quantity, 3, ',', '.'), '0'), ',') }} {{ $vl->purchase_unit_name ?: $vBaseUnit }}
+                                    </td>
+                                    <td class="px-3 py-2 text-right font-mono text-xs text-neutral-600 dark:text-neutral-300">
+                                        {{ \App\Support\StockUnit::format($vBaseQty, $vBaseUnit) }}
+                                    </td>
+                                    <td class="px-3 py-2 text-right font-mono text-xs text-neutral-600 dark:text-neutral-300">
+                                        R$ {{ number_format((float) $vl->unit_cost, 2, ',', '.') }}
+                                    </td>
+                                    <td class="px-3 py-2 text-right font-mono font-medium text-neutral-800 dark:text-neutral-100">
+                                        R$ {{ number_format((float) $vl->total_cost, 2, ',', '.') }}
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                        <tfoot class="bg-neutral-50 dark:bg-zinc-700/50">
+                            <tr>
+                                <td colspan="4" class="px-3 py-2 text-right text-sm font-medium text-neutral-700 dark:text-neutral-300">Total:</td>
+                                <td class="px-3 py-2 text-right font-mono font-semibold text-neutral-900 dark:text-neutral-100">
+                                    R$ {{ number_format((float) ($viewingEntry->total ?? 0), 2, ',', '.') }}
+                                </td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+
+                <div class="flex justify-end pt-2 border-t dark:border-zinc-700">
+                    <flux:button variant="ghost" wire:click="closeView">Fechar</flux:button>
+                </div>
+            </div>
+        @endif
+    </flux:modal>
 </div>

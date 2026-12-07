@@ -149,10 +149,30 @@ class Suppliers extends Component
     {
         abort_unless($this->canManage, 403);
         $data = $this->validate($this->rules(), $this->messages());
+        $company = $this->currentCompany();
+        $name = trim($data['form_name']);
+
+        $existing = Supplier::withoutGlobalScopes()
+            ->withTrashed()
+            ->where('company_id', $company->id)
+            ->where('name', $name)
+            ->when($this->editingId, fn ($q) => $q->where('id', '!=', $this->editingId))
+            ->first();
+
+        if ($existing) {
+            $this->addError(
+                'form_name',
+                $existing->trashed()
+                    ? 'Já existe um fornecedor arquivado com este nome nesta empresa.'
+                    : 'Já existe um fornecedor com este nome nesta empresa.'
+            );
+
+            return;
+        }
 
         $fill = [
-            'company_id' => $this->currentCompany()->id,
-            'name' => $data['form_name'],
+            'company_id' => $company->id,
+            'name' => $name,
             'document' => $data['form_document'] ?: null,
             'phone' => $data['form_phone'] ?: null,
             'email' => $data['form_email'] ?: null,

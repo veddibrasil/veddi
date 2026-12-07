@@ -3,11 +3,16 @@
 
     <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Perdas e uso interno</h1>
-        @if ($canLoss)
-            <flux:button size="sm" variant="primary" icon="plus" wire:click="openForm" data-stock-new-btn>
-                Lançar perda
+        <div class="flex flex-wrap items-center gap-2">
+            <flux:button size="sm" variant="ghost" icon="arrow-down-tray" wire:click="exportCsv">
+                Exportar CSV
             </flux:button>
-        @endif
+            @if ($canLoss)
+                <flux:button size="sm" variant="primary" icon="plus" wire:click="openForm" data-stock-new-btn>
+                    Lançar perda
+                </flux:button>
+            @endif
+        </div>
     </div>
 
     @if (session('status'))
@@ -29,8 +34,8 @@
             </div>
 
             @if ($unknownBarcode)
-                <div role="alert" class="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm space-y-2 dark:bg-amber-900/20 dark:border-amber-700">
-                    <p class="text-amber-900 dark:text-amber-200">
+                <div role="alert" class="rounded-lg bg-yellow-50 border border-yellow-300 p-3 text-sm space-y-2 dark:bg-yellow-900/20 dark:border-yellow-700">
+                    <p class="text-yellow-900 dark:text-yellow-200">
                         Código <code class="font-mono font-semibold">{{ $unknownBarcode }}</code> não encontrado. Vincule a um insumo:
                     </p>
                     <div class="flex flex-wrap gap-2">
@@ -40,7 +45,7 @@
                                 <option value="{{ $item->id }}">{{ $item->name }} ({{ $item->unit }})</option>
                             @endforeach
                         </select>
-                        <flux:button size="sm" variant="primary" wire:click="linkUnknownBarcodeToItem">Vincular</flux:button>
+                        <flux:button size="sm" variant="primary" wire:click="linkUnknownBarcodeToItem" wire:loading.attr="disabled" wire:target="linkUnknownBarcodeToItem">Vincular</flux:button>
                         @if ($canManage)
                             <flux:button size="sm" variant="ghost" icon="plus" wire:click="openQuickItemModal('{{ $unknownBarcode }}')">
                                 Criar novo insumo
@@ -51,6 +56,22 @@
                 </div>
             @endif
 
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-medium text-neutral-600 dark:text-neutral-300">Tipo de item:</span>
+                <div class="inline-flex rounded-lg border border-neutral-200 dark:border-zinc-700 p-0.5 bg-neutral-50 dark:bg-zinc-900">
+                    <button type="button" wire:click="$set('form_target_type', 'supply')"
+                        aria-pressed="{{ $form_target_type === 'supply' ? 'true' : 'false' }}"
+                        class="min-h-8 px-3 rounded-md text-xs font-medium {{ $form_target_type === 'supply' ? 'bg-amber-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
+                        Insumo
+                    </button>
+                    <button type="button" wire:click="$set('form_target_type', 'resale')"
+                        aria-pressed="{{ $form_target_type === 'resale' ? 'true' : 'false' }}"
+                        class="min-h-8 px-3 rounded-md text-xs font-medium {{ $form_target_type === 'resale' ? 'bg-amber-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
+                        Produto de revenda
+                    </button>
+                </div>
+            </div>
+
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <flux:select wire:model.live="form_branch_id" label="Filial *">
                     @foreach ($branches as $branch)
@@ -58,31 +79,47 @@
                     @endforeach
                 </flux:select>
 
-                <div>
-                    <div class="flex items-center justify-between gap-2 mb-1.5">
-                        <label for="loss-stock-item-select" class="text-sm font-medium text-neutral-800 dark:text-neutral-200">Item *</label>
-                        @if ($canManage)
-                            <button
-                                type="button"
-                                wire:click="openQuickItemModal"
-                                class="text-xs font-medium text-amber-600 hover:text-amber-700 hover:underline dark:text-amber-400"
-                            >
-                                + Novo insumo
-                            </button>
-                        @endif
+                @if ($form_target_type === 'resale')
+                    <div>
+                        <flux:select wire:model="form_product_id" label="Produto de revenda *">
+                            <flux:select.option value="">Selecione...</flux:select.option>
+                            @foreach ($resaleProducts as $rp)
+                                <flux:select.option value="{{ $rp->id }}">
+                                    {{ $rp->name }} — saldo: {{ $rp->quantity }} un
+                                </flux:select.option>
+                            @endforeach
+                        </flux:select>
+                        @error('form_product_id') <p role="alert" class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
                     </div>
-                    <flux:select id="loss-stock-item-select" aria-label="Item" wire:model="form_stock_item_id">
-                        <flux:select.option value="">Selecione...</flux:select.option>
-                        @foreach ($stockItems as $item)
-                            @php $bal = $branchBalances[$item->id] ?? null; @endphp
-                            <flux:select.option value="{{ $item->id }}">
-                                {{ $item->name }} ({{ $item->unit }})@if ($bal !== null) — saldo: {{ (float) $bal }} {{ $item->unit }}@endif
-                            </flux:select.option>
-                        @endforeach
-                    </flux:select>
-                </div>
 
-                <flux:input id="loss-qty-input" type="number" step="0.001" min="0.001" wire:model="form_quantity" label="Quantidade *" placeholder="0,000" />
+                    <flux:input id="loss-qty-input" type="number" step="1" min="1" wire:model="form_quantity" label="Quantidade (un) *" placeholder="1" />
+                @else
+                    <div>
+                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                            <label for="loss-stock-item-select" class="text-sm font-medium text-neutral-800 dark:text-neutral-200">Item *</label>
+                            @if ($canManage)
+                                <button
+                                    type="button"
+                                    wire:click="openQuickItemModal"
+                                    class="text-xs font-medium text-amber-600 hover:text-amber-700 hover:underline dark:text-amber-400"
+                                >
+                                    + Novo insumo
+                                </button>
+                            @endif
+                        </div>
+                        <flux:select id="loss-stock-item-select" aria-label="Item" wire:model="form_stock_item_id">
+                            <flux:select.option value="">Selecione...</flux:select.option>
+                            @foreach ($stockItems as $item)
+                                @php $bal = $branchBalances[$item->id] ?? null; @endphp
+                                <flux:select.option value="{{ $item->id }}">
+                                    {{ $item->name }} ({{ $item->unit }})@if ($bal !== null) — saldo: {{ (float) $bal }} {{ $item->unit }}@endif
+                                </flux:select.option>
+                            @endforeach
+                        </flux:select>
+                    </div>
+
+                    <flux:input id="loss-qty-input" type="number" step="0.001" min="0.001" wire:model="form_quantity" label="Quantidade *" placeholder="0,000" />
+                @endif
 
                 <div>
                     <flux:input wire:model="form_reason" label="Motivo *" placeholder="Vencido, quebrado, uso interno..." />
@@ -91,6 +128,7 @@
                             <button
                                 type="button"
                                 wire:click="$set('form_reason', '{{ addslashes($chip) }}')"
+                                aria-pressed="{{ $form_reason === $chip ? 'true' : 'false' }}"
                                 class="px-2.5 py-1 rounded-full text-xs font-medium border transition-colors {{ $form_reason === $chip
                                     ? 'bg-amber-500 border-amber-500 text-white'
                                     : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:bg-amber-50 hover:border-amber-300 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-200' }}"
@@ -155,7 +193,7 @@
     {{-- Lista --}}
     <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
         @if ($movements->isEmpty())
-            <div class="text-center text-neutral-400 dark:text-neutral-500 py-12 px-4 space-y-3">
+            <div class="text-center text-neutral-600 dark:text-neutral-400 py-12 px-4 space-y-3">
                 <p class="text-sm">Nenhuma perda registrada.</p>
                 @if ($canLoss && ! $hasFilters)
                     <div>
@@ -168,7 +206,7 @@
         @else
             <div class="overflow-x-auto">
                 <table class="table-stack w-full text-sm">
-                    <thead class="bg-neutral-50 dark:bg-zinc-700/50 text-neutral-500 dark:text-neutral-400 text-xs uppercase tracking-wide">
+                    <thead class="bg-neutral-50 dark:bg-zinc-700/50 text-neutral-600 dark:text-neutral-300 text-xs uppercase tracking-wide">
                         <tr>
                             <th class="text-left px-4 py-3">Data</th>
                             <th class="text-left px-4 py-3">Item</th>
@@ -192,10 +230,9 @@
                                 <td data-label="Filial" class="px-4 py-3 text-neutral-700 dark:text-neutral-300">
                                     {{ $mov->branch?->name ?? '—' }}
                                 </td>
-                                <td data-label="Qtd" class="px-4 py-3 text-right font-medium
+                                <td data-label="Qtd" class="px-4 py-3 text-right font-mono font-medium
                                     {{ $mov->quantity < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400' }}">
-                                    {{ number_format(abs($mov->quantity), 3, ',', '.') }}
-                                    {{ $mov->stockItem?->unit ?? '' }}
+                                    {{ $mov->quantity < 0 ? '−' : '+' }}{{ \App\Support\StockUnit::format(abs((float) $mov->quantity), $mov->stockItem?->unit ?? 'un') }}
                                 </td>
                                 <td data-label="Motivo" class="px-4 py-3 text-neutral-700 dark:text-neutral-300">
                                     {{ $mov->reason ?? '—' }}

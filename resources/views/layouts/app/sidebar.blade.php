@@ -27,6 +27,10 @@
         $isAdmin = in_array($roleSlug, ['company_admin', 'branch_manager'], true);
     @endphp
     <body class="{{ $bodyClass }} bg-[#f8f8fb] dark:bg-[#0d1825]">
+        <a href="#main-content"
+           class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[#7A00A3] focus:shadow-lg focus:ring-2 focus:ring-[#7A00A3]">
+            Pular para o conteúdo principal
+        </a>
         <flux:sidebar sticky collapsible="mobile" class="veddi-sidebar border-e border-[#5c0079]">
             <flux:sidebar.header>
                 <x-app-logo :sidebar="true" href="{{ $user ? route($user->homeRouteName()) : route('admin.dashboard') }}" wire:navigate />
@@ -361,9 +365,9 @@
 
             <flux:spacer />
 
-            {{-- No celular o suporte fica aqui; o botão flutuante cobria os botões das telas. --}}
+            {{-- Suporte via WhatsApp sempre acessível na sidebar (evita sobreposição do botão flutuante em tabelas densas). --}}
             @if(in_array($roleSlug, ['company_admin', 'branch_manager'], true) && config('services.support.whatsapp_number'))
-                <flux:sidebar.nav class="lg:hidden">
+                <flux:sidebar.nav>
                     <flux:sidebar.item icon="chat-bubble-left-right" href="https://wa.me/{{ config('services.support.whatsapp_number') }}" target="_blank" rel="noopener noreferrer">
                         Suporte via WhatsApp
                     </flux:sidebar.item>
@@ -372,10 +376,10 @@
 
             {{-- Theme toggle --}}
             <div x-data class="px-3 pb-2">
-                <flux:radio.group variant="segmented" x-model="$flux.appearance" class="w-full">
-                    <flux:radio value="light" icon="sun" />
-                    <flux:radio value="dark" icon="moon" />
-                    <flux:radio value="system" icon="computer-desktop" />
+                <flux:radio.group variant="segmented" x-model="$flux.appearance" class="w-full" aria-label="Aparência do painel">
+                    <flux:radio value="light" icon="sun" aria-label="Tema claro" />
+                    <flux:radio value="dark" icon="moon" aria-label="Tema escuro" />
+                    <flux:radio value="system" icon="computer-desktop" aria-label="Tema do sistema" />
                 </flux:radio.group>
             </div>
 
@@ -384,7 +388,7 @@
 
         <!-- Mobile User Menu -->
         <flux:header class="lg:hidden bg-[#7A00A3] border-b border-[#5c0079]">
-            <flux:sidebar.toggle class="lg:hidden" icon="bars-2" inset="left" />
+            <flux:sidebar.toggle class="lg:hidden !text-white" icon="bars-2" inset="left" aria-label="Abrir menu" />
 
             <flux:spacer />
 
@@ -453,7 +457,7 @@
                 <livewire:admin.order-acceptance-alarm />
             @endif
             <livewire:admin.profile-modal />
-            @if($isAdmin)
+            @if($isAdmin && ! request()->routeIs('admin.stock.*', 'admin.products.*'))
                 @include('partials.support-whatsapp-button')
             @endif
         @endauth

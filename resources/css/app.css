@@ -127,7 +127,7 @@ select:focus[data-flux-control] {
 /* Headings dos grupos */
 .veddi-sidebar [data-flux-sidebar-group] > div:first-child .text-zinc-400,
 .veddi-sidebar [data-flux-sidebar-group] > div:first-child div {
-    color: rgba(255, 255, 255, 0.55) !important;
+    color: rgba(255, 255, 255, 0.82) !important;
     font-weight: 600 !important;
     font-size: 0.68rem !important;
     letter-spacing: 0.08em !important;
@@ -215,7 +215,7 @@ flux-header, [data-flux-header] {
 /* Headings dos grupos (dark) */
 .dark .veddi-sidebar [data-flux-sidebar-group] > div:first-child .text-zinc-400,
 .dark .veddi-sidebar [data-flux-sidebar-group] > div:first-child div {
-    color: rgba(216, 222, 233, 0.5) !important;
+    color: rgba(216, 222, 233, 0.78) !important;
 }
 
 /* Itens (dark) */
@@ -340,14 +340,14 @@ select[data-flux-select-native] {
     border-color: rgba(255, 255, 255, 0.1) !important;
 }
 
-/* Dark: Preços */
-.dark p.text-amber-600, .dark span.text-amber-600 {
-    color: #9B10C8 !important;
+/* Dark: Preços e links de ação (contraste WCAG AA >= 7:1 sobre #131f30) */
+.dark p.text-amber-600, .dark span.text-amber-600, .dark .text-amber-400 {
+    color: #d896f7 !important;
 }
 
 /* Dark: Links de ação */
 .dark a.text-amber-600 {
-    color: #9B10C8 !important;
+    color: #d896f7 !important;
 }
 
 /* Dark: botão "Excluir" texto */
@@ -899,8 +899,37 @@ body.pdv-fullscreen [data-flux-header] { display: none !important; }
         justify-content: flex-start;
     }
 
+    .table-stack td > .flex,
+    .table-stack td > .inline-flex {
+        flex-wrap: wrap;
+        gap: 0.375rem;
+    }
+
+    .table-stack tfoot {
+        display: block;
+    }
+
+    .table-stack tfoot tr {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .table-stack tfoot td {
+        width: auto;
+    }
+
     .table-stack td > .mx-auto {
         margin-inline: 0;
+    }
+}
+
+@media print {
+    [data-flux-sidebar],
+    [data-flux-header],
+    .no-print {
+        display: none !important;
     }
 }
 

@@ -54,6 +54,92 @@ class CostReports extends Component
         $this->appliedFilters = $filters;
     }
 
+    public function exportCsv(StockCostReport $report): mixed
+    {
+        $company = $this->authorizeReport();
+        if ($this->appliedFilters === []) {
+            return null;
+        }
+
+        $branchId = (int) $this->appliedFilters['branchFilter'];
+        $branch = $this->branches($company)->whereKey($branchId)->first();
+        abort_unless($branch !== null, 403);
+
+        $results = $report->build(
+            $company->id,
+            $branchId,
+            CarbonImmutable::parse($this->appliedFilters['dateFrom'])->startOfDay(),
+            CarbonImmutable::parse($this->appliedFilters['dateTo'])->addDay()->startOfDay(),
+        );
+
+        $cell = fn (mixed $v): string => preg_match('/^[=+\-@\t\r]/', (string) $v) ? "'{$v}" : (string) $v;
+
+        return response()->streamDownload(function () use ($results, $cell) {
+            $handle = fopen('php://output', 'w');
+            fwrite($handle, "\xEF\xBB\xBF");
+            fputcsv($handle, ['secao', 'nome', 'detalhe', 'quantidade', 'receita', 'custo_ou_cmv_real', 'margem_ou_teorico', 'diferenca_ou_margem_pct'], ';');
+
+            foreach ($results['consumption'] as $row) {
+                fputcsv($handle, [
+                    'Consumo',
+                    $cell($row['name']),
+                    $row['unit'],
+                    number_format((float) $row['quantity'], 3, '.', ''),
+                    '',
+                    $row['cost'] !== null ? number_format((float) $row['cost'], 2, '.', '') : '',
+                    '',
+                    '',
+                ], ';');
+            }
+
+            foreach ($results['losses'] as $row) {
+                fputcsv($handle, [
+                    'Perdas',
+                    $cell($row['name']),
+                    $cell($row['reason'] ?? ''),
+                    number_format((float) $row['quantity'], 3, '.', ''),
+                    '',
+                    $row['cost'] !== null ? number_format((float) $row['cost'], 2, '.', '') : '',
+                    '',
+                    '',
+                ], ';');
+            }
+
+            foreach ($results['margins'] as $row) {
+                fputcsv($handle, [
+                    'Margem por produto',
+                    $cell($row['name']),
+                    'un',
+                    (string) $row['quantity'],
+                    number_format((float) $row['revenue'], 2, '.', ''),
+                    $row['cost'] !== null ? number_format((float) $row['cost'], 2, '.', '') : '',
+                    $row['margin'] !== null ? number_format((float) $row['margin'], 2, '.', '') : '',
+                    $row['margin_percent'] !== null ? number_format((float) $row['margin_percent'], 1, '.', '').'%' : '',
+                ], ';');
+            }
+
+            foreach ($results['comparison'] as $row) {
+                $diff = $row['real'] !== null && $row['theoretical'] !== null
+                    ? $row['real'] - $row['theoretical']
+                    : null;
+                fputcsv($handle, [
+                    'CMV Real x Teorico',
+                    $cell($row['name']),
+                    '',
+                    '',
+                    '',
+                    $row['real'] !== null ? number_format((float) $row['real'], 2, '.', '') : '',
+                    $row['theoretical'] !== null ? number_format((float) $row['theoretical'], 2, '.', '') : '',
+                    $diff !== null ? number_format((float) $diff, 2, '.', '') : '',
+                ], ';');
+            }
+
+            fclose($handle);
+        }, "relatorio-custos-{$this->appliedFilters['dateFrom']}-{$this->appliedFilters['dateTo']}.csv", [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
     private function authorizeReport(): Company
     {
         $company = app()->bound('current.company') ? app('current.company') : null;

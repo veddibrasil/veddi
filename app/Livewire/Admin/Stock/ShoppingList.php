@@ -76,17 +76,21 @@ class ShoppingList extends Component
             abort_unless($belongs, 403);
         }
 
-        $linesToCreate = [];
+        $linesByBranch = [];
 
         if ($productsOnly) {
-            $items = $this->productItems()->filter(fn ($p) => $p->branch_id === $targetBranchId || ! $this->branchFilter);
+            $items = $this->productItems()->filter(fn ($p) => ! $this->branchFilter || (int) $p->branch_id === $targetBranchId);
             foreach ($items as $p) {
+                if (isset($this->quantities[$p->key]) && $this->quantities[$p->key] !== '' && (float) $this->quantities[$p->key] <= 0) {
+                    continue;
+                }
                 $qty = (float) ($p->order_qty > 0 ? $p->order_qty : max(1, $p->needed));
                 if ($qty <= 0) {
                     continue;
                 }
-                $lastCost = $this->lastPostedCost($company->id, $targetBranchId, null, (int) $p->product_id) ?? 0.0;
-                $linesToCreate[] = [
+                $branchForLine = (int) $p->branch_id;
+                $lastCost = $this->lastPostedCost($company->id, $branchForLine, null, (int) $p->product_id) ?? 0.0;
+                $linesByBranch[$branchForLine][] = [
                     'stock_item_id' => null,
                     'product_id' => (int) $p->product_id,
                     'purchase_unit_name' => 'un',
@@ -102,25 +106,29 @@ class ShoppingList extends Component
                     ? $item->supplier_id === null
                     : (int) $item->supplier_id === $supplierId;
 
-                return $supplierMatches && ((int) $item->branch_id === $targetBranchId || ! $this->branchFilter);
+                return $supplierMatches && (! $this->branchFilter || (int) $item->branch_id === $targetBranchId);
             });
 
             foreach ($matchingItems as $item) {
+                if (isset($this->quantities[$item->key]) && $this->quantities[$item->key] !== '' && (float) $this->quantities[$item->key] <= 0) {
+                    continue;
+                }
                 $qty = (float) ($item->order_qty > 0 ? $item->order_qty : max(1, $item->needed_purchase));
                 if ($qty <= 0) {
                     continue;
                 }
+                $branchForLine = (int) $item->branch_id;
                 $factor = (float) ($item->purchase_unit_factor ?: 1);
-                $lastCost = $this->lastPostedCost($company->id, $targetBranchId, (int) $item->item_id, null);
+                $lastCost = $this->lastPostedCost($company->id, $branchForLine, (int) $item->item_id, null);
                 if ($lastCost === null) {
                     $avg = BranchStockItem::withoutGlobalScopes()
-                        ->where('branch_id', $targetBranchId)
+                        ->where('branch_id', $branchForLine)
                         ->where('stock_item_id', $item->item_id)
                         ->value('avg_cost');
                     $lastCost = $avg !== null ? round((float) $avg * $factor, 4) : 0.0;
                 }
 
-                $linesToCreate[] = [
+                $linesByBranch[$branchForLine][] = [
                     'stock_item_id' => (int) $item->item_id,
                     'product_id' => null,
                     'purchase_unit_name' => $item->purchase_unit_name ?: $item->unit,
@@ -131,30 +139,42 @@ class ShoppingList extends Component
             }
         }
 
-        if ($linesToCreate === []) {
+        if ($linesByBranch === []) {
             session()->flash('error', 'Nenhum item com quantidade positiva para gerar entrada.');
 
             return;
         }
 
-        $total = collect($linesToCreate)->sum(fn ($l) => $l['quantity'] * $l['unit_cost']);
+        $createdEntries = [];
+        foreach ($linesByBranch as $branchIdForEntry => $branchLines) {
+            $total = collect($branchLines)->sum(fn ($l) => $l['quantity'] * $l['unit_cost']);
 
-        $entry = StockEntry::create([
-            'company_id' => $company->id,
-            'branch_id' => $targetBranchId,
-            'supplier_id' => $productsOnly ? null : $supplierId,
-            'entry_date' => now()->toDateString(),
-            'total' => round($total, 2),
-            'status' => 'draft',
-            'source' => 'manual',
-            'notes' => 'Gerada a partir da lista de compras',
-        ]);
+            $entry = StockEntry::create([
+                'company_id' => $company->id,
+                'branch_id' => $branchIdForEntry,
+                'supplier_id' => $productsOnly ? null : $supplierId,
+                'entry_date' => now()->toDateString(),
+                'total' => round($total, 2),
+                'status' => 'draft',
+                'source' => 'manual',
+                'notes' => 'Gerada a partir da lista de compras',
+            ]);
 
-        foreach ($linesToCreate as $line) {
-            $entry->lines()->create(['company_id' => $company->id] + $line);
+            foreach ($branchLines as $line) {
+                $entry->lines()->create(['company_id' => $company->id] + $line);
+            }
+
+            $createdEntries[] = $entry;
         }
 
-        $this->redirectRoute('admin.stock.entries', ['edit' => $entry->id], navigate: true);
+        if (count($createdEntries) === 1) {
+            $this->redirectRoute('admin.stock.entries', ['edit' => $createdEntries[0]->id], navigate: true);
+
+            return;
+        }
+
+        session()->flash('status', count($createdEntries).' rascunhos de entrada criados (1 por filial).');
+        $this->redirectRoute('admin.stock.entries', navigate: true);
     }
 
     public function openSupplierPhoneModal(int $supplierId): void
@@ -222,6 +242,7 @@ class ShoppingList extends Component
 
         $query = BranchStockItem::query()
             ->join('stock_items', 'stock_items.id', '=', 'branch_stock_item.stock_item_id')
+            ->join('branches', 'branches.id', '=', 'branch_stock_item.branch_id')
             ->leftJoin('suppliers', 'suppliers.id', '=', 'stock_items.default_supplier_id')
             ->where('branch_stock_item.company_id', $company->id)
             ->whereNull('stock_items.deleted_at')
@@ -236,6 +257,7 @@ class ShoppingList extends Component
             ->select(
                 'branch_stock_item.stock_item_id',
                 'branch_stock_item.branch_id',
+                'branches.name as branch_name',
                 'branch_stock_item.quantity',
                 'branch_stock_item.min_quantity',
                 'branch_stock_item.par_quantity',
@@ -268,6 +290,7 @@ class ShoppingList extends Component
                 'key' => $key,
                 'item_id' => $row->stock_item_id,
                 'branch_id' => $row->branch_id,
+                'branch_name' => $row->branch_name,
                 'item_name' => $row->item_name,
                 'unit' => $row->unit,
                 'purchase_unit_name' => $purchaseUnit,
@@ -306,14 +329,20 @@ class ShoppingList extends Component
             $low = app(StockService::class)->getLowStockProducts($branch);
 
             foreach ($low as $p) {
+                // Produto sem mínimo configurado (min=0) e saldo não negativo não gera sugestão zerada.
+                if ((float) $p->min_quantity <= 0 && (float) $p->quantity >= 0) {
+                    continue;
+                }
+
                 $key = 'product:'.$p->id.':'.$branch->id;
                 $needed = max(0, (float) $p->min_quantity - (float) $p->quantity);
-                $qty = isset($this->quantities[$key]) ? (float) $this->quantities[$key] : $needed;
+                $qty = isset($this->quantities[$key]) && $this->quantities[$key] !== '' ? (float) $this->quantities[$key] : $needed;
 
                 $rows->push((object) [
                     'key' => $key,
                     'product_id' => $p->id,
                     'branch_id' => $branch->id,
+                    'branch_name' => $branch->name,
                     'item_name' => $p->name,
                     'unit' => 'un',
                     'quantity' => (float) $p->quantity,
@@ -374,8 +403,11 @@ class ShoppingList extends Component
             $lines[] = ($supplierName ? '📦 '.$supplierName : '📦 Sem fornecedor').':';
 
             foreach ($items as $item) {
+                $qtyFormatted = $item->order_qty == floor($item->order_qty)
+                    ? number_format($item->order_qty, 0, ',', '.')
+                    : rtrim(rtrim(number_format($item->order_qty, 3, ',', '.'), '0'), ',');
                 $qty = $item->order_qty > 0
-                    ? number_format($item->order_qty, 3, ',', '.').($item->purchase_unit_name ? ' '.$item->purchase_unit_name : ' '.$item->unit)
+                    ? $qtyFormatted.' '.($item->purchase_unit_name ?: $item->unit)
                     : '— verificar';
                 $lines[] = '  • '.$item->item_name.' ('.$qty.')';
             }
@@ -419,10 +451,15 @@ class ShoppingList extends Component
         $supplyGroups = $this->supplyItems();
         $productItems = $this->productItems();
 
-        $suppliers = Supplier::where('company_id', $company->id)
-            ->whereNotNull('phone')
-            ->orderBy('name')
-            ->get(['id', 'name', 'phone']);
+        $activeSupplierIds = $supplyGroups->flatten(1)->pluck('supplier_id')->filter()->unique()->values()->all();
+
+        $suppliers = $activeSupplierIds !== []
+            ? Supplier::where('company_id', $company->id)
+                ->whereIn('id', $activeSupplierIds)
+                ->whereNotNull('phone')
+                ->orderBy('name')
+                ->get(['id', 'name', 'phone'])
+            : collect();
 
         return view('livewire.admin.stock.shopping-list', [
             'disabled' => false,

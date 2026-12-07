@@ -45,10 +45,10 @@
 
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
         @if ($suppliers->isEmpty())
-            <div class="text-center py-14 px-4 text-neutral-400 dark:text-neutral-500 space-y-3">
+            <div class="text-center py-14 px-4 text-neutral-600 dark:text-neutral-400 space-y-3">
                 <p class="text-sm">Nenhum fornecedor cadastrado.</p>
                 @if ($canManage && $search === '')
-                    <p class="text-xs text-neutral-400">Cadastre seus fornecedores para agilizar entradas de compra e enviar pedidos por WhatsApp.</p>
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400">Cadastre seus fornecedores para agilizar entradas de compra e enviar pedidos por WhatsApp.</p>
                     <div>
                         <flux:button size="sm" variant="primary" icon="plus" wire:click="openCreate">
                             Novo fornecedor
@@ -59,7 +59,7 @@
         @else
             <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
                 <thead class="bg-neutral-50 dark:bg-zinc-700/50">
-                    <tr class="text-xs font-medium text-neutral-400 uppercase tracking-wide">
+                    <tr class="text-xs font-medium text-neutral-600 dark:text-neutral-300 uppercase tracking-wide">
                         <th class="px-4 py-2.5 text-left">Nome</th>
                         <th class="px-4 py-2.5 text-left">Documento</th>
                         <th class="px-4 py-2.5 text-left">Telefone</th>

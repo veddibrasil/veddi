@@ -3,27 +3,34 @@
 
     <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Itens de Estoque</h1>
-        @if ($canManage)
+        @if ($canManage || ($canReceive && $branches->count() >= 2))
             <div class="flex flex-wrap items-center gap-2">
-                <flux:button size="sm" variant="ghost" icon="sparkles" wire:click="openStarterKits">
-                    Usar lista pronta
-                </flux:button>
-                <flux:dropdown position="bottom" align="end">
-                    <flux:button size="sm" variant="ghost" icon="ellipsis-horizontal" aria-label="Mais ações de itens">
-                        Mais ações
+                @if (($canManage || $canReceive) && $branches->count() >= 2)
+                    <flux:button size="sm" variant="ghost" icon="arrows-right-left" wire:click="openTransferModal">
+                        Transferir entre filiais
                     </flux:button>
-                    <flux:menu>
-                        <flux:menu.item icon="arrow-up-tray" x-on:click="$flux.modal('csv-import').show()">
-                            Importar CSV
-                        </flux:menu.item>
-                        <flux:menu.item icon="arrow-down-tray" wire:click="exportCsv">
-                            Exportar CSV
-                        </flux:menu.item>
-                    </flux:menu>
-                </flux:dropdown>
-                <flux:button size="sm" variant="primary" icon="plus" wire:click="openCreate" data-stock-new-btn>
-                    Novo item
-                </flux:button>
+                @endif
+                @if ($canManage)
+                    <flux:button size="sm" variant="ghost" icon="sparkles" wire:click="openStarterKits">
+                        Usar lista pronta
+                    </flux:button>
+                    <flux:dropdown position="bottom" align="end">
+                        <flux:button size="sm" variant="ghost" icon="ellipsis-horizontal" aria-label="Mais ações de itens">
+                            Mais ações
+                        </flux:button>
+                        <flux:menu>
+                            <flux:menu.item icon="arrow-up-tray" x-on:click="$flux.modal('csv-import').show()">
+                                Importar CSV
+                            </flux:menu.item>
+                            <flux:menu.item icon="arrow-down-tray" wire:click="exportCsv">
+                                Exportar CSV
+                            </flux:menu.item>
+                        </flux:menu>
+                    </flux:dropdown>
+                    <flux:button size="sm" variant="primary" icon="plus" wire:click="openCreate" data-stock-new-btn>
+                        Novo item
+                    </flux:button>
+                @endif
             </div>
         @endif
     </div>
@@ -38,8 +45,32 @@
 
     <x-admin.barcode-bar placeholder="Bipe ou digite o código de barras para buscar ou cadastrar..." />
 
+    @if ($canManage && $totalActiveItems === 0 && ! $showArchived)
+        <div class="bg-white border border-neutral-200 rounded-xl shadow-sm p-4 space-y-2 dark:bg-zinc-800 dark:border-zinc-700">
+            <h2 class="text-sm font-semibold text-neutral-800 dark:text-neutral-100">Primeiros passos no Estoque Geral</h2>
+            <ol class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs text-neutral-600 dark:text-neutral-300">
+                <li class="rounded-lg bg-neutral-50 dark:bg-zinc-900/50 p-2.5">
+                    <strong class="block text-neutral-800 dark:text-neutral-100">1. Cadastrar insumos</strong>
+                    Importe uma lista pronta ou cadastre manualmente.
+                </li>
+                <li class="rounded-lg bg-neutral-50 dark:bg-zinc-900/50 p-2.5">
+                    <strong class="block text-neutral-800 dark:text-neutral-100">2. Saldo inicial</strong>
+                    Lance uma entrada (XML NF-e) ou abra uma contagem.
+                </li>
+                <li class="rounded-lg bg-neutral-50 dark:bg-zinc-900/50 p-2.5">
+                    <strong class="block text-neutral-800 dark:text-neutral-100">3. Fichas técnicas</strong>
+                    Vincule insumos aos produtos na aba Cobertura.
+                </li>
+                <li class="rounded-lg bg-neutral-50 dark:bg-zinc-900/50 p-2.5">
+                    <strong class="block text-neutral-800 dark:text-neutral-100">4. Mínimos e alertas</strong>
+                    Defina estoque mínimo para gerar a lista de compras.
+                </li>
+            </ol>
+        </div>
+    @endif
+
     @if ($unknownBarcode)
-        <div role="alert" class="flex flex-wrap items-center justify-between gap-3 bg-amber-50 border border-amber-200 text-amber-900 px-4 py-3 rounded-xl text-sm dark:bg-amber-900/20 dark:border-amber-700 dark:text-amber-200">
+        <div role="alert" class="flex flex-wrap items-center justify-between gap-3 bg-yellow-50 border border-yellow-300 text-yellow-900 px-4 py-3 rounded-xl text-sm dark:bg-yellow-900/20 dark:border-yellow-700 dark:text-yellow-200">
             <div>
                 Código <code class="font-mono font-semibold">{{ $unknownBarcode }}</code> não encontrado no cadastro de insumos.
             </div>
@@ -56,18 +87,27 @@
 
     {{-- Filtros --}}
     <section class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700" aria-labelledby="items-filters-title">
-        <div class="flex items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
                 <h2 id="items-filters-title" class="text-sm font-semibold text-neutral-800 dark:text-neutral-100">Filtrar itens</h2>
-                <p class="text-xs text-neutral-500 dark:text-neutral-400" aria-live="polite">
+                <p class="text-xs text-neutral-600 dark:text-neutral-400" aria-live="polite">
                     {{ $items->total() }} {{ $items->total() === 1 ? 'item encontrado' : 'itens encontrados' }}
+                    @if ($showArchived) (arquivados) @endif
                 </p>
             </div>
-            @if ($hasFilters)
-                <flux:button wire:click="resetFilters" variant="ghost" size="sm" icon="x-mark">
-                    Limpar filtros
-                </flux:button>
-            @endif
+            <div class="flex flex-wrap items-center gap-3">
+                @if ($canManage && ($archivedCount > 0 || $showArchived))
+                    <label class="inline-flex items-center gap-2 text-xs font-medium text-neutral-700 dark:text-neutral-300 cursor-pointer">
+                        <flux:checkbox wire:model.live="showArchived" id="items-show-archived" />
+                        <span>Mostrar arquivados ({{ $archivedCount }})</span>
+                    </label>
+                @endif
+                @if ($hasFilters)
+                    <flux:button wire:click="resetFilters" variant="ghost" size="sm" icon="x-mark">
+                        Limpar filtros
+                    </flux:button>
+                @endif
+            </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -102,10 +142,10 @@
     {{-- Tabela --}}
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
         @if ($items->isEmpty())
-            <div class="text-center py-14 px-4 text-neutral-500 dark:text-neutral-400 space-y-3">
-                <p class="text-sm">Nenhum item encontrado.</p>
+            <div class="text-center py-14 px-4 text-neutral-600 dark:text-neutral-400 space-y-3">
+                <p class="text-sm">{{ $showArchived ? 'Nenhum item arquivado.' : 'Nenhum item encontrado.' }}</p>
                 @if ($canManage && ! $hasFilters)
-                    <p class="text-xs text-neutral-400">Comece rápido importando um kit pronto para o seu segmento (embalagens, limpeza, hamburgueria, pizzaria...).</p>
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400">Comece rápido importando um kit pronto para o seu segmento (embalagens, limpeza, hamburgueria, pizzaria...).</p>
                     <div class="flex flex-wrap justify-center gap-2 pt-1">
                         <flux:button size="sm" variant="primary" icon="sparkles" wire:click="openStarterKits">
                             Começar com lista pronta
@@ -119,7 +159,7 @@
         @else
             <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
                 <thead class="bg-neutral-50 dark:bg-zinc-700/50">
-                    <tr class="text-xs font-medium text-neutral-400 uppercase tracking-wide">
+                    <tr class="text-xs font-medium text-neutral-600 dark:text-neutral-300 uppercase tracking-wide">
                         <th class="px-4 py-2.5 text-left">Item</th>
                         <th class="px-4 py-2.5 text-left">Tipo</th>
                         <th class="px-4 py-2.5 text-left">Unidade</th>
@@ -155,59 +195,73 @@
                                         <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] bg-neutral-100 text-neutral-600 dark:bg-zinc-700 dark:text-neutral-300">{{ $loc }}</span>
                                     @endforeach
                                     @if ($hasAutoPause)
-                                        <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300" title="Pausa produtos automaticamente quando zerar">Auto-pausa</span>
+                                        <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] bg-yellow-100 text-yellow-900 dark:bg-yellow-900/30 dark:text-yellow-300" title="Pausa produtos automaticamente quando zerar">Auto-pausa</span>
                                     @endif
                                 </div>
                             </td>
-                            <td data-label="Tipo" class="px-4 py-3 text-sm text-neutral-500 dark:text-neutral-400">
+                            <td data-label="Tipo" class="px-4 py-3 text-sm text-neutral-600 dark:text-neutral-400">
                                 {{ $kinds[$item->kind] ?? $item->kind }}
                             </td>
-                            <td data-label="Unidade" class="px-4 py-3 text-sm text-neutral-500 dark:text-neutral-400">
+                            <td data-label="Unidade" class="px-4 py-3 text-sm text-neutral-600 dark:text-neutral-400">
                                 {{ $item->unit }}
                                 @if ($item->purchase_unit_name)
-                                    <span class="text-xs text-neutral-400">({{ $item->purchase_unit_factor }} {{ $item->unit }}/{{ $item->purchase_unit_name }})</span>
+                                    <span class="text-xs text-neutral-500 dark:text-neutral-400">({{ \App\Support\StockUnit::format((float) $item->purchase_unit_factor, $item->unit) }}/{{ $item->purchase_unit_name }})</span>
                                 @endif
                             </td>
                             <td data-label="Saldo" class="px-4 py-3 text-sm font-mono {{ $hasNegative ? 'text-red-600 dark:text-red-400 font-semibold' : 'text-neutral-800 dark:text-neutral-100' }}">
                                 @if ($branchFilter)
                                     @php $singlePivot = $pivots->first(); @endphp
-                                    {{ (float) ($singlePivot?->quantity ?? 0) }} {{ $item->unit }}
+                                    {{ \App\Support\StockUnit::format((float) ($singlePivot?->quantity ?? 0), $item->unit) }}
+                                    @if ($hasNegative)
+                                        <span class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-sans font-semibold bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300">Negativo</span>
+                                    @endif
                                     @if ($singlePivot && ($singlePivot->min_quantity !== null || $singlePivot->par_quantity !== null))
-                                        <div class="text-[11px] font-sans text-neutral-400">
-                                            @if ($singlePivot->min_quantity !== null) Mín: {{ (float) $singlePivot->min_quantity }} @endif
-                                            @if ($singlePivot->par_quantity !== null) · Ideal: {{ (float) $singlePivot->par_quantity }} @endif
+                                        <div class="text-[11px] font-sans text-neutral-500 dark:text-neutral-400">
+                                            @if ($singlePivot->min_quantity !== null) Mín: {{ \App\Support\StockUnit::format((float) $singlePivot->min_quantity, $item->unit) }} @endif
+                                            @if ($singlePivot->par_quantity !== null) · Ideal: {{ \App\Support\StockUnit::format((float) $singlePivot->par_quantity, $item->unit) }} @endif
                                         </div>
                                     @endif
                                 @else
-                                    {{ (float) $totalQty }} {{ $item->unit }}
+                                    {{ \App\Support\StockUnit::format((float) $totalQty, $item->unit) }}
+                                    @if ($hasNegative)
+                                        <span class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-sans font-semibold bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300">Negativo</span>
+                                    @endif
                                     @if ($pivots->count() > 1)
-                                        <span class="text-xs text-neutral-400">({{ $pivots->count() }} filiais)</span>
+                                        <span class="text-xs font-sans text-neutral-500 dark:text-neutral-400">({{ $pivots->count() }} filiais)</span>
                                     @endif
                                 @endif
                             </td>
-                            <td data-label="Fornecedor" class="px-4 py-3 text-sm text-neutral-500 dark:text-neutral-400">
+                            <td data-label="Fornecedor" class="px-4 py-3 text-sm text-neutral-600 dark:text-neutral-400">
                                 {{ $item->defaultSupplier?->name ?? '—' }}
                             </td>
                             @if ($canManage || $canViewMovements)
                                 <td class="px-4 py-3 text-right whitespace-nowrap">
-                                    <div class="flex items-center justify-end gap-1">
-                                        @if ($canViewMovements)
-                                            <flux:button size="sm" variant="ghost" :href="route('admin.stock.movements', ['item' => $item->id])" wire:navigate>
-                                                Extrato
-                                            </flux:button>
-                                        @endif
-                                        @if ($canManage)
-                                            <flux:button size="sm" variant="ghost" wire:click="openBranchConfig({{ $item->id }})">
-                                                Mínimo e local
-                                            </flux:button>
-                                            <flux:button size="sm" variant="ghost" wire:click="edit({{ $item->id }})">
-                                                Editar
-                                            </flux:button>
-                                            <flux:button size="sm" variant="ghost" class="!text-red-600 dark:!text-red-400"
-                                                wire:click="archive({{ $item->id }})"
-                                                wire:confirm="Arquivar ou remover '{{ addslashes($item->name) }}'?">
-                                                Remover
-                                            </flux:button>
+                                    <div class="flex items-center justify-end gap-1 flex-wrap">
+                                        @if ($item->trashed())
+                                            @if ($canManage)
+                                                <flux:button size="sm" variant="primary" wire:click="restore({{ $item->id }})" wire:loading.attr="disabled">
+                                                    Restaurar
+                                                </flux:button>
+                                            @endif
+                                        @else
+                                            @if ($canViewMovements)
+                                                <flux:button size="sm" variant="ghost" :href="route('admin.stock.movements', ['item' => $item->id])" wire:navigate>
+                                                    Extrato
+                                                </flux:button>
+                                            @endif
+                                            @if ($canManage)
+                                                <flux:button size="sm" variant="ghost" wire:click="openBranchConfig({{ $item->id }})">
+                                                    Mínimo e local
+                                                </flux:button>
+                                                <flux:button size="sm" variant="ghost" wire:click="edit({{ $item->id }})">
+                                                    Editar
+                                                </flux:button>
+                                                <flux:button size="sm" variant="ghost" class="!text-red-600 dark:!text-red-400"
+                                                    wire:click="archive({{ $item->id }})"
+                                                    wire:confirm="Arquivar ou remover '{{ addslashes($item->name) }}'?">
+                                                    Remover
+                                                </flux:button>
+                                            @endif
                                         @endif
                                     </div>
                                 </td>
@@ -338,7 +392,7 @@
                                 <p class="text-xs font-semibold text-neutral-700 dark:text-neutral-200">Cadastrar fornecedor rápido</p>
                                 <div class="flex items-center gap-1.5">
                                     <div class="flex-1">
-                                        <flux:input size="sm" wire:model="quickSupplierDocument" placeholder="CNPJ / CPF (opcional)" />
+                                        <flux:input size="sm" wire:model="quickSupplierDocument" aria-label="CNPJ ou CPF do fornecedor" placeholder="CNPJ / CPF (opcional)" />
                                     </div>
                                     <flux:button type="button" size="xs" variant="ghost" wire:click="lookupQuickSupplierCnpj" wire:loading.attr="disabled" wire:target="lookupQuickSupplierCnpj">
                                         Buscar CNPJ
@@ -349,10 +403,10 @@
                                 @endif
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                     <div>
-                                        <flux:input size="sm" wire:model="quickSupplierName" placeholder="Nome do fornecedor *" />
+                                        <flux:input size="sm" wire:model="quickSupplierName" aria-label="Nome do fornecedor" placeholder="Nome do fornecedor *" />
                                         @error('quickSupplierName') <p class="text-[11px] text-red-500 mt-0.5">{{ $message }}</p> @enderror
                                     </div>
-                                    <flux:input size="sm" wire:model="quickSupplierPhone" placeholder="WhatsApp (opcional)" />
+                                    <flux:input size="sm" wire:model="quickSupplierPhone" aria-label="WhatsApp do fornecedor" placeholder="WhatsApp (opcional)" />
                                 </div>
                                 <div class="flex justify-end gap-2">
                                     <flux:button type="button" size="xs" variant="ghost" wire:click="toggleInlineSupplierForm">Cancelar</flux:button>
@@ -372,16 +426,16 @@
                                 @foreach ($form_extra_barcodes as $idx => $extra)
                                     <div class="grid grid-cols-12 gap-2 items-start" wire:key="extra-bc-{{ $idx }}">
                                         <div class="col-span-5">
-                                            <flux:input size="sm" wire:model="form_extra_barcodes.{{ $idx }}.barcode" placeholder="Código (ITF-14/EAN)" />
+                                            <flux:input size="sm" wire:model="form_extra_barcodes.{{ $idx }}.barcode" aria-label="Código adicional {{ $idx + 1 }}" placeholder="Código (ITF-14/EAN)" />
                                             @error("form_extra_barcodes.{$idx}.barcode")
                                                 <p class="text-[11px] text-red-500 mt-0.5">{{ $message }}</p>
                                             @enderror
                                         </div>
                                         <div class="col-span-3">
-                                            <flux:input size="sm" wire:model="form_extra_barcodes.{{ $idx }}.unit_label" placeholder="Ex: Caixa 12" />
+                                            <flux:input size="sm" wire:model="form_extra_barcodes.{{ $idx }}.unit_label" aria-label="Unidade do código adicional {{ $idx + 1 }}" placeholder="Ex: Caixa 12" />
                                         </div>
                                         <div class="col-span-3">
-                                            <flux:input size="sm" type="number" step="0.001" min="0.001" wire:model="form_extra_barcodes.{{ $idx }}.factor_override" placeholder="Fator" />
+                                            <flux:input size="sm" type="number" step="0.001" min="0.001" wire:model="form_extra_barcodes.{{ $idx }}.factor_override" aria-label="Fator do código adicional {{ $idx + 1 }}" placeholder="Fator" />
                                         </div>
                                         <div class="col-span-1 flex justify-end">
                                             <flux:button size="xs" variant="ghost" icon="x-mark" aria-label="Remover código adicional" wire:click="removeExtraBarcode({{ $idx }})" />
@@ -520,6 +574,7 @@
                         <button
                             type="button"
                             wire:click="selectKit('{{ $kitKey }}')"
+                            aria-pressed="{{ $selectedKit === $kitKey ? 'true' : 'false' }}"
                             class="px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors {{ $selectedKit === $kitKey
                                 ? 'bg-amber-500 border-amber-500 text-white'
                                 : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:bg-amber-50 dark:bg-zinc-800 dark:border-zinc-700 dark:text-neutral-200' }}"
@@ -600,10 +655,10 @@
                 @endif
 
                 <div>
-                    <flux:label class="block mb-1.5">Arquivo CSV *</flux:label>
-                    <input type="file" wire:model="csvFile" accept=".csv,.txt"
+                    <label for="csv-upload-input" class="block text-sm font-medium text-neutral-800 dark:text-neutral-200 mb-1.5">Arquivo CSV *</label>
+                    <input id="csv-upload-input" type="file" wire:model="csvFile" accept=".csv,.txt"
                         class="block w-full text-sm text-neutral-700 dark:text-neutral-200 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-neutral-100 file:text-neutral-700 dark:file:bg-zinc-700 dark:file:text-neutral-200 hover:file:bg-neutral-200 dark:hover:file:bg-zinc-600" />
-                    @error('csvFile') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
+                    @error('csvFile') <p role="alert" class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
                 </div>
 
                 <div class="flex justify-end gap-3 pt-2 border-t dark:border-zinc-700">
@@ -613,6 +668,57 @@
                     <flux:button variant="primary" wire:click="importCsv" wire:loading.attr="disabled" wire:target="importCsv">
                         <span wire:loading.remove wire:target="importCsv">Importar</span>
                         <span wire:loading wire:target="importCsv">Importando...</span>
+                    </flux:button>
+                </div>
+            </div>
+        </flux:modal>
+    @endif
+
+    @if (($canManage || $canReceive) && $branches->count() >= 2)
+        <flux:modal name="transfer-stock" class="w-full max-w-md">
+            <div class="space-y-4">
+                <div>
+                    <flux:heading size="lg">Transferir insumo entre filiais</flux:heading>
+                    <flux:subheading class="mt-1">
+                        Dá baixa na filial de origem e entrada na filial de destino mantendo o custo médio.
+                    </flux:subheading>
+                </div>
+
+                <div class="space-y-3">
+                    <flux:select wire:model="transferFromBranchId" label="Filial de origem *">
+                        @foreach ($branches as $branch)
+                            <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+
+                    <flux:select wire:model="transferToBranchId" label="Filial de destino *">
+                        @foreach ($branches as $branch)
+                            <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                    @error('transferToBranchId') <p role="alert" class="text-xs text-red-500">{{ $message }}</p> @enderror
+
+                    <flux:select wire:model="transferItemId" label="Insumo *">
+                        <flux:select.option value="">Selecione...</flux:select.option>
+                        @foreach ($transferItems as $ti)
+                            <flux:select.option value="{{ $ti->id }}">{{ $ti->name }} ({{ $ti->unit }})</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                    @error('transferItemId') <p role="alert" class="text-xs text-red-500">{{ $message }}</p> @enderror
+
+                    <flux:input wire:model="transferQuantity" label="Quantidade (na unidade base) *" type="number" step="0.001" min="0.001" placeholder="Ex: 500" />
+                    @error('transferQuantity') <p role="alert" class="text-xs text-red-500">{{ $message }}</p> @enderror
+
+                    <flux:input wire:model="transferNotes" label="Observações (opcional)" placeholder="Ex: Reposição de emergência" />
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2 border-t dark:border-zinc-700">
+                    <flux:modal.close>
+                        <flux:button variant="ghost">Cancelar</flux:button>
+                    </flux:modal.close>
+                    <flux:button variant="primary" wire:click="executeTransfer" wire:loading.attr="disabled" wire:target="executeTransfer">
+                        <span wire:loading.remove wire:target="executeTransfer">Confirmar transferência</span>
+                        <span wire:loading wire:target="executeTransfer">Transferindo...</span>
                     </flux:button>
                 </div>
             </div>

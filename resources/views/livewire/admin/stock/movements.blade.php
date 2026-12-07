@@ -3,6 +3,9 @@
 
     <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Extrato de Estoque</h1>
+        <flux:button size="sm" variant="ghost" icon="arrow-down-tray" wire:click="exportCsv">
+            Exportar CSV
+        </flux:button>
     </div>
 
     {{-- Filtros --}}
@@ -54,13 +57,16 @@
     {{-- Tabela --}}
     <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
         @if ($movements->isEmpty())
-            <div class="text-center text-neutral-400 dark:text-neutral-500 py-10 text-sm">
-                Nenhum movimento encontrado.
+            <div class="text-center text-neutral-600 dark:text-neutral-400 py-10 text-sm space-y-2">
+                <p>Nenhum movimento encontrado.</p>
+                @if ($hasFilters)
+                    <flux:button size="sm" variant="ghost" wire:click="resetFilters">Limpar filtros</flux:button>
+                @endif
             </div>
         @else
             <div class="overflow-x-auto">
                 <table class="table-stack w-full text-sm">
-                    <thead class="bg-neutral-50 dark:bg-zinc-700/50 text-neutral-500 dark:text-neutral-400 text-xs uppercase tracking-wide">
+                    <thead class="bg-neutral-50 dark:bg-zinc-700/50 text-neutral-600 dark:text-neutral-300 text-xs uppercase tracking-wide">
                         <tr>
                             <th class="text-left px-4 py-3">Data</th>
                             <th class="text-left px-4 py-3">Item</th>
@@ -92,27 +98,28 @@
                                         {{ $types[$mov->type] ?? $mov->type }}
                                     </span>
                                 </td>
-                                <td data-label="Qtd" class="px-4 py-3 text-right font-medium
-                                    {{ $mov->quantity > 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400' }}">
-                                    {{ $mov->quantity > 0 ? '+' : '' }}{{ number_format($mov->quantity, 3, ',', '.') }}
+                                @php $movUnit = $mov->stockItem?->unit ?? 'un'; @endphp
+                                <td data-label="Qtd" class="px-4 py-3 text-right font-medium whitespace-nowrap
+                                    {{ $mov->quantity > 0 ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400' }}">
+                                    {{ $mov->quantity > 0 ? '+' : '' }}{{ \App\Support\StockUnit::format((float) $mov->quantity, $movUnit) }}
                                 </td>
                                 @if ($showCost)
-                                    <td data-label="Custo unit." class="px-4 py-3 text-right text-neutral-600 dark:text-neutral-400">
+                                    <td data-label="Custo unit." class="px-4 py-3 text-right text-neutral-600 dark:text-neutral-300 whitespace-nowrap">
                                         @if ($mov->unit_cost)
                                             R$ {{ number_format($mov->unit_cost, 4, ',', '.') }}
                                         @else
                                             —
                                         @endif
                                     </td>
-                                    <td data-label="Saldo após" class="px-4 py-3 text-right text-neutral-700 dark:text-neutral-300">
+                                    <td data-label="Saldo após" class="px-4 py-3 text-right text-neutral-700 dark:text-neutral-300 whitespace-nowrap">
                                         @if ($mov->quantity_after !== null)
-                                            {{ number_format($mov->quantity_after, 3, ',', '.') }}
+                                            {{ \App\Support\StockUnit::format((float) $mov->quantity_after, $movUnit) }}
                                         @else
                                             —
                                         @endif
                                     </td>
                                 @endif
-                                <td data-label="Ref." class="px-4 py-3 text-neutral-500 dark:text-neutral-400 text-xs">
+                                <td data-label="Ref." class="px-4 py-3 text-neutral-600 dark:text-neutral-400 text-xs">
                                     @if ($mov->order_id)
                                         @if ($canViewOrders)
                                             <a href="{{ route('admin.orders.show', $mov->order_id) }}" wire:navigate class="text-amber-600 hover:underline dark:text-amber-400 font-medium">
@@ -138,7 +145,12 @@
                                             Contagem #{{ $mov->stock_count_id }}
                                         @endif
                                     @elseif ($mov->reason)
-                                        {{ Str::limit($mov->reason, 30) }}
+                                        <span>{{ Str::limit($mov->reason, 40) }}</span>
+                                        @if ($mov->notes)
+                                            <span class="block text-[11px] text-neutral-500 dark:text-neutral-400">{{ Str::limit($mov->notes, 50) }}</span>
+                                        @endif
+                                    @elseif ($mov->notes)
+                                        <span>{{ Str::limit($mov->notes, 50) }}</span>
                                     @else
                                         —
                                     @endif

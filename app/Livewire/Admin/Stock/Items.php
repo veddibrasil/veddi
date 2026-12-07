@@ -15,6 +15,7 @@ use App\Models\StockItemBarcode;
 use App\Models\StockItemMovement;
 use App\Models\Supplier;
 use App\Services\Supply\BarcodeResolver;
+use App\Services\Supply\StockTransferService;
 use App\Support\Stock\DefaultStockTemplates;
 use Flux\Flux;
 use Livewire\Attributes\Locked;
@@ -37,6 +38,8 @@ class Items extends Component
 
     #[Url(as: 'supplier')]
     public ?int $supplierFilter = null;
+
+    public bool $showArchived = false;
 
     // Inline quick supplier create inside item-form modal
     public bool $showInlineSupplierForm = false;
@@ -71,6 +74,20 @@ class Items extends Component
 
     /** @var array<int, array{id: ?int, barcode: string, unit_label: string, factor_override: string}> */
     public array $form_extra_barcodes = [];
+
+    // Transferência entre filiais
+    public string $transferFromBranchId = '';
+
+    public string $transferToBranchId = '';
+
+    public string $transferItemId = '';
+
+    public string $transferQuantity = '';
+
+    public string $transferNotes = '';
+
+    #[Locked]
+    public bool $canReceive = false;
 
     public ?string $unknownBarcode = null;
 
@@ -143,9 +160,11 @@ class Items extends Component
             $canView = $user->hasPermission('supplies.view', $company) || $user->hasPermission('stock.view', $company);
             abort_unless($company && $canView, 403);
             $this->canManage = $user->hasPermission('supplies.manage', $company);
+            $this->canReceive = $user->hasPermission('supplies.receive', $company);
             $this->canManageSuppliers = $user->hasPermission('suppliers.manage', $company);
         } else {
             $this->canManage = true;
+            $this->canReceive = true;
             $this->canManageSuppliers = true;
         }
     }
@@ -176,6 +195,7 @@ class Items extends Component
         $this->kindFilter = '';
         $this->branchFilter = null;
         $this->supplierFilter = null;
+        $this->showArchived = false;
         $this->unknownBarcode = null;
         $this->resetPage();
     }
@@ -228,12 +248,31 @@ class Items extends Component
             'quickSupplierName.required' => 'Informe o nome do fornecedor.',
         ]);
 
-        $supplier = Supplier::create([
-            'company_id' => $this->currentCompany()->id,
-            'name' => trim($validated['quickSupplierName']),
-            'document' => trim((string) ($validated['quickSupplierDocument'] ?? '')) ?: null,
-            'phone' => trim((string) ($validated['quickSupplierPhone'] ?? '')) ?: null,
-        ]);
+        $company = $this->currentCompany();
+        $name = trim($validated['quickSupplierName']);
+        $existing = Supplier::withoutGlobalScopes()
+            ->withTrashed()
+            ->where('company_id', $company->id)
+            ->where('name', $name)
+            ->first();
+
+        if ($existing) {
+            if ($existing->trashed()) {
+                $existing->restore();
+                $supplier = $existing;
+            } else {
+                $this->addError('quickSupplierName', 'Já existe um fornecedor com este nome.');
+
+                return;
+            }
+        } else {
+            $supplier = Supplier::create([
+                'company_id' => $company->id,
+                'name' => $name,
+                'document' => trim((string) ($validated['quickSupplierDocument'] ?? '')) ?: null,
+                'phone' => trim((string) ($validated['quickSupplierPhone'] ?? '')) ?: null,
+            ]);
+        }
 
         $this->form_supplier_id = $supplier->id;
         $this->showInlineSupplierForm = false;
@@ -470,16 +509,21 @@ class Items extends Component
         $company = $this->currentCompany();
         $resolver = app(BarcodeResolver::class);
 
-        // §8.2: nome único por empresa.
-        $nameExists = StockItem::withoutGlobalScopes()
+        // §8.2: nome único por empresa (inclusive arquivados, pela constraint unique do banco).
+        $existingByName = StockItem::withoutGlobalScopes()
+            ->withTrashed()
             ->where('company_id', $company->id)
-            ->whereNull('deleted_at')
             ->where('name', $data['form_name'])
             ->when($this->editingId, fn ($q) => $q->where('id', '!=', $this->editingId))
-            ->exists();
+            ->first();
 
-        if ($nameExists) {
-            $this->addError('form_name', 'Já existe um item com este nome nesta empresa.');
+        if ($existingByName) {
+            $this->addError(
+                'form_name',
+                $existingByName->trashed()
+                    ? 'Já existe um item arquivado com este nome. Ative "Mostrar arquivados" para restaurá-lo.'
+                    : 'Já existe um item com este nome nesta empresa.'
+            );
 
             return false;
         }
@@ -717,17 +761,111 @@ class Items extends Component
         // §8.2: nos dois casos (excluir ou arquivar), sai das receitas e regras de embalagem.
         RecipeLine::withoutGlobalScopes()->where('stock_item_id', $item->id)->delete();
         OrderSupplyRule::withoutGlobalScopes()->where('stock_item_id', $item->id)->delete();
+        // Libera códigos adicionais e barcode para reutilização na empresa.
+        $item->barcodes()->delete();
 
+        $companyId = $item->company_id;
         $hasHistory = StockItemMovement::withoutGlobalScopes()->where('stock_item_id', $item->id)->exists()
             || StockEntryLine::withoutGlobalScopes()->where('stock_item_id', $item->id)->exists();
 
         if ($hasHistory) {
+            if ($item->barcode !== null) {
+                $item->update(['barcode' => null]);
+            }
             $item->delete(); // soft delete
             session()->flash('status', 'Item arquivado e removido das fichas e regras.');
         } else {
             $item->forceDelete();
             session()->flash('status', 'Item removido.');
         }
+
+        // Reavalia produtos que estavam bloqueados por falta deste insumo em todas as filiais.
+        $branchIds = Branch::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->pluck('id');
+        foreach ($branchIds as $bId) {
+            PauseProductsBySupplyJob::dispatch((int) $bId, $companyId);
+        }
+    }
+
+    public function openTransferModal(?int $itemId = null): void
+    {
+        abort_unless($this->canManage || $this->canReceive, 403);
+        $company = $this->currentCompany();
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+        $branches = Branch::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('active', true)
+            ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
+            ->orderBy('name')
+            ->get();
+
+        if ($branches->count() < 2) {
+            return;
+        }
+
+        $this->transferFromBranchId = (string) ($this->branchFilter ?: $branches->first()->id);
+        $second = $branches->first(fn ($b) => (string) $b->id !== $this->transferFromBranchId) ?? $branches->get(1);
+        $this->transferToBranchId = $second ? (string) $second->id : '';
+        $this->transferItemId = $itemId ? (string) $itemId : '';
+        $this->transferQuantity = '';
+        $this->transferNotes = '';
+        $this->resetErrorBag(['transferFromBranchId', 'transferToBranchId', 'transferItemId', 'transferQuantity', 'transferNotes']);
+        Flux::modal('transfer-stock')->show();
+    }
+
+    public function executeTransfer(StockTransferService $transferService): void
+    {
+        abort_unless($this->canManage || $this->canReceive, 403);
+
+        $validated = $this->validate([
+            'transferFromBranchId' => ['required', 'integer'],
+            'transferToBranchId' => ['required', 'integer', 'different:transferFromBranchId'],
+            'transferItemId' => ['required', 'integer'],
+            'transferQuantity' => ['required', 'numeric', 'min:0.001'],
+            'transferNotes' => ['nullable', 'string', 'max:500'],
+        ], [
+            'transferToBranchId.different' => 'A filial de destino deve ser diferente da origem.',
+            'transferItemId.required' => 'Selecione o insumo para transferir.',
+            'transferQuantity.required' => 'Informe a quantidade.',
+            'transferQuantity.min' => 'A quantidade deve ser maior que zero.',
+        ]);
+
+        $company = $this->currentCompany();
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+        if ($lockedBranchId !== null) {
+            abort(403);
+        }
+
+        try {
+            $ref = $transferService->transfer(
+                $company->id,
+                (int) $validated['transferFromBranchId'],
+                (int) $validated['transferToBranchId'],
+                [[
+                    'stock_item_id' => (int) $validated['transferItemId'],
+                    'quantity' => (float) $validated['transferQuantity'],
+                ]],
+                (int) auth()->id(),
+                $validated['transferNotes'] ?: null,
+            );
+        } catch (\DomainException $e) {
+            $this->addError('transferQuantity', $e->getMessage());
+
+            return;
+        }
+
+        Flux::modal('transfer-stock')->close();
+        session()->flash('status', "Transferência {$ref} registrada com sucesso.");
+    }
+
+    public function restore(int $id): void
+    {
+        abort_unless($this->canManage, 403);
+        $item = StockItem::withoutGlobalScopes()->withTrashed()->findOrFail($id);
+        abort_unless($item->company_id === $this->currentCompany()->id, 404);
+        $item->restore();
+        session()->flash('status', "Item '{$item->name}' restaurado.");
     }
 
     public function importCsv(): void
@@ -751,6 +889,18 @@ class Items extends Component
             return;
         }
 
+        // Detecta delimitador (',' ou ';') na primeira linha e remove UTF-8 BOM do Excel PT-BR.
+        $firstLine = fgets($handle);
+        if ($firstLine === false) {
+            fclose($handle);
+            $this->csvError = 'Arquivo CSV vazio.';
+
+            return;
+        }
+        $firstLine = preg_replace('/^\xEF\xBB\xBF/', '', $firstLine) ?? $firstLine;
+        $delimiter = substr_count($firstLine, ';') > substr_count($firstLine, ',') ? ';' : ',';
+        rewind($handle);
+
         $header = null;
         $count = 0;
         $errors = [];
@@ -760,16 +910,21 @@ class Items extends Component
             'descartável' => 'disposable', 'outro' => 'other',
         ];
         $unitMap = ['un' => 'un', 'g' => 'g', 'ml' => 'ml', 'kg' => 'g', 'l' => 'ml'];
+        $resolver = app(BarcodeResolver::class);
 
-        while (($row = fgetcsv($handle, 0, ',')) !== false) {
+        while (($row = fgetcsv($handle, 0, $delimiter)) !== false) {
             if ($header === null) {
-                $header = array_map(fn ($h) => mb_strtolower(trim($h)), $row);
+                $row[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) ($row[0] ?? '')) ?? (string) ($row[0] ?? '');
+                $header = array_map(fn ($h) => mb_strtolower(trim((string) $h)), $row);
 
                 continue;
             }
             if ($count >= 500) {
                 $errors[] = 'Limite de 500 linhas atingido.';
                 break;
+            }
+            if (count($row) !== count($header)) {
+                continue;
             }
             $r = array_combine($header, $row);
             if (! $r) {
@@ -789,6 +944,7 @@ class Items extends Component
             $supplierId = $suppliers[trim($r['fornecedor'] ?? '')] ?? null;
 
             $existingItem = StockItem::withoutGlobalScopes()
+                ->withTrashed()
                 ->where('company_id', $company->id)
                 ->where('name', $name)
                 ->first();
@@ -803,11 +959,14 @@ class Items extends Component
                 'default_supplier_id' => $supplierId,
                 'active' => true,
             ];
-            if ($rawBarcode !== '') {
+            if ($rawBarcode !== '' && ! $resolver->isBarcodeTakenInCompany($company->id, $rawBarcode, $existingItem?->id)) {
                 $payload['barcode'] = $rawBarcode;
             }
 
             if ($existingItem) {
+                if ($existingItem->trashed()) {
+                    $existingItem->restore();
+                }
                 if (StockItemMovement::withoutGlobalScopes()->where('stock_item_id', $existingItem->id)->exists()) {
                     unset($payload['unit']);
                 }
@@ -863,11 +1022,12 @@ class Items extends Component
         }
 
         $lockedBranchId = $user->lockedBranchId($company);
+        $effectiveBranchId = $lockedBranchId ?? $this->branchFilter;
         $items = StockItem::withoutGlobalScopes()
             ->where('company_id', $company->id)
-            ->with(['defaultSupplier', 'branchPivots' => function ($q) use ($lockedBranchId) {
-                if ($lockedBranchId !== null) {
-                    $q->where('branch_id', $lockedBranchId);
+            ->with(['defaultSupplier', 'branchPivots' => function ($q) use ($effectiveBranchId) {
+                if ($effectiveBranchId !== null) {
+                    $q->where('branch_id', $effectiveBranchId);
                 }
             }])
             ->orderBy('name')
@@ -938,6 +1098,7 @@ class Items extends Component
             : $branches->pluck('id')->all();
 
         $query = StockItem::withoutGlobalScopes()
+            ->when($this->showArchived, fn ($q) => $q->onlyTrashed())
             ->where('company_id', $company->id)
             ->with(['defaultSupplier', 'barcodes', 'branchPivots' => function ($q) use ($pivotBranchIds) {
                 $q->whereIn('branch_id', $pivotBranchIds);
@@ -1007,11 +1168,25 @@ class Items extends Component
             ],
         ];
 
-        $hasFilters = $this->search !== '' || $this->kindFilter !== '' || $this->branchFilter !== null || $this->supplierFilter !== null;
+        $hasFilters = $this->search !== '' || $this->kindFilter !== '' || $this->branchFilter !== null || $this->supplierFilter !== null || $this->showArchived;
+        $totalActiveItems = StockItem::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->count();
+        $archivedCount = StockItem::withoutGlobalScopes()
+            ->onlyTrashed()
+            ->where('company_id', $company->id)
+            ->count();
+        $transferItems = ($this->canManage || $this->canReceive) && $branches->count() >= 2
+            ? StockItem::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->where('active', true)
+                ->orderBy('name')
+                ->get(['id', 'name', 'unit'])
+            : collect();
         $starterKits = DefaultStockTemplates::kits();
         $gtinLookupEnabled = (bool) config('stock.gtin_lookup_enabled', true);
 
-        return view('livewire.admin.stock.items', compact('items', 'branches', 'suppliers', 'kinds', 'canViewMovements', 'hasFilters', 'locationSuggestions', 'purchasePresets', 'starterKits', 'gtinLookupEnabled'))
+        return view('livewire.admin.stock.items', compact('items', 'branches', 'suppliers', 'kinds', 'canViewMovements', 'hasFilters', 'totalActiveItems', 'archivedCount', 'transferItems', 'locationSuggestions', 'purchasePresets', 'starterKits', 'gtinLookupEnabled'))
             ->layout('layouts.app', ['title' => 'Itens de Estoque']);
     }
 }

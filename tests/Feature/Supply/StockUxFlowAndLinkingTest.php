@@ -90,6 +90,7 @@ test('StockNavigation ordena abas no ciclo cadastro -> operacao -> auditoria -> 
         'losses',
         'movements',
         'coverage',
+        'cost-reports',
         'settings',
     ]);
 
@@ -340,7 +341,7 @@ test('Products Form salva barcode e views do leitor exibem dialog nativo, ajuda 
 
     expect($entriesHtml)
         ->toContain('Bipe um produto para abrir nova entrada automaticamente')
-        ->toContain('Como funciona o leitor?')
+        ->toContain('Leitor de código de barras')
         ->toContain('<dialog')
         ->toContain('x-ref="dialog"');
 

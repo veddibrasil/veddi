@@ -118,6 +118,11 @@ class Entries extends Component
 
     public string $xmlError = '';
 
+    // Visualização read-only de entrada lançada/estornada
+    public ?int $viewingEntryId = null;
+
+    public bool $showViewModal = false;
+
     public function mount(): void
     {
         $this->canReceive = Gate::allows('supplies.receive');
@@ -139,6 +144,18 @@ class Entries extends Component
             }
 
             return;
+        }
+
+        if ($this->entryFilter) {
+            $company = app('current.company');
+            $lockedBranchId = auth()->user()?->lockedBranchId($company);
+            $target = StockEntry::where('company_id', $company->id)
+                ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
+                ->find($this->entryFilter);
+            if ($target && $target->status !== 'draft') {
+                $this->viewingEntryId = $target->id;
+                $this->showViewModal = true;
+            }
         }
 
         $newFlag = request()->boolean('new');
@@ -223,12 +240,31 @@ class Entries extends Component
             'quickSupplierName.required' => 'Informe o nome do fornecedor.',
         ]);
 
-        $supplier = Supplier::create([
-            'company_id' => app('current.company')->id,
-            'name' => trim($validated['quickSupplierName']),
-            'document' => trim((string) ($validated['quickSupplierDocument'] ?? '')) ?: null,
-            'phone' => trim((string) ($validated['quickSupplierPhone'] ?? '')) ?: null,
-        ]);
+        $company = app('current.company');
+        $name = trim($validated['quickSupplierName']);
+        $existing = Supplier::withoutGlobalScopes()
+            ->withTrashed()
+            ->where('company_id', $company->id)
+            ->where('name', $name)
+            ->first();
+
+        if ($existing) {
+            if ($existing->trashed()) {
+                $existing->restore();
+                $supplier = $existing;
+            } else {
+                $this->addError('quickSupplierName', 'Já existe um fornecedor com este nome.');
+
+                return;
+            }
+        } else {
+            $supplier = Supplier::create([
+                'company_id' => $company->id,
+                'name' => $name,
+                'document' => trim((string) ($validated['quickSupplierDocument'] ?? '')) ?: null,
+                'phone' => trim((string) ($validated['quickSupplierPhone'] ?? '')) ?: null,
+            ]);
+        }
 
         $this->form_supplier_id = (string) $supplier->id;
         $this->showQuickSupplierModal = false;
@@ -274,6 +310,24 @@ class Entries extends Component
         ]);
 
         $company = app('current.company');
+        $itemName = trim($validated['quickModalItemName']);
+        $existingItem = StockItem::withoutGlobalScopes()
+            ->withTrashed()
+            ->where('company_id', $company->id)
+            ->where('name', $itemName)
+            ->first();
+
+        if ($existingItem) {
+            $this->addError(
+                'quickModalItemName',
+                $existingItem->trashed()
+                    ? 'Já existe um insumo arquivado com este nome. Restaure-o na aba Itens.'
+                    : 'Já existe um insumo cadastrado com este nome.'
+            );
+
+            return;
+        }
+
         $barcode = BarcodeResolver::normalize((string) ($validated['quickModalItemBarcode'] ?? ''));
         if ($barcode !== '' && app(BarcodeResolver::class)->isBarcodeTakenInCompany($company->id, $barcode)) {
             $this->addError('quickModalItemBarcode', 'Este código de barras já está em uso na empresa.');
@@ -325,6 +379,7 @@ class Entries extends Component
             'form_notes' => ['nullable', 'string', 'max:500'],
             'lines' => ['array', 'min:1'],
             'lines.*.qty' => ['required', 'numeric', 'min:0.001'],
+            'lines.*.factor' => ['required', 'numeric', 'min:0.001', 'max:1000000'],
             'lines.*.unit_cost' => ['required', 'numeric', 'min:0'],
         ];
     }
@@ -337,6 +392,8 @@ class Entries extends Component
             'lines.min' => 'Adicione ao menos um item à entrada.',
             'lines.*.qty.required' => 'Informe a quantidade.',
             'lines.*.qty.min' => 'A quantidade deve ser maior que zero.',
+            'lines.*.factor.required' => 'Informe o fator de conversão.',
+            'lines.*.factor.min' => 'O fator deve ser maior que zero.',
             'lines.*.unit_cost.required' => 'Informe o custo unitário.',
             'lines.*.unit_cost.min' => 'O custo não pode ser negativo.',
         ];
@@ -393,8 +450,9 @@ class Entries extends Component
                     ? ($l->stockItem?->name ?? '')
                     : ($l->product_id ? ($l->product?->name ?? '') : ($l->supplier_name ?: 'Item sem vínculo')),
                 'qty' => (string) $l->quantity,
-                'checked_qty' => 0.0,
+                'checked_qty' => (float) ($l->checked_quantity ?? 0),
                 'unit_name' => $l->purchase_unit_name ?? '',
+                'base_unit' => $l->stock_item_id ? ($l->stockItem?->unit ?? 'un') : 'un',
                 'factor' => (string) $l->purchase_unit_factor,
                 'unit_cost' => (string) $l->unit_cost,
             ];
@@ -432,7 +490,9 @@ class Entries extends Component
             'is_product' => false,
             'item_label' => $item->name,
             'qty' => '1',
+            'checked_qty' => 0.0,
             'unit_name' => $item->purchase_unit_name ?? $item->unit,
+            'base_unit' => $item->unit,
             'factor' => (string) $factor,
             'unit_cost' => $lastCost !== null ? (string) round($lastCost, 2) : '',
             'last_unit_cost' => $lastCost !== null ? round($lastCost, 2) : null,
@@ -620,9 +680,16 @@ class Entries extends Component
             $this->lines[$index]['product_id'] = null;
             $this->lines[$index]['is_product'] = false;
             $this->lines[$index]['item_label'] = $item->name;
-            if ($item->purchase_unit_name) {
+            $this->lines[$index]['base_unit'] = $item->unit;
+            $xmlUnit = (string) ($this->lines[$index]['unit_name'] ?? '');
+            $inferred = StockEntryService::inferXmlPurchaseFactor($xmlUnit, $item->unit);
+            if ($inferred !== null) {
+                $this->lines[$index]['factor'] = (string) $inferred;
+            } elseif ($item->purchase_unit_name) {
                 $this->lines[$index]['unit_name'] = $item->purchase_unit_name;
                 $this->lines[$index]['factor'] = (string) ($item->purchase_unit_factor ?: 1);
+            } else {
+                $this->lines[$index]['factor'] = '1';
             }
         } elseif (str_starts_with($target, 'product:')) {
             $productId = (int) substr($target, 8);
@@ -944,7 +1011,13 @@ class Entries extends Component
         }
 
         $entry = $this->persistDraft();
-        app(StockEntryService::class)->post($entry);
+        try {
+            app(StockEntryService::class)->post($entry);
+        } catch (\DomainException $e) {
+            session()->flash('error', $e->getMessage());
+
+            return;
+        }
 
         $this->showForm = false;
         $this->editingId = null;
@@ -1037,6 +1110,7 @@ class Entries extends Component
                 'purchase_unit_name' => $l['unit_name'] ?: null,
                 'purchase_unit_factor' => (float) ($l['factor'] ?: 1),
                 'quantity' => (float) $l['qty'],
+                'checked_quantity' => (float) ($l['checked_qty'] ?? 0),
                 'unit_cost' => (float) $l['unit_cost'],
             ]);
 
@@ -1102,7 +1176,13 @@ class Entries extends Component
             return;
         }
 
-        app(StockEntryService::class)->post($entry);
+        try {
+            app(StockEntryService::class)->post($entry);
+        } catch (\DomainException $e) {
+            session()->flash('error', $e->getMessage());
+
+            return;
+        }
 
         session()->flash('status', 'Entrada lançada com sucesso.');
     }
@@ -1155,7 +1235,8 @@ class Entries extends Component
             ->findOrFail($id);
 
         $entry->lines()->delete();
-        $entry->delete();
+        // Rascunho nunca gerou movimento: forceDelete libera access_key para reimportar a mesma NF-e se necessário.
+        $entry->forceDelete();
 
         session()->flash('status', 'Rascunho excluído.');
     }
@@ -1221,7 +1302,7 @@ class Entries extends Component
         $configs = CompanyFiscalConfig::withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->where('received_nfe_enabled', true)
-            ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
+            ->when($lockedBranchId !== null, fn ($q) => $q->where(fn ($w) => $w->where('branch_id', $lockedBranchId)->orWhereNull('branch_id')))
             ->get();
 
         $created = 0;
@@ -1320,8 +1401,16 @@ class Entries extends Component
         $hasFocusReceivedNfe = CompanyFiscalConfig::withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->where('received_nfe_enabled', true)
-            ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
+            ->when($lockedBranchId !== null, fn ($q) => $q->where(fn ($w) => $w->where('branch_id', $lockedBranchId)->orWhereNull('branch_id')))
             ->exists();
+
+        $viewingEntry = null;
+        if ($this->viewingEntryId) {
+            $viewingEntry = StockEntry::with(['supplier', 'branch', 'lines.stockItem', 'lines.product'])
+                ->where('company_id', $company->id)
+                ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
+                ->find($this->viewingEntryId);
+        }
 
         $lastSupplierEntryDate = null;
         if ($this->showForm && ! $this->editingId && $this->form_supplier_id !== '') {
@@ -1342,8 +1431,27 @@ class Entries extends Component
             'stockItems' => $this->stockItems(),
             'trackableProducts' => $this->trackableProducts(),
             'hasFocusReceivedNfe' => $hasFocusReceivedNfe,
+            'viewingEntry' => $viewingEntry,
             'lastSupplierEntryDate' => $lastSupplierEntryDate,
             'hasFilters' => $this->statusFilter !== '' || $this->branchFilter !== null || $this->entryFilter !== null,
         ])->layout('layouts.app', ['title' => 'Entradas de Estoque']);
+    }
+
+    public function openView(int $id): void
+    {
+        $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+        $entry = StockEntry::where('company_id', $company->id)
+            ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
+            ->findOrFail($id);
+
+        $this->viewingEntryId = $entry->id;
+        $this->showViewModal = true;
+    }
+
+    public function closeView(): void
+    {
+        $this->showViewModal = false;
+        $this->viewingEntryId = null;
     }
 }

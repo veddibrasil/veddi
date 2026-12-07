@@ -66,6 +66,10 @@ class Count extends Component
     #[Locked]
     public bool $canCount = false;
 
+    public ?int $viewingCountId = null;
+
+    public bool $showViewModal = false;
+
     public function mount(): void
     {
         $this->canCount = Gate::allows('supplies.count');
@@ -82,11 +86,15 @@ class Count extends Component
             $lockedBranchId = auth()->user()?->lockedBranchId($company);
             $target = StockCount::where('company_id', $company->id)
                 ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
-                ->where('status', 'open')
                 ->find($this->openFilter);
 
             if ($target) {
-                $this->openCount($target->id);
+                if ($target->status === 'open') {
+                    $this->openCount($target->id);
+                } else {
+                    $this->viewingCountId = $target->id;
+                    $this->showViewModal = true;
+                }
             }
         }
     }
@@ -132,14 +140,6 @@ class Count extends Component
             ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
             ->findOrFail($this->new_branch_id);
 
-        $count = StockCount::create([
-            'company_id' => $company->id,
-            'branch_id' => $branch->id,
-            'scope' => $this->new_scope ?: null,
-            'blind' => $this->new_blind,
-            'status' => 'open',
-        ]);
-
         // Popula as linhas com expected = saldo atual por item ativo da filial.
         // Sem filtro de local (contagem geral), inclui todos os itens ativos da empresa
         // mesmo sem pivot prévio, para viabilizar a contagem inicial (§14).
@@ -149,18 +149,16 @@ class Count extends Component
             ->get()
             ->keyBy('stock_item_id');
 
+        $rowsToCreate = [];
         if ($this->new_scope) {
             foreach ($pivots as $pivot) {
                 if (! $pivot->stockItem || ! $pivot->stockItem->active) {
                     continue;
                 }
-
-                $count->lines()->create([
+                $rowsToCreate[] = [
                     'stock_item_id' => $pivot->stock_item_id,
                     'expected' => $pivot->quantity,
-                    'counted' => null,
-                    'counted_at' => null,
-                ]);
+                ];
             }
         } else {
             $activeItems = StockItem::withoutGlobalScopes()
@@ -172,13 +170,36 @@ class Count extends Component
 
             foreach ($activeItems as $item) {
                 $pivot = $pivots->get($item->id);
-                $count->lines()->create([
+                $rowsToCreate[] = [
                     'stock_item_id' => $item->id,
                     'expected' => $pivot ? $pivot->quantity : 0,
-                    'counted' => null,
-                    'counted_at' => null,
-                ]);
+                ];
             }
+        }
+
+        if ($rowsToCreate === []) {
+            $this->addError('new_scope', $this->new_scope
+                ? 'Nenhum insumo ativo encontrado neste local na filial selecionada.'
+                : 'Cadastre ao menos um insumo antes de iniciar uma contagem.');
+
+            return;
+        }
+
+        $count = StockCount::create([
+            'company_id' => $company->id,
+            'branch_id' => $branch->id,
+            'scope' => $this->new_scope ?: null,
+            'blind' => $this->new_blind,
+            'status' => 'open',
+        ]);
+
+        foreach ($rowsToCreate as $row) {
+            $count->lines()->create([
+                'stock_item_id' => $row['stock_item_id'],
+                'expected' => $row['expected'],
+                'counted' => null,
+                'counted_at' => null,
+            ]);
         }
 
         StockUserPreferences::rememberBranchId(auth()->user(), $company, $branch->id);
@@ -275,7 +296,7 @@ class Count extends Component
 
         $value = $this->counted[$lineId] ?? '';
 
-        if ($value === '' || ! is_numeric($value)) {
+        if ($value === '' || ! is_numeric($value) || (float) $value < 0) {
             return;
         }
 
@@ -607,12 +628,21 @@ class Count extends Component
 
         $locationSuggestions = BranchStockItem::withoutGlobalScopes()
             ->where('company_id', $company->id)
+            ->when($this->new_branch_id !== '', fn ($q) => $q->where('branch_id', (int) $this->new_branch_id))
             ->whereNotNull('location')
             ->where('location', '!=', '')
             ->distinct()
             ->orderBy('location')
             ->pluck('location')
             ->all();
+
+        $viewingCount = null;
+        if ($this->viewingCountId) {
+            $viewingCount = StockCount::where('company_id', $company->id)
+                ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
+                ->with(['branch', 'lines.stockItem'])
+                ->find($this->viewingCountId);
+        }
 
         return view('livewire.admin.stock.count', [
             'counts' => $counts,
@@ -622,8 +652,27 @@ class Count extends Component
             'allActiveCountLines' => $allActiveCountLines,
             'totalActiveLines' => $totalActiveLines,
             'countedActiveLines' => $countedActiveLines,
+            'viewingCount' => $viewingCount,
             'locationSuggestions' => $locationSuggestions,
             'hasFilters' => $this->branchFilter !== null || $this->openFilter !== null,
         ])->layout('layouts.app', ['title' => 'Contagem de Estoque']);
+    }
+
+    public function openView(int $id): void
+    {
+        $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+        $count = StockCount::where('company_id', $company->id)
+            ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
+            ->findOrFail($id);
+
+        $this->viewingCountId = $count->id;
+        $this->showViewModal = true;
+    }
+
+    public function closeView(): void
+    {
+        $this->showViewModal = false;
+        $this->viewingCountId = null;
     }
 }

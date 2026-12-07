@@ -61,17 +61,24 @@
                     size="sm"
                     variant="outline"
                     icon="clipboard-document"
-                    x-data="{ copied: false }"
+                    x-data="{ copied: false, copyError: false }"
                     x-on:click="
-                        $wire.listText(false, null).then(t => {
-                            navigator.clipboard.writeText(t);
-                            copied = true;
-                            setTimeout(() => copied = false, 2000);
+                        $wire.listText(false, null).then(async t => {
+                            try {
+                                await navigator.clipboard.writeText(t);
+                                copied = true;
+                                copyError = false;
+                                setTimeout(() => copied = false, 2000);
+                            } catch (e) {
+                                copyError = true;
+                                setTimeout(() => copyError = false, 3000);
+                            }
                         });
                     "
                 >
-                    <span x-show="!copied">Copiar lista</span>
+                    <span x-show="!copied && !copyError">Copiar lista</span>
                     <span x-show="copied" x-cloak>Lista copiada!</span>
+                    <span x-show="copyError" x-cloak>Não foi possível copiar</span>
                 </flux:button>
 
                 @if ($suppliers->isNotEmpty())
@@ -142,43 +149,55 @@
                             @endif
                             @if ($canReceive)
                                 <flux:button
-                                    size="xs"
-                                    variant="primary"
+                                    size="sm"
+                                    variant="filled"
                                     icon="inbox-arrow-down"
                                     wire:click="createDraftEntry({{ $first->supplier_id ? $first->supplier_id : 'null' }}, false)"
+                                    wire:loading.attr="disabled"
+                                    wire:target="createDraftEntry"
                                 >
-                                    Gerar entrada
+                                    <span wire:loading.remove wire:target="createDraftEntry">Gerar entrada</span>
+                                    <span wire:loading wire:target="createDraftEntry">Gerando...</span>
                                 </flux:button>
                             @endif
                         </div>
 
                         <div class="divide-y divide-neutral-100 dark:divide-zinc-700">
                             @foreach ($items as $item)
+                                @php $inputId = 'qty-'.md5($item->key); @endphp
                                 <div class="grid grid-cols-[1fr_auto_auto] sm:grid-cols-[1fr_120px_120px_100px] items-center gap-3 px-4 py-3">
                                     <div>
-                                        <p class="text-sm font-medium text-neutral-800 dark:text-neutral-100">{{ $item->item_name }}</p>
-                                        <p class="text-xs text-neutral-400 mt-0.5">
+                                        <p class="text-sm font-medium text-neutral-800 dark:text-neutral-100">
+                                            {{ $item->item_name }}
+                                            @if ($branches->count() > 1 && ! $branchFilter && ! empty($item->branch_name))
+                                                <span class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-normal bg-neutral-100 text-neutral-600 dark:bg-zinc-700 dark:text-neutral-300">{{ $item->branch_name }}</span>
+                                            @endif
+                                        </p>
+                                        <p class="text-xs text-neutral-600 dark:text-neutral-400 mt-0.5">
                                             Atual: {{ $item->quantity_formatted }} &mdash; Mín: {{ $item->min_formatted }}
+                                            <span class="sm:hidden">· Precisa: <strong>{{ \App\Support\StockUnit::format($item->needed, $item->unit) }}</strong></span>
                                         </p>
                                     </div>
                                     <div class="hidden sm:block text-right">
-                                        <p class="text-xs text-neutral-400">Precisa</p>
+                                        <p class="text-xs text-neutral-600 dark:text-neutral-400">Precisa</p>
                                         <p class="text-sm font-medium text-amber-600 dark:text-amber-400">
-                                            {{ rtrim(rtrim(number_format($item->needed, 3, ',', '.'), '0'), ',') }} {{ $item->unit }}
+                                            {{ \App\Support\StockUnit::format($item->needed, $item->unit) }}
                                         </p>
                                     </div>
                                     <div>
-                                        <label class="sr-only">Quantidade a pedir</label>
+                                        <label for="{{ $inputId }}" class="sr-only">Quantidade a pedir de {{ $item->item_name }}</label>
                                         <flux:input
+                                            id="{{ $inputId }}"
                                             type="number"
                                             step="0.001"
                                             min="0"
+                                            aria-label="Quantidade a pedir de {{ $item->item_name }}"
                                             wire:model.blur="quantities.{{ $item->key }}"
                                             placeholder="{{ rtrim(rtrim(number_format($item->needed_purchase, 3, ',', '.'), '0'), ',') }}"
                                             class="w-28 text-sm"
                                         />
                                     </div>
-                                    <div class="text-xs text-neutral-400 whitespace-nowrap">
+                                    <div class="text-xs text-neutral-600 dark:text-neutral-400 whitespace-nowrap">
                                         {{ $item->purchase_unit_name ?: $item->unit }}
                                     </div>
                                 </div>
@@ -192,47 +211,59 @@
             @if ($productItems->isNotEmpty())
                 <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
                     <div class="flex items-center gap-3 px-4 py-3 border-b bg-neutral-50 dark:border-zinc-700 dark:bg-zinc-900/40">
-                        <flux:icon name="archive-box" class="size-4 text-neutral-400 shrink-0" />
-                        <span class="font-semibold text-sm text-neutral-700 dark:text-neutral-200 grow">Produtos para repor</span>
+                        <flux:icon name="archive-box" class="size-4 text-neutral-500 shrink-0" aria-hidden="true" />
+                        <span class="font-semibold text-sm text-neutral-700 dark:text-neutral-200 grow">Produtos de revenda para repor</span>
                         @if ($canReceive)
                             <flux:button
-                                size="xs"
-                                variant="primary"
+                                size="sm"
+                                variant="filled"
                                 icon="inbox-arrow-down"
                                 wire:click="createDraftEntry(null, true)"
+                                wire:loading.attr="disabled"
+                                wire:target="createDraftEntry"
                             >
-                                Gerar entrada
+                                <span wire:loading.remove wire:target="createDraftEntry">Gerar entrada</span>
+                                <span wire:loading wire:target="createDraftEntry">Gerando...</span>
                             </flux:button>
                         @endif
                     </div>
 
                     <div class="divide-y divide-neutral-100 dark:divide-zinc-700">
                         @foreach ($productItems as $item)
+                            @php $prodInputId = 'qty-'.md5($item->key); @endphp
                             <div class="grid grid-cols-[1fr_auto_auto] sm:grid-cols-[1fr_120px_120px_100px] items-center gap-3 px-4 py-3">
                                 <div>
-                                    <p class="text-sm font-medium text-neutral-800 dark:text-neutral-100">{{ $item->item_name }}</p>
-                                    <p class="text-xs text-neutral-400 mt-0.5">
+                                    <p class="text-sm font-medium text-neutral-800 dark:text-neutral-100">
+                                        {{ $item->item_name }}
+                                        @if ($branches->count() > 1 && ! $branchFilter && ! empty($item->branch_name))
+                                            <span class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-normal bg-neutral-100 text-neutral-600 dark:bg-zinc-700 dark:text-neutral-300">{{ $item->branch_name }}</span>
+                                        @endif
+                                    </p>
+                                    <p class="text-xs text-neutral-600 dark:text-neutral-400 mt-0.5">
                                         Atual: {{ $item->quantity_formatted }} un &mdash; Mín: {{ $item->min_formatted }} un
+                                        <span class="sm:hidden">· Precisa: <strong>{{ number_format($item->needed, 0, ',', '.') }} un</strong></span>
                                     </p>
                                 </div>
                                 <div class="hidden sm:block text-right">
-                                    <p class="text-xs text-neutral-400">Precisa</p>
+                                    <p class="text-xs text-neutral-600 dark:text-neutral-400">Precisa</p>
                                     <p class="text-sm font-medium text-amber-600 dark:text-amber-400">
                                         {{ number_format($item->needed, 0, ',', '.') }} un
                                     </p>
                                 </div>
                                 <div>
-                                    <label class="sr-only">Quantidade a pedir</label>
+                                    <label for="{{ $prodInputId }}" class="sr-only">Quantidade a pedir de {{ $item->item_name }}</label>
                                     <flux:input
+                                        id="{{ $prodInputId }}"
                                         type="number"
                                         step="1"
                                         min="0"
+                                        aria-label="Quantidade a pedir de {{ $item->item_name }}"
                                         wire:model.blur="quantities.{{ $item->key }}"
                                         placeholder="{{ number_format($item->needed, 0, ',', '.') }}"
                                         class="w-28 text-sm"
                                     />
                                 </div>
-                                <div class="text-xs text-neutral-400">un</div>
+                                <div class="text-xs text-neutral-600 dark:text-neutral-400">un</div>
                             </div>
                         @endforeach
                     </div>

@@ -52,8 +52,10 @@ class Settings extends Component
             abort_unless($company && $user->isCompanyAdmin($company), 403);
         }
 
-        $this->stockEnabled = (bool) ($company?->stock_module_enabled ?? false);
-        $this->stockIncludedByBundle = (bool) ($company?->hasStockIncludedByBundle() ?? false);
+        abort_unless($company && $company->canUseSupplyStock(), 403);
+
+        $this->stockEnabled = (bool) ($company->stock_module_enabled ?? false);
+        $this->stockIncludedByBundle = (bool) ($company->hasStockIncludedByBundle() ?? false);
         $this->stockAddonAmount = \App\Services\Company\AddonModulePricing::price('stock');
     }
 
@@ -88,16 +90,21 @@ class Settings extends Component
         $newValue = ! $company->stock_module_enabled;
 
         $update = ['stock_module_enabled' => $newValue];
-        if ($newValue && ! $company->stock_module_enabled_at) {
+        if ($newValue) {
+            // Atualiza o carimbo ao ligar/religar para evitar baixa retroativa de pedidos das últimas 48h.
             $update['stock_module_enabled_at'] = now();
         }
         $company->update($update);
+        if (! $newValue) {
+            app(\App\Services\Order\StockService::class)->unblockAllBySupplyForCompany($company->id);
+        }
         $this->stockEnabled = $newValue;
         session()->flash('status', $newValue ? 'Estoque de insumos ligado.' : 'Estoque de insumos desligado.');
     }
 
     public function openCreateRule(): void
     {
+        $this->authorizeSupplyEnabled();
         $this->editingRuleId = null;
         $this->rule_stock_item_id = null;
         $this->rule_quantity = '1';
@@ -112,7 +119,7 @@ class Settings extends Component
 
     public function toggleInlineItemForm(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizeSupplyEnabled();
         $this->showInlineItemForm = ! $this->showInlineItemForm;
         $this->quickItemName = '';
         $this->quickItemUnit = 'un';
@@ -121,7 +128,7 @@ class Settings extends Component
 
     public function saveInlineItem(): void
     {
-        $company = $this->authorizeAdmin();
+        $company = $this->authorizeSupplyEnabled();
 
         $validated = $this->validate([
             'quickItemName' => ['required', 'string', 'max:150'],
@@ -130,9 +137,27 @@ class Settings extends Component
             'quickItemName.required' => 'Informe o nome da embalagem/insumo.',
         ]);
 
+        $name = trim($validated['quickItemName']);
+        $existing = StockItem::withoutGlobalScopes()
+            ->withTrashed()
+            ->where('company_id', $company->id)
+            ->where('name', $name)
+            ->first();
+
+        if ($existing) {
+            $this->addError(
+                'quickItemName',
+                $existing->trashed()
+                    ? 'Já existe um insumo arquivado com este nome. Restaure-o na aba Itens.'
+                    : 'Já existe um insumo cadastrado com este nome.'
+            );
+
+            return;
+        }
+
         $item = StockItem::create([
             'company_id' => $company->id,
-            'name' => trim($validated['quickItemName']),
+            'name' => $name,
             'kind' => 'packaging',
             'unit' => $validated['quickItemUnit'],
             'purchase_unit_factor' => 1,
@@ -147,6 +172,7 @@ class Settings extends Component
 
     public function editRule(int $id): void
     {
+        $this->authorizeSupplyEnabled();
         $rule = $this->findRule($id);
         $this->editingRuleId = $rule->id;
         $this->rule_stock_item_id = $rule->stock_item_id;
@@ -159,8 +185,22 @@ class Settings extends Component
 
     public function saveRule(): void
     {
+        $company = $this->authorizeSupplyEnabled();
         $data = $this->validate($this->rules(), $this->messages());
-        $company = $this->currentCompany();
+
+        $itemExists = StockItem::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('id', $data['rule_stock_item_id'])
+            ->exists();
+        abort_unless($itemExists, 404);
+
+        if ($data['rule_branch_id'] !== null) {
+            $branchExists = Branch::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->where('id', $data['rule_branch_id'])
+                ->exists();
+            abort_unless($branchExists, 404);
+        }
 
         $fill = [
             'company_id' => $company->id,
@@ -184,13 +224,14 @@ class Settings extends Component
 
     public function deleteRule(int $id): void
     {
+        $this->authorizeSupplyEnabled();
         $this->findRule($id)->delete();
         session()->flash('status', 'Regra removida.');
     }
 
     public function saveCounterContext(int $branchId, string $value): void
     {
-        $company = $this->authorizeAdmin();
+        $company = $this->authorizeSupplyEnabled();
         abort_unless(in_array($value, ['to_go', 'dine_in'], true), 422);
         $branch = Branch::withoutGlobalScopes()->findOrFail($branchId);
         abort_unless($branch->company_id === $company->id, 404);
@@ -200,7 +241,7 @@ class Settings extends Component
 
     public function toggleReceivedNfe(int $fiscalConfigId, FocusReceivedNfeService $service): void
     {
-        $company = $this->authorizeAdmin();
+        $company = $this->authorizeSupplyEnabled();
         $config = CompanyFiscalConfig::withoutGlobalScopes()->findOrFail($fiscalConfigId);
         abort_unless($config->company_id === $company->id, 404);
 
@@ -219,7 +260,7 @@ class Settings extends Component
 
     public function syncReceivedNfe(int $fiscalConfigId, FocusReceivedNfeService $service): void
     {
-        $company = $this->authorizeAdmin();
+        $company = $this->authorizeSupplyEnabled();
         $config = CompanyFiscalConfig::withoutGlobalScopes()->findOrFail($fiscalConfigId);
         abort_unless($config->company_id === $company->id, 404);
 
@@ -241,6 +282,16 @@ class Settings extends Component
         if (! $user->isSuperAdmin()) {
             abort_unless($user->isCompanyAdmin($company), 403);
         }
+
+        abort_unless($company->canUseSupplyStock(), 403);
+
+        return $company;
+    }
+
+    private function authorizeSupplyEnabled(): Company
+    {
+        $company = $this->authorizeAdmin();
+        abort_unless($company->stock_module_enabled, 403);
 
         return $company;
     }

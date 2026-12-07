@@ -4,9 +4,11 @@ namespace App\Livewire\Admin\Stock;
 
 use App\Models\Branch;
 use App\Models\BranchStockItem;
+use App\Models\Product;
 use App\Models\StockItem;
 use App\Models\StockItemBarcode;
 use App\Models\StockItemMovement;
+use App\Services\Order\StockService;
 use App\Services\Supply\BarcodeResolver;
 use App\Support\Stock\StockUserPreferences;
 use Illuminate\Support\Facades\DB;
@@ -29,9 +31,13 @@ class Losses extends Component
     // Form
     public bool $showForm = false;
 
+    public string $form_target_type = 'supply'; // supply | resale
+
     public string $form_branch_id = '';
 
     public ?int $form_stock_item_id = null;
+
+    public ?int $form_product_id = null;
 
     public string $form_quantity = '';
 
@@ -93,6 +99,16 @@ class Losses extends Component
 
     protected function rules(): array
     {
+        if ($this->form_target_type === 'resale') {
+            return [
+                'form_branch_id' => ['required', 'integer'],
+                'form_product_id' => ['required', 'integer'],
+                'form_quantity' => ['required', 'integer', 'min:1'],
+                'form_reason' => ['required', 'string', 'max:200'],
+                'form_notes' => ['nullable', 'string', 'max:500'],
+            ];
+        }
+
         return [
             'form_branch_id' => ['required', 'integer'],
             'form_stock_item_id' => ['required', 'integer'],
@@ -109,8 +125,10 @@ class Losses extends Component
         $company = app('current.company');
         $defaultBranch = StockUserPreferences::defaultBranchId(auth()->user(), $company, $this->branches());
 
+        $this->form_target_type = 'supply';
         $this->form_branch_id = $defaultBranch ? (string) $defaultBranch : '';
         $this->form_stock_item_id = null;
+        $this->form_product_id = null;
         $this->form_quantity = '';
         $this->form_reason = '';
         $this->form_notes = '';
@@ -223,6 +241,24 @@ class Losses extends Component
         ]);
 
         $company = app('current.company');
+        $itemName = trim($validated['quickItemName']);
+        $existing = StockItem::withoutGlobalScopes()
+            ->withTrashed()
+            ->where('company_id', $company->id)
+            ->where('name', $itemName)
+            ->first();
+
+        if ($existing) {
+            $this->addError(
+                'quickItemName',
+                $existing->trashed()
+                    ? 'Já existe um insumo arquivado com este nome. Restaure-o na aba Itens.'
+                    : 'Já existe um insumo cadastrado com este nome.'
+            );
+
+            return;
+        }
+
         $barcode = BarcodeResolver::normalize((string) ($validated['quickItemBarcode'] ?? ''));
         if ($barcode !== '' && app(BarcodeResolver::class)->isBarcodeTakenInCompany($company->id, $barcode)) {
             $this->addError('quickItemBarcode', 'Este código de barras já está em uso na empresa.');
@@ -258,6 +294,7 @@ class Losses extends Component
         $this->persistLoss();
         // Preserva filial e motivo para lançamentos em sequência (ex.: vários itens vencidos).
         $this->form_stock_item_id = null;
+        $this->form_product_id = null;
         $this->form_quantity = '';
         $this->form_notes = '';
         $this->showForm = true;
@@ -272,12 +309,41 @@ class Losses extends Component
         $company = app('current.company');
         $lockedBranchId = auth()->user()?->lockedBranchId($company);
 
-        $item = StockItem::where('company_id', $company->id)
-            ->findOrFail($this->form_stock_item_id);
-
         $branch = Branch::where('company_id', $company->id)
             ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
             ->findOrFail($this->form_branch_id);
+
+        if ($this->form_target_type === 'resale') {
+            $product = Product::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->findOrFail($this->form_product_id);
+
+            $tracks = DB::table('branch_product')
+                ->where('branch_id', $branch->id)
+                ->where('product_id', $product->id)
+                ->where('track_stock', true)
+                ->exists();
+
+            if (! $tracks) {
+                $this->addError('form_product_id', 'Este produto não está com controle de estoque ativo nesta filial.');
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'form_product_id' => 'Este produto não está com controle de estoque ativo nesta filial.',
+                ]);
+            }
+
+            $note = 'Perda ('.trim($this->form_reason).')';
+            if (trim($this->form_notes) !== '') {
+                $note .= ' — '.trim($this->form_notes);
+            }
+
+            app(StockService::class)->adjust($branch, $product, -((int) $this->form_quantity), $note, auth()->user());
+            StockUserPreferences::rememberBranchId(auth()->user(), $company, $branch->id);
+
+            return;
+        }
+
+        $item = StockItem::where('company_id', $company->id)
+            ->findOrFail($this->form_stock_item_id);
 
         $qty = (float) $this->form_quantity;
 
@@ -389,6 +455,48 @@ class Losses extends Component
         session()->flash('status', $reversed ? 'Perda estornada.' : 'Esta perda já foi estornada anteriormente.');
     }
 
+    public function exportCsv(): mixed
+    {
+        if (! Gate::allows('supplies.view') && ! $this->canLoss) {
+            abort(403);
+        }
+
+        $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+        $effectiveBranchId = $lockedBranchId ?? $this->branchFilter;
+
+        $rows = StockItemMovement::with(['stockItem', 'branch', 'user'])
+            ->where('company_id', $company->id)
+            ->whereIn('type', [StockItemMovement::TYPE_LOSS, StockItemMovement::TYPE_LOSS_REVERSAL])
+            ->when($effectiveBranchId, fn ($q) => $q->where('branch_id', $effectiveBranchId))
+            ->when($this->itemFilter, fn ($q) => $q->where('stock_item_id', $this->itemFilter))
+            ->latest('id')
+            ->limit(5000)
+            ->get();
+
+        $cell = fn (mixed $v): string => preg_match('/^[=+\-@\t\r]/', (string) $v) ? "'{$v}" : (string) $v;
+
+        return response()->streamDownload(function () use ($rows, $cell) {
+            $handle = fopen('php://output', 'w');
+            fwrite($handle, "\xEF\xBB\xBF");
+            fputcsv($handle, ['data', 'item', 'unidade', 'filial', 'tipo', 'quantidade', 'motivo', 'observacoes', 'usuario'], ';');
+            foreach ($rows as $mov) {
+                fputcsv($handle, [
+                    $mov->created_at?->format('Y-m-d H:i:s') ?? '',
+                    $cell($mov->stockItem?->name ?? ''),
+                    $mov->stockItem?->unit ?? '',
+                    $cell($mov->branch?->name ?? ''),
+                    $mov->type === StockItemMovement::TYPE_LOSS ? 'Perda' : 'Estorno',
+                    number_format((float) $mov->quantity, 3, '.', ''),
+                    $cell($mov->reason ?? ''),
+                    $cell($mov->notes ?? ''),
+                    $cell($mov->user?->name ?? ''),
+                ], ';');
+            }
+            fclose($handle);
+        }, 'perdas-estoque.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
     public function branches()
     {
         $company = app('current.company');
@@ -464,10 +572,22 @@ class Losses extends Component
                 ->all()
             : [];
 
+        $resaleProducts = $this->form_branch_id !== ''
+            ? DB::table('branch_product')
+                ->join('products', 'products.id', '=', 'branch_product.product_id')
+                ->where('products.company_id', $company->id)
+                ->where('products.active', true)
+                ->where('branch_product.branch_id', (int) $this->form_branch_id)
+                ->where('branch_product.track_stock', true)
+                ->orderBy('products.name')
+                ->get(['products.id', 'products.name', 'branch_product.quantity'])
+            : collect();
+
         return view('livewire.admin.stock.losses', [
             'movements' => $movements,
             'branches' => $this->branches(),
             'stockItems' => $stockItems,
+            'resaleProducts' => $resaleProducts,
             'reversedReasons' => $reversedReasons,
             'reasonChips' => $reasonChips,
             'branchBalances' => $branchBalances,

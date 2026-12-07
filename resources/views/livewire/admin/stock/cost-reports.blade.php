@@ -22,6 +22,11 @@
             @endif
         </div>
         <div class="flex flex-wrap items-center gap-2">
+            @if ($results)
+                <flux:button size="sm" variant="ghost" icon="arrow-down-tray" wire:click="exportCsv">
+                    Exportar CSV
+                </flux:button>
+            @endif
             <flux:button size="sm" variant="ghost" icon="clipboard-document-check" :href="route('admin.stock.coverage')" wire:navigate>
                 Cobertura de fichas
             </flux:button>
@@ -46,7 +51,10 @@
                 </flux:select>
                 <flux:input type="date" label="De" wire:model="dateFrom" />
                 <flux:input type="date" label="Até" wire:model="dateTo" />
-                <flux:button type="submit" variant="primary" class="w-full sm:w-auto">Aplicar filtros</flux:button>
+                <flux:button type="submit" variant="primary" class="w-full sm:w-auto" wire:loading.attr="disabled" wire:target="applyFilters">
+                    <span wire:loading.remove wire:target="applyFilters">Aplicar filtros</span>
+                    <span wire:loading wire:target="applyFilters">Calculando...</span>
+                </flux:button>
             </div>
         </form>
     @endif
@@ -55,7 +63,7 @@
         @foreach (['consumption' => 'Consumo por período', 'losses' => 'Perdas por motivo'] as $report => $title)
             <section class="bg-white border rounded-xl shadow-sm overflow-hidden dark:border-zinc-700 dark:bg-zinc-800">
                 <div class="border-b px-4 py-3 dark:border-zinc-700">
-                    <flux:heading size="lg">{{ $title }}</flux:heading>
+                    <flux:heading level="2" size="lg">{{ $title }}</flux:heading>
                     @if ($report === 'consumption')
                         <flux:text size="sm">Baixas de pedidos menos devoluções registradas no período.</flux:text>
                     @else
@@ -63,10 +71,11 @@
                     @endif
                 </div>
                 @if ($results[$report]->isEmpty())
-                    <p class="px-4 py-6 text-sm text-neutral-500 dark:text-neutral-400">Nenhum movimento encontrado no período.</p>
+                    <p class="px-4 py-6 text-sm text-neutral-600 dark:text-neutral-400">Nenhum movimento encontrado no período.</p>
                 @else
+                    <div class="overflow-x-auto">
                     <table class="table-stack w-full text-sm">
-                        <thead class="bg-neutral-50 border-b text-neutral-500 text-xs uppercase tracking-wide dark:bg-zinc-700/50 dark:border-zinc-700 dark:text-neutral-400">
+                        <thead class="bg-neutral-50 border-b text-neutral-600 text-xs uppercase tracking-wide dark:bg-zinc-700/50 dark:border-zinc-700 dark:text-neutral-300">
                             <tr>
                                 @if ($report === 'losses')
                                     <th scope="col" class="px-4 py-2.5 text-left">Motivo</th>
@@ -88,21 +97,30 @@
                                 </tr>
                             @endforeach
                         </tbody>
+                        @php $totalReportCost = $results[$report]->sum(fn ($r) => (float) ($r['cost'] ?? 0)); @endphp
+                        <tfoot class="bg-neutral-50 border-t font-semibold text-neutral-800 dark:bg-zinc-700/50 dark:border-zinc-700 dark:text-neutral-100">
+                            <tr>
+                                <td colspan="{{ $report === 'losses' ? 3 : 2 }}" class="px-4 py-2.5 text-right text-xs uppercase tracking-wide text-neutral-600 dark:text-neutral-300">Total apurado</td>
+                                <td class="px-4 py-2.5 text-right">{{ $money($totalReportCost) }}</td>
+                            </tr>
+                        </tfoot>
                     </table>
+                    </div>
                 @endif
             </section>
         @endforeach
 
         <section class="bg-white border rounded-xl shadow-sm overflow-hidden dark:border-zinc-700 dark:bg-zinc-800">
             <div class="border-b px-4 py-3 dark:border-zinc-700">
-                <flux:heading size="lg">Margem por produto</flux:heading>
+                <flux:heading level="2" size="lg">Margem por produto</flux:heading>
                 <flux:text size="sm">Receita bruta dos itens vendidos antes dos descontos e taxas do pedido. A margem usa os insumos registrados para cada item vendido. Para revenda, usa o custo da última entrada lançada até a venda que segue válida.</flux:text>
             </div>
             @if ($results['margins']->isEmpty())
-                <p class="px-4 py-6 text-sm text-neutral-500 dark:text-neutral-400">Nenhum produto vendido no período.</p>
+                <p class="px-4 py-6 text-sm text-neutral-600 dark:text-neutral-400">Nenhum produto vendido no período.</p>
             @else
+                <div class="overflow-x-auto">
                 <table class="table-stack w-full text-sm">
-                    <thead class="bg-neutral-50 border-b text-neutral-500 text-xs uppercase tracking-wide dark:bg-zinc-700/50 dark:border-zinc-700 dark:text-neutral-400">
+                    <thead class="bg-neutral-50 border-b text-neutral-600 text-xs uppercase tracking-wide dark:bg-zinc-700/50 dark:border-zinc-700 dark:text-neutral-300">
                         <tr>
                             <th scope="col" class="px-4 py-2.5 text-left">Produto</th>
                             <th scope="col" class="px-4 py-2.5 text-right">Vendidos</th>
@@ -118,7 +136,7 @@
                                 <td data-label="Vendidos" class="px-4 py-2.5 text-right">{{ number_format($row['quantity'], 0, ',', '.') }}</td>
                                 <td data-label="Receita bruta" class="px-4 py-2.5 text-right">{{ $money($row['revenue']) }}</td>
                                 <td data-label="Custo dos itens" class="px-4 py-2.5 text-right">{{ $money($row['cost']) }}</td>
-                                <td data-label="Margem bruta" class="px-4 py-2.5 text-right">
+                                <td data-label="Margem bruta" class="px-4 py-2.5 text-right {{ $row['margin'] !== null && $row['margin'] < 0 ? 'text-red-700 dark:text-red-400 font-semibold' : '' }}">
                                     {{ $row['margin'] !== null ? $money($row['margin']) : '—' }}
                                     @if ($row['margin_percent'] !== null)
                                         ({{ number_format($row['margin_percent'], 1, ',', '.') }}%)
@@ -127,23 +145,43 @@
                             </tr>
                         @endforeach
                     </tbody>
+                    @php
+                        $totalMarginQty = $results['margins']->sum('quantity');
+                        $totalMarginRev = $results['margins']->sum('revenue');
+                        $allMarginCostsKnown = ! $results['margins']->containsStrict('cost', null);
+                        $totalMarginCost = $allMarginCostsKnown ? $results['margins']->sum('cost') : null;
+                        $totalMarginValue = $totalMarginCost !== null ? $totalMarginRev - $totalMarginCost : null;
+                    @endphp
+                    <tfoot class="bg-neutral-50 border-t font-semibold text-neutral-800 dark:bg-zinc-700/50 dark:border-zinc-700 dark:text-neutral-100">
+                        <tr>
+                            <td class="px-4 py-2.5 text-xs uppercase tracking-wide text-neutral-600 dark:text-neutral-300">Totais</td>
+                            <td class="px-4 py-2.5 text-right">{{ number_format($totalMarginQty, 0, ',', '.') }}</td>
+                            <td class="px-4 py-2.5 text-right">{{ $money($totalMarginRev) }}</td>
+                            <td class="px-4 py-2.5 text-right">{{ $money($totalMarginCost) }}</td>
+                            <td class="px-4 py-2.5 text-right {{ $totalMarginValue !== null && $totalMarginValue < 0 ? 'text-red-700 dark:text-red-400' : '' }}">
+                                {{ $totalMarginValue !== null ? $money($totalMarginValue) : '—' }}
+                            </td>
+                        </tr>
+                    </tfoot>
                 </table>
+                </div>
             @endif
         </section>
 
         <section class="bg-white border rounded-xl shadow-sm overflow-hidden dark:border-zinc-700 dark:bg-zinc-800">
             <div class="border-b px-4 py-3 dark:border-zinc-700">
-                <flux:heading size="lg">CMV real × teórico</flux:heading>
+                <flux:heading level="2" size="lg">CMV real × teórico</flux:heading>
                 <flux:text size="sm">Para cada insumo, o CMV real usa o valor do saldo na primeira contagem, mais compras líquidas, menos o valor do saldo na última contagem. O teórico soma o custo das baixas líquidas das vendas entre essas contagens.</flux:text>
             </div>
             @if ($results['comparison']->isEmpty())
-                <p class="px-4 py-6 text-sm text-neutral-500 dark:text-neutral-400">
+                <p class="px-4 py-6 text-sm text-neutral-600 dark:text-neutral-400">
                     Comparativo indisponível. São necessárias duas contagens fechadas com o mesmo insumo no período.
                     <a href="{{ route('admin.stock.counts') }}" wire:navigate class="text-amber-600 hover:underline dark:text-amber-400 font-medium ml-1">Ir para Contagem →</a>
                 </p>
             @else
+                <div class="overflow-x-auto">
                 <table class="table-stack w-full text-sm">
-                    <thead class="bg-neutral-50 border-b text-neutral-500 text-xs uppercase tracking-wide dark:bg-zinc-700/50 dark:border-zinc-700 dark:text-neutral-400">
+                    <thead class="bg-neutral-50 border-b text-neutral-600 text-xs uppercase tracking-wide dark:bg-zinc-700/50 dark:border-zinc-700 dark:text-neutral-300">
                         <tr>
                             <th scope="col" class="px-4 py-2.5 text-left">Insumo</th>
                             <th scope="col" class="px-4 py-2.5 text-left">Contagens</th>
@@ -154,6 +192,7 @@
                     </thead>
                     <tbody class="divide-y dark:divide-zinc-700">
                         @foreach ($results['comparison'] as $row)
+                            @php $diffCmv = ($row['real'] !== null && $row['theoretical'] !== null) ? ($row['real'] - $row['theoretical']) : null; @endphp
                             <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/30">
                                 <td data-label="Insumo" class="px-4 py-2.5 font-medium">{{ $row['name'] }}</td>
                                 <td data-label="Contagens" class="px-4 py-2.5">
@@ -162,11 +201,14 @@
                                 </td>
                                 <td data-label="CMV real" class="px-4 py-2.5 text-right">{{ $money($row['real']) }}</td>
                                 <td data-label="CMV teórico" class="px-4 py-2.5 text-right">{{ $money($row['theoretical']) }}</td>
-                                <td data-label="Diferença" class="px-4 py-2.5 text-right">{{ $row['real'] !== null && $row['theoretical'] !== null ? $money($row['real'] - $row['theoretical']) : '—' }}</td>
+                                <td data-label="Diferença" class="px-4 py-2.5 text-right {{ $diffCmv !== null && $diffCmv > 0 ? 'text-red-700 dark:text-red-400 font-semibold' : ($diffCmv !== null && $diffCmv < 0 ? 'text-emerald-700 dark:text-emerald-400' : '') }}">
+                                    {{ $diffCmv !== null ? ($diffCmv > 0 ? '+' : '').$money($diffCmv) : '—' }}
+                                </td>
                             </tr>
                         @endforeach
                     </tbody>
                 </table>
+                </div>
             @endif
             <div class="border-t px-4 py-3 dark:border-zinc-700">
                 <flux:text size="sm">

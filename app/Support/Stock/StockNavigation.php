@@ -123,6 +123,14 @@ class StockNavigation
             ];
         }
 
+        if (self::canViewCostReports($user, $company)) {
+            $tabs['cost-reports'] = [
+                'label' => 'Custos',
+                'route' => 'admin.stock.cost-reports',
+                'icon' => 'chart-bar',
+            ];
+        }
+
         if ($isCompanyAdmin) {
             $tabs['settings'] = [
                 'label' => 'Ajustes',

@@ -216,12 +216,12 @@ class StockCostReport
             ->where('lines.company_id', $companyId)->where('entries.company_id', $companyId)
             ->where('entries.branch_id', $branchId)
             ->where('entries.status', 'posted')->whereNull('entries.deleted_at')
-            ->where('entries.updated_at', '<', $until)
+            ->where('entries.entry_date', '<', $until->toDateString())
             ->whereIn('lines.product_id', $productIds->unique())
-            ->selectRaw('lines.product_id, entries.updated_at as posted_at')
+            ->selectRaw('lines.product_id, entries.entry_date as posted_at')
             ->selectRaw('CASE WHEN COUNT(*) = COUNT(lines.unit_cost) THEN 1.0 * SUM(lines.quantity * lines.unit_cost) / NULLIF(SUM(lines.quantity * lines.purchase_unit_factor), 0) END as unit_cost')
-            ->groupBy('lines.product_id', 'entries.updated_at', 'entries.id')
-            ->orderByDesc('entries.updated_at')->orderByDesc('entries.id')
+            ->groupBy('lines.product_id', 'entries.entry_date', 'entries.id')
+            ->orderByDesc('entries.entry_date')->orderByDesc('entries.id')
             ->get()->groupBy('product_id');
     }
 
@@ -271,7 +271,12 @@ class StockCostReport
                 $pairs->max(fn ($pair) => $pair[1]->created_at),
             ])
             ->where(function (Builder $query) {
-                $query->whereIn('movements.type', [StockItemMovement::TYPE_PURCHASE, StockItemMovement::TYPE_PURCHASE_REVERSAL])
+                $query->whereIn('movements.type', [
+                    StockItemMovement::TYPE_PURCHASE,
+                    StockItemMovement::TYPE_PURCHASE_REVERSAL,
+                    StockItemMovement::TYPE_TRANSFER_IN,
+                    StockItemMovement::TYPE_TRANSFER_OUT,
+                ])
                     ->orWhere(function (Builder $query) {
                         $query->whereIn('movements.type', [StockItemMovement::TYPE_SALE, StockItemMovement::TYPE_SALE_RESTORE])
                             ->whereIn('sale_order.status', Order::CONFIRMED_STATUSES)->whereNull('sale_order.staff_user_id');
@@ -288,10 +293,15 @@ class StockCostReport
             }
 
             $row = $comparison[$movement->stock_item_id];
-            $isPurchase = in_array($movement->type, [StockItemMovement::TYPE_PURCHASE, StockItemMovement::TYPE_PURCHASE_REVERSAL], true);
-            $metric = $isPurchase ? 'real' : 'theoretical';
+            $isNetInflow = in_array($movement->type, [
+                StockItemMovement::TYPE_PURCHASE,
+                StockItemMovement::TYPE_PURCHASE_REVERSAL,
+                StockItemMovement::TYPE_TRANSFER_IN,
+                StockItemMovement::TYPE_TRANSFER_OUT,
+            ], true);
+            $metric = $isNetInflow ? 'real' : 'theoretical';
             $row[$metric] = $row[$metric] !== null && $movement->unit_cost !== null
-                ? $row[$metric] + $movement->quantity * $movement->unit_cost * ($isPurchase ? 1 : -1)
+                ? $row[$metric] + $movement->quantity * $movement->unit_cost * ($isNetInflow ? 1 : -1)
                 : null;
             $comparison[$movement->stock_item_id] = $row;
         }

@@ -52,7 +52,7 @@
     </section>
 
     {{-- Resumo --}}
-    <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+    <div class="grid grid-cols-2 gap-3 max-w-2xl">
         <div class="bg-white border rounded-xl shadow-sm p-4 dark:bg-zinc-800 dark:border-zinc-700">
             <span class="text-xs font-medium text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Produtos vendidos</span>
             <p class="text-2xl font-bold text-neutral-800 dark:text-neutral-100 mt-1">{{ $totalSold }}</p>
@@ -69,11 +69,12 @@
             <h2 class="text-base font-semibold text-neutral-700 dark:text-neutral-200">Produtos sem ficha técnica</h2>
         </div>
         @if ($productsWithoutRecipe->isEmpty())
-            <p class="text-center py-10 text-sm text-neutral-400 dark:text-neutral-500">Todos os produtos vendidos têm ficha técnica. ✓</p>
+            <p class="text-center py-10 text-sm text-neutral-600 dark:text-neutral-400">Todos os produtos vendidos têm ficha técnica. ✓</p>
         @else
+            <div class="overflow-x-auto">
             <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
                 <thead class="bg-neutral-50 dark:bg-zinc-700/50">
-                    <tr class="text-xs font-medium text-neutral-400 uppercase tracking-wide">
+                    <tr class="text-xs font-medium text-neutral-600 dark:text-neutral-300 uppercase tracking-wide">
                         <th class="px-4 py-2.5 text-left">Produto</th>
                         <th class="px-4 py-2.5 text-right">Qtd vendida</th>
                         <th class="px-4 py-2.5 text-right">Ação</th>
@@ -98,6 +99,7 @@
                     @endforeach
                 </tbody>
             </table>
+            </div>
         @endif
     </div>
 
@@ -106,11 +108,12 @@
         <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
             <div class="px-4 py-3 border-b dark:border-zinc-700">
                 <h2 class="text-base font-semibold text-neutral-700 dark:text-neutral-200">Avulsos de marketplace</h2>
-                <p class="text-xs text-neutral-400 mt-0.5">Itens sem produto vinculado no sistema. Clique em "Vincular" para baixar insumo nas próximas vendas.</p>
+                <p class="text-xs text-neutral-600 dark:text-neutral-400 mt-0.5">Itens sem produto vinculado no sistema. Clique em "Vincular" para baixar insumo nas próximas vendas.</p>
             </div>
+            <div class="overflow-x-auto">
             <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
                 <thead class="bg-neutral-50 dark:bg-zinc-700/50">
-                    <tr class="text-xs font-medium text-neutral-400 uppercase tracking-wide">
+                    <tr class="text-xs font-medium text-neutral-600 dark:text-neutral-300 uppercase tracking-wide">
                         <th class="px-4 py-2.5 text-left">Canal</th>
                         <th class="px-4 py-2.5 text-left">Nome externo</th>
                         <th class="px-4 py-2.5 text-right">Qtd vendida</th>
@@ -121,11 +124,17 @@
                 <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                     @foreach ($avulsos as $av)
                         @php
-                            $linkKey = $av->channel.'|'.strtolower(trim($av->external_name));
+                            $linkKey = $av->channel.'|'.mb_strtolower(trim($av->external_name));
                             $link = $existingLinks->get($linkKey);
+                            $channelLabel = match (strtolower((string) $av->channel)) {
+                                'ifood' => 'iFood',
+                                '99food' => '99Food',
+                                'keeta' => 'Keeta',
+                                default => ucfirst((string) $av->channel),
+                            };
                         @endphp
                         <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/40">
-                            <td data-label="Canal" class="px-4 py-3 text-xs font-mono text-neutral-500 dark:text-neutral-400">{{ $av->channel }}</td>
+                            <td data-label="Canal" class="px-4 py-3 text-xs font-medium text-neutral-700 dark:text-neutral-300">{{ $channelLabel }}</td>
                             <td data-label="Nome externo" class="px-4 py-3 text-sm text-neutral-600 dark:text-neutral-300">{{ $av->external_name }}</td>
                             <td data-label="Qtd vendida" class="px-4 py-3 text-sm font-mono text-right text-neutral-600 dark:text-neutral-300">{{ (int) $av->total_qty }}</td>
                             <td data-label="Insumo" class="px-4 py-3 text-sm text-right">
@@ -158,6 +167,7 @@
                     @endforeach
                 </tbody>
             </table>
+            </div>
         </div>
     @endif
 
@@ -195,7 +205,7 @@
                             <p class="text-xs font-semibold text-neutral-700 dark:text-neutral-200">Cadastrar insumo rápido</p>
                             <div class="space-y-2">
                                 <div>
-                                    <flux:input size="sm" wire:model="quickItemName" placeholder="Nome do insumo *" />
+                                    <flux:input size="sm" aria-label="Nome do insumo" wire:model="quickItemName" placeholder="Nome do insumo *" />
                                     @error('quickItemName') <p class="text-[11px] text-red-500 mt-0.5">{{ $message }}</p> @enderror
                                 </div>
                                 <div class="grid grid-cols-2 gap-2">

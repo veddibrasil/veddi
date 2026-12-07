@@ -80,6 +80,64 @@ class Movements extends Component
         $this->resetPage();
     }
 
+    public function exportCsv(): mixed
+    {
+        if (! Gate::allows('supplies.view')) {
+            abort(403);
+        }
+
+        $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+        $effectiveBranchId = $lockedBranchId ?? $this->branchFilter;
+        $showCost = Gate::allows('supplies.manage') || Gate::allows('supplies.receive');
+
+        $rows = StockItemMovement::with(['stockItem', 'branch', 'user'])
+            ->where('company_id', $company->id)
+            ->when($effectiveBranchId, fn ($q) => $q->where('branch_id', $effectiveBranchId))
+            ->when($this->itemFilter, fn ($q) => $q->where('stock_item_id', $this->itemFilter))
+            ->when($this->typeFilter, fn ($q) => $q->where('type', $this->typeFilter))
+            ->when($this->fromFilter, fn ($q) => $q->whereDate('created_at', '>=', $this->fromFilter))
+            ->when($this->toFilter, fn ($q) => $q->whereDate('created_at', '<=', $this->toFilter))
+            ->when($this->orderFilter, fn ($q) => $q->where('order_id', $this->orderFilter))
+            ->latest('id')
+            ->limit(5000)
+            ->get();
+
+        $cell = fn (mixed $v): string => preg_match('/^[=+\-@\t\r]/', (string) $v) ? "'{$v}" : (string) $v;
+
+        return response()->streamDownload(function () use ($rows, $showCost, $cell) {
+            $handle = fopen('php://output', 'w');
+            fwrite($handle, "\xEF\xBB\xBF");
+            $header = ['data', 'item', 'unidade', 'filial', 'tipo', 'quantidade', 'saldo_apos'];
+            if ($showCost) {
+                $header[] = 'custo_unitario';
+            }
+            $header = array_merge($header, ['pedido_id', 'motivo', 'observacoes', 'usuario']);
+            fputcsv($handle, $header, ';');
+
+            foreach ($rows as $mov) {
+                $line = [
+                    $mov->created_at?->format('Y-m-d H:i:s') ?? '',
+                    $cell($mov->stockItem?->name ?? ''),
+                    $mov->stockItem?->unit ?? '',
+                    $cell($mov->branch?->name ?? ''),
+                    $mov->type,
+                    number_format((float) $mov->quantity, 3, '.', ''),
+                    $mov->quantity_after !== null ? number_format((float) $mov->quantity_after, 3, '.', '') : '',
+                ];
+                if ($showCost) {
+                    $line[] = $mov->unit_cost !== null ? number_format((float) $mov->unit_cost, 6, '.', '') : '';
+                }
+                $line[] = $mov->order_id ?? '';
+                $line[] = $cell($mov->reason ?? '');
+                $line[] = $cell($mov->notes ?? '');
+                $line[] = $cell($mov->user?->name ?? '');
+                fputcsv($handle, $line, ';');
+            }
+            fclose($handle);
+        }, 'extrato-estoque.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
     public function branches()
     {
         $company = app('current.company');
