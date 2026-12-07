@@ -3,6 +3,7 @@
     x-init="
         $watch(() => $wire.editingId !== undefined, () => {});
     ">
+    <x-admin.sales-suggestions context="stock" />
 
     <div class="flex items-center justify-between">
         <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Itens de Estoque</h1>

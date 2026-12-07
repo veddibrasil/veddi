@@ -82,7 +82,8 @@ class Items extends Component
         $user = auth()->user();
         if (! $user->isSuperAdmin()) {
             $company = app()->bound('current.company') ? app('current.company') : null;
-            abort_unless($company && $user->hasPermission('supplies.view', $company), 403);
+            $canView = $user->hasPermission('supplies.view', $company) || $user->hasPermission('stock.view', $company);
+            abort_unless($company && $canView, 403);
             $this->canManage = $user->hasPermission('supplies.manage', $company);
         } else {
             $this->canManage = true;

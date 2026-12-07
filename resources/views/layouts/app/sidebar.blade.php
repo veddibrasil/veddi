@@ -248,7 +248,7 @@
                             </flux:sidebar.item>
                             @if($company && $user?->isCompanyAdmin($company))
                                 <flux:sidebar.item icon="cog-6-tooth" :href="route('admin.stock.settings')" :current="request()->routeIs('admin.stock.settings')" wire:navigate>
-                                    Configurações
+                                    Ajustes
                                 </flux:sidebar.item>
                             @endif
                         </flux:sidebar.group>
