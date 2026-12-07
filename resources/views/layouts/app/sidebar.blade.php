@@ -193,10 +193,10 @@
                         $showBranches   = $can('branches.view') && (!$isBranchScoped || $isBranchManager);
                         $showCategories = $can('categories.view');
                         $showProducts   = $can('products.view');
-                        $showStock      = $can('stock.view');
+                        $showStock      = $can('stock.view') || $can('supplies.view');
                         $showCoupons    = $can('coupons.view');
                         $showPauses     = $canPauseProducts;
-                        $showCardapio   = $showCategories || $showProducts || $showStock || $showCoupons || $showPauses;
+                        $showCardapio   = $showCategories || $showProducts || $showCoupons || $showPauses;
                     @endphp
 
                     {{-- Filial é a loja (endereço, horários, entrega, impressoras), não item de cardápio: grupo próprio, antes do cardápio. --}}
@@ -225,14 +225,30 @@
                                     Pausar produtos
                                 </flux:sidebar.item>
                             @endif
-                            @if($showStock)
-                                <flux:sidebar.item icon="archive-box" :href="route('admin.stock.index')" :current="request()->routeIs('admin.stock.*')" wire:navigate>
-                                    Estoque
-                                </flux:sidebar.item>
-                            @endif
                             @if($showCoupons)
                                 <flux:sidebar.item icon="ticket" :href="route('admin.coupons.index')" :current="request()->routeIs('admin.coupons.*')" wire:navigate>
                                     Cupons
+                                </flux:sidebar.item>
+                            @endif
+                        </flux:sidebar.group>
+                    @endif
+
+                    @if($showStock)
+                        <flux:sidebar.group heading="Estoque" class="grid">
+                            <flux:sidebar.item icon="archive-box" :href="route('admin.stock.index')" :current="request()->routeIs('admin.stock.index')" wire:navigate>
+                                Itens
+                            </flux:sidebar.item>
+                            @if($can('suppliers.manage'))
+                                <flux:sidebar.item icon="truck" :href="route('admin.stock.suppliers')" :current="request()->routeIs('admin.stock.suppliers')" wire:navigate>
+                                    Fornecedores
+                                </flux:sidebar.item>
+                            @endif
+                            <flux:sidebar.item icon="chart-bar" :href="route('admin.stock.coverage')" :current="request()->routeIs('admin.stock.coverage')" wire:navigate>
+                                Cobertura
+                            </flux:sidebar.item>
+                            @if($company && $user?->isCompanyAdmin($company))
+                                <flux:sidebar.item icon="cog-6-tooth" :href="route('admin.stock.settings')" :current="request()->routeIs('admin.stock.settings')" wire:navigate>
+                                    Configurações
                                 </flux:sidebar.item>
                             @endif
                         </flux:sidebar.group>

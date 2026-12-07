@@ -1,0 +1,359 @@
+<?php
+
+namespace App\Livewire\Admin\Stock;
+
+use App\Models\Branch;
+use App\Models\StockItem;
+use App\Models\StockItemMovement;
+use App\Models\Supplier;
+use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
+use Livewire\Component;
+use Livewire\WithFileUploads;
+use Livewire\WithPagination;
+
+class Items extends Component
+{
+    use WithFileUploads;
+    use WithPagination;
+
+    #[Url(as: 'search')]
+    public string $search = '';
+
+    public string $kindFilter = '';
+
+    public ?int $branchFilter = null;
+
+    // Form
+    #[Locked]
+    public ?int $editingId = null;
+
+    public string $form_name = '';
+
+    public string $form_kind = 'ingredient';
+
+    public string $form_unit = 'un';
+
+    public string $form_purchase_unit_name = '';
+
+    public string $form_purchase_unit_factor = '1';
+
+    public string $form_barcode = '';
+
+    public ?int $form_supplier_id = null;
+
+    public bool $form_active = true;
+
+    // CSV
+    public mixed $csvFile = null;
+
+    public string $csvError = '';
+
+    public string $csvSuccess = '';
+
+    #[Locked]
+    public bool $canManage = false;
+
+    protected function rules(): array
+    {
+        return [
+            'form_name' => ['required', 'string', 'max:150'],
+            'form_kind' => ['required', 'in:ingredient,packaging,cleaning,disposable,other'],
+            'form_unit' => ['required', 'in:un,g,ml'],
+            'form_purchase_unit_name' => ['nullable', 'string', 'max:50'],
+            'form_purchase_unit_factor' => ['required', 'numeric', 'min:0.001'],
+            'form_barcode' => ['nullable', 'string', 'max:60'],
+            'form_supplier_id' => ['nullable', 'integer'],
+            'form_active' => ['boolean'],
+        ];
+    }
+
+    protected function messages(): array
+    {
+        return [
+            'form_name.required' => 'Informe o nome do item.',
+            'form_kind.required' => 'Selecione o tipo.',
+            'form_unit.required' => 'Selecione a unidade.',
+        ];
+    }
+
+    public function mount(): void
+    {
+        $user = auth()->user();
+        if (! $user->isSuperAdmin()) {
+            $company = app()->bound('current.company') ? app('current.company') : null;
+            abort_unless($company && $user->hasPermission('supplies.view', $company), 403);
+            $this->canManage = $user->hasPermission('supplies.manage', $company);
+        } else {
+            $this->canManage = true;
+        }
+    }
+
+    public function updatingSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingKindFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingBranchFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function openCreate(): void
+    {
+        abort_unless($this->canManage, 403);
+        $this->editingId = null;
+        $this->form_name = '';
+        $this->form_kind = 'ingredient';
+        $this->form_unit = 'un';
+        $this->form_purchase_unit_name = '';
+        $this->form_purchase_unit_factor = '1';
+        $this->form_barcode = '';
+        $this->form_supplier_id = null;
+        $this->form_active = true;
+        $this->resetErrorBag();
+    }
+
+    public function edit(int $id): void
+    {
+        abort_unless($this->canManage, 403);
+        $item = $this->findItem($id);
+        $this->editingId = $item->id;
+        $this->form_name = $item->name;
+        $this->form_kind = $item->kind;
+        $this->form_unit = $item->unit;
+        $this->form_purchase_unit_name = (string) ($item->purchase_unit_name ?? '');
+        $this->form_purchase_unit_factor = (string) ($item->purchase_unit_factor ?? '1');
+        $this->form_barcode = (string) ($item->barcode ?? '');
+        $this->form_supplier_id = $item->default_supplier_id;
+        $this->form_active = (bool) $item->active;
+        $this->resetErrorBag();
+    }
+
+    public function save(): void
+    {
+        abort_unless($this->canManage, 403);
+        $data = $this->validate($this->rules(), $this->messages());
+
+        $company = $this->currentCompany();
+
+        $fill = [
+            'company_id' => $company->id,
+            'name' => $data['form_name'],
+            'kind' => $data['form_kind'],
+            'unit' => $data['form_unit'],
+            'purchase_unit_name' => $data['form_purchase_unit_name'] ?: null,
+            'purchase_unit_factor' => $data['form_purchase_unit_factor'],
+            'barcode' => $data['form_barcode'] ?: null,
+            'default_supplier_id' => $data['form_supplier_id'],
+            'active' => $data['form_active'],
+        ];
+
+        if ($this->editingId) {
+            $item = $this->findItem($this->editingId);
+            // Unidade não muda após primeiro movimento.
+            if (StockItemMovement::withoutGlobalScopes()->where('stock_item_id', $item->id)->exists()) {
+                unset($fill['unit']);
+            }
+            $item->update($fill);
+            session()->flash('status', 'Item atualizado.');
+        } else {
+            StockItem::create($fill);
+            session()->flash('status', 'Item criado.');
+        }
+
+        $this->editingId = null;
+        $this->dispatch('close-modal', name: 'item-form');
+    }
+
+    public function archive(int $id): void
+    {
+        abort_unless($this->canManage, 403);
+        $item = $this->findItem($id);
+        $hasMovements = StockItemMovement::withoutGlobalScopes()->where('stock_item_id', $item->id)->exists();
+        if ($hasMovements) {
+            $item->delete(); // soft delete
+            session()->flash('status', 'Item arquivado.');
+        } else {
+            $item->forceDelete();
+            session()->flash('status', 'Item removido.');
+        }
+    }
+
+    public function importCsv(): void
+    {
+        abort_unless($this->canManage, 403);
+        $this->csvError = '';
+        $this->csvSuccess = '';
+
+        $this->validate(['csvFile' => ['required', 'file', 'mimes:csv,txt', 'max:1024']]);
+
+        $path = $this->csvFile->getRealPath();
+        $company = $this->currentCompany();
+        $suppliers = Supplier::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->pluck('id', 'name');
+
+        $handle = fopen($path, 'r');
+        if (! $handle) {
+            $this->csvError = 'Não foi possível ler o arquivo.';
+
+            return;
+        }
+
+        $header = null;
+        $count = 0;
+        $errors = [];
+        $kindMap = [
+            'ingrediente' => 'ingredient', 'embalagem' => 'packaging',
+            'limpeza' => 'cleaning', 'descartavel' => 'disposable',
+            'descartável' => 'disposable', 'outro' => 'other',
+        ];
+        $unitMap = ['un' => 'un', 'g' => 'g', 'ml' => 'ml', 'kg' => 'g', 'l' => 'ml'];
+
+        while (($row = fgetcsv($handle, 0, ',')) !== false) {
+            if ($header === null) {
+                $header = array_map(fn ($h) => mb_strtolower(trim($h)), $row);
+
+                continue;
+            }
+            if ($count >= 500) {
+                $errors[] = 'Limite de 500 linhas atingido.';
+                break;
+            }
+            $r = array_combine($header, $row);
+            if (! $r) {
+                continue;
+            }
+
+            $name = trim($r['nome'] ?? '');
+            if ($name === '') {
+                continue;
+            }
+
+            // Neutraliza células com fórmula na exportação; na importação só lemos.
+            $kind = $kindMap[mb_strtolower(trim($r['tipo'] ?? 'ingrediente'))] ?? 'ingredient';
+            $rawUnit = mb_strtolower(trim($r['unidade'] ?? 'un'));
+            $unit = $unitMap[$rawUnit] ?? 'un';
+            $factor = (float) str_replace(',', '.', $r['fator_compra'] ?? '1') ?: 1.0;
+            $supplierId = $suppliers[trim($r['fornecedor'] ?? '')] ?? null;
+
+            StockItem::updateOrCreate(
+                ['company_id' => $company->id, 'name' => $name],
+                [
+                    'kind' => $kind,
+                    'unit' => $unit,
+                    'purchase_unit_name' => trim($r['unidade_compra'] ?? '') ?: null,
+                    'purchase_unit_factor' => $factor,
+                    'default_supplier_id' => $supplierId,
+                    'active' => true,
+                ]
+            );
+            $count++;
+        }
+        fclose($handle);
+
+        if (! empty($errors)) {
+            $this->csvError = implode(' ', $errors);
+        } else {
+            $this->csvSuccess = "{$count} itens importados/atualizados.";
+        }
+        $this->csvFile = null;
+    }
+
+    public function exportCsv(): mixed
+    {
+        $company = $this->currentCompany();
+        $items = StockItem::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->with(['defaultSupplier', 'branchPivots'])
+            ->orderBy('name')
+            ->get();
+
+        $rows = [['nome', 'tipo', 'unidade', 'unidade_compra', 'fator_compra', 'fornecedor', 'saldo_total']];
+        foreach ($items as $item) {
+            $cell = fn ($v) => preg_match('/^[=+\-@]/', (string) $v) ? "'{$v}" : $v;
+            $total = $item->branchPivots->sum('quantity');
+            $rows[] = [
+                $cell($item->name),
+                $cell($item->kind),
+                $item->unit,
+                $cell($item->purchase_unit_name ?? ''),
+                $item->purchase_unit_factor,
+                $cell($item->defaultSupplier?->name ?? ''),
+                $total,
+            ];
+        }
+
+        return response()->streamDownload(function () use ($rows) {
+            $handle = fopen('php://output', 'w');
+            foreach ($rows as $row) {
+                fputcsv($handle, $row);
+            }
+            fclose($handle);
+        }, 'itens-estoque.csv', ['Content-Type' => 'text/csv']);
+    }
+
+    private function findItem(int $id): StockItem
+    {
+        $item = StockItem::withoutGlobalScopes()->findOrFail($id);
+        abort_unless($item->company_id === $this->currentCompany()->id, 404);
+
+        return $item;
+    }
+
+    private function currentCompany(): \App\Models\Company
+    {
+        return app()->bound('current.company') ? app('current.company') : auth()->user()->companies()->firstOrFail();
+    }
+
+    public function render()
+    {
+        $company = $this->currentCompany();
+
+        $branches = Branch::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('active', true)
+            ->orderBy('name')
+            ->get();
+
+        $suppliers = Supplier::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->orderBy('name')
+            ->get();
+
+        $query = StockItem::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->with(['defaultSupplier', 'branchPivots' => function ($q) use ($branches) {
+                $q->whereIn('branch_id', $branches->pluck('id'));
+            }]);
+
+        if ($this->search) {
+            $query->where('name', 'like', '%'.$this->search.'%');
+        }
+        if ($this->kindFilter) {
+            $query->where('kind', $this->kindFilter);
+        }
+        if ($this->branchFilter) {
+            $query->whereHas('branchPivots', fn ($q) => $q->where('branch_id', $this->branchFilter));
+        }
+
+        $items = $query->orderBy('name')->paginate(25);
+
+        $kinds = [
+            'ingredient' => 'Ingrediente',
+            'packaging' => 'Embalagem',
+            'cleaning' => 'Limpeza',
+            'disposable' => 'Descartável',
+            'other' => 'Outro',
+        ];
+
+        return view('livewire.admin.stock.items', compact('items', 'branches', 'suppliers', 'kinds'))
+            ->layout('layouts.app', ['title' => 'Itens de Estoque']);
+    }
+}

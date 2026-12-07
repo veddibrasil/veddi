@@ -82,8 +82,9 @@ dataset('papeis e telas permitidas', function () {
     return [
         'branch_manager' => ['branch_manager', [
             'admin.dashboard', ...$orders, 'admin.orders.report', 'admin.orders.report.pdf', 'admin.orders.fiscal-receipt',
-            'admin.stock.index', 'admin.kiosks.counter', 'admin.categories.index',
-            'admin.products.index', 'admin.products.create', 'admin.products.edit',
+            'admin.stock.index', 'admin.stock.suppliers', 'admin.stock.coverage',
+            'admin.kiosks.counter', 'admin.categories.index',
+            'admin.products.index', 'admin.products.create', 'admin.products.edit', 'admin.products.recipe',
             'admin.fiscal.templates', 'admin.fiscal.control', 'admin.fiscal.notes',
             'admin.branches.index', 'admin.branches.edit', 'admin.branches.delivery',
             'admin.branches.payments', 'admin.branches.printer', 'admin.branches.service-charges',

@@ -1267,6 +1267,32 @@
         </div>
     @endif
 
+    @if ($showProductionKeptModal)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+            <div class="bg-white dark:bg-zinc-800 rounded-xl shadow-xl p-6 w-full max-w-md mx-4 space-y-5">
+                <div>
+                    <h3 class="text-lg font-semibold text-neutral-800 dark:text-neutral-100">Já foi produzido?</h3>
+                    <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
+                        O pedido já foi enviado para produção. Os insumos já foram consumidos?
+                    </p>
+                </div>
+                <p class="text-sm text-neutral-600 dark:text-neutral-300">
+                    Responda para que o estoque seja ajustado corretamente ao cancelar.
+                </p>
+                <div class="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                    <button wire:click="confirmCancelWithProductionKept"
+                        class="px-4 py-2 rounded-lg bg-orange-500 text-white text-sm font-medium hover:bg-orange-600 transition">
+                        Sim, já produziu (manter consumo)
+                    </button>
+                    <button wire:click="confirmCancelWithoutProductionKept"
+                        class="px-4 py-2 rounded-lg bg-neutral-200 dark:bg-zinc-700 text-neutral-700 dark:text-neutral-200 text-sm font-medium hover:bg-neutral-300 dark:hover:bg-zinc-600 transition">
+                        Não, devolver ao estoque
+                    </button>
+                </div>
+            </div>
+        </div>
+    @endif
+
     @if ($food99CancelOrderId)
         @include('livewire.admin.orders.partials.food99-cancel-modal')
     @endif

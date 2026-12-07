@@ -68,6 +68,9 @@ class Show extends Component
 
     public string $cancelReason = '';
 
+    /** Pergunta "Já foi produzido?" antes de cancelar pedido pago com produção enviada. */
+    public bool $showProductionKeptModal = false;
+
     // ── Recusar/cancelar pedido iFood (motivo fechado) ──────────────────────
 
     public bool $showIfoodCancelModal = false;
@@ -550,6 +553,38 @@ class Show extends Component
         $this->validate([
             'cancelReason' => ['required', 'string', 'min:5', 'max:500'],
         ]);
+
+        // Pedido pago com produção já enviada: perguntar se insumos foram consumidos.
+        $order = $this->order;
+        if ($order->production_sent_at !== null && in_array($order->status, \App\Models\Order::CONFIRMED_STATUSES, true) && $order->company?->stock_module_enabled) {
+            $this->showCancelModal = false;
+            $this->showProductionKeptModal = true;
+
+            return;
+        }
+
+        $this->doCancelOrder(supplyKeptOnCancel: false);
+    }
+
+    public function confirmCancelWithProductionKept(): void
+    {
+        abort_unless($this->canUpdate && ! $this->userStation, 403);
+        $this->showProductionKeptModal = false;
+        $this->doCancelOrder(supplyKeptOnCancel: true);
+    }
+
+    public function confirmCancelWithoutProductionKept(): void
+    {
+        abort_unless($this->canUpdate && ! $this->userStation, 403);
+        $this->showProductionKeptModal = false;
+        $this->doCancelOrder(supplyKeptOnCancel: false);
+    }
+
+    private function doCancelOrder(bool $supplyKeptOnCancel): void
+    {
+        if ($supplyKeptOnCancel) {
+            $this->order->update(['supply_kept_on_cancel' => true]);
+        }
 
         try {
             $cancelled = app(OrderService::class)->cancelOrderAsAdmin($this->order, auth()->id(), $this->cancelReason);

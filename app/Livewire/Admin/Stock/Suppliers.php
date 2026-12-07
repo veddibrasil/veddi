@@ -1,0 +1,154 @@
+<?php
+
+namespace App\Livewire\Admin\Stock;
+
+use App\Models\Supplier;
+use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
+use Livewire\Component;
+use Livewire\WithPagination;
+
+class Suppliers extends Component
+{
+    use WithPagination;
+
+    #[Url(as: 'search')]
+    public string $search = '';
+
+    #[Locked]
+    public ?int $editingId = null;
+
+    public string $form_name = '';
+
+    public string $form_document = '';
+
+    public string $form_phone = '';
+
+    public string $form_email = '';
+
+    public string $form_notes = '';
+
+    #[Locked]
+    public bool $canManage = false;
+
+    protected function rules(): array
+    {
+        return [
+            'form_name' => ['required', 'string', 'max:150'],
+            'form_document' => ['nullable', 'string', 'max:30'],
+            'form_phone' => ['nullable', 'string', 'max:20'],
+            'form_email' => ['nullable', 'email', 'max:150'],
+            'form_notes' => ['nullable', 'string', 'max:500'],
+        ];
+    }
+
+    protected function messages(): array
+    {
+        return [
+            'form_name.required' => 'Informe o nome do fornecedor.',
+            'form_email.email' => 'E-mail inválido.',
+        ];
+    }
+
+    public function mount(): void
+    {
+        $user = auth()->user();
+        if (! $user->isSuperAdmin()) {
+            $company = app()->bound('current.company') ? app('current.company') : null;
+            abort_unless($company && $user->hasPermission('supplies.view', $company), 403);
+            $this->canManage = $user->hasPermission('suppliers.manage', $company);
+        } else {
+            $this->canManage = true;
+        }
+    }
+
+    public function updatingSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function openCreate(): void
+    {
+        abort_unless($this->canManage, 403);
+        $this->editingId = null;
+        $this->form_name = '';
+        $this->form_document = '';
+        $this->form_phone = '';
+        $this->form_email = '';
+        $this->form_notes = '';
+        $this->resetErrorBag();
+    }
+
+    public function edit(int $id): void
+    {
+        abort_unless($this->canManage, 403);
+        $sup = $this->findSupplier($id);
+        $this->editingId = $sup->id;
+        $this->form_name = $sup->name;
+        $this->form_document = (string) ($sup->document ?? '');
+        $this->form_phone = (string) ($sup->phone ?? '');
+        $this->form_email = (string) ($sup->email ?? '');
+        $this->form_notes = (string) ($sup->notes ?? '');
+        $this->resetErrorBag();
+    }
+
+    public function save(): void
+    {
+        abort_unless($this->canManage, 403);
+        $data = $this->validate($this->rules(), $this->messages());
+
+        $fill = [
+            'company_id' => $this->currentCompany()->id,
+            'name' => $data['form_name'],
+            'document' => $data['form_document'] ?: null,
+            'phone' => $data['form_phone'] ?: null,
+            'email' => $data['form_email'] ?: null,
+            'notes' => $data['form_notes'] ?: null,
+        ];
+
+        if ($this->editingId) {
+            $this->findSupplier($this->editingId)->update($fill);
+            session()->flash('status', 'Fornecedor atualizado.');
+        } else {
+            Supplier::create($fill);
+            session()->flash('status', 'Fornecedor criado.');
+        }
+
+        $this->editingId = null;
+        $this->dispatch('close-modal', name: 'supplier-form');
+    }
+
+    public function archive(int $id): void
+    {
+        abort_unless($this->canManage, 403);
+        $this->findSupplier($id)->delete();
+        session()->flash('status', 'Fornecedor arquivado.');
+    }
+
+    private function findSupplier(int $id): Supplier
+    {
+        $sup = Supplier::withoutGlobalScopes()->findOrFail($id);
+        abort_unless($sup->company_id === $this->currentCompany()->id, 404);
+
+        return $sup;
+    }
+
+    private function currentCompany(): \App\Models\Company
+    {
+        return app()->bound('current.company') ? app('current.company') : auth()->user()->companies()->firstOrFail();
+    }
+
+    public function render()
+    {
+        $company = $this->currentCompany();
+
+        $suppliers = Supplier::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->when($this->search, fn ($q) => $q->where('name', 'like', '%'.$this->search.'%'))
+            ->orderBy('name')
+            ->paginate(25);
+
+        return view('livewire.admin.stock.suppliers', compact('suppliers'))
+            ->layout('layouts.app', ['title' => 'Fornecedores']);
+    }
+}

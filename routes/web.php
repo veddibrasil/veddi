@@ -214,20 +214,25 @@ Route::middleware(['auth', 'verified', 'company.active'])
             Route::get('/orders/{order}/receipt/{station?}', \App\Http\Controllers\Admin\Orders\ReceiptPdfController::class)->name('orders.receipt');
             Route::get('/orders/{order}/fiscal-note/print', \App\Http\Controllers\Admin\Orders\FiscalNoteReceiptController::class)->name('orders.fiscal-receipt');
             Route::get('/orders/{order}', \App\Livewire\Admin\Orders\Show::class)->name('orders.show');
-            Route::get('/stock', \App\Livewire\Admin\Stock\Index::class)->name('stock.index');
             // Caixa, cozinha e bar pausam item da própria filial (permissão products.pause no mount).
             Route::get('/products/pauses', \App\Livewire\Admin\Products\Pauses::class)->name('products.pauses');
         });
 
-        // Cardápio: company_admin + branch_manager
+        // Cardápio e estoque de insumos: company_admin + branch_manager
         Route::middleware('company.role:company_admin,branch_manager')->group(function () {
             Route::get('/categories', \App\Livewire\Admin\Categories\Index::class)->name('categories.index');
 
             Route::get('/products', \App\Livewire\Admin\Products\Index::class)->name('products.index');
             Route::get('/products/create', \App\Livewire\Admin\Products\Form::class)->name('products.create');
             Route::get('/products/{product}/edit', \App\Livewire\Admin\Products\Form::class)->name('products.edit');
+            Route::get('/products/{product}/recipe', \App\Livewire\Admin\Products\Recipe::class)->name('products.recipe');
             // Tributação em lote mexe no cadastro fiscal do produto: mesmo papel do cardápio.
             Route::get('/fiscal/tributacao', \App\Livewire\Admin\Fiscal\Templates::class)->name('fiscal.templates');
+
+            // Estoque de insumos (E1): listagem, fornecedores e cobertura
+            Route::get('/stock', \App\Livewire\Admin\Stock\Items::class)->name('stock.index');
+            Route::get('/stock/suppliers', \App\Livewire\Admin\Stock\Suppliers::class)->name('stock.suppliers');
+            Route::get('/stock/coverage', \App\Livewire\Admin\Stock\Coverage::class)->name('stock.coverage');
         });
 
         // Fiscal — company_admin + branch_manager + caixa (com permissão)
@@ -242,6 +247,7 @@ Route::middleware(['auth', 'verified', 'company.active'])
         // Gestão completa: só company_admin
         Route::middleware('company.role:company_admin')->group(function () {
             Route::get('/settings', \App\Livewire\Admin\Settings\CompanySettings::class)->name('settings');
+            Route::get('/stock/settings', \App\Livewire\Admin\Stock\Settings::class)->name('stock.settings');
             Route::get('/primeiros-passos', \App\Livewire\Admin\Setup\Wizard::class)->name('setup');
             Route::get('/settings/whatsapp', \App\Livewire\Admin\Settings\WhatsAppSettings::class)->name('settings.whatsapp');
             Route::get('/kiosks', \App\Livewire\Admin\Kiosks\Index::class)->name('kiosks.index');
