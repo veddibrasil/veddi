@@ -83,6 +83,7 @@ dataset('papeis e telas permitidas', function () {
         'branch_manager' => ['branch_manager', [
             'admin.dashboard', ...$orders, 'admin.orders.report', 'admin.orders.report.pdf', 'admin.orders.fiscal-receipt',
             'admin.stock.index', 'admin.stock.suppliers', 'admin.stock.coverage',
+            'admin.stock.entries', 'admin.stock.counts', 'admin.stock.losses', 'admin.stock.movements',
             'admin.kiosks.counter', 'admin.categories.index',
             'admin.products.index', 'admin.products.create', 'admin.products.edit', 'admin.products.recipe',
             'admin.fiscal.templates', 'admin.fiscal.control', 'admin.fiscal.notes',
@@ -93,16 +94,20 @@ dataset('papeis e telas permitidas', function () {
         ]],
         'cozinha' => ['cozinha', [
             ...$orders, 'admin.orders.fiscal-receipt', 'admin.products.pauses',
+            'admin.stock.counts', 'admin.stock.losses',
             'admin.pdv', 'admin.pdv.checkout', 'admin.pdv.qz-certificate',
             'admin.pdv.print.receipt', 'admin.pdv.print.fiscal-note',
         ]],
         'caixa' => ['caixa', [
             ...$orders, 'admin.orders.fiscal-receipt', 'admin.products.pauses', 'admin.kiosks.counter',
+            'admin.stock.movements',
             'admin.pdv', 'admin.pdv.checkout', 'admin.pdv.tabs', 'admin.pdv.report', 'admin.pdv.qz-certificate',
             'admin.pdv.print.receipt', 'admin.pdv.print.fiscal-note',
         ]],
         'bar' => ['bar', [
-            ...$orders, 'admin.orders.fiscal-receipt', 'admin.products.pauses', 'admin.pdv.qz-certificate',
+            ...$orders, 'admin.orders.fiscal-receipt', 'admin.products.pauses',
+            'admin.stock.counts', 'admin.stock.losses',
+            'admin.pdv.qz-certificate',
             'admin.pdv.print.receipt', 'admin.pdv.print.fiscal-note',
         ]],
         'entrega' => ['entrega', [

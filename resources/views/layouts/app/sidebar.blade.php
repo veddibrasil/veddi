@@ -235,17 +235,41 @@
 
                     @if($showStock)
                         <flux:sidebar.group heading="Estoque" class="grid">
-                            <flux:sidebar.item icon="archive-box" :href="route('admin.stock.index')" :current="request()->routeIs('admin.stock.index')" wire:navigate>
-                                Itens
-                            </flux:sidebar.item>
+                            @if($can('supplies.manage') || $can('supplies.view'))
+                                <flux:sidebar.item icon="archive-box" :href="route('admin.stock.index')" :current="request()->routeIs('admin.stock.index')" wire:navigate>
+                                    Itens
+                                </flux:sidebar.item>
+                            @endif
                             @if($can('suppliers.manage'))
                                 <flux:sidebar.item icon="truck" :href="route('admin.stock.suppliers')" :current="request()->routeIs('admin.stock.suppliers')" wire:navigate>
                                     Fornecedores
                                 </flux:sidebar.item>
                             @endif
-                            <flux:sidebar.item icon="chart-bar" :href="route('admin.stock.coverage')" :current="request()->routeIs('admin.stock.coverage')" wire:navigate>
-                                Cobertura
-                            </flux:sidebar.item>
+                            @if($can('supplies.manage') || $can('supplies.view'))
+                                <flux:sidebar.item icon="chart-bar" :href="route('admin.stock.coverage')" :current="request()->routeIs('admin.stock.coverage')" wire:navigate>
+                                    Cobertura
+                                </flux:sidebar.item>
+                            @endif
+                            @if($can('supplies.receive'))
+                                <flux:sidebar.item icon="inbox-arrow-down" :href="route('admin.stock.entries')" :current="request()->routeIs('admin.stock.entries')" wire:navigate>
+                                    Entradas
+                                </flux:sidebar.item>
+                            @endif
+                            @if($can('supplies.count'))
+                                <flux:sidebar.item icon="calculator" :href="route('admin.stock.counts')" :current="request()->routeIs('admin.stock.counts')" wire:navigate>
+                                    Contagem
+                                </flux:sidebar.item>
+                            @endif
+                            @if($can('supplies.loss'))
+                                <flux:sidebar.item icon="trash" :href="route('admin.stock.losses')" :current="request()->routeIs('admin.stock.losses')" wire:navigate>
+                                    Perdas
+                                </flux:sidebar.item>
+                            @endif
+                            @if($can('supplies.view'))
+                                <flux:sidebar.item icon="list-bullet" :href="route('admin.stock.movements')" :current="request()->routeIs('admin.stock.movements')" wire:navigate>
+                                    Extrato
+                                </flux:sidebar.item>
+                            @endif
                             @if($company && $user?->isCompanyAdmin($company))
                                 <flux:sidebar.item icon="cog-6-tooth" :href="route('admin.stock.settings')" :current="request()->routeIs('admin.stock.settings')" wire:navigate>
                                     Ajustes

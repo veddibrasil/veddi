@@ -233,6 +233,19 @@ Route::middleware(['auth', 'verified', 'company.active'])
             Route::get('/stock', \App\Livewire\Admin\Stock\Items::class)->name('stock.index');
             Route::get('/stock/suppliers', \App\Livewire\Admin\Stock\Suppliers::class)->name('stock.suppliers');
             Route::get('/stock/coverage', \App\Livewire\Admin\Stock\Coverage::class)->name('stock.coverage');
+            // E2: entradas (supplies.receive verificado no mount)
+            Route::get('/stock/entries', \App\Livewire\Admin\Stock\Entries::class)->name('stock.entries');
+        });
+
+        // Estoque E2: contagem e perdas (cozinha e bar também têm acesso)
+        Route::middleware('company.role:company_admin,branch_manager,cozinha,bar')->group(function () {
+            Route::get('/stock/counts', \App\Livewire\Admin\Stock\Count::class)->name('stock.counts');
+            Route::get('/stock/losses', \App\Livewire\Admin\Stock\Losses::class)->name('stock.losses');
+        });
+
+        // Estoque E2: extrato (caixa também tem acesso)
+        Route::middleware('company.role:company_admin,branch_manager,caixa')->group(function () {
+            Route::get('/stock/movements', \App\Livewire\Admin\Stock\Movements::class)->name('stock.movements');
         });
 
         // Fiscal — company_admin + branch_manager + caixa (com permissão)
