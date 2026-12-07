@@ -100,8 +100,24 @@ class SubscriptionBillingService
      */
     public function quoteModuleActivation(Company $company, string $module): array
     {
+        $before = AddonModulePricing::extraFor($company);
         $overrides = [$module => AddonModulePricing::override($module)];
-        $monthlyTotal = $this->monthlyTotal($company, AddonModulePricing::extraFor($company, $overrides));
+        $after = AddonModulePricing::extraFor($company, $overrides);
+        $monthlyBefore = $this->monthlyTotal($company, $before);
+        $monthlyTotal = $this->monthlyTotal($company, $after);
+
+        if ($module === 'stock' && AddonModulePricing::isIncludedByBundle('stock', $company)) {
+            $nextDueDate = $company->asaas_subscription_id
+                ? $this->nextChargeDate($company->asaas_subscription_id)
+                : CarbonImmutable::today()->addMonthNoOverflow();
+
+            return [
+                'charge_now' => 0.0,
+                'prorated' => false,
+                'monthly_total' => $monthlyTotal,
+                'next_due_date' => $nextDueDate,
+            ];
+        }
 
         if (! $company->asaas_subscription_id) {
             return [
@@ -113,9 +129,10 @@ class SubscriptionBillingService
         }
 
         $nextChargeDate = $this->nextChargeDate($company->asaas_subscription_id);
+        $monthlyDelta = max(0.0, round($monthlyTotal - $monthlyBefore, 2));
 
         return [
-            'charge_now' => $this->proratedCharge(AddonModulePricing::moduleAmount($module), $nextChargeDate),
+            'charge_now' => $this->proratedCharge($monthlyDelta, $nextChargeDate),
             'prorated' => true,
             'monthly_total' => $monthlyTotal,
             'next_due_date' => $nextChargeDate,
@@ -147,6 +164,23 @@ class SubscriptionBillingService
 
             if ($module === 'waiter' && ! $company->pdv_module_enabled) {
                 throw new SubscriptionBillingException('Ative o módulo PDV antes de ativar o módulo Garçom.');
+            }
+
+            if ($module === 'stock' && AddonModulePricing::isIncludedByBundle('stock', $company)) {
+                $company->update($this->activationColumns($company, 'stock'));
+                $monthlyTotal = $this->monthlyTotal($company, AddonModulePricing::extraFor($company));
+
+                Log::channel('payments')->info('Módulo Estoque Geral ativado gratuitamente pelo combo PDV + Fiscal', [
+                    'company_id' => $company->id,
+                    'monthly_total' => $monthlyTotal,
+                ]);
+
+                return [
+                    'charged' => 0.0,
+                    'monthly_total' => $monthlyTotal,
+                    'next_due_date' => CarbonImmutable::today()->addMonthNoOverflow(),
+                    'subscription_id' => (string) ($company->asaas_subscription_id ?? ''),
+                ];
             }
 
             if (! $company->asaas_customer_id) {
@@ -191,12 +225,26 @@ class SubscriptionBillingService
                 throw new SubscriptionBillingException('Este módulo não está ativo.');
             }
 
+            $wasStockIncludedByBundle = AddonModulePricing::isIncludedByBundle('stock', $company);
             $disabled = $module === 'pdv' ? ['pdv' => false, 'waiter' => false] : [$module => false];
+
+            if (in_array($module, ['pdv', 'fiscal'], true) && $wasStockIncludedByBundle && $company->stock_module_enabled) {
+                // Estoque estava incluso de graça pelo combo PDV + Fiscal: ao cancelar um dos dois,
+                // desativa o bônus junto para não passar a cobrar R$ 49,00 sem consentimento do cliente.
+                $disabled['stock'] = false;
+            }
+
             $columns = $this->moduleColumns($disabled);
 
             $extra = AddonModulePricing::extraFor($company, $disabled);
             $monthly = $this->monthlyTotal($company, $extra);
             $subscriptionId = $company->asaas_subscription_id;
+
+            if ($module === 'stock' && $wasStockIncludedByBundle) {
+                $company->update($columns);
+
+                return ['monthly_total' => $monthly, 'subscription_id' => $subscriptionId];
+            }
 
             if (! $subscriptionId) {
                 $company->update($columns);
@@ -446,7 +494,7 @@ class SubscriptionBillingService
             creditCard: $creditCard,
             holderInfo: $holderInfo,
             creditCardToken: $creditCardToken,
-            columns: $this->moduleColumns([$module => true]),
+            columns: $this->activationColumns($company, $module),
         );
     }
 
@@ -655,7 +703,7 @@ class SubscriptionBillingService
         $plan = $company->plan;
         $after = AddonModulePricing::extraFor($company, [$module => AddonModulePricing::override($module)]);
         $monthlyAfter = $this->monthlyTotal($company, $after);
-        $columns = $this->moduleColumns([$module => true]);
+        $columns = $this->activationColumns($company, $module);
 
         ['subscription' => $subscription, 'charge' => $charge] = $this->subscribeThenCharge(
             company: $company,
@@ -694,6 +742,28 @@ class SubscriptionBillingService
             'next_due_date' => CarbonImmutable::parse($subscription['nextDueDate']),
             'subscription_id' => $subscription['id'],
         ];
+    }
+
+    /**
+     * Colunas gravadas na empresa ao ativar um módulo.
+     * Ativar Estoque Geral grava stock_module_enabled_at (se ainda vazio) para não baixar pedidos antigos.
+     * Ativar o 2º módulo do combo PDV + Fiscal libera Estoque Geral gratuitamente junto.
+     *
+     * @return array<string, mixed>
+     */
+    private function activationColumns(Company $company, string $module): array
+    {
+        $columns = $this->moduleColumns([$module => true]);
+
+        if ($module === 'stock' || AddonModulePricing::isIncludedByBundle('stock', $company, [$module => true])) {
+            $columns['stock_module_enabled'] = true;
+
+            if (! $company->stock_module_enabled_at) {
+                $columns['stock_module_enabled_at'] = now();
+            }
+        }
+
+        return $columns;
     }
 
     /**

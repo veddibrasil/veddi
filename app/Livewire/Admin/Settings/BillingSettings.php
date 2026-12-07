@@ -200,6 +200,28 @@ class BillingSettings extends Component
 
     public bool $kioskSuccess = false;
 
+    // Módulo Estoque Geral: R$ 49,00/mês avulso, ou grátis quando PDV + Fiscal estão ativos.
+    #[Locked]
+    public bool $stockModuleEnabled = false;
+
+    #[Locked]
+    public bool $stockIncludedByBundle = false;
+
+    #[Locked]
+    public float $stockAddonAmount = 49.00;
+
+    public bool $confirmingStockActivation = false;
+
+    public bool $confirmingStockCancellation = false;
+
+    public bool $stockAcceptedTerms = false;
+
+    public bool $stockProcessing = false;
+
+    public ?string $stockError = null;
+
+    public bool $stockSuccess = false;
+
     // Cartão da assinatura: a troca paga as faturas vencidas com o cartão novo e deixa as
     // próximas mensalidades no automático (ver SubscriptionBillingService::updateCard).
     #[Locked]
@@ -227,6 +249,7 @@ class BillingSettings extends Component
         'fiscal' => 'Módulo Fiscal cancelado. O valor foi debitado da sua assinatura a partir do próximo vencimento.',
         'waiter' => 'Módulo Garçom cancelado. O valor foi debitado da sua assinatura a partir do próximo vencimento.',
         'kiosk' => 'Módulo Totem cancelado. Os totens são desativados e o valor foi debitado da sua assinatura a partir do próximo vencimento.',
+        'stock' => 'Módulo Estoque Geral cancelado. O histórico permanece salvo e o valor foi debitado da sua assinatura a partir do próximo vencimento.',
     ];
 
     public function mount(AsaasServiceInterface $asaasService): void
@@ -249,6 +272,9 @@ class BillingSettings extends Component
         $this->waiterAddonAmount = AddonModulePricing::price('waiter');
         $this->kioskModuleEnabled = (bool) $company->kiosk_module_enabled;
         $this->kioskAddonAmount = AddonModulePricing::price('kiosk');
+        $this->stockModuleEnabled = (bool) $company->stock_module_enabled;
+        $this->stockIncludedByBundle = AddonModulePricing::isIncludedByBundle('stock', $company);
+        $this->stockAddonAmount = AddonModulePricing::price('stock');
         $this->savedCardLabel = $company->savedAsaasCardLabel();
         $this->subscriptionOnCard = $company->asaas_subscription_id !== null
             && $company->subscription_payment_method === 'CREDIT_CARD';
@@ -549,6 +575,72 @@ class BillingSettings extends Component
         $this->cancelModule('kiosk', $billing);
     }
 
+    public function confirmStockActivation(): void
+    {
+        $company = app('current.company');
+
+        if (AddonModulePricing::isIncludedByBundle('stock', $company)) {
+            $this->activateIncludedStockModule(app(SubscriptionBillingService::class));
+
+            return;
+        }
+
+        $this->openActivationConfirmation('stock');
+    }
+
+    public function cancelStockActivation(): void
+    {
+        $this->closeActivationConfirmation('stock');
+    }
+
+    public function confirmStockCancellation(): void
+    {
+        $this->stockError = null;
+        $this->confirmingStockCancellation = true;
+    }
+
+    public function cancelStockCancellation(): void
+    {
+        $this->confirmingStockCancellation = false;
+    }
+
+    public function proceedToStockCardModal(): void
+    {
+        $this->proceedToCardModal('stock');
+    }
+
+    public function activateStockModule(SubscriptionBillingService $billing): void
+    {
+        $this->activateModule('stock', $billing);
+    }
+
+    public function activateIncludedStockModule(SubscriptionBillingService $billing): void
+    {
+        $company = app('current.company');
+
+        if (! AddonModulePricing::isIncludedByBundle('stock', $company)) {
+            session()->flash('error', 'O módulo Estoque Geral gratuito está disponível apenas com PDV + Nota Fiscal ativos.');
+
+            return;
+        }
+
+        try {
+            $result = $billing->activateModule($company, 'stock', null, null);
+            $company->refresh();
+            $this->stockModuleEnabled = (bool) $company->stock_module_enabled;
+            $this->stockIncludedByBundle = AddonModulePricing::isIncludedByBundle('stock', $company);
+            $this->combinedMonthlyAmount = $result['monthly_total'];
+            session()->flash('status', 'Módulo Estoque Geral ativado gratuitamente (incluso no combo PDV + Nota Fiscal).');
+        } catch (SubscriptionBillingException $e) {
+            session()->flash('error', $e->getMessage());
+        }
+    }
+
+    public function cancelStockModule(SubscriptionBillingService $billing): void
+    {
+        $this->cancelModule('stock', $billing);
+    }
+
     public function openCardUpdate(SubscriptionBillingService $billing): void
     {
         $company = app('current.company');
@@ -654,9 +746,9 @@ class BillingSettings extends Component
             'asaas_subscription_id' => null,
         ]);
 
-        // Módulos PDV, Fiscal e Garçom são plano-independentes: se algum estava ativo, recria a
-        // cobrança (agora só dos módulos, já que o plano gratuito não tem mensalidade).
-        if ($company->pdv_module_enabled || $company->fiscal_notes_enabled || $company->waiter_module_enabled || $company->kiosk_module_enabled) {
+        // Módulos adicionais são plano-independentes: se ainda há cobrança de módulos, recria a
+        // assinatura (agora só dos módulos, já que o plano gratuito não tem mensalidade).
+        if (AddonModulePricing::extraFor($company)['amount'] > 0) {
             CreateAsaasSubscription::dispatch($company->fresh());
         }
 
@@ -887,6 +979,9 @@ class BillingSettings extends Component
             Cache::forget("asaas_payments_{$result['subscription_id']}");
 
             $this->{"{$module}ModuleEnabled"} = true;
+            $company->refresh();
+            $this->stockModuleEnabled = (bool) $company->stock_module_enabled;
+            $this->stockIncludedByBundle = AddonModulePricing::isIncludedByBundle('stock', $company);
             $this->asaasSubscriptionId = $result['subscription_id'];
             $this->amount = $result['monthly_total'];
             $this->nextDueDate = $result['next_due_date']->format('d/m/Y');
@@ -909,6 +1004,8 @@ class BillingSettings extends Component
     {
         $company = app('current.company');
 
+        $wasStockIncludedByBundle = AddonModulePricing::isIncludedByBundle('stock', $company) && $company->stock_module_enabled;
+
         try {
             $result = $billing->cancelModule($company, $module);
         } catch (SubscriptionBillingException $e) {
@@ -930,12 +1027,16 @@ class BillingSettings extends Component
             Cache::forget("asaas_payments_{$previousSubscriptionId}");
         }
 
-        foreach ($module === 'pdv' ? ['pdv', 'waiter'] : [$module] as $disabledModule) {
-            $this->{"{$disabledModule}ModuleEnabled"} = false;
-        }
+        $company->refresh();
+        $this->pdvModuleEnabled = (bool) $company->pdv_module_enabled;
+        $this->fiscalModuleEnabled = (bool) $company->fiscal_notes_enabled;
+        $this->waiterModuleEnabled = (bool) $company->waiter_module_enabled;
+        $this->kioskModuleEnabled = (bool) $company->kiosk_module_enabled;
+        $this->stockModuleEnabled = (bool) $company->stock_module_enabled;
+        $this->stockIncludedByBundle = AddonModulePricing::isIncludedByBundle('stock', $company);
 
         if ($module === 'pdv') {
-            UserPermissionService::revokePdvPermissions($company->fresh());
+            UserPermissionService::revokePdvPermissions($company);
         }
 
         if ($module === 'kiosk') {
@@ -946,7 +1047,12 @@ class BillingSettings extends Component
         $this->combinedMonthlyAmount = $result['monthly_total'];
         $this->{'confirming'.ucfirst($module).'Cancellation'} = false;
 
-        session()->flash('status', self::CANCELLATION_MESSAGES[$module]);
+        $message = self::CANCELLATION_MESSAGES[$module];
+        if (in_array($module, ['pdv', 'fiscal'], true) && $wasStockIncludedByBundle && ! $company->stock_module_enabled) {
+            $message .= ' O módulo Estoque Geral (incluso no combo PDV + Fiscal) também foi desativado e pode ser contratado avulso se desejar.';
+        }
+
+        session()->flash('status', $message);
     }
 
     // ---------------------------------------------------------------------

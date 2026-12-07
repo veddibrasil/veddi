@@ -48,7 +48,18 @@ class Dashboard extends Component
             $activeWithWaiter = Company::where('active', true)->where('waiter_module_enabled', true)->count();
             $mrrWaiterAddon = $activeWithWaiter * (float) config('waiter.addon_monthly_price');
 
-            $mrr = $mrrPlans + $mrrFiscalAddon + $mrrPdvAddon + $mrrWaiterAddon;
+            // Estoque Geral é cobrado apenas avulso (empresas com PDV + Fiscal ganham gratuitamente).
+            $activeWithPaidStock = Company::where('active', true)
+                ->where('stock_module_enabled', true)
+                ->where(fn ($q) => $q
+                    ->where('pdv_module_enabled', false)
+                    ->orWhereNull('pdv_module_enabled')
+                    ->orWhere('fiscal_notes_enabled', false)
+                    ->orWhereNull('fiscal_notes_enabled'))
+                ->count();
+            $mrrStockAddon = $activeWithPaidStock * (float) config('stock.addon_monthly_price', 49.00);
+
+            $mrr = $mrrPlans + $mrrFiscalAddon + $mrrPdvAddon + $mrrWaiterAddon + $mrrStockAddon;
 
             $paidStatuses = ['paid', 'preparing', 'ready', 'out_for_delivery', 'delivered'];
 
@@ -108,7 +119,7 @@ class Dashboard extends Component
 
             return compact(
                 'totalCompanies', 'activeCompanies', 'pendingPaymentCompanies', 'blockedCompanies',
-                'newCompaniesThisMonth', 'companiesByPlan', 'mrr', 'mrrPlans', 'mrrFiscalAddon', 'mrrPdvAddon', 'mrrWaiterAddon',
+                'newCompaniesThisMonth', 'companiesByPlan', 'mrr', 'mrrPlans', 'mrrFiscalAddon', 'mrrPdvAddon', 'mrrWaiterAddon', 'mrrStockAddon',
                 'totalOrders', 'ordersToday', 'ordersThisMonth',
                 'totalRevenue', 'revenueThisMonth', 'platformFeeThisMonth', 'totalPlatformFee',
                 'planFeeThisMonth', 'totalPlanFee', 'pixPlatformFeeThisMonth', 'totalPixPlatformFee',

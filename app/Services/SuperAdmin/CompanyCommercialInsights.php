@@ -41,8 +41,9 @@ class CompanyCommercialInsights
         $modules = collect(AddonModulePricing::MODULES)->map(fn (array $definition, string $key) => [
             'key' => $key,
             'label' => $definition['label'],
-            'enabled' => (bool) $company->{$definition['column']},
-            'price' => AddonModulePricing::price($key),
+            'enabled' => AddonModulePricing::hasAccess($key, $company),
+            'included' => AddonModulePricing::isIncludedByBundle($key, $company),
+            'price' => AddonModulePricing::effectivePrice($key, $company),
         ])->all();
         $monthlyTotal = ($plan?->monthlyPrice() ?? 0) + AddonModulePricing::extraFor($company)['amount'];
         $growth = $usage['previous_orders'] > 0
@@ -95,6 +96,7 @@ class CompanyCommercialInsights
                     'pdv' => ['PDV não contratado. Confirmar se também há vendas no balcão ou atendimento presencial.', 'centralizar vendas de balcão, caixa e comandas', 'Explorar'],
                     'fiscal' => ["{$usage['recent_orders']} pedidos confirmados nos últimos 30 dias e módulo Fiscal não contratado. Confirmar como a emissão é feita hoje.", 'emitir documentos fiscais na rotina de vendas', 'Explorar'],
                     'kiosk' => ["{$usage['recent_orders']} pedidos confirmados nos últimos 30 dias e módulo Totem não contratado. Confirmar se há fila no balcão nos horários de pico.", 'deixar o cliente pedir e pagar sozinho no totem, sem fila no caixa', 'Explorar'],
+                    'stock' => ["{$usage['recent_orders']} pedidos confirmados nos últimos 30 dias e módulo Estoque Geral não contratado. Grátis ao contratar PDV + Nota Fiscal.", 'controlar insumos, fichas técnicas, perdas e custo real (CMV)', 'Explorar'],
                     'waiter' => ["PDV ativo, {$usage['tables']} mesa(s) ativa(s) e {$usage['pdv_orders']} pedido(s) de PDV nos últimos 30 dias. Confirmar a rotina do salão.", 'registrar pedidos pelo garçom e organizar o atendimento das mesas', $usage['tables'] > 0 ? 'Alta' : 'Explorar'],
                 };
                 $add('Apresentar '.$module['label'], $priority, $reason, "Como vocês fazem para {$benefit} hoje? O {$module['label']} custa ".$this->money($module['price']).'/mês adicional. Posso apresentar como funciona e avaliar com vocês?', $module['price']);

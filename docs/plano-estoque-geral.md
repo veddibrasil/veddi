@@ -31,7 +31,7 @@ Entradas: compra manual (MVP), XML de NF-e (fase 4), notas recebidas pela Focus 
 4. Razão imutável (`stock_item_movements`) mais saldo por filial (`branch_stock_item`).
 5. Custo médio móvel, recalculado só na entrada.
 6. Empresa com o estoque desligado não grava nada nem enfileira job.
-7. **Gratuito em todos os planos**, sem cobrança nem módulo na fatura (§12).
+7. **Módulo pago avulso (R$ 49,00/mês) ou grátis com PDV + Nota Fiscal** (§12).
 
 ---
 
@@ -359,13 +359,14 @@ Novas: `supplies.view`, `supplies.manage` (cadastro, ficha, regras), `supplies.r
 
 ---
 
-## 12. Ativação (gratuito)
+## 12. Ativação e precificação
 
-Sem cobrança: nada em `AddonModulePricing`, assinatura ou Asaas.
+Módulo pago em `AddonModulePricing::MODULES['stock']` (`STOCK_ADDON_MONTHLY_PRICE=49.00`):
 
-- Cada empresa liga o estoque geral em Configurações (`stock_module_enabled`). Ligado por escolha, e não automático, para quem não usa não gravar nada.
+- **Avulso:** R$ 49,00/mês, cobrado na mesma fatura da assinatura do plano via Assinatura (`BillingSettings`) / `SubscriptionBillingService`.
+- **Combo PDV + Nota Fiscal:** quem tem Módulo PDV e Módulo Fiscal ativos ganha o Módulo Estoque Geral gratuitamente (R$ 0,00 adicional); ao ativar o 2º módulo do combo o estoque geral é liberado automaticamente. Ao cancelar PDV ou Fiscal quando o estoque estava incluso pelo combo, o bônus é desativado junto (histórico mantido) para não gerar cobrança avulsa sem consentimento.
 - Liberação gradual por `STOCK_ENABLED` e `STOCK_COMPANY_IDS` opcional (mesmo molde de `Company::canUseFood99Integration()`), em `config/stock.php`. Depois do piloto, lista vazia libera todas.
-- `Company::canUseSupplyStock()` junta as duas condições.
+- `Company::canUseSupplyStock()` valida o rollout global; `Company::hasSupplyStockModule()` / `stock_module_enabled` controla o módulo por empresa.
 - Ao divulgar: `docs.blade.php`, guia de primeiros passos (`SetupProgress`) e site.
 
 ## 13. Fases
@@ -438,7 +439,7 @@ Custo, ativação por CNPJ e formato do webhook. Nota entra como rascunho para c
 |---|---|
 | Balcão do PDV | Viagem por padrão, ajustável por filial |
 | Cancelamento | Depende do status do pedido |
-| Cobrança | Gratuito |
+| Cobrança | Módulo R$ 49,00/mês avulso; grátis ao contratar PDV + Nota Fiscal |
 
 **Aberto** (segue a sugestão se ninguém disser o contrário):
 

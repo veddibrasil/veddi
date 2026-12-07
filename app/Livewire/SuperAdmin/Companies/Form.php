@@ -63,6 +63,8 @@ class Form extends Component
 
     public bool $kiosk_module_enabled = false;
 
+    public bool $stock_module_enabled = false;
+
     public ?int $kiosk_max_units = null;
 
     public string $plan = 'free';
@@ -111,6 +113,7 @@ class Form extends Component
             'fiscal_notes_enabled' => ['boolean'],
             'pdv_module_enabled' => ['boolean'],
             'kiosk_module_enabled' => ['boolean'],
+            'stock_module_enabled' => ['boolean'],
             'kiosk_max_units' => ['nullable', 'integer', 'min:1', 'max:50'],
             'plan' => ['required', 'in:free,essencial,pro'],
             'status' => ['required', 'in:ACTIVE,PENDING_PAYMENT,BLOCKED'],
@@ -144,6 +147,7 @@ class Form extends Component
             $this->fiscal_notes_enabled = (bool) $company->fiscal_notes_enabled;
             $this->pdv_module_enabled = (bool) $company->pdv_module_enabled;
             $this->kiosk_module_enabled = (bool) $company->kiosk_module_enabled;
+            $this->stock_module_enabled = (bool) $company->stock_module_enabled;
             $this->kiosk_max_units = $company->kiosk_max_units;
             $this->vindi_affiliate_token = $company->vindi_affiliate_token;
             $this->email = $company->email;
@@ -184,6 +188,10 @@ class Form extends Component
             $planChanged = $this->plan !== $this->originalPlan;
             $pdvModuleChanged = $this->pdv_module_enabled !== (bool) $this->company->pdv_module_enabled;
 
+            if ($this->stock_module_enabled && ! $this->company->stock_module_enabled_at) {
+                $companyData['stock_module_enabled_at'] = now();
+            }
+
             if ($planChanged) {
                 $this->handlePlanChange($companyData);
             } else {
@@ -199,6 +207,10 @@ class Form extends Component
 
             session()->flash('status', 'Empresa atualizada.');
         } else {
+            if ($this->stock_module_enabled) {
+                $companyData['stock_module_enabled_at'] = now();
+            }
+
             $company = Company::create($companyData);
 
             if ($this->create_manager) {

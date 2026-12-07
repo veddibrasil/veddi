@@ -7,7 +7,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
 /**
- * Preço mensal dos módulos adicionais (PDV, Fiscal, Garçom e Totem) cobrados na
+ * Preço mensal dos módulos adicionais (PDV, Fiscal, Garçom, Totem e Estoque Geral) cobrados na
  * mesma fatura da assinatura do plano. Fonte única para a tela de assinatura e para o
  * CreateAsaasSubscription — o valor sempre vem do config, nunca do cliente.
  */
@@ -20,6 +20,8 @@ class AddonModulePricing
         'waiter' => ['column' => 'waiter_module_enabled', 'config' => 'waiter.addon_monthly_price', 'default' => 99.00, 'label' => 'Módulo Garçom'],
         // Preço por empresa (não por aparelho); o limite de totens fica em kiosk.max_per_company.
         'kiosk' => ['column' => 'kiosk_module_enabled', 'config' => 'kiosk.addon_monthly_price', 'default' => 199.00, 'label' => 'Módulo Totem'],
+        // Avulso R$ 49,00/mês; incluso gratuitamente para quem tem Módulo PDV + Módulo Fiscal ativos.
+        'stock' => ['column' => 'stock_module_enabled', 'config' => 'stock.addon_monthly_price', 'default' => 49.00, 'label' => 'Módulo Estoque Geral'],
     ];
 
     public static function price(string $module): float
@@ -37,6 +39,39 @@ class AddonModulePricing
     public static function override(string $module): bool
     {
         return true;
+    }
+
+    /**
+     * Indica se o módulo está incluso gratuitamente por combinação de outros módulos
+     * (atualmente: Estoque Geral é grátis quando PDV + Fiscal estão ativos).
+     *
+     * @param  array<string, bool|int>  $overrides
+     */
+    public static function isIncludedByBundle(string $module, Company $company, array $overrides = []): bool
+    {
+        return self::isIncludedInState($module, self::enabledModules($company, $overrides));
+    }
+
+    /**
+     * Preço efetivo do módulo para a empresa (R$ 0,00 quando incluso em combo).
+     *
+     * @param  array<string, bool|int>  $overrides
+     */
+    public static function effectivePrice(string $module, Company $company, array $overrides = []): float
+    {
+        return self::isIncludedByBundle($module, $company, $overrides) ? 0.0 : self::price($module);
+    }
+
+    /**
+     * Indica se a empresa tem direito ao módulo (contratado diretamente ou incluso por combo).
+     *
+     * @param  array<string, bool|int>  $overrides
+     */
+    public static function hasAccess(string $module, Company $company, array $overrides = []): bool
+    {
+        $enabled = self::enabledModules($company, $overrides);
+
+        return ($enabled[$module] ?? false) || self::isIncludedInState($module, $enabled);
     }
 
     /**
@@ -65,11 +100,12 @@ class AddonModulePricing
      */
     public static function extraFor(Company $company, array $overrides = []): array
     {
+        $enabled = self::enabledModules($company, $overrides);
         $amount = 0.0;
         $parts = [];
 
-        foreach (self::enabledModules($company, $overrides) as $module => $enabled) {
-            if (! $enabled) {
+        foreach ($enabled as $module => $isEnabled) {
+            if (! $isEnabled || self::isIncludedInState($module, $enabled)) {
                 continue;
             }
 
@@ -78,6 +114,16 @@ class AddonModulePricing
         }
 
         return ['amount' => $amount, 'description' => implode(' + ', $parts)];
+    }
+
+    /**
+     * @param  array<string, bool>  $enabled
+     */
+    private static function isIncludedInState(string $module, array $enabled): bool
+    {
+        return $module === 'stock'
+            && ($enabled['pdv'] ?? false)
+            && ($enabled['fiscal'] ?? false);
     }
 
     /**

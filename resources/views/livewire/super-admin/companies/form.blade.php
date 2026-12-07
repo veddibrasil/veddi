@@ -149,6 +149,20 @@
             </div>
         </div>
 
+        <div class="flex items-start gap-4 rounded-lg border border-neutral-100 dark:border-zinc-700 bg-neutral-50 dark:bg-zinc-700/40 px-4 py-3">
+            <div class="pt-0.5">
+                <flux:checkbox wire:model="stock_module_enabled" id="stock_module_enabled" />
+            </div>
+            <div>
+                <label for="stock_module_enabled" class="text-sm font-medium text-neutral-800 dark:text-neutral-100 cursor-pointer">
+                    Módulo Estoque Geral
+                </label>
+                <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                    Libera o controle de estoque geral (R$ {{ number_format(\App\Services\Company\AddonModulePricing::price('stock'), 2, ',', '.') }}/mês avulso; grátis com PDV + Nota Fiscal). Ativação manual aqui não gera cobrança.
+                </p>
+            </div>
+        </div>
+
     </div>
 
     {{-- Cores --}}

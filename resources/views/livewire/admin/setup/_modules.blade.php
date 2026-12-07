@@ -40,6 +40,16 @@
             'example' => 'Na hora do almoço, o cliente monta o pedido no totem, paga com PIX e espera a senha ser chamada.',
             'configure' => 'totem',
         ],
+        'stock' => [
+            'name' => 'Controle de estoque geral',
+            'icon' => 'archive-box',
+            'active' => $company->hasSupplyStockModule(),
+            'included' => $company->hasStockIncludedByBundle(),
+            'what' => 'Controle de insumos, embalagens, fichas técnicas, entradas por XML/NF-e, contagem, perdas, lista de compras e CMV.',
+            'fits' => 'Quem quer controlar custo real e insumos por pedido. Grátis ao contratar PDV + Nota fiscal.',
+            'example' => 'Cada hambúrguer vendido baixa automaticamente o pão, a carne e a embalagem da sua filial.',
+            'configure' => 'estoque',
+        ],
     ];
 @endphp
 
@@ -55,10 +65,18 @@
                 <flux:icon :name="$module['icon']" class="size-6 shrink-0 text-purple-600 dark:text-purple-300" />
                 <div class="min-w-0 flex-1">
                     <h3 id="module-{{ $key }}" class="font-semibold text-neutral-800 dark:text-neutral-100">{{ $module['name'] }}</h3>
-                    <p class="text-sm text-neutral-500 dark:text-neutral-400">{{ $price($key) }}</p>
+                    <p class="text-sm text-neutral-500 dark:text-neutral-400">
+                        @if ($module['included'] ?? false)
+                            Grátis (incluso com PDV + Nota fiscal)
+                        @elseif ($key === 'stock')
+                            {{ $price($key) }} · grátis com PDV + Nota fiscal
+                        @else
+                            {{ $price($key) }}
+                        @endif
+                    </p>
                 </div>
                 @if ($module['active'])
-                    <span class="rounded-full bg-green-100 px-2.5 py-1 text-xs font-semibold text-green-700 dark:bg-green-900/40 dark:text-green-400">Ativo</span>
+                    <span class="rounded-full bg-green-100 px-2.5 py-1 text-xs font-semibold text-green-700 dark:bg-green-900/40 dark:text-green-400">{{ ($module['included'] ?? false) ? 'Incluso' : 'Ativo' }}</span>
                 @endif
             </div>
 

@@ -1570,7 +1570,12 @@
                         <p class="sub-title">Módulos adicionais</p>
                         <ul class="list">
                             @foreach (\App\Services\Company\AddonModulePricing::MODULES as $module => $definition)
-                                <li><strong>{{ $definition['label'] }}:</strong> {{ $money(\App\Services\Company\AddonModulePricing::price($module)) }}/mês</li>
+                                <li>
+                                    <strong>{{ $definition['label'] }}:</strong> {{ $money(\App\Services\Company\AddonModulePricing::price($module)) }}/mês
+                                    @if ($module === 'stock')
+                                        (grátis ao contratar Módulo PDV + Módulo Fiscal)
+                                    @endif
+                                </li>
                             @endforeach
                             <li>São cobrados na mesma fatura da assinatura</li>
                         </ul>

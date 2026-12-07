@@ -102,7 +102,18 @@ class Index extends Component
         $companies = Company::withoutGlobalScope(CompanyScope::class)
             ->when($this->search, fn ($q) => $q->where('name', 'like', "%{$this->search}%"))
             ->when(in_array($this->planFilter, Plan::values(), true), fn ($q) => $q->where('plan', $this->planFilter))
-            ->when($moduleColumn, fn ($q) => $q->where(fn ($modules) => $modules->where($moduleColumn, false)->orWhereNull($moduleColumn)))
+            ->when($moduleColumn, function ($q) use ($moduleColumn) {
+                $q->where(fn ($modules) => $modules->where($moduleColumn, false)->orWhereNull($moduleColumn));
+
+                // Empresas com PDV + Fiscal já ganham o Estoque Geral no combo.
+                if ($this->missingModule === 'stock') {
+                    $q->where(fn ($combo) => $combo
+                        ->where('pdv_module_enabled', false)
+                        ->orWhereNull('pdv_module_enabled')
+                        ->orWhere('fiscal_notes_enabled', false)
+                        ->orWhereNull('fiscal_notes_enabled'));
+                }
+            })
             ->withCount([
                 'branches' => fn ($q) => $q->withoutGlobalScope(CompanyScope::class),
                 'orders' => fn ($q) => $q->withoutGlobalScope(CompanyScope::class),

@@ -131,13 +131,19 @@
                     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 pb-3 last:border-0 dark:border-zinc-700">
                         <div>
                             <p class="text-sm font-medium text-neutral-800 dark:text-neutral-100">{{ $module['label'] }}</p>
-                            <p class="text-xs text-neutral-500 dark:text-neutral-400">R$ {{ number_format($module['price'], 2, ',', '.') }}/mês adicional</p>
+                            @if($module['included'] ?? false)
+                                <p class="text-xs text-emerald-700 dark:text-emerald-400">Grátis (incluso com PDV + Fiscal)</p>
+                            @else
+                                <p class="text-xs text-neutral-500 dark:text-neutral-400">R$ {{ number_format($module['price'], 2, ',', '.') }}/mês adicional</p>
+                            @endif
                             @if($module['key'] === 'waiter')
                                 <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">Exige módulo PDV ativo.</p>
+                            @elseif($module['key'] === 'stock' && ! ($module['included'] ?? false))
+                                <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">Grátis ao contratar PDV + Nota Fiscal.</p>
                             @endif
                         </div>
                         <span @class(['rounded-full px-2 py-1 text-xs font-medium', 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300' => $module['enabled'], 'bg-neutral-100 text-neutral-600 dark:bg-zinc-700 dark:text-neutral-300' => ! $module['enabled']])>
-                            {{ $module['enabled'] ? 'Ativo' : 'Não contratado' }}
+                            {{ ($module['included'] ?? false) ? 'Incluso (PDV + Fiscal)' : ($module['enabled'] ? 'Ativo' : 'Não contratado') }}
                         </span>
                     </div>
                 @endforeach

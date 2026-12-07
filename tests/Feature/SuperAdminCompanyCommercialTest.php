@@ -127,7 +127,10 @@ test('modulos respeitam contratacao dependencia do PDV e precos configurados', f
 
     $company->update(['pdv_module_enabled' => false]);
     $insights = app(CompanyCommercialInsights::class)->forCompany($company);
-    expect(array_column($insights['opportunities'], 'title'))->toBe(['Apresentar Módulo PDV']);
+    expect(array_column($insights['opportunities'], 'title'))->toBe([
+        'Apresentar Módulo PDV',
+        'Apresentar Módulo Estoque Geral',
+    ]);
 });
 
 test('comparacao de periodos e cache mantem os dados isolados mesmo com outro tenant no contexto', function () {

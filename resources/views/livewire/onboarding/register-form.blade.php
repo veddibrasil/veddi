@@ -509,7 +509,7 @@
                 <p class="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Dúvidas comuns</p>
                 @foreach ([
                     'Como recebo o dinheiro dos pedidos?' => 'Dinheiro, maquininha e Pix direto: o cliente paga você na entrega ou retirada. Pix e cartão online pelo chat passam pela Vindi, que cobra as próprias taxas; a conta Vindi pode ser criada depois, no passo a passo.',
-                    'PDV, nota fiscal e totem estão incluídos?' => 'Não. São módulos opcionais, por mês, na mesma fatura: PDV '.$modulePrice('pdv').', nota fiscal '.$modulePrice('fiscal').', garçom '.$modulePrice('waiter').' (precisa do PDV) e totem '.$modulePrice('kiosk').'.',
+                    'PDV, nota fiscal e totem estão incluídos?' => 'Não. São módulos opcionais, por mês, na mesma fatura: PDV '.$modulePrice('pdv').', nota fiscal '.$modulePrice('fiscal').', garçom '.$modulePrice('waiter').' (precisa do PDV), totem '.$modulePrice('kiosk').' e estoque geral '.$modulePrice('stock').' (grátis para quem contrata PDV + nota fiscal).',
                     'Quando vem a próxima cobrança?' => 'Nos planos pagos, a mensalidade cai no mesmo cartão um mês depois do cadastro e se repete todo mês.',
                     'Posso trocar de plano ou cancelar?' => 'Sim, a qualquer momento em Assinatura. Não há reembolso proporcional do período já pago.',
                     'O que acontece depois do cadastro?' => 'Você entra direto no painel, num passo a passo: loja, endereço, entrega, pagamentos e cardápio.',

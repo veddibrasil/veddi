@@ -487,6 +487,22 @@ class Company extends Model
     }
 
     /**
+     * Verifica se a empresa ganha o módulo de estoque geral gratuitamente pelo combo PDV + Nota Fiscal.
+     */
+    public function hasStockIncludedByBundle(): bool
+    {
+        return (bool) $this->pdv_module_enabled && (bool) $this->fiscal_notes_enabled;
+    }
+
+    /**
+     * Verifica se a empresa possui direito ao módulo de estoque geral (contratado avulso ou incluso no combo).
+     */
+    public function hasSupplyStockModule(): bool
+    {
+        return (bool) $this->stock_module_enabled || $this->hasStockIncludedByBundle();
+    }
+
+    /**
      * Verifica se a empresa pode acessar o módulo de estoque geral.
      * Flag global STOCK_ENABLED + lista opcional STOCK_COMPANY_IDS (vazia = todas).
      * A empresa ainda precisa ter stock_module_enabled = true para o módulo funcionar.

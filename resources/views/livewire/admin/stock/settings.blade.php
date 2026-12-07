@@ -15,25 +15,51 @@
         </div>
     @endif
 
-    {{-- 1. Ligar/desligar --}}
+    {{-- 1. Status e ativação do módulo Estoque Geral --}}
     <div class="bg-white border rounded-xl shadow-sm p-5 dark:bg-zinc-800 dark:border-zinc-700">
         <div class="flex items-start justify-between gap-4">
             <div>
-                <h2 class="text-base font-semibold text-neutral-700 dark:text-neutral-200">Estoque de insumos</h2>
+                <h2 class="text-base font-semibold text-neutral-700 dark:text-neutral-200">Estoque de insumos (Estoque Geral)</h2>
                 <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
                     Ao ligar, realize uma contagem inicial antes de usar o relatório de posição.
                     Enquanto desligado, nenhum consumo é registrado.
                 </p>
             </div>
             <div class="shrink-0">
-                <flux:checkbox wire:click="toggleStockModule" :checked="$stockEnabled" id="stock-enabled" />
-                <label for="stock-enabled" class="sr-only">Ligar estoque de insumos</label>
+                @if ($stockIncludedByBundle || auth()->user()?->isSuperAdmin())
+                    <flux:checkbox wire:click="toggleStockModule" :checked="$stockEnabled" id="stock-enabled" />
+                    <label for="stock-enabled" class="sr-only">Ligar estoque de insumos</label>
+                @elseif ($stockEnabled)
+                    <a href="{{ route('admin.billing') }}#modulo-stock" wire:navigate
+                       class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-medium bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-zinc-700 dark:text-neutral-200 dark:hover:bg-zinc-600">
+                        Gerenciar em Assinatura
+                    </a>
+                @else
+                    <a href="{{ route('admin.billing') }}#modulo-stock" wire:navigate
+                       class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#7A00A3] text-white hover:bg-[#5c0079]">
+                        Contratar módulo
+                    </a>
+                @endif
             </div>
         </div>
-        @if ($stockEnabled)
+        @if ($stockIncludedByBundle && $stockEnabled)
             <div class="mt-3 bg-green-50 border border-green-200 text-green-700 px-3 py-2 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
-                Estoque ligado. Os pedidos novos registrarão o consumo de insumos.
+                Estoque ligado — <strong>incluso gratuitamente</strong> com PDV + Nota Fiscal. Os pedidos novos registrarão o consumo de insumos.
                 <a href="{{ route('admin.stock.counts') }}" wire:navigate class="font-medium underline ml-1">Abrir contagem inicial →</a>
+            </div>
+        @elseif ($stockIncludedByBundle)
+            <div class="mt-3 bg-emerald-50 border border-emerald-200 text-emerald-700 px-3 py-2 rounded-lg text-sm dark:bg-emerald-900/30 dark:border-emerald-700 dark:text-emerald-300">
+                Seu combo <strong>PDV + Nota Fiscal</strong> dá direito gratuito ao Estoque Geral. Marque acima para ativar o registro de insumos.
+            </div>
+        @elseif ($stockEnabled)
+            <div class="mt-3 bg-green-50 border border-green-200 text-green-700 px-3 py-2 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
+                Estoque ligado (Módulo R$ {{ number_format($stockAddonAmount, 2, ',', '.') }}/mês). Os pedidos novos registrarão o consumo de insumos.
+                <a href="{{ route('admin.stock.counts') }}" wire:navigate class="font-medium underline ml-1">Abrir contagem inicial →</a>
+            </div>
+        @else
+            <div class="mt-3 bg-amber-50 border border-amber-200 text-amber-800 px-3 py-2 rounded-lg text-sm dark:bg-amber-900/20 dark:border-amber-700 dark:text-amber-300">
+                Módulo Estoque Geral disponível por <strong>R$ {{ number_format($stockAddonAmount, 2, ',', '.') }}/mês</strong> avulso, ou <strong>grátis ao contratar PDV + Nota Fiscal</strong>.
+                <a href="{{ route('admin.billing') }}#modulo-stock" wire:navigate class="font-medium underline ml-1">Ver em Assinatura →</a>
             </div>
         @endif
     </div>

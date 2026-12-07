@@ -15,7 +15,14 @@ use Livewire\Component;
 class Settings extends Component
 {
     // Módulo ligado/desligado
+    #[Locked]
     public bool $stockEnabled = false;
+
+    #[Locked]
+    public bool $stockIncludedByBundle = false;
+
+    #[Locked]
+    public float $stockAddonAmount = 49.00;
 
     // Form regra de embalagem
     #[Locked]
@@ -39,6 +46,8 @@ class Settings extends Component
         }
 
         $this->stockEnabled = (bool) ($company?->stock_module_enabled ?? false);
+        $this->stockIncludedByBundle = (bool) ($company?->hasStockIncludedByBundle() ?? false);
+        $this->stockAddonAmount = \App\Services\Company\AddonModulePricing::price('stock');
     }
 
     protected function rules(): array
@@ -61,7 +70,14 @@ class Settings extends Component
 
     public function toggleStockModule(): void
     {
-        $company = $this->currentCompany();
+        $company = $this->authorizeAdmin();
+        $user = auth()->user();
+
+        // Sem combo PDV + Fiscal, a ativação/cancelamento do módulo pago acontece em Assinatura.
+        if (! $user->isSuperAdmin() && ! $company->hasStockIncludedByBundle()) {
+            abort(403, 'A ativação ou cancelamento do módulo Estoque Geral deve ser feita em Assinatura.');
+        }
+
         $newValue = ! $company->stock_module_enabled;
 
         $update = ['stock_module_enabled' => $newValue];
