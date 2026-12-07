@@ -32,11 +32,36 @@ class Recipe extends Component
 
     public ?int $form_product_option_id = null;
 
-    // Modal copiar ficha
+    // Modal copiar ficha (de outro produto)
     #[Url(as: 'copy_search')]
     public string $copySearch = '';
 
     public ?int $copyFromProductId = null;
+
+    // Adição rápida inline no topo da tabela
+    public ?int $quick_stock_item_id = null;
+
+    public string $quick_quantity = '';
+
+    public string $quick_context = 'always';
+
+    // Seletor de filial para cálculo de custo (multi-filial)
+    public ?int $costBranchId = null;
+
+    // Cópia em lote (aplicar esta ficha em múltiplos produtos)
+    public string $batchSearch = '';
+
+    /** @var array<int, int|string> */
+    public array $batchTargetProductIds = [];
+
+    // Criação rápida de insumo sem sair da ficha técnica
+    public bool $showQuickItemModal = false;
+
+    public string $quickItemName = '';
+
+    public string $quickItemKind = 'ingredient';
+
+    public string $quickItemUnit = 'g';
 
     protected function rules(): array
     {
@@ -60,7 +85,14 @@ class Recipe extends Component
     public function mount(Product $product): void
     {
         $this->productId = $product->id;
-        $this->authorizeManage($product);
+        $company = $this->authorizeManage($product);
+
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+        $this->costBranchId = $lockedBranchId ?? Branch::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('active', true)
+            ->orderBy('name')
+            ->value('id');
     }
 
     private function authorizeManage(?Product $product = null): Company
@@ -95,6 +127,43 @@ class Recipe extends Component
         $this->form_product_option_id = null;
         $this->resetErrorBag();
         Flux::modal('line-form')->show();
+    }
+
+    public function openQuickItemModal(): void
+    {
+        $this->authorizeManage();
+        $this->quickItemName = '';
+        $this->quickItemKind = 'ingredient';
+        $this->quickItemUnit = 'g';
+        $this->resetErrorBag(['quickItemName', 'quickItemKind', 'quickItemUnit']);
+        $this->showQuickItemModal = true;
+    }
+
+    public function saveQuickItem(): void
+    {
+        $company = $this->authorizeManage();
+
+        $validated = $this->validate([
+            'quickItemName' => ['required', 'string', 'max:150'],
+            'quickItemKind' => ['required', 'in:ingredient,packaging,cleaning,disposable,other'],
+            'quickItemUnit' => ['required', 'in:un,g,ml'],
+        ], [
+            'quickItemName.required' => 'Informe o nome do insumo.',
+        ]);
+
+        $item = StockItem::create([
+            'company_id' => $company->id,
+            'name' => trim($validated['quickItemName']),
+            'kind' => $validated['quickItemKind'],
+            'unit' => $validated['quickItemUnit'],
+            'purchase_unit_factor' => 1,
+            'active' => true,
+        ]);
+
+        $this->quick_stock_item_id = $item->id;
+        $this->form_stock_item_id = $item->id;
+        $this->showQuickItemModal = false;
+        session()->flash('status', "Insumo '{$item->name}' criado e selecionado.");
     }
 
     public function editLine(int $id): void
@@ -172,6 +241,133 @@ class Recipe extends Component
         Flux::modal('line-form')->close();
     }
 
+    public function quickAddLine(): void
+    {
+        $company = $this->authorizeManage();
+
+        if ($this->productTracksUnitStock()) {
+            $this->addError('quick_stock_item_id', 'Este produto usa controle de estoque por unidade em uma filial. Desative antes de cadastrar ficha técnica.');
+
+            return;
+        }
+
+        $data = $this->validate([
+            'quick_stock_item_id' => ['required', 'integer'],
+            'quick_quantity' => ['required', 'numeric', 'min:0.001'],
+            'quick_context' => ['required', 'in:always,to_go,dine_in'],
+        ], [
+            'quick_stock_item_id.required' => 'Selecione o insumo.',
+            'quick_quantity.required' => 'Informe a quantidade.',
+            'quick_quantity.min' => 'A quantidade deve ser maior que zero.',
+        ]);
+
+        $stockItemBelongs = StockItem::withoutGlobalScopes()
+            ->where('id', $data['quick_stock_item_id'])
+            ->where('company_id', $company->id)
+            ->exists();
+        abort_unless($stockItemBelongs, 403);
+
+        $exists = RecipeLine::withoutGlobalScopes()
+            ->where('product_id', $this->productId)
+            ->where('stock_item_id', $data['quick_stock_item_id'])
+            ->where('context', $data['quick_context'])
+            ->whereNull('product_option_id')
+            ->exists();
+
+        if ($exists) {
+            $this->addError('quick_stock_item_id', 'Este insumo já existe neste contexto da ficha.');
+
+            return;
+        }
+
+        RecipeLine::create([
+            'company_id' => $company->id,
+            'product_id' => $this->productId,
+            'stock_item_id' => $data['quick_stock_item_id'],
+            'quantity' => $data['quick_quantity'],
+            'context' => $data['quick_context'],
+            'product_option_id' => null,
+        ]);
+
+        $this->quick_stock_item_id = null;
+        $this->quick_quantity = '';
+        $this->resetErrorBag(['quick_stock_item_id', 'quick_quantity']);
+        $this->dispatch('recipe-quick-added');
+        session()->flash('status', 'Insumo adicionado à ficha.');
+    }
+
+    public function applyBatchCopy(): void
+    {
+        $company = $this->authorizeManage();
+
+        $targetIds = collect($this->batchTargetProductIds)
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn ($id) => $id > 0 && $id !== $this->productId)
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($targetIds === []) {
+            $this->addError('batchTargetProductIds', 'Selecione ao menos um produto de destino.');
+
+            return;
+        }
+
+        $sourceLines = RecipeLine::withoutGlobalScopes()
+            ->where('product_id', $this->productId)
+            ->get();
+
+        if ($sourceLines->isEmpty()) {
+            $this->addError('batchTargetProductIds', 'Adicione ao menos uma linha nesta ficha antes de aplicar em lote.');
+
+            return;
+        }
+
+        $targets = Product::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->whereIn('id', $targetIds)
+            ->get();
+
+        $applied = 0;
+        $skipped = 0;
+
+        foreach ($targets as $target) {
+            $tracksUnit = DB::table('branch_product')
+                ->where('product_id', $target->id)
+                ->where('track_stock', true)
+                ->exists();
+
+            if ($tracksUnit) {
+                $skipped++;
+
+                continue;
+            }
+
+            RecipeLine::withoutGlobalScopes()->where('product_id', $target->id)->delete();
+            foreach ($sourceLines as $line) {
+                RecipeLine::create([
+                    'company_id' => $company->id,
+                    'product_id' => $target->id,
+                    'stock_item_id' => $line->stock_item_id,
+                    'quantity' => $line->quantity,
+                    'context' => $line->context,
+                    'product_option_id' => null,
+                ]);
+            }
+            $applied++;
+        }
+
+        $this->batchTargetProductIds = [];
+        $this->batchSearch = '';
+        Flux::modal('batch-copy-recipe')->close();
+
+        $msg = "Ficha aplicada em {$applied} produto(s).";
+        if ($skipped > 0) {
+            $msg .= " ({$skipped} ignorado(s) por usarem controle por unidade.)";
+        }
+        session()->flash('status', $msg);
+    }
+
     public function removeLine(int $id): void
     {
         $this->authorizeManage();
@@ -245,11 +441,18 @@ class Recipe extends Component
             ->with(['stockItem', 'productOption'])
             ->get();
 
-        // Custo total: Σ quantity × avg_cost na primeira filial disponível.
-        $branchId = Branch::withoutGlobalScopes()
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+        $branches = Branch::withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->where('active', true)
-            ->value('id');
+            ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        // Custo total: Σ quantity × avg_cost na filial selecionada (ou primeira ativa).
+        $branchId = ($this->costBranchId && $branches->contains('id', $this->costBranchId))
+            ? $this->costBranchId
+            : $branches->first()?->id;
 
         $totalCost = 0.0;
         $hasCost = false;
@@ -289,10 +492,19 @@ class Recipe extends Component
                 ->get()
             : collect();
 
+        $batchProducts = Product::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('id', '!=', $this->productId)
+            ->where('active', true)
+            ->when($this->batchSearch !== '', fn ($q) => $q->where('name', 'like', '%'.$this->batchSearch.'%'))
+            ->orderBy('name')
+            ->limit(30)
+            ->get(['id', 'name']);
+
         $contexts = ['always' => 'Sempre', 'to_go' => 'Viagem', 'dine_in' => 'Salão'];
 
         return view('livewire.admin.products.recipe', compact(
-            'product', 'lines', 'stockItems', 'productOptions', 'copyProducts', 'contexts', 'totalCost', 'hasCost'
+            'product', 'lines', 'stockItems', 'productOptions', 'copyProducts', 'batchProducts', 'branches', 'contexts', 'totalCost', 'hasCost'
         ))->layout('layouts.app', ['title' => 'Ficha técnica — '.$product->name]);
     }
 }

@@ -45,6 +45,11 @@ class StockItem extends Model
         return $this->hasMany(BranchStockItem::class);
     }
 
+    public function barcodes(): HasMany
+    {
+        return $this->hasMany(StockItemBarcode::class);
+    }
+
     public function movements(): HasMany
     {
         return $this->hasMany(StockItemMovement::class);

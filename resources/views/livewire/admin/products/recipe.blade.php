@@ -18,6 +18,12 @@
                 x-on:click="$flux.modal('copy-recipe').show()">
                 Copiar ficha
             </flux:button>
+            @if ($lines->isNotEmpty())
+                <flux:button size="sm" variant="ghost" icon="squares-plus"
+                    x-on:click="$flux.modal('batch-copy-recipe').show()">
+                    Aplicar em lote
+                </flux:button>
+            @endif
             <flux:button size="sm" variant="primary" icon="plus" wire:click="openCreate">
                 Adicionar linha
             </flux:button>
@@ -51,7 +57,66 @@
             @if (! $hasCost && $lines->isNotEmpty())
                 <span class="text-xs text-neutral-400">Sem custo médio cadastrado nas filiais.</span>
             @endif
+            @if ($branches->count() > 1)
+                <div class="ml-auto min-w-[180px]">
+                    <flux:select wire:model.live="costBranchId" size="sm" aria-label="Filial para cálculo de custo">
+                        @foreach ($branches as $b)
+                            <flux:select.option value="{{ $b->id }}">Custo: {{ $b->name }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                </div>
+            @endif
         </div>
+    </div>
+
+    {{-- Adição rápida inline --}}
+    <div
+        x-data
+        x-on:recipe-quick-added.window="$nextTick(() => $refs.quickItemSelect?.focus())"
+        class="bg-white border rounded-xl shadow-sm p-4 dark:bg-zinc-800 dark:border-zinc-700"
+    >
+        <form wire:submit.prevent="quickAddLine" class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+            <div class="sm:col-span-5">
+                <div class="flex items-center justify-between gap-2 mb-1">
+                    <label for="quick-recipe-item" class="block text-xs font-medium text-neutral-600 dark:text-neutral-300">Adicionar insumo rápido</label>
+                    <button
+                        type="button"
+                        wire:click="openQuickItemModal"
+                        class="text-xs font-medium text-amber-600 hover:text-amber-700 hover:underline dark:text-amber-400"
+                    >
+                        + Novo insumo
+                    </button>
+                </div>
+                <select
+                    id="quick-recipe-item"
+                    x-ref="quickItemSelect"
+                    wire:model="quick_stock_item_id"
+                    class="w-full min-h-10 text-sm border border-neutral-300 rounded-lg px-2.5 py-2 bg-white text-neutral-800 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-100"
+                >
+                    <option value="">Selecione um insumo...</option>
+                    @foreach ($stockItems as $si)
+                        <option value="{{ $si->id }}">{{ $si->name }} ({{ $si->unit }})</option>
+                    @endforeach
+                </select>
+                @error('quick_stock_item_id') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
+            </div>
+            <div class="sm:col-span-3">
+                <flux:input wire:model="quick_quantity" label="Quantidade" type="number" step="0.001" min="0.001" placeholder="Ex: 150" />
+                @error('quick_quantity') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
+            </div>
+            <div class="sm:col-span-2">
+                <flux:select wire:model="quick_context" label="Contexto">
+                    <flux:select.option value="always">Sempre</flux:select.option>
+                    <flux:select.option value="to_go">Viagem</flux:select.option>
+                    <flux:select.option value="dine_in">Salão</flux:select.option>
+                </flux:select>
+            </div>
+            <div class="sm:col-span-2">
+                <flux:button type="submit" variant="primary" class="w-full" icon="plus" wire:loading.attr="disabled" wire:target="quickAddLine">
+                    Adicionar
+                </flux:button>
+            </div>
+        </form>
     </div>
 
     {{-- Tabela de linhas --}}
@@ -115,12 +180,24 @@
             </div>
 
             <div class="space-y-4">
-                <flux:select wire:model="form_stock_item_id" label="Insumo *">
-                    <flux:select.option value="">— Selecione —</flux:select.option>
-                    @foreach ($stockItems as $item)
-                        <flux:select.option value="{{ $item->id }}">{{ $item->name }} ({{ $item->unit }})</flux:select.option>
-                    @endforeach
-                </flux:select>
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                        <label for="recipe-line-item" class="text-sm font-medium text-neutral-800 dark:text-neutral-200">Insumo *</label>
+                        <button
+                            type="button"
+                            wire:click="openQuickItemModal"
+                            class="text-xs font-medium text-amber-600 hover:text-amber-700 hover:underline dark:text-amber-400"
+                        >
+                            + Novo insumo
+                        </button>
+                    </div>
+                    <flux:select id="recipe-line-item" aria-label="Insumo" wire:model="form_stock_item_id">
+                        <flux:select.option value="">— Selecione —</flux:select.option>
+                        @foreach ($stockItems as $item)
+                            <flux:select.option value="{{ $item->id }}">{{ $item->name }} ({{ $item->unit }})</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                </div>
 
                 <flux:input wire:model="form_quantity" label="Quantidade *" type="number" step="0.001" min="0.001" />
 
@@ -186,6 +263,77 @@
                 <flux:modal.close>
                     <flux:button variant="ghost">Fechar</flux:button>
                 </flux:modal.close>
+            </div>
+        </div>
+    </flux:modal>
+
+    {{-- Modal: aplicar cópia em lote --}}
+    <flux:modal name="batch-copy-recipe" class="w-full max-w-md">
+        <div class="space-y-4">
+            <div>
+                <flux:heading size="lg">Aplicar ficha em lote</flux:heading>
+                <flux:subheading class="mt-1">
+                    Copia as linhas desta ficha para os produtos marcados (substituindo a ficha atual deles).
+                </flux:subheading>
+            </div>
+
+            <flux:input wire:model.live.debounce.300ms="batchSearch" label="Filtrar produtos" placeholder="Ex: Pizza..." icon="magnifying-glass" clearable />
+            @error('batchTargetProductIds') <p role="alert" class="text-xs text-red-500">{{ $message }}</p> @enderror
+
+            <div class="max-h-64 overflow-y-auto border rounded-xl divide-y dark:border-zinc-700 dark:divide-zinc-700">
+                @forelse ($batchProducts as $bp)
+                    <label class="flex items-center gap-2.5 px-3 py-2 text-sm text-neutral-800 dark:text-neutral-100 hover:bg-neutral-50 dark:hover:bg-zinc-700/40 cursor-pointer">
+                        <input type="checkbox" wire:model="batchTargetProductIds" value="{{ $bp->id }}" class="rounded border-neutral-300 text-amber-600 focus:ring-amber-500" />
+                        <span>{{ $bp->name }}</span>
+                    </label>
+                @empty
+                    <p class="px-3 py-4 text-center text-xs text-neutral-400">Nenhum produto disponível.</p>
+                @endforelse
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2 border-t dark:border-zinc-700">
+                <flux:modal.close>
+                    <flux:button variant="ghost">Cancelar</flux:button>
+                </flux:modal.close>
+                <flux:button variant="primary" wire:click="applyBatchCopy" wire:loading.attr="disabled" wire:target="applyBatchCopy">
+                    Aplicar ficha
+                </flux:button>
+            </div>
+        </div>
+    </flux:modal>
+
+    {{-- Micro-modal: cadastrar insumo rápido sem sair da ficha técnica --}}
+    <flux:modal wire:model.self="showQuickItemModal" class="w-full max-w-md">
+        <div class="space-y-4">
+            <div>
+                <flux:heading size="lg">Novo insumo rápido</flux:heading>
+                <flux:subheading class="mt-1">O insumo será criado e selecionado automaticamente para esta ficha técnica.</flux:subheading>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="sm:col-span-2">
+                    <flux:input wire:model="quickItemName" label="Nome *" placeholder="Ex: Queijo cheddar" />
+                    @error('quickItemName') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
+                </div>
+                <flux:select wire:model="quickItemKind" label="Tipo *">
+                    <flux:select.option value="ingredient">Ingrediente</flux:select.option>
+                    <flux:select.option value="packaging">Embalagem</flux:select.option>
+                    <flux:select.option value="cleaning">Limpeza</flux:select.option>
+                    <flux:select.option value="disposable">Descartável</flux:select.option>
+                    <flux:select.option value="other">Outro</flux:select.option>
+                </flux:select>
+                <flux:select wire:model="quickItemUnit" label="Unidade base *">
+                    <flux:select.option value="g">g (gramas)</flux:select.option>
+                    <flux:select.option value="ml">ml (mililitros)</flux:select.option>
+                    <flux:select.option value="un">un (unidade)</flux:select.option>
+                </flux:select>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2 border-t dark:border-zinc-700">
+                <flux:button variant="ghost" wire:click="$set('showQuickItemModal', false)">Cancelar</flux:button>
+                <flux:button variant="primary" wire:click="saveQuickItem" wire:loading.attr="disabled" wire:target="saveQuickItem">
+                    Criar e selecionar
+                </flux:button>
             </div>
         </div>
     </flux:modal>

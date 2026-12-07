@@ -62,6 +62,8 @@ class Form extends Component
 
     public string $name = '';
 
+    public string $barcode = '';
+
     public string $description = '';
 
     public string $price = '';
@@ -156,6 +158,7 @@ class Form extends Component
             'company_id' => $this->isSuperAdmin ? ['required', 'integer', 'exists:companies,id'] : ['nullable'],
             'product_category_id' => ['required', 'integer', Rule::exists('product_categories', 'id')->where('company_id', $this->targetCompanyId())],
             'name' => ['required', 'string', $this->appliesIfoodRules() ? 'max:100' : 'max:150'],
+            'barcode' => ['nullable', 'string', 'max:60'],
             'description' => ['nullable', 'string', 'max:5000'],
             'price' => $this->isVariant ? ['nullable', 'numeric', 'min:0'] : ['required', 'numeric', 'min:0.01'],
             'promo_price_enabled' => $this->isVariant ? ['boolean'] : ['boolean'],
@@ -381,6 +384,7 @@ class Form extends Component
             $this->isEditing = true;
             $this->company_id = $product->company_id;
             $this->fill($product->only('product_category_id', 'name', 'active', 'available_in_pdv', 'available_in_delivery', 'sort_order'));
+            $this->barcode = (string) ($product->barcode ?? '');
             $this->available_in_ifood = (bool) ($product->available_in_ifood ?? true);
             $this->available_in_99food = (bool) ($product->available_in_99food ?? true);
             $this->available_in_keeta = (bool) ($product->available_in_keeta ?? true);
@@ -960,9 +964,12 @@ class Form extends Component
         $isVariantProduct = $this->isVariant;
         $branchIds = $this->branchIdsToSync();
 
+        $normalizedBarcode = \App\Services\Supply\BarcodeResolver::normalize((string) ($validated['barcode'] ?? ''));
+
         $data = [
             'product_category_id' => $validated['product_category_id'],
             'name' => $validated['name'],
+            'barcode' => $normalizedBarcode !== '' ? $normalizedBarcode : null,
             'description' => $validated['description'] ?? null,
             'price' => $isVariantProduct ? 0 : $validated['price'],
             'is_variant' => $isVariantProduct,

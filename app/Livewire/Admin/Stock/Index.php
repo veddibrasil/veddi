@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\Product;
 use App\Models\Scopes\CompanyScope;
 use App\Services\Order\StockService;
+use App\Services\Supply\BarcodeResolver;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
@@ -128,6 +129,52 @@ class Index extends Component
     public function updatingShowLowStockOnly(): void
     {
         $this->resetPage();
+    }
+
+    public function handleBarcodeScan(string $rawCode): void
+    {
+        $code = BarcodeResolver::normalize($rawCode);
+        if ($code === '') {
+            return;
+        }
+
+        $company = app()->bound('current.company')
+            ? app('current.company')
+            : auth()->user()->companies()->first();
+
+        if (! $company) {
+            return;
+        }
+
+        $branch = $this->branchFilter
+            ? Branch::withoutGlobalScope(CompanyScope::class)->where('company_id', $company->id)->find($this->branchFilter)
+            : null;
+
+        $resolved = app(BarcodeResolver::class)->resolve($company, $code, $branch);
+
+        if ($resolved->found && $resolved->product) {
+            $this->search = $code;
+            $this->resetPage();
+
+            if ($branch && $resolved->tracksProductStock && $this->canAdjust) {
+                $this->openAdjustModal($resolved->product->id, $branch->id);
+            }
+
+            $this->dispatch(
+                'stock-scan-feedback',
+                status: 'ok',
+                message: "Produto encontrado: {$resolved->product->name}",
+                highlightSelector: "#stock-product-row-{$resolved->product->id}"
+            );
+
+            return;
+        }
+
+        $this->dispatch(
+            'stock-scan-feedback',
+            status: 'warn',
+            message: "Código {$code} não encontrado nos produtos de revenda."
+        );
     }
 
     private function checkPermission(string $permission): void
@@ -270,7 +317,11 @@ class Index extends Component
         }
 
         if ($this->search) {
-            $query->where('products.name', 'like', '%'.$this->search.'%');
+            $term = '%'.$this->search.'%';
+            $query->where(function ($q) use ($term) {
+                $q->where('products.name', 'like', $term)
+                    ->orWhere('products.barcode', 'like', $term);
+            });
         }
 
         if ($this->showLowStockOnly) {
@@ -287,6 +338,7 @@ class Index extends Component
                 'branch_product.track_stock',
                 'branch_product.available',
                 'products.name as product_name',
+                'products.barcode as product_barcode',
                 'product_categories.name as category_name'
             )
             ->orderBy('product_categories.name')

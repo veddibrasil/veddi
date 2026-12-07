@@ -172,12 +172,56 @@
             </div>
 
             <div class="space-y-4">
-                <flux:select wire:model="linkStockItemId" label="Item de estoque *">
-                    <flux:select.option value="">Selecione...</flux:select.option>
-                    @foreach ($stockItems as $si)
-                        <flux:select.option value="{{ $si->id }}">{{ $si->name }} ({{ $si->unit }})</flux:select.option>
-                    @endforeach
-                </flux:select>
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                        <label for="coverage-stock-item-select" class="text-sm font-medium text-neutral-800 dark:text-neutral-200">Item de estoque *</label>
+                        <button
+                            type="button"
+                            wire:click="toggleInlineItemForm"
+                            class="text-xs font-medium text-amber-600 hover:text-amber-700 hover:underline dark:text-amber-400"
+                        >
+                            {{ $showInlineItemForm ? 'Fechar cadastro rápido' : '+ Novo insumo' }}
+                        </button>
+                    </div>
+                    <flux:select id="coverage-stock-item-select" aria-label="Item de estoque" wire:model="linkStockItemId">
+                        <flux:select.option value="">Selecione...</flux:select.option>
+                        @foreach ($stockItems as $si)
+                            <flux:select.option value="{{ $si->id }}">{{ $si->name }} ({{ $si->unit }})</flux:select.option>
+                        @endforeach
+                    </flux:select>
+
+                    @if ($showInlineItemForm)
+                        <div class="mt-2.5 rounded-xl border border-amber-200 bg-amber-50/50 dark:bg-zinc-900/50 dark:border-amber-800/50 p-3 space-y-2.5">
+                            <p class="text-xs font-semibold text-neutral-700 dark:text-neutral-200">Cadastrar insumo rápido</p>
+                            <div class="space-y-2">
+                                <div>
+                                    <flux:input size="sm" wire:model="quickItemName" placeholder="Nome do insumo *" />
+                                    @error('quickItemName') <p class="text-[11px] text-red-500 mt-0.5">{{ $message }}</p> @enderror
+                                </div>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <flux:select size="sm" wire:model="quickItemKind" aria-label="Tipo">
+                                        <flux:select.option value="ingredient">Ingrediente</flux:select.option>
+                                        <flux:select.option value="packaging">Embalagem</flux:select.option>
+                                        <flux:select.option value="cleaning">Limpeza</flux:select.option>
+                                        <flux:select.option value="disposable">Descartável</flux:select.option>
+                                        <flux:select.option value="other">Outro</flux:select.option>
+                                    </flux:select>
+                                    <flux:select size="sm" wire:model="quickItemUnit" aria-label="Unidade">
+                                        <flux:select.option value="un">un</flux:select.option>
+                                        <flux:select.option value="g">g</flux:select.option>
+                                        <flux:select.option value="ml">ml</flux:select.option>
+                                    </flux:select>
+                                </div>
+                            </div>
+                            <div class="flex justify-end gap-2">
+                                <flux:button type="button" size="xs" variant="ghost" wire:click="toggleInlineItemForm">Cancelar</flux:button>
+                                <flux:button type="button" size="xs" variant="primary" wire:click="saveInlineItem" wire:loading.attr="disabled" wire:target="saveInlineItem">
+                                    Salvar insumo
+                                </flux:button>
+                            </div>
+                        </div>
+                    @endif
+                </div>
 
                 <flux:input type="number" step="0.001" min="0.001" wire:model="linkQty" label="Quantidade de insumo por unidade vendida *" />
             </div>

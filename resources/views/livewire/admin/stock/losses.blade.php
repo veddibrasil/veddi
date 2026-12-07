@@ -4,7 +4,7 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Perdas e uso interno</h1>
         @if ($canLoss)
-            <flux:button size="sm" variant="primary" icon="plus" wire:click="openForm">
+            <flux:button size="sm" variant="primary" icon="plus" wire:click="openForm" data-stock-new-btn>
                 Lançar perda
             </flux:button>
         @endif
@@ -16,6 +16,10 @@
         </div>
     @endif
 
+    @if ($canLoss)
+        <x-admin.barcode-bar placeholder="Bipe um item para selecionar na perda..." />
+    @endif
+
     {{-- Formulário --}}
     @if ($showForm)
         <div class="bg-white border rounded-xl shadow-sm p-5 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
@@ -24,32 +28,90 @@
                 <flux:button size="sm" variant="ghost" wire:click="$set('showForm', false)">Cancelar</flux:button>
             </div>
 
+            @if ($unknownBarcode)
+                <div role="alert" class="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm space-y-2 dark:bg-amber-900/20 dark:border-amber-700">
+                    <p class="text-amber-900 dark:text-amber-200">
+                        Código <code class="font-mono font-semibold">{{ $unknownBarcode }}</code> não encontrado. Vincule a um insumo:
+                    </p>
+                    <div class="flex flex-wrap gap-2">
+                        <select wire:model="linkStockItemId" aria-label="Insumo para vincular" class="flex-1 min-w-[180px] text-sm border border-neutral-300 rounded-lg px-2.5 py-1.5 bg-white dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-100">
+                            <option value="">Selecione um insumo...</option>
+                            @foreach ($stockItems as $item)
+                                <option value="{{ $item->id }}">{{ $item->name }} ({{ $item->unit }})</option>
+                            @endforeach
+                        </select>
+                        <flux:button size="sm" variant="primary" wire:click="linkUnknownBarcodeToItem">Vincular</flux:button>
+                        @if ($canManage)
+                            <flux:button size="sm" variant="ghost" icon="plus" wire:click="openQuickItemModal('{{ $unknownBarcode }}')">
+                                Criar novo insumo
+                            </flux:button>
+                        @endif
+                        <flux:button size="sm" variant="ghost" wire:click="$set('unknownBarcode', '')">Fechar</flux:button>
+                    </div>
+                </div>
+            @endif
+
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <flux:select wire:model="form_branch_id" label="Filial *">
+                <flux:select wire:model.live="form_branch_id" label="Filial *">
                     @foreach ($branches as $branch)
                         <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
                     @endforeach
                 </flux:select>
 
-                <flux:select wire:model="form_stock_item_id" label="Item *">
-                    <flux:select.option value="">Selecione...</flux:select.option>
-                    @foreach ($stockItems as $item)
-                        <flux:select.option value="{{ $item->id }}">{{ $item->name }} ({{ $item->unit }})</flux:select.option>
-                    @endforeach
-                </flux:select>
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                        <label for="loss-stock-item-select" class="text-sm font-medium text-neutral-800 dark:text-neutral-200">Item *</label>
+                        @if ($canManage)
+                            <button
+                                type="button"
+                                wire:click="openQuickItemModal"
+                                class="text-xs font-medium text-amber-600 hover:text-amber-700 hover:underline dark:text-amber-400"
+                            >
+                                + Novo insumo
+                            </button>
+                        @endif
+                    </div>
+                    <flux:select id="loss-stock-item-select" aria-label="Item" wire:model="form_stock_item_id">
+                        <flux:select.option value="">Selecione...</flux:select.option>
+                        @foreach ($stockItems as $item)
+                            @php $bal = $branchBalances[$item->id] ?? null; @endphp
+                            <flux:select.option value="{{ $item->id }}">
+                                {{ $item->name }} ({{ $item->unit }})@if ($bal !== null) — saldo: {{ (float) $bal }} {{ $item->unit }}@endif
+                            </flux:select.option>
+                        @endforeach
+                    </flux:select>
+                </div>
 
-                <flux:input type="number" step="0.001" min="0.001" wire:model="form_quantity" label="Quantidade *" placeholder="0,000" />
+                <flux:input id="loss-qty-input" type="number" step="0.001" min="0.001" wire:model="form_quantity" label="Quantidade *" placeholder="0,000" />
 
-                <flux:input wire:model="form_reason" label="Motivo *" placeholder="Vencido, quebrado, uso interno..." />
+                <div>
+                    <flux:input wire:model="form_reason" label="Motivo *" placeholder="Vencido, quebrado, uso interno..." />
+                    <div class="flex flex-wrap gap-1.5 mt-2">
+                        @foreach ($reasonChips as $chip)
+                            <button
+                                type="button"
+                                wire:click="$set('form_reason', '{{ addslashes($chip) }}')"
+                                class="px-2.5 py-1 rounded-full text-xs font-medium border transition-colors {{ $form_reason === $chip
+                                    ? 'bg-amber-500 border-amber-500 text-white'
+                                    : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:bg-amber-50 hover:border-amber-300 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-200' }}"
+                            >
+                                {{ $chip }}
+                            </button>
+                        @endforeach
+                    </div>
+                </div>
 
                 <div class="sm:col-span-2">
                     <flux:input wire:model="form_notes" label="Observações" placeholder="Opcional" />
                 </div>
             </div>
 
-            <div class="flex justify-end gap-3 pt-2 border-t dark:border-zinc-700">
+            <div class="flex flex-wrap justify-end gap-2 pt-2 border-t dark:border-zinc-700">
                 <flux:button variant="ghost" wire:click="$set('showForm', false)">Cancelar</flux:button>
-                <flux:button variant="primary" wire:click="saveLoss" wire:loading.attr="disabled" wire:target="saveLoss">
+                <flux:button variant="ghost" wire:click="saveAndAddAnother" wire:loading.attr="disabled" wire:target="saveLoss,saveAndAddAnother">
+                    Lançar e adicionar outra
+                </flux:button>
+                <flux:button variant="primary" wire:click="saveLoss" wire:loading.attr="disabled" wire:target="saveLoss,saveAndAddAnother">
                     <span wire:loading.remove wire:target="saveLoss">Lançar perda</span>
                     <span wire:loading wire:target="saveLoss">Salvando...</span>
                 </flux:button>
@@ -93,8 +155,15 @@
     {{-- Lista --}}
     <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
         @if ($movements->isEmpty())
-            <div class="text-center text-neutral-400 dark:text-neutral-500 py-10 text-sm">
-                Nenhuma perda registrada.
+            <div class="text-center text-neutral-400 dark:text-neutral-500 py-12 px-4 space-y-3">
+                <p class="text-sm">Nenhuma perda registrada.</p>
+                @if ($canLoss && ! $hasFilters)
+                    <div>
+                        <flux:button size="sm" variant="primary" icon="plus" wire:click="openForm">
+                            Lançar perda
+                        </flux:button>
+                    </div>
+                @endif
             </div>
         @else
             <div class="overflow-x-auto">
@@ -166,4 +235,45 @@
             @endif
         @endif
     </div>
+
+    @if ($canManage)
+        <flux:modal wire:model.self="showQuickItemModal" class="w-full max-w-md">
+            <div class="space-y-4">
+                <div>
+                    <flux:heading size="lg">Novo insumo rápido</flux:heading>
+                    <flux:subheading class="mt-1">O insumo será criado e selecionado automaticamente nesta perda.</flux:subheading>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="sm:col-span-2">
+                        <flux:input wire:model="quickItemName" label="Nome *" placeholder="Ex: Tomate italiano" />
+                        @error('quickItemName') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
+                    </div>
+                    <flux:select wire:model="quickItemKind" label="Tipo *">
+                        <flux:select.option value="ingredient">Ingrediente</flux:select.option>
+                        <flux:select.option value="packaging">Embalagem</flux:select.option>
+                        <flux:select.option value="cleaning">Limpeza</flux:select.option>
+                        <flux:select.option value="disposable">Descartável</flux:select.option>
+                        <flux:select.option value="other">Outro</flux:select.option>
+                    </flux:select>
+                    <flux:select wire:model="quickItemUnit" label="Unidade base *">
+                        <flux:select.option value="un">un (unidade)</flux:select.option>
+                        <flux:select.option value="g">g (gramas)</flux:select.option>
+                        <flux:select.option value="ml">ml (mililitros)</flux:select.option>
+                    </flux:select>
+                    <div class="sm:col-span-2">
+                        <flux:input wire:model="quickItemBarcode" label="Código de barras (opcional)" placeholder="EAN-13, EAN-8..." />
+                        @error('quickItemBarcode') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2 border-t dark:border-zinc-700">
+                    <flux:button variant="ghost" wire:click="$set('showQuickItemModal', false)">Cancelar</flux:button>
+                    <flux:button variant="primary" wire:click="saveQuickItem" wire:loading.attr="disabled" wire:target="saveQuickItem">
+                        Criar e selecionar
+                    </flux:button>
+                </div>
+            </div>
+        </flux:modal>
+    @endif
 </div>

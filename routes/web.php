@@ -235,8 +235,9 @@ Route::middleware(['auth', 'verified', 'company.active'])
             // Tributação em lote mexe no cadastro fiscal do produto: mesmo papel do cardápio.
             Route::get('/fiscal/tributacao', \App\Livewire\Admin\Fiscal\Templates::class)->name('fiscal.templates');
 
-            // Estoque de insumos (E1): listagem, fornecedores e cobertura
-            Route::get('/stock', \App\Livewire\Admin\Stock\Items::class)->name('stock.index');
+            // Estoque: ponto de entrada adapta conforme stock_module_enabled (Itens ou Produtos de revenda)
+            Route::get('/stock', \App\Http\Controllers\Admin\StockEntrypointController::class)->name('stock.index');
+            Route::get('/stock/products', \App\Livewire\Admin\Stock\Index::class)->name('stock.products');
             Route::get('/stock/suppliers', \App\Livewire\Admin\Stock\Suppliers::class)->name('stock.suppliers');
             Route::get('/stock/coverage', \App\Livewire\Admin\Stock\Coverage::class)->name('stock.coverage');
             // E2: entradas (supplies.receive verificado no mount)

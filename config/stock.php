@@ -15,4 +15,9 @@ return [
     'company_ids' => array_filter(
         array_map('intval', explode(',', (string) env('STOCK_COMPANY_IDS', '')))
     ),
+
+    // Consulta opcional de GTIN/EAN para pré-preencher cadastro de itens industrializados.
+    'gtin_lookup_enabled' => (bool) env('STOCK_GTIN_LOOKUP_ENABLED', true),
+    'cosmos_token' => (string) env('COSMOS_API_TOKEN', ''),
+    'gtin_timeout_seconds' => (int) env('STOCK_GTIN_TIMEOUT_SECONDS', 2),
 ];

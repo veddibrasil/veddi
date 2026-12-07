@@ -1,4 +1,6 @@
 <div class="space-y-5">
+    <x-admin.stock-nav current="cost-reports" />
+
     @php
         $money = fn (?float $amount) => $amount === null ? 'Sem custo' : 'R$ '.number_format($amount, 2, ',', '.');
         $quantity = function (array $row) {

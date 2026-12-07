@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Stock;
 
+use App\Contracts\CnpjLookupInterface;
 use App\Models\Supplier;
 use Flux\Flux;
 use Livewire\Attributes\Locked;
@@ -28,6 +29,8 @@ class Suppliers extends Component
     public string $form_email = '';
 
     public string $form_notes = '';
+
+    public string $cnpjFeedback = '';
 
     #[Locked]
     public bool $canManage = false;
@@ -83,8 +86,49 @@ class Suppliers extends Component
         $this->form_phone = '';
         $this->form_email = '';
         $this->form_notes = '';
+        $this->cnpjFeedback = '';
         $this->resetErrorBag();
         Flux::modal('supplier-form')->show();
+    }
+
+    public function lookupCnpj(CnpjLookupInterface $cnpjLookup): void
+    {
+        abort_unless($this->canManage, 403);
+        $this->cnpjFeedback = '';
+
+        $digits = preg_replace('/\D/', '', $this->form_document) ?? '';
+        if (strlen($digits) !== 14) {
+            $this->cnpjFeedback = 'Informe um CNPJ com 14 dígitos para buscar.';
+
+            return;
+        }
+
+        $data = $cnpjLookup->find($digits);
+        if (! $data) {
+            $this->cnpjFeedback = 'CNPJ não encontrado na consulta pública. Preencha manualmente.';
+
+            return;
+        }
+
+        if (! empty($data['name'])) {
+            $this->form_name = (string) $data['name'];
+        }
+        if (! empty($data['email']) && $this->form_email === '') {
+            $this->form_email = (string) $data['email'];
+        }
+        if ($this->form_notes === '' && (! empty($data['city']) || ! empty($data['street']))) {
+            $addr = trim(implode(', ', array_filter([
+                $data['street'] ?? null,
+                $data['number'] ?? null,
+                $data['neighborhood'] ?? null,
+                trim(implode('/', array_filter([$data['city'] ?? null, $data['state'] ?? null]))),
+            ])));
+            if ($addr !== '') {
+                $this->form_notes = $addr;
+            }
+        }
+
+        $this->cnpjFeedback = 'Dados preenchidos pelo CNPJ. Revise antes de salvar.';
     }
 
     public function edit(int $id): void

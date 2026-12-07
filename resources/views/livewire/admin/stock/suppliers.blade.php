@@ -4,7 +4,7 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Fornecedores</h1>
         @if ($canManage)
-            <flux:button size="sm" variant="primary" icon="plus" wire:click="openCreate">
+            <flux:button size="sm" variant="primary" icon="plus" wire:click="openCreate" data-stock-new-btn>
                 Novo fornecedor
             </flux:button>
         @endif
@@ -45,8 +45,16 @@
 
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
         @if ($suppliers->isEmpty())
-            <div class="text-center py-16 text-neutral-400 dark:text-neutral-500">
+            <div class="text-center py-14 px-4 text-neutral-400 dark:text-neutral-500 space-y-3">
                 <p class="text-sm">Nenhum fornecedor cadastrado.</p>
+                @if ($canManage && $search === '')
+                    <p class="text-xs text-neutral-400">Cadastre seus fornecedores para agilizar entradas de compra e enviar pedidos por WhatsApp.</p>
+                    <div>
+                        <flux:button size="sm" variant="primary" icon="plus" wire:click="openCreate">
+                            Novo fornecedor
+                        </flux:button>
+                    </div>
+                @endif
             </div>
         @else
             <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
@@ -56,9 +64,7 @@
                         <th class="px-4 py-2.5 text-left">Documento</th>
                         <th class="px-4 py-2.5 text-left">Telefone</th>
                         <th class="px-4 py-2.5 text-left">E-mail</th>
-                        @if ($canManage)
-                            <th class="px-4 py-2.5 text-right">Ações</th>
-                        @endif
+                        <th class="px-4 py-2.5 text-right">Ações</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
@@ -68,9 +74,17 @@
                             <td data-label="Documento" class="px-4 py-3 text-sm text-neutral-500 dark:text-neutral-400">{{ $sup->document ?? '—' }}</td>
                             <td data-label="Telefone" class="px-4 py-3 text-sm text-neutral-500 dark:text-neutral-400">{{ $sup->phone ?? '—' }}</td>
                             <td data-label="E-mail" class="px-4 py-3 text-sm text-neutral-500 dark:text-neutral-400">{{ $sup->email ?? '—' }}</td>
-                            @if ($canManage)
-                                <td class="px-4 py-3 text-right whitespace-nowrap">
-                                    <div class="flex items-center justify-end gap-1">
+                            <td class="px-4 py-3 text-right whitespace-nowrap">
+                                <div class="flex items-center justify-end gap-1 flex-wrap">
+                                    <flux:button size="sm" variant="ghost" :href="route('admin.stock.index', ['supplier' => $sup->id])" wire:navigate>
+                                        Itens
+                                    </flux:button>
+                                    @if (auth()->user()?->isSuperAdmin() || auth()->user()?->hasPermission('supplies.receive', app('current.company')))
+                                        <flux:button size="sm" variant="ghost" :href="route('admin.stock.entries', ['supplier' => $sup->id, 'new' => 1])" wire:navigate>
+                                            Nova entrada
+                                        </flux:button>
+                                    @endif
+                                    @if ($canManage)
                                         <flux:button size="sm" variant="ghost" wire:click="edit({{ $sup->id }})">
                                             Editar
                                         </flux:button>
@@ -79,9 +93,9 @@
                                             wire:confirm="Arquivar fornecedor '{{ addslashes($sup->name) }}'?">
                                             Arquivar
                                         </flux:button>
-                                    </div>
-                                </td>
-                            @endif
+                                    @endif
+                                </div>
+                            </td>
                         </tr>
                     @endforeach
                 </tbody>
@@ -104,15 +118,37 @@
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div class="sm:col-span-2">
-                        <flux:input wire:model="form_name" label="Nome *" placeholder="Ex: Distribuidora Central" />
+                        <label for="supplier-form-document" class="block text-sm font-medium text-neutral-800 dark:text-neutral-200 mb-1.5">
+                            CNPJ / CPF <span class="text-xs font-normal text-neutral-400">(opcional — busca dados automáticos)</span>
+                        </label>
+                        <div class="flex items-center gap-2">
+                            <div class="flex-1">
+                                <flux:input id="supplier-form-document" wire:model="form_document" placeholder="00.000.000/0001-00" />
+                            </div>
+                            <flux:button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                icon="magnifying-glass"
+                                wire:click="lookupCnpj"
+                                wire:loading.attr="disabled"
+                                wire:target="lookupCnpj"
+                            >
+                                <span wire:loading.remove wire:target="lookupCnpj">Buscar CNPJ</span>
+                                <span wire:loading wire:target="lookupCnpj">Buscando...</span>
+                            </flux:button>
+                        </div>
+                        @if ($cnpjFeedback)
+                            <p class="text-xs text-amber-700 dark:text-amber-300 mt-1">{{ $cnpjFeedback }}</p>
+                        @endif
                     </div>
-                    <div>
-                        <flux:input wire:model="form_document" label="CNPJ / CPF" />
+                    <div class="sm:col-span-2">
+                        <flux:input wire:model="form_name" label="Nome *" placeholder="Ex: Distribuidora Central" />
                     </div>
                     <div>
                         <flux:input wire:model="form_phone" label="Telefone / WhatsApp" placeholder="(11) 99999-9999" />
                     </div>
-                    <div class="sm:col-span-2">
+                    <div>
                         <flux:input wire:model="form_email" label="E-mail" type="email" />
                     </div>
                     <div class="sm:col-span-2">

@@ -160,6 +160,10 @@
                         <p class="text-xs text-neutral-400 mt-1 dark:text-neutral-500">Menor número aparece primeiro no cardápio.</p>
                     </div>
                 </div>
+                <div class="max-w-md">
+                    <flux:input wire:model="barcode" label="Código de barras (opcional)" placeholder="EAN-13, EAN-8 (para leitor no PDV e estoque de revenda)" />
+                    @error('barcode') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                </div>
                 <div>
                     <flux:textarea wire:model="description" label="Descrição (opcional)" placeholder="Descrição do produto. Aceita HTML simples (b, i, u, br, p, ul, ol, li, a)." rows="10" />
                 </div>

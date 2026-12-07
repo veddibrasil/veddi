@@ -5,7 +5,10 @@ namespace App\Livewire\Admin\Stock;
 use App\Models\Branch;
 use App\Models\BranchStockItem;
 use App\Models\StockItem;
+use App\Models\StockItemBarcode;
 use App\Models\StockItemMovement;
+use App\Services\Supply\BarcodeResolver;
+use App\Support\Stock\StockUserPreferences;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
@@ -36,6 +39,21 @@ class Losses extends Component
 
     public string $form_notes = '';
 
+    public string $unknownBarcode = '';
+
+    public string $linkStockItemId = '';
+
+    // Micro-modal: criação rápida de insumo sem sair de Perdas
+    public bool $showQuickItemModal = false;
+
+    public string $quickItemName = '';
+
+    public string $quickItemKind = 'ingredient';
+
+    public string $quickItemUnit = 'un';
+
+    public string $quickItemBarcode = '';
+
     #[Locked]
     public bool $canLoss = false;
 
@@ -51,7 +69,9 @@ class Losses extends Component
             abort(403);
         }
 
-        $this->form_branch_id = (string) $this->branches()->first()?->id ?? '';
+        $company = app('current.company');
+        $defaultBranch = StockUserPreferences::defaultBranchId(auth()->user(), $company, $this->branches());
+        $this->form_branch_id = $defaultBranch ? (string) $defaultBranch : '';
     }
 
     public function updatingBranchFilter(): void
@@ -86,15 +106,165 @@ class Losses extends Component
     {
         $this->authorize('supplies.loss');
 
-        $this->form_branch_id = (string) $this->branches()->first()?->id ?? '';
+        $company = app('current.company');
+        $defaultBranch = StockUserPreferences::defaultBranchId(auth()->user(), $company, $this->branches());
+
+        $this->form_branch_id = $defaultBranch ? (string) $defaultBranch : '';
         $this->form_stock_item_id = null;
         $this->form_quantity = '';
         $this->form_reason = '';
         $this->form_notes = '';
+        $this->unknownBarcode = '';
         $this->showForm = true;
     }
 
+    public function handleBarcodeScan(string $rawCode): void
+    {
+        if (! $this->canLoss) {
+            return;
+        }
+
+        $code = BarcodeResolver::normalize($rawCode);
+        if ($code === '') {
+            return;
+        }
+
+        if (! $this->showForm) {
+            $this->openForm();
+        }
+
+        $company = app('current.company');
+        $resolved = app(BarcodeResolver::class)->resolve($company, $code);
+
+        if (! $resolved->found || ! $resolved->stockItem) {
+            $this->unknownBarcode = $code;
+            $this->linkStockItemId = '';
+            $this->dispatch(
+                'stock-scan-feedback',
+                status: 'warn',
+                message: "Código {$code} não encontrado. Vincule a um insumo abaixo."
+            );
+
+            return;
+        }
+
+        $this->unknownBarcode = '';
+        $step = $resolved->factorOverride ?? 1.0;
+
+        if ($this->form_stock_item_id === $resolved->stockItem->id) {
+            $current = is_numeric($this->form_quantity) ? (float) $this->form_quantity : 0.0;
+            $this->form_quantity = (string) round($current + $step, 3);
+        } else {
+            $this->form_stock_item_id = $resolved->stockItem->id;
+            $this->form_quantity = (string) $step;
+        }
+
+        $this->dispatch(
+            'stock-scan-feedback',
+            status: 'ok',
+            message: "Selecionado: {$resolved->label()} (qtd: {$this->form_quantity} {$resolved->stockItem->unit})",
+            focusSelector: '#loss-qty-input'
+        );
+    }
+
+    public function linkUnknownBarcodeToItem(): void
+    {
+        $this->authorize('supplies.loss');
+        $code = BarcodeResolver::normalize($this->unknownBarcode);
+        $itemId = (int) $this->linkStockItemId;
+
+        if ($code === '' || $itemId <= 0) {
+            return;
+        }
+
+        $company = app('current.company');
+        $resolver = app(BarcodeResolver::class);
+        $item = StockItem::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->findOrFail($itemId);
+
+        if (! $item->barcode && ! $resolver->isBarcodeTakenInCompany($company->id, $code, $item->id)) {
+            $item->update(['barcode' => $code]);
+        } elseif ($item->barcode !== $code && ! $resolver->isBarcodeTakenInCompany($company->id, $code)) {
+            StockItemBarcode::create([
+                'company_id' => $company->id,
+                'stock_item_id' => $item->id,
+                'barcode' => $code,
+            ]);
+        }
+
+        $this->unknownBarcode = '';
+        $this->linkStockItemId = '';
+        $this->handleBarcodeScan($code);
+    }
+
+    public function openQuickItemModal(string $prefillBarcode = ''): void
+    {
+        $this->authorize('supplies.manage');
+        $this->quickItemName = '';
+        $this->quickItemKind = 'ingredient';
+        $this->quickItemUnit = 'un';
+        $this->quickItemBarcode = BarcodeResolver::normalize($prefillBarcode);
+        $this->resetErrorBag(['quickItemName', 'quickItemKind', 'quickItemUnit', 'quickItemBarcode']);
+        $this->showQuickItemModal = true;
+    }
+
+    public function saveQuickItem(): void
+    {
+        $this->authorize('supplies.manage');
+
+        $validated = $this->validate([
+            'quickItemName' => ['required', 'string', 'max:150'],
+            'quickItemKind' => ['required', 'in:ingredient,packaging,cleaning,disposable,other'],
+            'quickItemUnit' => ['required', 'in:un,g,ml'],
+            'quickItemBarcode' => ['nullable', 'string', 'max:60'],
+        ], [
+            'quickItemName.required' => 'Informe o nome do insumo.',
+        ]);
+
+        $company = app('current.company');
+        $barcode = BarcodeResolver::normalize((string) ($validated['quickItemBarcode'] ?? ''));
+        if ($barcode !== '' && app(BarcodeResolver::class)->isBarcodeTakenInCompany($company->id, $barcode)) {
+            $this->addError('quickItemBarcode', 'Este código de barras já está em uso na empresa.');
+
+            return;
+        }
+
+        $item = StockItem::create([
+            'company_id' => $company->id,
+            'name' => trim($validated['quickItemName']),
+            'kind' => $validated['quickItemKind'],
+            'unit' => $validated['quickItemUnit'],
+            'purchase_unit_factor' => 1,
+            'barcode' => $barcode !== '' ? $barcode : null,
+            'active' => true,
+        ]);
+
+        $this->form_stock_item_id = $item->id;
+        $this->unknownBarcode = '';
+        $this->showQuickItemModal = false;
+        session()->flash('status', "Insumo '{$item->name}' criado e selecionado.");
+    }
+
     public function saveLoss(): void
+    {
+        $this->persistLoss();
+        $this->showForm = false;
+        session()->flash('status', 'Perda lançada.');
+    }
+
+    public function saveAndAddAnother(): void
+    {
+        $this->persistLoss();
+        // Preserva filial e motivo para lançamentos em sequência (ex.: vários itens vencidos).
+        $this->form_stock_item_id = null;
+        $this->form_quantity = '';
+        $this->form_notes = '';
+        $this->showForm = true;
+        session()->flash('status', 'Perda lançada. Informe o próximo item.');
+    }
+
+    private function persistLoss(): void
     {
         $this->authorize('supplies.loss');
         $this->validate();
@@ -148,8 +318,7 @@ class Losses extends Component
             \App\Jobs\PauseProductsBySupplyJob::dispatch($branch->id, $company->id)->afterCommit();
         });
 
-        $this->showForm = false;
-        session()->flash('status', 'Perda lançada.');
+        StockUserPreferences::rememberBranchId(auth()->user(), $company, $branch->id);
     }
 
     public function reverseLoss(int $movementId): void
@@ -262,11 +431,46 @@ class Losses extends Component
                 ->all()
             : [];
 
+        $defaultReasons = [
+            'Vencido',
+            'Queimado / erro preparo',
+            'Quebrado / derramado',
+            'Uso interno / equipe',
+            'Cortesia / amostra',
+            'Avaria entrega',
+        ];
+
+        $recentCustomReasons = StockItemMovement::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('type', StockItemMovement::TYPE_LOSS)
+            ->whereNotNull('reason')
+            ->where('reason', '!=', '')
+            ->whereNotIn('reason', $defaultReasons)
+            ->latest('id')
+            ->limit(20)
+            ->pluck('reason')
+            ->unique()
+            ->take(3)
+            ->values()
+            ->all();
+
+        $reasonChips = array_values(array_unique(array_merge($defaultReasons, $recentCustomReasons)));
+
+        $branchBalances = $this->form_branch_id !== ''
+            ? BranchStockItem::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->where('branch_id', (int) $this->form_branch_id)
+                ->pluck('quantity', 'stock_item_id')
+                ->all()
+            : [];
+
         return view('livewire.admin.stock.losses', [
             'movements' => $movements,
             'branches' => $this->branches(),
             'stockItems' => $stockItems,
             'reversedReasons' => $reversedReasons,
+            'reasonChips' => $reasonChips,
+            'branchBalances' => $branchBalances,
             'hasFilters' => $this->branchFilter !== null || $this->itemFilter !== null,
         ])->layout('layouts.app', ['title' => 'Perdas e Uso Interno']);
     }

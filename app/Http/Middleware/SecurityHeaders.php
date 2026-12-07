@@ -28,7 +28,8 @@ class SecurityHeaders
         if (! $response->headers->has('Referrer-Policy')) {
             $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         }
-        $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
+        $cameraPolicy = $request->is('admin/stock', 'admin/stock/*') ? 'camera=(self)' : 'camera=()';
+        $response->headers->set('Permissions-Policy', "{$cameraPolicy}, microphone=(), geolocation=(self)");
 
         // HSTS só em produção e sobre HTTPS (atrás do proxy, isSecure() vem do X-Forwarded-Proto):
         // em local/HTTP fixaria HTTPS no navegador para o host de desenvolvimento. Sem

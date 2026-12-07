@@ -4,7 +4,7 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Contagens</h1>
         @if ($canCount)
-            <flux:button size="sm" variant="primary" icon="plus" wire:click="openCreate">
+            <flux:button size="sm" variant="primary" icon="plus" wire:click="openCreate" data-stock-new-btn>
                 Nova contagem
             </flux:button>
         @endif
@@ -45,6 +45,72 @@
                 </div>
             </div>
 
+            @if ($canCount)
+                <div class="space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-xs font-medium text-neutral-600 dark:text-neutral-300">Modo do leitor:</span>
+                        <div class="inline-flex rounded-lg border border-neutral-200 dark:border-zinc-700 p-0.5 bg-neutral-50 dark:bg-zinc-900">
+                            <button
+                                type="button"
+                                wire:click="$set('scanMode', 'increment')"
+                                class="min-h-9 px-3 rounded-md text-xs font-medium transition-colors {{ $scanMode === 'increment' ? 'bg-amber-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}"
+                            >
+                                Somar (+1 por bip)
+                            </button>
+                            <button
+                                type="button"
+                                wire:click="$set('scanMode', 'locate')"
+                                class="min-h-9 px-3 rounded-md text-xs font-medium transition-colors {{ $scanMode === 'locate' ? 'bg-amber-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}"
+                            >
+                                Localizar e digitar
+                            </button>
+                        </div>
+                    </div>
+                    <x-admin.barcode-bar
+                        :continuous-camera="true"
+                        :compact="true"
+                        placeholder="Bipe um item para {{ $scanMode === 'increment' ? 'somar +1 automaticamente' : 'localizar na lista' }}..."
+                    />
+                </div>
+            @endif
+
+            {{-- Progresso e filtros rápidos da contagem ativa --}}
+            @if ($totalActiveLines > 0)
+                @php $progressPct = (int) round(($countedActiveLines / max(1, $totalActiveLines)) * 100); @endphp
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between text-xs text-neutral-600 dark:text-neutral-300">
+                        <span class="font-medium">Progresso: {{ $countedActiveLines }} / {{ $totalActiveLines }} contados ({{ $progressPct }}%)</span>
+                        <span class="text-neutral-400">Salva automaticamente ao sair do campo</span>
+                    </div>
+                    <div class="w-full h-2 rounded-full bg-neutral-100 dark:bg-zinc-700 overflow-hidden">
+                        <div class="h-full bg-amber-500 transition-all duration-200" style="width: {{ $progressPct }}%"></div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <div class="inline-flex rounded-lg border border-neutral-200 dark:border-zinc-700 p-0.5 bg-neutral-50 dark:bg-zinc-900">
+                            <button type="button" wire:click="$set('activeFilter', 'all')"
+                                class="min-h-9 px-3 rounded-md text-xs font-medium {{ $activeFilter === 'all' ? 'bg-amber-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
+                                Todos ({{ $totalActiveLines }})
+                            </button>
+                            <button type="button" wire:click="$set('activeFilter', 'pending')"
+                                class="min-h-9 px-3 rounded-md text-xs font-medium {{ $activeFilter === 'pending' ? 'bg-amber-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
+                                Pendentes ({{ $totalActiveLines - $countedActiveLines }})
+                            </button>
+                            @if (! $activeCount->blind)
+                                <button type="button" wire:click="$set('activeFilter', 'divergent')"
+                                    class="min-h-9 px-3 rounded-md text-xs font-medium {{ $activeFilter === 'divergent' ? 'bg-amber-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
+                                    Com divergência
+                                </button>
+                            @endif
+                        </div>
+
+                        <div class="w-full sm:w-64">
+                            <flux:input wire:model.live.debounce.200ms="activeSearch" size="sm" icon="magnifying-glass" placeholder="Filtrar item na contagem..." clearable />
+                        </div>
+                    </div>
+                </div>
+            @endif
+
             @if ($activeCountLines && $activeCountLines->isNotEmpty())
                 <div class="border rounded-xl overflow-x-auto dark:border-zinc-700">
                     <table class="table-stack w-full text-sm">
@@ -64,7 +130,7 @@
                         </thead>
                         <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                             @foreach ($activeCountLines as $line)
-                                <tr class="{{ $line->counted_at ? 'bg-green-50 dark:bg-green-900/10' : '' }}">
+                                <tr id="count-line-{{ $line->id }}" class="{{ $line->counted_at ? 'bg-green-50 dark:bg-green-900/10' : '' }}">
                                     <td data-label="Item" class="px-3 py-2 font-medium dark:text-neutral-200">
                                         {{ $line->stockItem?->name ?? '—' }}
                                         @if ($line->counted_at)
@@ -80,11 +146,41 @@
                                         </td>
                                     @endif
                                     <td data-label="Contado" class="px-3 py-2">
-                                        <flux:input type="number" step="0.001" min="0" size="sm"
-                                                    aria-label="Quantidade contada de {{ $line->stockItem?->name }}"
-                                                    wire:model="counted.{{ $line->id }}"
-                                                    class="text-right w-full"
-                                                    placeholder="0,000" />
+                                        @php
+                                            $si = $line->stockItem;
+                                            $hasPurchaseUnit = $si && $si->purchase_unit_name && (float) $si->purchase_unit_factor > 1;
+                                        @endphp
+                                        <div class="flex items-center gap-1">
+                                            @if ($canCount)
+                                                <button type="button" wire:click="adjustLineBy({{ $line->id }}, -1)"
+                                                    aria-label="Subtrair 1 de {{ $si?->name }}"
+                                                    class="inline-flex items-center justify-center min-h-11 min-w-11 sm:min-h-8 sm:min-w-8 rounded-lg border border-neutral-200 text-neutral-600 hover:bg-neutral-100 dark:border-zinc-600 dark:text-neutral-300 dark:hover:bg-zinc-700 text-sm font-semibold">
+                                                    -
+                                                </button>
+                                            @endif
+                                            <flux:input id="count-input-{{ $line->id }}" type="number" step="0.001" min="0" size="sm"
+                                                        aria-label="Quantidade contada de {{ $si?->name }}"
+                                                        wire:model.blur="counted.{{ $line->id }}"
+                                                        wire:keydown.enter="saveLine({{ $line->id }})"
+                                                        class="text-right w-full min-w-[76px]"
+                                                        placeholder="0,000" />
+                                            @if ($canCount)
+                                                <button type="button" wire:click="adjustLineBy({{ $line->id }}, 1)"
+                                                    aria-label="Somar 1 em {{ $si?->name }}"
+                                                    class="inline-flex items-center justify-center min-h-11 min-w-11 sm:min-h-8 sm:min-w-8 rounded-lg border border-neutral-200 text-neutral-600 hover:bg-neutral-100 dark:border-zinc-600 dark:text-neutral-300 dark:hover:bg-zinc-700 text-sm font-semibold">
+                                                    +
+                                                </button>
+                                            @endif
+                                        </div>
+                                        @if ($canCount && $hasPurchaseUnit)
+                                            <div class="mt-1 flex justify-end">
+                                                <button type="button"
+                                                    wire:click="adjustLineBy({{ $line->id }}, {{ (float) $si->purchase_unit_factor }})"
+                                                    class="px-2 py-0.5 rounded text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-800">
+                                                    +1 {{ $si->purchase_unit_name }} ({{ (float) $si->purchase_unit_factor }} {{ $si->unit }})
+                                                </button>
+                                            </div>
+                                        @endif
                                     </td>
                                     @if (!$activeCount->blind)
                                         @php
@@ -98,12 +194,29 @@
                                             {{ $diff !== null ? number_format($diff, 3, ',', '.') : '—' }}
                                         </td>
                                     @endif
-                                    <td class="px-3 py-2 text-right">
+                                    <td class="px-3 py-2 text-right whitespace-nowrap">
                                         @if ($canCount)
-                                            <flux:button size="xs" variant="ghost"
-                                                         wire:click="saveLine({{ $line->id }})">
-                                                Salvar
-                                            </flux:button>
+                                            <div class="inline-flex items-center gap-1.5">
+                                                @if (! $activeCount->blind)
+                                                    <button type="button"
+                                                        wire:click="confirmExpected({{ $line->id }})"
+                                                        title="Confirmar igual ao esperado"
+                                                        aria-label="Confirmar {{ $line->stockItem?->name }} igual ao esperado"
+                                                        class="inline-flex items-center justify-center gap-1 min-h-9 px-2.5 sm:min-h-8 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:border-emerald-700 dark:text-emerald-300 text-xs font-medium">
+                                                        ✓ <span>Igual</span>
+                                                    </button>
+                                                @endif
+                                                @if ($lastSavedLineId === $line->id)
+                                                    <span role="status" class="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 px-1.5">Salvo ✓</span>
+                                                @elseif ($line->counted_at)
+                                                    <span class="text-[11px] text-neutral-400 dark:text-neutral-500 px-1">Contado</span>
+                                                @else
+                                                    <flux:button size="xs" variant="ghost"
+                                                                 wire:click="saveLine({{ $line->id }})">
+                                                        Gravar
+                                                    </flux:button>
+                                                @endif
+                                            </div>
                                         @endif
                                     </td>
                                 </tr>
@@ -148,8 +261,15 @@
     {{-- Lista de contagens --}}
     <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
         @if ($counts->isEmpty())
-            <div class="text-center text-neutral-400 dark:text-neutral-500 py-10 text-sm">
-                Nenhuma contagem registrada.
+            <div class="text-center text-neutral-400 dark:text-neutral-500 py-12 px-4 space-y-3">
+                <p class="text-sm">Nenhuma contagem registrada.</p>
+                @if ($canCount && ! $hasFilters)
+                    <div>
+                        <flux:button size="sm" variant="primary" icon="plus" wire:click="openCreate">
+                            Nova contagem
+                        </flux:button>
+                    </div>
+                @endif
             </div>
         @else
             <div class="overflow-x-auto">
@@ -233,7 +353,20 @@
                     @endforeach
                 </flux:select>
 
-                <flux:input wire:model="new_scope" label="Local / escopo (opcional)" placeholder="Ex: Freezer 1, Prateleira A..." />
+                <div>
+                    <flux:input wire:model="new_scope" label="Local / escopo (opcional)" placeholder="Ex: Freezer 1, Prateleira A..." />
+                    @if (! empty($locationSuggestions))
+                        <div class="flex flex-wrap gap-1.5 mt-2">
+                            @foreach ($locationSuggestions as $loc)
+                                <button type="button"
+                                    wire:click="$set('new_scope', '{{ addslashes($loc) }}')"
+                                    class="px-2 py-0.5 rounded-full text-xs border border-neutral-200 bg-neutral-50 text-neutral-700 hover:bg-amber-50 hover:border-amber-300 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-200">
+                                    {{ $loc }}
+                                </button>
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
 
                 <div class="flex items-center gap-2">
                     <flux:checkbox wire:model="new_blind" id="new_blind" />
@@ -251,6 +384,41 @@
                     <span wire:loading.remove wire:target="createCount">Iniciar contagem</span>
                     <span wire:loading wire:target="createCount">Iniciando...</span>
                 </flux:button>
+            </div>
+        </div>
+    </flux:modal>
+
+    {{-- Micro-modal: vincular código desconhecido a item da contagem --}}
+    <flux:modal wire:model.self="showBarcodeLinkModal" class="w-full max-w-md">
+        <div class="space-y-4">
+            <div>
+                <flux:heading size="lg">Vincular código de barras</flux:heading>
+                <flux:subheading class="mt-1">
+                    Código <code class="font-mono font-semibold">{{ $unknownBarcode }}</code> não cadastrado. Associe a um item desta contagem para contabilizar agora.
+                </flux:subheading>
+            </div>
+
+            <div>
+                <select
+                    wire:model="linkStockItemId"
+                    aria-label="Item da contagem"
+                    class="w-full text-sm border border-neutral-300 rounded-lg px-2.5 py-2 bg-white text-neutral-800 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-100"
+                >
+                    <option value="">Selecione um item...</option>
+                    @if ($allActiveCountLines->isNotEmpty())
+                        @foreach ($allActiveCountLines as $l)
+                            @if ($l->stockItem)
+                                <option value="{{ $l->stock_item_id }}">{{ $l->stockItem->name }} ({{ $l->stockItem->unit }})</option>
+                            @endif
+                        @endforeach
+                    @endif
+                </select>
+                @error('linkStockItemId') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2 border-t dark:border-zinc-700">
+                <flux:button variant="ghost" wire:click="$set('showBarcodeLinkModal', false)">Cancelar</flux:button>
+                <flux:button variant="primary" wire:click="linkUnknownBarcodeToItem">Vincular e contar</flux:button>
             </div>
         </div>
     </flux:modal>

@@ -14,6 +14,7 @@ class StockEntryLine extends Model
         'product_id',
         'supplier_code',
         'supplier_name',
+        'supplier_ean',
         'purchase_unit_name',
         'purchase_unit_factor',
         'quantity',

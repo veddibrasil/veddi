@@ -4,11 +4,17 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Comprar</h1>
         @if (! $disabled && $canReceive)
-            <flux:button size="sm" variant="primary" icon="inbox-arrow-down" :href="route('admin.stock.entries')" wire:navigate>
-                Lançar entrada
+            <flux:button size="sm" variant="ghost" icon="inbox-arrow-down" :href="route('admin.stock.entries')" wire:navigate>
+                Ir para Entradas
             </flux:button>
         @endif
     </div>
+
+    @if (session('status'))
+        <div role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
+            {{ session('status') }}
+        </div>
+    @endif
 
     @if ($disabled)
         <div class="bg-white border rounded-xl shadow-sm p-8 text-center dark:bg-zinc-800 dark:border-zinc-700">
@@ -53,7 +59,7 @@
             <div class="flex flex-wrap gap-2">
                 <flux:button
                     size="sm"
-                    variant="primary"
+                    variant="outline"
                     icon="clipboard-document"
                     x-data="{ copied: false }"
                     x-on:click="
@@ -98,22 +104,51 @@
                         $phone = \App\Livewire\Admin\Stock\ShoppingList::whatsappNumber($first->supplier_phone);
                     @endphp
                     <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
-                        <div class="flex items-center gap-3 px-4 py-3 border-b bg-neutral-50 dark:border-zinc-700 dark:bg-zinc-900/40">
+                        <div class="flex flex-wrap items-center gap-2 px-4 py-3 border-b bg-neutral-50 dark:border-zinc-700 dark:bg-zinc-900/40">
                             <flux:icon name="truck" class="size-4 text-neutral-400 shrink-0" />
                             <span class="font-semibold text-sm text-neutral-700 dark:text-neutral-200 grow">
                                 {{ $supplierName ?: 'Sem fornecedor' }}
                             </span>
                             @if ($phone)
-                                <a
-                                    href="#"
+                                <button
+                                    type="button"
                                     x-data
-                                    x-on:click.prevent="
+                                    x-on:click="
                                         $wire.listText(true, {{ $first->supplier_id }}).then(t => window.open('https://wa.me/{{ $phone }}?text=' + encodeURIComponent(t), '_blank'));
                                     "
-                                    class="text-xs font-medium text-green-600 hover:text-green-700 flex items-center gap-1 dark:text-green-400"
+                                    class="inline-flex items-center gap-1.5 min-h-9 px-3 rounded-lg text-xs font-medium border border-green-200 bg-green-50 text-green-700 hover:bg-green-100 dark:bg-green-900/20 dark:border-green-800 dark:text-green-300 transition-colors"
                                 >
+                                    <flux:icon name="chat-bubble-left-ellipsis" class="size-3.5" />
                                     WhatsApp
-                                </a>
+                                </button>
+                            @elseif ($first->supplier_id && $canManageSuppliers)
+                                <flux:button
+                                    size="xs"
+                                    variant="ghost"
+                                    icon="phone"
+                                    wire:click="openSupplierPhoneModal({{ $first->supplier_id }})"
+                                >
+                                    Adicionar WhatsApp
+                                </flux:button>
+                            @elseif (! $first->supplier_id)
+                                <flux:button
+                                    size="xs"
+                                    variant="ghost"
+                                    :href="route('admin.stock.index')"
+                                    wire:navigate
+                                >
+                                    Definir fornecedor nos itens
+                                </flux:button>
+                            @endif
+                            @if ($canReceive)
+                                <flux:button
+                                    size="xs"
+                                    variant="primary"
+                                    icon="inbox-arrow-down"
+                                    wire:click="createDraftEntry({{ $first->supplier_id ? $first->supplier_id : 'null' }}, false)"
+                                >
+                                    Gerar entrada
+                                </flux:button>
                             @endif
                         </div>
 
@@ -158,7 +193,17 @@
                 <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
                     <div class="flex items-center gap-3 px-4 py-3 border-b bg-neutral-50 dark:border-zinc-700 dark:bg-zinc-900/40">
                         <flux:icon name="archive-box" class="size-4 text-neutral-400 shrink-0" />
-                        <span class="font-semibold text-sm text-neutral-700 dark:text-neutral-200">Produtos para repor</span>
+                        <span class="font-semibold text-sm text-neutral-700 dark:text-neutral-200 grow">Produtos para repor</span>
+                        @if ($canReceive)
+                            <flux:button
+                                size="xs"
+                                variant="primary"
+                                icon="inbox-arrow-down"
+                                wire:click="createDraftEntry(null, true)"
+                            >
+                                Gerar entrada
+                            </flux:button>
+                        @endif
                     </div>
 
                     <div class="divide-y divide-neutral-100 dark:divide-zinc-700">
@@ -194,5 +239,28 @@
                 </div>
             @endif
         @endif
+    @endif
+
+    @if ($canManageSuppliers)
+        <flux:modal wire:model.self="showPhoneModal" class="w-full max-w-sm">
+            <div class="space-y-4">
+                <div>
+                    <flux:heading size="lg">WhatsApp do fornecedor</flux:heading>
+                    <flux:subheading class="mt-1">Informe o número de <strong>{{ $phoneSupplierName }}</strong> para enviar o pedido em 1 clique.</flux:subheading>
+                </div>
+
+                <div>
+                    <flux:input wire:model="phoneInput" label="Telefone / WhatsApp *" placeholder="(11) 99999-9999" />
+                    @error('phoneInput') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2 border-t dark:border-zinc-700">
+                    <flux:button variant="ghost" wire:click="$set('showPhoneModal', false)">Cancelar</flux:button>
+                    <flux:button variant="primary" wire:click="saveSupplierPhone" wire:loading.attr="disabled" wire:target="saveSupplierPhone">
+                        Salvar número
+                    </flux:button>
+                </div>
+            </div>
+        </flux:modal>
     @endif
 </div>

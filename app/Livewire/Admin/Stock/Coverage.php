@@ -32,6 +32,15 @@ class Coverage extends Component
 
     public string $linkQty = '1';
 
+    // Bloco inline: criação rápida de insumo no modal de vínculo
+    public bool $showInlineItemForm = false;
+
+    public string $quickItemName = '';
+
+    public string $quickItemKind = 'ingredient';
+
+    public string $quickItemUnit = 'un';
+
     public function mount(): void
     {
         $user = auth()->user();
@@ -63,7 +72,47 @@ class Coverage extends Component
         $this->linkExternalName = $externalName;
         $this->linkStockItemId = '';
         $this->linkQty = '1';
+        $this->showInlineItemForm = false;
+        $this->quickItemName = '';
+        $this->quickItemKind = 'ingredient';
+        $this->quickItemUnit = 'un';
         $this->showLinkModal = true;
+    }
+
+    public function toggleInlineItemForm(): void
+    {
+        $this->authorize('supplies.manage');
+        $this->showInlineItemForm = ! $this->showInlineItemForm;
+        if ($this->showInlineItemForm && $this->quickItemName === '') {
+            $this->quickItemName = $this->linkExternalName;
+        }
+        $this->resetErrorBag(['quickItemName', 'quickItemKind', 'quickItemUnit']);
+    }
+
+    public function saveInlineItem(): void
+    {
+        $this->authorize('supplies.manage');
+
+        $validated = $this->validate([
+            'quickItemName' => ['required', 'string', 'max:150'],
+            'quickItemKind' => ['required', 'in:ingredient,packaging,cleaning,disposable,other'],
+            'quickItemUnit' => ['required', 'in:un,g,ml'],
+        ], [
+            'quickItemName.required' => 'Informe o nome do insumo.',
+        ]);
+
+        $item = StockItem::create([
+            'company_id' => $this->currentCompany()->id,
+            'name' => trim($validated['quickItemName']),
+            'kind' => $validated['quickItemKind'],
+            'unit' => $validated['quickItemUnit'],
+            'purchase_unit_factor' => 1,
+            'active' => true,
+        ]);
+
+        $this->linkStockItemId = (string) $item->id;
+        $this->showInlineItemForm = false;
+        $this->quickItemName = '';
     }
 
     public function saveLink(): void

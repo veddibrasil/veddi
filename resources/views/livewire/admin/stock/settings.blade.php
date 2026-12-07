@@ -209,6 +209,71 @@
         @endif
     </div>
 
+    {{-- 5. Leitor de código de barras (guia + teste rápido) --}}
+    <div
+        x-data="{
+            testCode: '',
+            lastRead: '',
+            submitTest() {
+                const v = this.testCode.trim();
+                if (!v) return;
+                this.lastRead = v;
+                this.testCode = '';
+            }
+        }"
+        class="bg-white border rounded-xl shadow-sm p-5 space-y-4 dark:bg-zinc-800 dark:border-zinc-700"
+    >
+        <div>
+            <h2 class="text-base font-semibold text-neutral-700 dark:text-neutral-200">Leitor de código de barras</h2>
+            <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                Não é necessário cadastrar o aparelho leitor no Veddi. Ele funciona direto no navegador.
+            </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-neutral-600 dark:text-neutral-300">
+            <div class="rounded-lg border border-neutral-200 dark:border-zinc-700 p-3 space-y-1">
+                <p class="font-semibold text-neutral-800 dark:text-neutral-100">1. Leitor USB (pistola)</p>
+                <p>Conecte na porta USB do computador. Funciona automaticamente em segundo plano nas telas de Itens, Entradas, Contagem, Perdas e Revenda — sem driver.</p>
+            </div>
+            <div class="rounded-lg border border-neutral-200 dark:border-zinc-700 p-3 space-y-1">
+                <p class="font-semibold text-neutral-800 dark:text-neutral-100">2. Leitor Bluetooth</p>
+                <p>Pareie uma única vez no Bluetooth do celular, tablet ou PC em <strong>modo teclado (HID)</strong>. Depois basta bipar direto nas telas do estoque.</p>
+            </div>
+            <div class="rounded-lg border border-neutral-200 dark:border-zinc-700 p-3 space-y-1">
+                <p class="font-semibold text-neutral-800 dark:text-neutral-100">3. Câmera do celular</p>
+                <p>Não abre sozinha para não atrapalhar o uso. Toque no botão <strong>Câmera</strong> quando quiser ler, com opção de modo único ou contínuo.</p>
+            </div>
+        </div>
+
+        <div class="rounded-lg bg-neutral-50 dark:bg-zinc-900/40 border border-neutral-200 dark:border-zinc-700 p-3.5 space-y-2">
+            <label for="scanner-quick-test" class="block text-xs font-medium text-neutral-700 dark:text-neutral-200">
+                Testar leitor agora (não altera nenhum dado do estoque)
+            </label>
+            <div class="flex flex-wrap items-center gap-2">
+                <input
+                    id="scanner-quick-test"
+                    type="text"
+                    x-model="testCode"
+                    x-on:keydown.enter.prevent="submitTest()"
+                    placeholder="Clique aqui e bipe qualquer produto..."
+                    autocomplete="off"
+                    class="flex-1 min-w-[220px] min-h-10 px-3 py-1.5 text-sm border border-neutral-300 rounded-lg bg-white text-neutral-800 dark:bg-zinc-800 dark:border-zinc-600 dark:text-neutral-100"
+                />
+                <flux:button type="button" size="sm" variant="ghost" x-on:click="submitTest()">
+                    Testar
+                </flux:button>
+            </div>
+            <template x-if="lastRead">
+                <p role="status" class="text-xs text-emerald-700 dark:text-emerald-300">
+                    Leitura recebida com sucesso: <code class="font-mono font-semibold" x-text="lastRead"></code>. Seu leitor está pronto para uso!
+                </p>
+            </template>
+            <p class="text-[11px] text-neutral-500 dark:text-neutral-400">
+                Onde cadastrar os códigos de cada produto: em <a href="{{ route('admin.stock.index') }}" wire:navigate class="text-amber-600 hover:underline dark:text-amber-400">Itens → Novo/Editar</a>, importando XML NF-e ou bipando um código novo em Entradas/Contagem.
+            </p>
+        </div>
+    </div>
+
     {{-- Modal: regra de embalagem --}}
     <flux:modal name="rule-form" class="w-full max-w-md">
         <div class="space-y-5">
@@ -218,12 +283,47 @@
             </div>
 
             <div class="space-y-4">
-                <flux:select wire:model="rule_stock_item_id" label="Insumo *">
-                    <flux:select.option value="">— Selecione —</flux:select.option>
-                    @foreach ($stockItems as $item)
-                        <flux:select.option value="{{ $item->id }}">{{ $item->name }} ({{ $item->unit }})</flux:select.option>
-                    @endforeach
-                </flux:select>
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                        <label for="rule-stock-item-select" class="text-sm font-medium text-neutral-800 dark:text-neutral-200">Insumo *</label>
+                        <button
+                            type="button"
+                            wire:click="toggleInlineItemForm"
+                            class="text-xs font-medium text-amber-600 hover:text-amber-700 hover:underline dark:text-amber-400"
+                        >
+                            {{ $showInlineItemForm ? 'Fechar cadastro rápido' : '+ Novo insumo' }}
+                        </button>
+                    </div>
+                    <flux:select id="rule-stock-item-select" aria-label="Insumo" wire:model="rule_stock_item_id">
+                        <flux:select.option value="">— Selecione —</flux:select.option>
+                        @foreach ($stockItems as $item)
+                            <flux:select.option value="{{ $item->id }}">{{ $item->name }} ({{ $item->unit }})</flux:select.option>
+                        @endforeach
+                    </flux:select>
+
+                    @if ($showInlineItemForm)
+                        <div class="mt-2.5 rounded-xl border border-amber-200 bg-amber-50/50 dark:bg-zinc-900/50 dark:border-amber-800/50 p-3 space-y-2.5">
+                            <p class="text-xs font-semibold text-neutral-700 dark:text-neutral-200">Cadastrar embalagem rápida</p>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <div class="sm:col-span-2">
+                                    <flux:input size="sm" wire:model="quickItemName" placeholder="Ex: Sacola kraft M *" />
+                                    @error('quickItemName') <p class="text-[11px] text-red-500 mt-0.5">{{ $message }}</p> @enderror
+                                </div>
+                                <flux:select size="sm" wire:model="quickItemUnit" aria-label="Unidade">
+                                    <flux:select.option value="un">un</flux:select.option>
+                                    <flux:select.option value="g">g</flux:select.option>
+                                    <flux:select.option value="ml">ml</flux:select.option>
+                                </flux:select>
+                            </div>
+                            <div class="flex justify-end gap-2">
+                                <flux:button type="button" size="xs" variant="ghost" wire:click="toggleInlineItemForm">Cancelar</flux:button>
+                                <flux:button type="button" size="xs" variant="primary" wire:click="saveInlineItem" wire:loading.attr="disabled" wire:target="saveInlineItem">
+                                    Salvar insumo
+                                </flux:button>
+                            </div>
+                        </div>
+                    @endif
+                </div>
 
                 <flux:input wire:model="rule_quantity" label="Quantidade *" type="number" step="0.001" min="0.001" />
 

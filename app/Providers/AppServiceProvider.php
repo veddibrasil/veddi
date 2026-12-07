@@ -7,6 +7,7 @@ use App\Contracts\CnpjLookupInterface;
 use App\Contracts\EmailMarketingProviderInterface;
 use App\Contracts\FiscalNoteProviderInterface;
 use App\Contracts\Food99GatewayContract;
+use App\Contracts\GtinLookupInterface;
 use App\Contracts\IfoodGatewayContract;
 use App\Contracts\KeetaGatewayContract;
 use App\Contracts\OrderServiceInterface;
@@ -95,6 +96,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(\App\Contracts\CardTerminalGatewayInterface::class, fn () => \App\Services\Payment\Terminal\ConnectTefGateway::make());
         $this->app->bind(OrderServiceInterface::class, OrderService::class);
         $this->app->bind(CnpjLookupInterface::class, \App\Services\Fiscal\BrasilApiCnpjLookup::class);
+        $this->app->bind(GtinLookupInterface::class, \App\Services\Supply\CompositeGtinLookup::class);
         $this->app->bind(FiscalNoteProviderInterface::class, function () {
             // O ambiente de emissão acompanha o ambiente da aplicação.
             $useProducao = app()->isProduction();

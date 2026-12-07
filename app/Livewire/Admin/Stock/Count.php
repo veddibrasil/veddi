@@ -7,7 +7,10 @@ use App\Models\BranchStockItem;
 use App\Models\StockCount;
 use App\Models\StockCountLine;
 use App\Models\StockItem;
+use App\Models\StockItemBarcode;
 use App\Models\StockItemMovement;
+use App\Services\Supply\BarcodeResolver;
+use App\Support\Stock\StockUserPreferences;
 use Flux\Flux;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -23,6 +26,9 @@ class Count extends Component
     // List mode
     #[Url(as: 'branch')]
     public ?int $branchFilter = null;
+
+    #[Url(as: 'open')]
+    public ?int $openFilter = null;
 
     // Active count
     #[Locked]
@@ -40,6 +46,23 @@ class Count extends Component
     // Per-item counting: [ line_id => counted_value ]
     public array $counted = [];
 
+    // Modo bipagem na contagem: 'increment' (+1) ou 'locate' (localizar e digitar)
+    public string $scanMode = 'increment';
+
+    // Filtros e UX da contagem ativa
+    public string $activeSearch = '';
+
+    public string $activeFilter = 'all'; // all | pending | divergent
+
+    public ?int $lastSavedLineId = null;
+
+    // Micro-modal: vínculo de código desconhecido na contagem
+    public bool $showBarcodeLinkModal = false;
+
+    public string $unknownBarcode = '';
+
+    public string $linkStockItemId = '';
+
     #[Locked]
     public bool $canCount = false;
 
@@ -51,7 +74,21 @@ class Count extends Component
             abort(403);
         }
 
-        $this->new_branch_id = (string) ($this->branches()->first()?->id ?? '');
+        $company = app('current.company');
+        $defaultBranch = StockUserPreferences::defaultBranchId(auth()->user(), $company, $this->branches());
+        $this->new_branch_id = $defaultBranch ? (string) $defaultBranch : '';
+
+        if ($this->openFilter) {
+            $lockedBranchId = auth()->user()?->lockedBranchId($company);
+            $target = StockCount::where('company_id', $company->id)
+                ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
+                ->where('status', 'open')
+                ->find($this->openFilter);
+
+            if ($target) {
+                $this->openCount($target->id);
+            }
+        }
     }
 
     public function updatingBranchFilter(): void
@@ -62,6 +99,7 @@ class Count extends Component
     public function resetFilters(): void
     {
         $this->branchFilter = null;
+        $this->openFilter = null;
         $this->resetPage();
     }
 
@@ -69,7 +107,10 @@ class Count extends Component
     {
         $this->authorize('supplies.count');
 
-        $this->new_branch_id = (string) ($this->branches()->first()?->id ?? '');
+        $company = app('current.company');
+        $defaultBranch = StockUserPreferences::defaultBranchId(auth()->user(), $company, $this->branches());
+
+        $this->new_branch_id = $defaultBranch ? (string) $defaultBranch : '';
         $this->new_scope = '';
         $this->new_blind = false;
         $this->resetErrorBag();
@@ -140,6 +181,8 @@ class Count extends Component
             }
         }
 
+        StockUserPreferences::rememberBranchId(auth()->user(), $company, $branch->id);
+
         $this->openCount($count->id);
         Flux::modal('new-count')->close();
         session()->flash('status', 'Contagem iniciada.');
@@ -157,6 +200,9 @@ class Count extends Component
 
         $this->countId = $count->id;
         $this->countOpen = true;
+        $this->activeSearch = '';
+        $this->activeFilter = 'all';
+        $this->lastSavedLineId = null;
         $this->counted = [];
 
         $lines = StockCountLine::where('stock_count_id', $count->id)->get();
@@ -172,7 +218,53 @@ class Count extends Component
         $this->counted = [];
     }
 
-    public function saveLine(int $lineId): void
+    public function updatedCounted(mixed $value, string $key): void
+    {
+        if (! $this->canCount || ! $this->countOpen) {
+            return;
+        }
+
+        if ($value === '' || ! is_numeric($value) || (float) $value < 0) {
+            return;
+        }
+
+        $this->saveLine((int) $key, flash: false);
+    }
+
+    public function adjustLineBy(int $lineId, float $delta): void
+    {
+        $this->authorize('supplies.count');
+
+        $current = isset($this->counted[$lineId]) && is_numeric($this->counted[$lineId])
+            ? (float) $this->counted[$lineId]
+            : 0.0;
+
+        $next = max(0.0, round($current + $delta, 3));
+        $this->counted[$lineId] = (string) $next;
+        $this->saveLine($lineId, flash: false);
+    }
+
+    public function confirmExpected(int $lineId): void
+    {
+        $this->authorize('supplies.count');
+
+        $count = $this->activeCount();
+        if (! $count || $count->blind) {
+            return;
+        }
+
+        $line = StockCountLine::where('stock_count_id', $count->id)->findOrFail($lineId);
+        $liveQty = BranchStockItem::withoutGlobalScopes()
+            ->where('branch_id', $count->branch_id)
+            ->where('stock_item_id', $line->stock_item_id)
+            ->value('quantity');
+
+        $expected = max(0.0, (float) ($liveQty ?? $line->expected ?? 0));
+        $this->counted[$lineId] = (string) round($expected, 3);
+        $this->saveLine($lineId, flash: false);
+    }
+
+    public function saveLine(int $lineId, bool $flash = true): void
     {
         $this->authorize('supplies.count');
 
@@ -202,7 +294,121 @@ class Count extends Component
             'counted_at' => now(),
         ]);
 
-        session()->flash('status', 'Item salvo.');
+        $this->lastSavedLineId = $line->id;
+
+        if ($flash) {
+            session()->flash('status', 'Item salvo.');
+        }
+    }
+
+    public function handleBarcodeScan(string $rawCode): void
+    {
+        if (! $this->canCount || ! $this->countOpen) {
+            return;
+        }
+
+        $count = $this->activeCount();
+        if (! $count) {
+            return;
+        }
+
+        $code = BarcodeResolver::normalize($rawCode);
+        if ($code === '') {
+            return;
+        }
+
+        $company = app('current.company');
+        $resolved = app(BarcodeResolver::class)->resolve($company, $code, $count->branch);
+
+        if (! $resolved->found || ! $resolved->stockItem) {
+            $this->unknownBarcode = $code;
+            $this->linkStockItemId = '';
+            $this->showBarcodeLinkModal = true;
+            $this->dispatch(
+                'stock-scan-feedback',
+                status: 'warn',
+                message: "Código {$code} não encontrado. Vincule a um item desta contagem."
+            );
+
+            return;
+        }
+
+        $line = StockCountLine::where('stock_count_id', $count->id)
+            ->where('stock_item_id', $resolved->stockItem->id)
+            ->first();
+
+        if (! $line) {
+            $this->dispatch(
+                'stock-scan-feedback',
+                status: 'error',
+                message: "{$resolved->label()} não faz parte desta contagem."
+            );
+
+            return;
+        }
+
+        if ($this->scanMode === 'locate') {
+            $this->dispatch(
+                'stock-scan-feedback',
+                status: 'ok',
+                message: "Localizado: {$resolved->label()}",
+                highlightSelector: "#count-line-{$line->id}",
+                focusSelector: "#count-input-{$line->id}"
+            );
+
+            return;
+        }
+
+        // Modo +1 (respeitando factor_override quando bipou caixa/fardo)
+        $step = $resolved->factorOverride ?? 1.0;
+        $current = isset($this->counted[$line->id]) && $this->counted[$line->id] !== ''
+            ? (float) $this->counted[$line->id]
+            : 0.0;
+        $newTotal = round($current + $step, 3);
+        $this->counted[$line->id] = (string) $newTotal;
+        $this->saveLine($line->id);
+
+        $this->dispatch(
+            'stock-scan-feedback',
+            status: 'ok',
+            message: "{$resolved->label()}: total contado {$newTotal} {$resolved->stockItem->unit}",
+            highlightSelector: "#count-line-{$line->id}"
+        );
+    }
+
+    public function linkUnknownBarcodeToItem(): void
+    {
+        $this->authorize('supplies.count');
+
+        $code = BarcodeResolver::normalize($this->unknownBarcode);
+        $itemId = (int) $this->linkStockItemId;
+
+        if ($code === '' || $itemId <= 0) {
+            $this->addError('linkStockItemId', 'Selecione um item desta contagem.');
+
+            return;
+        }
+
+        $company = app('current.company');
+        $resolver = app(BarcodeResolver::class);
+        $item = StockItem::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->findOrFail($itemId);
+
+        if (! $item->barcode && ! $resolver->isBarcodeTakenInCompany($company->id, $code, $item->id)) {
+            $item->update(['barcode' => $code]);
+        } elseif ($item->barcode !== $code && ! $resolver->isBarcodeTakenInCompany($company->id, $code)) {
+            StockItemBarcode::create([
+                'company_id' => $company->id,
+                'stock_item_id' => $item->id,
+                'barcode' => $code,
+            ]);
+        }
+
+        $this->showBarcodeLinkModal = false;
+        $this->unknownBarcode = '';
+        $this->linkStockItemId = '';
+        $this->handleBarcodeScan($code);
     }
 
     public function closeCount(): void
@@ -348,11 +554,15 @@ class Count extends Component
         $counts = StockCount::with(['branch'])
             ->where('company_id', $company->id)
             ->when($effectiveBranchId, fn ($q) => $q->where('branch_id', $effectiveBranchId))
+            ->when($this->openFilter && ! $this->countOpen, fn ($q) => $q->whereKey($this->openFilter))
             ->latest()
             ->paginate(15);
 
+        $allActiveCountLines = collect();
         $activeCountLines = null;
         $activeCount = null;
+        $totalActiveLines = 0;
+        $countedActiveLines = 0;
 
         if ($this->countOpen && $this->countId) {
             $activeCount = StockCount::with(['branch'])
@@ -361,18 +571,59 @@ class Count extends Component
                 ->find($this->countId);
 
             if ($activeCount) {
-                $activeCountLines = StockCountLine::with('stockItem')
+                $allActiveCountLines = StockCountLine::with('stockItem')
                     ->where('stock_count_id', $activeCount->id)
                     ->get();
+
+                $totalActiveLines = $allActiveCountLines->count();
+                $countedActiveLines = $allActiveCountLines->filter(fn ($l) => $l->counted_at !== null)->count();
+
+                $searchTerm = mb_strtolower(trim($this->activeSearch));
+                $activeCountLines = $allActiveCountLines->filter(function ($line) use ($searchTerm, $activeCount) {
+                    if ($searchTerm !== '') {
+                        $name = mb_strtolower((string) ($line->stockItem?->name ?? ''));
+                        $barcode = mb_strtolower((string) ($line->stockItem?->barcode ?? ''));
+                        if (! str_contains($name, $searchTerm) && ! str_contains($barcode, $searchTerm)) {
+                            return false;
+                        }
+                    }
+
+                    if ($this->activeFilter === 'pending') {
+                        return $line->counted_at === null;
+                    }
+
+                    if ($this->activeFilter === 'divergent' && ! $activeCount->blind) {
+                        if ($line->counted_at === null) {
+                            return false;
+                        }
+
+                        return abs((float) $line->counted - (float) ($line->expected ?? 0)) > 0.0001;
+                    }
+
+                    return true;
+                })->values();
             }
         }
+
+        $locationSuggestions = BranchStockItem::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->whereNotNull('location')
+            ->where('location', '!=', '')
+            ->distinct()
+            ->orderBy('location')
+            ->pluck('location')
+            ->all();
 
         return view('livewire.admin.stock.count', [
             'counts' => $counts,
             'branches' => $this->branches(),
             'activeCount' => $activeCount,
             'activeCountLines' => $activeCountLines,
-            'hasFilters' => $this->branchFilter !== null,
+            'allActiveCountLines' => $allActiveCountLines,
+            'totalActiveLines' => $totalActiveLines,
+            'countedActiveLines' => $countedActiveLines,
+            'locationSuggestions' => $locationSuggestions,
+            'hasFilters' => $this->branchFilter !== null || $this->openFilter !== null,
         ])->layout('layouts.app', ['title' => 'Contagem de Estoque']);
     }
 }

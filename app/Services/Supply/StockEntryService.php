@@ -270,6 +270,9 @@ class StockEntryService
                 'source' => in_array($source, ['xml', 'focus', 'manual'], true) ? $source : 'xml',
             ]);
 
+            $barcodeResolver = app(BarcodeResolver::class);
+            $company = $branch->company;
+
             foreach ($parsed['items'] as $item) {
                 // Busca vínculo salvo anteriormente.
                 $link = StockItemSupplier::withoutGlobalScopes()
@@ -279,12 +282,29 @@ class StockEntryService
 
                 $stockItemId = $link?->stock_item_id;
                 $productId = $link?->product_id;
+                $itemEan = ! empty($item['ean']) ? (string) $item['ean'] : null;
 
                 // Infere fator e unidade de compra a partir do item de estoque vinculado.
                 $purchaseUnitName = $item['unit'];
                 $purchaseUnitFactor = 1.0;
 
-                if ($stockItemId) {
+                // Fallback automático via cEAN / cEANTrib quando não há vínculo prévio do fornecedor.
+                if (! $stockItemId && ! $productId && $itemEan && $company) {
+                    $resolved = $barcodeResolver->resolve($company, $itemEan, $branch);
+                    if ($resolved->found) {
+                        if ($resolved->stockItem) {
+                            $stockItemId = $resolved->stockItem->id;
+                            if ($resolved->factorOverride !== null) {
+                                $purchaseUnitFactor = $resolved->factorOverride;
+                                $purchaseUnitName = $resolved->unitLabel ?: $purchaseUnitName;
+                            }
+                        } elseif ($resolved->product && $resolved->tracksProductStock) {
+                            $productId = $resolved->product->id;
+                        }
+                    }
+                }
+
+                if ($stockItemId && $purchaseUnitFactor === 1.0) {
                     $si = \App\Models\StockItem::withoutGlobalScopes()->find($stockItemId);
                     if ($si && $si->purchase_unit_name) {
                         $purchaseUnitName = $si->purchase_unit_name;
@@ -298,6 +318,7 @@ class StockEntryService
                     'product_id' => $productId,
                     'supplier_code' => $item['supplier_code'],
                     'supplier_name' => $item['supplier_name'],
+                    'supplier_ean' => $itemEan,
                     'purchase_unit_name' => $purchaseUnitName,
                     'purchase_unit_factor' => $purchaseUnitFactor,
                     'quantity' => $item['quantity'],

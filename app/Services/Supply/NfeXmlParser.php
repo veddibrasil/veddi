@@ -139,6 +139,9 @@ class NfeXmlParser
 
             $code = $this->nodeText($detXpath, $det, './/nfe:prod/nfe:cProd') ?: $this->nodeText($detXpath, $det, './/prod/cProd');
             $name = $this->nodeText($detXpath, $det, './/nfe:prod/nfe:xProd') ?: $this->nodeText($detXpath, $det, './/prod/xProd');
+            $cEan = $this->nodeText($detXpath, $det, './/nfe:prod/nfe:cEAN') ?: $this->nodeText($detXpath, $det, './/prod/cEAN');
+            $cEanTrib = $this->nodeText($detXpath, $det, './/nfe:prod/nfe:cEANTrib') ?: $this->nodeText($detXpath, $det, './/prod/cEANTrib');
+            $ean = BarcodeResolver::extractValidEan($cEan, $cEanTrib);
             $unit = $this->nodeText($detXpath, $det, './/nfe:prod/nfe:uCom') ?: $this->nodeText($detXpath, $det, './/prod/uCom');
             $qty = (float) ($this->nodeText($detXpath, $det, './/nfe:prod/nfe:qCom') ?: $this->nodeText($detXpath, $det, './/prod/qCom') ?: '0');
 
@@ -157,6 +160,7 @@ class NfeXmlParser
             $items[] = [
                 'supplier_code' => (string) $code,
                 'supplier_name' => (string) $name,
+                'ean' => $ean,
                 'unit' => strtoupper((string) $unit),
                 'quantity' => $qty,
                 'unit_cost' => $unitCost,

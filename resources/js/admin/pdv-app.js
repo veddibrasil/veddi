@@ -1,4 +1,5 @@
 import { autoPrintOrderReceipt, autoPrintTabOrderTicket, listenForFiscalNoteAuthorization } from './pdv-printer.js';
+import { createBarcodeWedge } from './barcode-wedge.js';
 import { looksLikeBarcode, resolvePdvShortcut } from './pdv-shortcuts.js';
 
 // O terminal usa wire:navigate (SPA, sem reload de pagina) — cada vez que o
@@ -23,6 +24,13 @@ function bindPdvGlobalListenersOnce() {
     window.addEventListener('tab-order-finalized', (e) => pdvActiveInstance?._handleTabOrderFinalized(e.detail));
     window.addEventListener('pdv-toast', (e) => pdvActiveInstance?.showToast(e.detail.message, e.detail.duration));
 
+    const pdvWedge = createBarcodeWedge({
+        maxGapMs: 50,
+        minLength: 3,
+        timeoutMs: 1000,
+        terminators: ['Enter'],
+    });
+
     window.addEventListener('keydown', (e) => {
         const instance = pdvActiveInstance;
         if (!instance) return;
@@ -32,37 +40,14 @@ function bindPdvGlobalListenersOnce() {
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
         if (e.target.isContentEditable) return;
 
-        const now = Date.now();
-        const gap = now - instance._barcodeLastKeyTime;
-        instance._barcodeLastKeyTime = now;
-
-        if (e.key === 'Enter') {
-            if (instance._barcodeBuffer.length >= 3) {
-                // Dispatch to Livewire: set barcodeInput + call lookupByBarcode
-                const wire = instance._wire();
-                if (wire) {
-                    wire.set('barcodeInput', instance._barcodeBuffer).then(() => {
-                        wire.call('lookupByBarcode');
-                    });
-                }
+        const code = pdvWedge.handleKey(e);
+        if (code) {
+            const wire = instance._wire();
+            if (wire) {
+                wire.set('barcodeInput', code).then(() => {
+                    wire.call('lookupByBarcode');
+                });
             }
-            instance._barcodeBuffer = '';
-            clearTimeout(instance._barcodeClearTimer);
-            return;
-        }
-
-        if (e.key.length === 1) {
-            // Fast sequential keys = scanner; slow keys = user typing something else
-            if (gap < instance._barcodeThreshold || instance._barcodeBuffer.length === 0) {
-                instance._barcodeBuffer += e.key;
-            } else {
-                instance._barcodeBuffer = e.key;
-            }
-
-            clearTimeout(instance._barcodeClearTimer);
-            instance._barcodeClearTimer = setTimeout(() => {
-                instance._barcodeBuffer = '';
-            }, 1000);
         }
     });
 

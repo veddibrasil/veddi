@@ -36,6 +36,13 @@ class Settings extends Component
 
     public ?int $rule_branch_id = null;
 
+    // Bloco inline: criação rápida de insumo dentro do modal de regra
+    public bool $showInlineItemForm = false;
+
+    public string $quickItemName = '';
+
+    public string $quickItemUnit = 'un';
+
     public function mount(): void
     {
         $user = auth()->user();
@@ -96,8 +103,46 @@ class Settings extends Component
         $this->rule_quantity = '1';
         $this->rule_context = 'to_go';
         $this->rule_branch_id = null;
+        $this->showInlineItemForm = false;
+        $this->quickItemName = '';
+        $this->quickItemUnit = 'un';
         $this->resetErrorBag();
         Flux::modal('rule-form')->show();
+    }
+
+    public function toggleInlineItemForm(): void
+    {
+        $this->authorizeAdmin();
+        $this->showInlineItemForm = ! $this->showInlineItemForm;
+        $this->quickItemName = '';
+        $this->quickItemUnit = 'un';
+        $this->resetErrorBag(['quickItemName', 'quickItemUnit']);
+    }
+
+    public function saveInlineItem(): void
+    {
+        $company = $this->authorizeAdmin();
+
+        $validated = $this->validate([
+            'quickItemName' => ['required', 'string', 'max:150'],
+            'quickItemUnit' => ['required', 'in:un,g,ml'],
+        ], [
+            'quickItemName.required' => 'Informe o nome da embalagem/insumo.',
+        ]);
+
+        $item = StockItem::create([
+            'company_id' => $company->id,
+            'name' => trim($validated['quickItemName']),
+            'kind' => 'packaging',
+            'unit' => $validated['quickItemUnit'],
+            'purchase_unit_factor' => 1,
+            'active' => true,
+        ]);
+
+        $this->rule_stock_item_id = $item->id;
+        $this->showInlineItemForm = false;
+        $this->quickItemName = '';
+        $this->quickItemUnit = 'un';
     }
 
     public function editRule(int $id): void

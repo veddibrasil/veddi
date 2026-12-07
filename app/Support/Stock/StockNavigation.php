@@ -27,8 +27,29 @@ class StockNavigation
         $allowsAdminOrManager = $isSuperAdmin || CheckCompanyRole::allows($user, $company, ['company_admin', 'branch_manager']);
         $allowsCountOrLoss = $isSuperAdmin || CheckCompanyRole::allows($user, $company, ['company_admin', 'branch_manager', 'cozinha', 'bar']);
         $allowsMovements = $isSuperAdmin || CheckCompanyRole::allows($user, $company, ['company_admin', 'branch_manager', 'caixa']);
+        $hasSupplyModule = $company->canUseSupplyStock() && $company->stock_module_enabled;
 
         $tabs = [];
+
+        if (! $hasSupplyModule) {
+            if ($allowsAdminOrManager && $can('stock.view')) {
+                $tabs['products'] = [
+                    'label' => 'Produtos',
+                    'route' => 'admin.stock.index',
+                    'icon' => 'shopping-bag',
+                ];
+            }
+
+            if ($isCompanyAdmin && $company->canUseSupplyStock()) {
+                $tabs['settings'] = [
+                    'label' => 'Ajustes',
+                    'route' => 'admin.stock.settings',
+                    'icon' => 'cog-6-tooth',
+                ];
+            }
+
+            return $tabs;
+        }
 
         if ($allowsAdminOrManager && ($can('supplies.manage') || $can('supplies.view') || $can('stock.view'))) {
             $tabs['items'] = [
@@ -38,11 +59,35 @@ class StockNavigation
             ];
         }
 
+        if ($allowsAdminOrManager && $can('stock.view')) {
+            $tabs['products'] = [
+                'label' => 'Revenda',
+                'route' => 'admin.stock.products',
+                'icon' => 'shopping-bag',
+            ];
+        }
+
+        if ($allowsAdminOrManager && $can('supplies.view')) {
+            $tabs['suppliers'] = [
+                'label' => 'Fornecedores',
+                'route' => 'admin.stock.suppliers',
+                'icon' => 'truck',
+            ];
+        }
+
         if ($allowsAdminOrManager && ($can('supplies.receive') || $can('supplies.view'))) {
             $tabs['entries'] = [
                 'label' => 'Entradas',
                 'route' => 'admin.stock.entries',
                 'icon' => 'inbox-arrow-down',
+            ];
+        }
+
+        if ($allowsAdminOrManager && $can('supplies.view')) {
+            $tabs['shopping'] = [
+                'label' => 'Comprar',
+                'route' => 'admin.stock.shopping',
+                'icon' => 'shopping-cart',
             ];
         }
 
@@ -62,14 +107,6 @@ class StockNavigation
             ];
         }
 
-        if ($allowsAdminOrManager && $can('supplies.view')) {
-            $tabs['shopping'] = [
-                'label' => 'Comprar',
-                'route' => 'admin.stock.shopping',
-                'icon' => 'shopping-cart',
-            ];
-        }
-
         if ($allowsMovements && $can('supplies.view')) {
             $tabs['movements'] = [
                 'label' => 'Extrato',
@@ -79,16 +116,8 @@ class StockNavigation
         }
 
         if ($allowsAdminOrManager && $can('supplies.view')) {
-            $tabs['suppliers'] = [
-                'label' => 'Fornecedores',
-                'route' => 'admin.stock.suppliers',
-                'icon' => 'truck',
-            ];
-        }
-
-        if ($allowsAdminOrManager && $can('supplies.view')) {
             $tabs['coverage'] = [
-                'label' => 'Cobertura',
+                'label' => 'Fichas pendentes',
                 'route' => 'admin.stock.coverage',
                 'icon' => 'clipboard-document-check',
             ];

@@ -4,8 +4,11 @@ namespace App\Livewire\Admin\Stock;
 
 use App\Models\Branch;
 use App\Models\BranchStockItem;
+use App\Models\StockEntry;
+use App\Models\StockEntryLine;
 use App\Models\Supplier;
 use App\Services\Order\StockService;
+use App\Support\Stock\StockUserPreferences;
 use App\Support\StockUnit;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
@@ -20,6 +23,15 @@ class ShoppingList extends Component
     /** Quantidades editáveis pelo usuário: ['supply:{id}' => qty, 'product:{id}' => qty] */
     public array $quantities = [];
 
+    // Micro-modal: adicionar WhatsApp ao fornecedor sem sair da lista de compras
+    public bool $showPhoneModal = false;
+
+    public ?int $phoneSupplierId = null;
+
+    public string $phoneSupplierName = '';
+
+    public string $phoneInput = '';
+
     public function mount(): void
     {
         if (! Gate::allows('supplies.view')) {
@@ -30,6 +42,175 @@ class ShoppingList extends Component
     public function updatedBranchFilter(): void
     {
         $this->quantities = [];
+        if ($this->branchFilter) {
+            StockUserPreferences::rememberBranchId(auth()->user(), app('current.company'), $this->branchFilter);
+        }
+    }
+
+    /**
+     * Ponte Comprar -> Nova Entrada (1 clique):
+     * Cria um rascunho de entrada já populado com os itens e quantidades da lista de compras.
+     */
+    public function createDraftEntry(?int $supplierId = null, bool $productsOnly = false): void
+    {
+        $this->authorize('supplies.receive');
+
+        $company = app('current.company');
+        $branches = $this->branches();
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+        $targetBranchId = $lockedBranchId
+            ?? $this->branchFilter
+            ?? StockUserPreferences::defaultBranchId(auth()->user(), $company, $branches);
+
+        if (! $targetBranchId) {
+            session()->flash('error', 'Nenhuma filial ativa encontrada para criar a entrada.');
+
+            return;
+        }
+
+        if ($supplierId !== null) {
+            $belongs = Supplier::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->whereKey($supplierId)
+                ->exists();
+            abort_unless($belongs, 403);
+        }
+
+        $linesToCreate = [];
+
+        if ($productsOnly) {
+            $items = $this->productItems()->filter(fn ($p) => $p->branch_id === $targetBranchId || ! $this->branchFilter);
+            foreach ($items as $p) {
+                $qty = (float) ($p->order_qty > 0 ? $p->order_qty : max(1, $p->needed));
+                if ($qty <= 0) {
+                    continue;
+                }
+                $lastCost = $this->lastPostedCost($company->id, $targetBranchId, null, (int) $p->product_id) ?? 0.0;
+                $linesToCreate[] = [
+                    'stock_item_id' => null,
+                    'product_id' => (int) $p->product_id,
+                    'purchase_unit_name' => 'un',
+                    'purchase_unit_factor' => 1.0,
+                    'quantity' => $qty,
+                    'unit_cost' => $lastCost,
+                ];
+            }
+        } else {
+            $groups = $this->supplyItems();
+            $matchingItems = $groups->flatten(1)->filter(function ($item) use ($supplierId, $targetBranchId) {
+                $supplierMatches = $supplierId === null
+                    ? $item->supplier_id === null
+                    : (int) $item->supplier_id === $supplierId;
+
+                return $supplierMatches && ((int) $item->branch_id === $targetBranchId || ! $this->branchFilter);
+            });
+
+            foreach ($matchingItems as $item) {
+                $qty = (float) ($item->order_qty > 0 ? $item->order_qty : max(1, $item->needed_purchase));
+                if ($qty <= 0) {
+                    continue;
+                }
+                $factor = (float) ($item->purchase_unit_factor ?: 1);
+                $lastCost = $this->lastPostedCost($company->id, $targetBranchId, (int) $item->item_id, null);
+                if ($lastCost === null) {
+                    $avg = BranchStockItem::withoutGlobalScopes()
+                        ->where('branch_id', $targetBranchId)
+                        ->where('stock_item_id', $item->item_id)
+                        ->value('avg_cost');
+                    $lastCost = $avg !== null ? round((float) $avg * $factor, 4) : 0.0;
+                }
+
+                $linesToCreate[] = [
+                    'stock_item_id' => (int) $item->item_id,
+                    'product_id' => null,
+                    'purchase_unit_name' => $item->purchase_unit_name ?: $item->unit,
+                    'purchase_unit_factor' => $factor,
+                    'quantity' => $qty,
+                    'unit_cost' => $lastCost,
+                ];
+            }
+        }
+
+        if ($linesToCreate === []) {
+            session()->flash('error', 'Nenhum item com quantidade positiva para gerar entrada.');
+
+            return;
+        }
+
+        $total = collect($linesToCreate)->sum(fn ($l) => $l['quantity'] * $l['unit_cost']);
+
+        $entry = StockEntry::create([
+            'company_id' => $company->id,
+            'branch_id' => $targetBranchId,
+            'supplier_id' => $productsOnly ? null : $supplierId,
+            'entry_date' => now()->toDateString(),
+            'total' => round($total, 2),
+            'status' => 'draft',
+            'source' => 'manual',
+            'notes' => 'Gerada a partir da lista de compras',
+        ]);
+
+        foreach ($linesToCreate as $line) {
+            $entry->lines()->create(['company_id' => $company->id] + $line);
+        }
+
+        $this->redirectRoute('admin.stock.entries', ['edit' => $entry->id], navigate: true);
+    }
+
+    public function openSupplierPhoneModal(int $supplierId): void
+    {
+        $this->authorize('suppliers.manage');
+
+        $company = app('current.company');
+        $supplier = Supplier::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->findOrFail($supplierId);
+
+        $this->phoneSupplierId = $supplier->id;
+        $this->phoneSupplierName = $supplier->name;
+        $this->phoneInput = (string) ($supplier->phone ?? '');
+        $this->resetErrorBag(['phoneInput']);
+        $this->showPhoneModal = true;
+    }
+
+    public function saveSupplierPhone(): void
+    {
+        $this->authorize('suppliers.manage');
+
+        $validated = $this->validate([
+            'phoneInput' => ['required', 'string', 'max:20'],
+        ], [
+            'phoneInput.required' => 'Informe o telefone/WhatsApp do fornecedor.',
+        ]);
+
+        $company = app('current.company');
+        $supplier = Supplier::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->findOrFail((int) $this->phoneSupplierId);
+
+        $supplier->update(['phone' => trim($validated['phoneInput'])]);
+
+        $this->showPhoneModal = false;
+        $this->phoneSupplierId = null;
+        $this->phoneSupplierName = '';
+        $this->phoneInput = '';
+        session()->flash('status', "WhatsApp de '{$supplier->name}' atualizado.");
+    }
+
+    private function lastPostedCost(int $companyId, int $branchId, ?int $stockItemId, ?int $productId): ?float
+    {
+        $cost = StockEntryLine::withoutGlobalScopes()
+            ->join('stock_entries', 'stock_entries.id', '=', 'stock_entry_lines.stock_entry_id')
+            ->where('stock_entries.company_id', $companyId)
+            ->where('stock_entries.branch_id', $branchId)
+            ->where('stock_entries.status', 'posted')
+            ->when($stockItemId !== null, fn ($q) => $q->where('stock_entry_lines.stock_item_id', $stockItemId))
+            ->when($productId !== null, fn ($q) => $q->where('stock_entry_lines.product_id', $productId))
+            ->orderByDesc('stock_entries.entry_date')
+            ->orderByDesc('stock_entry_lines.id')
+            ->value('stock_entry_lines.unit_cost');
+
+        return $cost !== null ? (float) $cost : null;
     }
 
     /** Itens abaixo do mínimo agrupados por fornecedor. */
@@ -220,12 +401,14 @@ class ShoppingList extends Component
         $user = auth()->user();
         $isCompanyAdmin = $user?->isSuperAdmin() || $user?->isCompanyAdmin($company);
         $canReceive = Gate::allows('supplies.receive');
+        $canManageSuppliers = Gate::allows('suppliers.manage');
 
         if (! $company->canUseSupplyStock() || ! $company->stock_module_enabled) {
             return view('livewire.admin.stock.shopping-list', [
                 'disabled' => true,
                 'isCompanyAdmin' => $isCompanyAdmin,
                 'canReceive' => $canReceive,
+                'canManageSuppliers' => $canManageSuppliers,
                 'supplyGroups' => collect(),
                 'productItems' => collect(),
                 'branches' => collect(),
@@ -245,6 +428,7 @@ class ShoppingList extends Component
             'disabled' => false,
             'isCompanyAdmin' => $isCompanyAdmin,
             'canReceive' => $canReceive,
+            'canManageSuppliers' => $canManageSuppliers,
             'supplyGroups' => $supplyGroups,
             'productItems' => $productItems,
             'branches' => $this->branches(),

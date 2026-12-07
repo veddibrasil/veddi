@@ -97,6 +97,7 @@ test('sidebar tem no maximo 2 links de estoque e as demais telas ficam em abas',
 
     expect($sidebar)->toContain(route('admin.stock.index'))
         ->toContain(route('admin.stock.cost-reports'))
+        ->not->toContain(route('admin.stock.products'))
         ->not->toContain(route('admin.stock.suppliers'))
         ->not->toContain(route('admin.stock.entries'))
         ->not->toContain(route('admin.stock.counts'))
@@ -106,8 +107,9 @@ test('sidebar tem no maximo 2 links de estoque e as demais telas ficam em abas',
         ->not->toContain(route('admin.stock.coverage'))
         ->not->toContain(route('admin.stock.settings'));
 
-    // Na pagina interna, as abas contêm todas as 9 secoes operacionais.
+    // Na pagina interna, as abas contêm todas as 10 secoes operacionais (incluindo Produtos revenda).
     expect($html)->toContain('aria-label="Seções do estoque"')
+        ->toContain(route('admin.stock.products'))
         ->toContain(route('admin.stock.entries'))
         ->toContain(route('admin.stock.counts'))
         ->toContain(route('admin.stock.losses'))
@@ -131,8 +133,8 @@ test('cada papel ve apenas abas de estoque que realmente consegue abrir sem 403'
             ->assertOk();
     }
 })->with([
-    'company_admin' => ['admin', 9],
-    'branch_manager' => ['manager', 8],
+    'company_admin' => ['admin', 10],
+    'branch_manager' => ['manager', 9],
     'cozinha' => ['cook', 2],
     'bar' => ['bar', 2],
     'caixa' => ['cashier', 1],
