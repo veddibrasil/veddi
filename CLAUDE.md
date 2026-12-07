@@ -109,6 +109,9 @@ Principais modulos:
 - `app/Jobs`: processamento assincrono e integracoes
 - `app/Http/Controllers`: endpoints HTTP, webhooks e acoes de entrada
 - `app/Policies`, `app/Rules`, `app/Exceptions`: autorizacao e regras transversais
+- `app/Http/Middleware/EnsureSupplyStockEnabled.php` (`stock.supply`): protege rotas do modulo pago Estoque Geral (exige `canUseSupplyStock() && stock_module_enabled`)
+- `app/Support/Stock/OrderSupplyCancelPolicy.php`: politica unificada de prompt "Ja foi produzido?" e decisao de manter/devolver insumos no cancelamento (Pedidos, PDV, Totem, Comandas, iFood)
+- `app/Services/Supply/StockTransferService.php`: transferencia atomica de insumos entre filiais com preservacao/recalculo de custo medio ponderado e impacto no CMV (`StockCostReport`)
 - `routes/web.php`: fluxo principal do produto
 - `routes/settings.php`: rotas auxiliares de configuracao
 - `resources/views`: Blade, layouts e views de Livewire

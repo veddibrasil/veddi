@@ -5,8 +5,12 @@ namespace App\Services\SuperAdmin;
 use App\Enums\Plan;
 use App\Models\Company;
 use App\Models\Order;
+use App\Models\RecipeLine;
 use App\Models\RestaurantTable;
 use App\Models\Scopes\CompanyScope;
+use App\Models\StockCount;
+use App\Models\StockEntry;
+use App\Models\StockItem;
 use App\Services\Company\AddonModulePricing;
 use Illuminate\Support\Facades\Cache;
 
@@ -14,7 +18,7 @@ class CompanyCommercialInsights
 {
     public function forCompany(Company $company): array
     {
-        $usage = Cache::remember("superadmin:company:{$company->id}:commercial:v2", now()->addMinutes(5), function () use ($company) {
+        $usage = Cache::remember("superadmin:company:{$company->id}:commercial:v3", now()->addMinutes(5), function () use ($company) {
             $orders = Order::withoutGlobalScope(CompanyScope::class)->where('company_id', $company->id);
             $confirmed = (clone $orders)->excludingStaffConsumption()->whereIn('status', Order::CONFIRMED_STATUSES);
             $month = (clone $confirmed)->whereBetween('created_at', [now()->startOfMonth(), now()]);
@@ -33,6 +37,10 @@ class CompanyCommercialInsights
                 'food99_orders' => (clone $recent)->where('channel', '99food')->count(),
                 'tables' => RestaurantTable::where('company_id', $company->id)->where('active', true)->count(),
                 'branches' => $company->branches()->withoutGlobalScope(CompanyScope::class)->count(),
+                'stock_items' => StockItem::withoutGlobalScopes()->where('company_id', $company->id)->count(),
+                'stock_recipe_products' => RecipeLine::withoutGlobalScopes()->where('company_id', $company->id)->distinct('product_id')->count('product_id'),
+                'stock_entries' => StockEntry::withoutGlobalScopes()->where('company_id', $company->id)->where('status', 'posted')->count(),
+                'stock_counts' => StockCount::withoutGlobalScopes()->where('company_id', $company->id)->where('status', 'closed')->count(),
                 'updated_at' => now(),
             ];
         });
@@ -42,6 +50,7 @@ class CompanyCommercialInsights
             'key' => $key,
             'label' => $definition['label'],
             'enabled' => AddonModulePricing::hasAccess($key, $company),
+            'active_flag' => $key === 'stock' ? (bool) $company->stock_module_enabled : AddonModulePricing::hasAccess($key, $company),
             'included' => AddonModulePricing::isIncludedByBundle($key, $company),
             'price' => AddonModulePricing::effectivePrice($key, $company),
         ])->all();

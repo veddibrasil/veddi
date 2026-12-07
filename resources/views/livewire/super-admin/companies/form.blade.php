@@ -160,6 +160,11 @@
                 <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
                     Libera o controle de estoque geral (R$ {{ number_format(\App\Services\Company\AddonModulePricing::price('stock'), 2, ',', '.') }}/mês avulso; grátis com PDV + Nota Fiscal). Ativação manual aqui não gera cobrança.
                 </p>
+                @if ($isEditing && $company && ! $company->canUseSupplyStock())
+                    <p class="text-xs text-yellow-800 dark:text-yellow-300 mt-1 font-medium">
+                        Atenção: o ambiente atual restringe o Estoque Geral via feature flag (<code>STOCK_ENABLED</code> / <code>STOCK_COMPANY_IDS</code>). Mesmo marcado aqui, as telas permanecerão bloqueadas até liberar a flag.
+                    </p>
+                @endif
             </div>
         </div>
 

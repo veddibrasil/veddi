@@ -686,32 +686,32 @@
                 <div class="mt-5 space-y-3">
                     <div class="info-box">
                         <p class="sub-title">O que é e como ativar</p>
-                        <p class="text-sm text-zinc-600">O módulo de estoque de insumos controla ingredientes, embalagens, descartáveis e produtos de limpeza separadamente do estoque de produtos do cardápio. Ative em <strong>Estoque → Ajustes</strong> (só administrador da empresa). Depois de ativar, faça a primeira <strong>contagem</strong> para registrar o saldo inicial antes de lançar as primeiras vendas.</p>
+                        <p class="text-sm text-zinc-600">O módulo <strong>Estoque Geral</strong> (R$ 49/mês avulso ou <strong>grátis no combo PDV + Nota Fiscal</strong>) controla ingredientes, embalagens, descartáveis e produtos de limpeza separadamente do estoque de revenda. Contrate ou ative em <strong>Financeiro → Assinatura</strong> (ou <strong>Estoque → Ajustes</strong> quando incluso no combo). Depois de ativar, cadastre os insumos (ou use uma <strong>lista pronta</strong>) e faça a primeira entrada ou contagem.</p>
                     </div>
                     <div class="grid sm:grid-cols-2 gap-3">
                         <div class="info-box">
-                            <p class="sub-title">Itens <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock</span></p>
-                            <p class="text-sm text-zinc-600">Cadastre os insumos com nome, tipo (ingrediente, embalagem…), unidade base (un, g ou ml) e unidade de compra (ex.: pacote com 24 un). Importe em lote via CSV. Defina o mínimo e o ideal por filial — quando o saldo cair abaixo do mínimo, o item aparece em <strong>Comprar</strong> e um aviso chega no sino do painel.</p>
+                            <p class="sub-title">Itens e transferências <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock</span></p>
+                            <p class="text-sm text-zinc-600">Cadastre insumos com nome, tipo, unidade base (un, g ou ml), unidade de compra (ex.: caixa com 24 un) e códigos de barras (USB, Bluetooth ou câmera). Importe kits prontos ou CSV, restaure itens arquivados e transfira saldo entre filiais mantendo o custo médio. Defina mínimo, ideal e auto-pausa por filial.</p>
                         </div>
                         <div class="info-box">
                             <p class="sub-title">Receitas (fichas técnicas) <span class="font-mono text-purple-700 text-xs font-normal">/admin/products/{id}/recipe</span></p>
-                            <p class="text-sm text-zinc-600">Monte a ficha de cada produto: quais insumos ele consome por unidade vendida. Adicionais e variações têm ficha própria. A tela de <strong>Cobertura</strong> mostra produtos vendidos sem ficha, para você saber o que ainda falta mapear.</p>
+                            <p class="text-sm text-zinc-600">Monte a ficha de cada produto com adição rápida inline e cópia em lote. Adicionais, variações e contextos (viagem/salão) têm ficha própria. A tela de <strong>Cobertura</strong> mostra produtos vendidos sem ficha para mapear o que falta.</p>
                         </div>
                         <div class="info-box">
-                            <p class="sub-title">Entradas <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock/entries</span></p>
-                            <p class="text-sm text-zinc-600">Registre as compras de insumos e produtos de revenda. Salve como rascunho e lance quando a mercadoria chegar. O custo médio de cada item é atualizado automaticamente a cada entrada. Entradas lançadas podem ser estornadas ou corrigidas.</p>
+                            <p class="sub-title">Entradas e NF-e <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock/entries</span></p>
+                            <p class="text-sm text-zinc-600">Registre compras manualmente, por importação de XML NF-e ou recebimento automático via Focus NFe (MD-e), com conferência por código de barras e fator de conversão editável. O custo médio atualiza automaticamente; entradas lançadas podem ser visualizadas, duplicadas, corrigidas ou estornadas.</p>
                         </div>
                         <div class="info-box">
                             <p class="sub-title">Contagem <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock/counts</span></p>
-                            <p class="text-sm text-zinc-600">Faça o inventário pelo celular, item a item, por local. Ative a contagem cega para o operador não ver o saldo esperado. A diferença contada vs. esperado (calculado no momento exato da contagem, já descontando as vendas do período) é lançada automaticamente no extrato.</p>
+                            <p class="text-sm text-zinc-600">Faça o inventário pelo celular ou imprima a folha de contagem, item a item, por local. Ative a contagem cega para ocultar o esperado. A diferença contada vs. esperado é lançada automaticamente no extrato, e contagens fechadas ficam disponíveis para consulta.</p>
                         </div>
                         <div class="info-box">
                             <p class="sub-title">Perdas <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock/losses</span></p>
-                            <p class="text-sm text-zinc-600">Registre saídas sem venda: vencido, queimado, refeição de equipe. Todo lançamento pede um motivo. Perdas podem ser desfeitas (geram um movimento contrário no extrato).</p>
+                            <p class="text-sm text-zinc-600">Registre saídas sem venda tanto para insumos quanto para produtos de revenda (vencido, queimado, avaria, refeição de equipe). Perdas de insumos podem ser estornadas e exportadas em CSV.</p>
                         </div>
                         <div class="info-box">
-                            <p class="sub-title">Comprar <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock/comprar</span></p>
-                            <p class="text-sm text-zinc-600">Lista automaticamente os itens abaixo do mínimo, agrupados por fornecedor. Edite as quantidades, copie a lista ou abra direto no WhatsApp do fornecedor. Os itens somem da lista assim que a entrada é lançada e o saldo ultrapassa o mínimo.</p>
+                            <p class="sub-title">Comprar e Custos (CMV) <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock/comprar · /admin/stock/relatorios</span></p>
+                            <p class="text-sm text-zinc-600">A lista <strong>Comprar</strong> agrupa itens abaixo do mínimo por fornecedor e filial, envia por WhatsApp e gera rascunhos de entrada. Em <strong>Custos</strong>, acompanhe consumo, perdas, margem por produto e CMV real × teórico, com exportação CSV.</p>
                         </div>
                     </div>
                     <div class="info-box">
@@ -734,7 +734,7 @@
                     </div>
                     <div class="info-box">
                         <p class="sub-title">Extrato <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock/movements</span></p>
-                        <p class="text-sm text-zinc-600">Histórico completo de todas as movimentações de insumo: vendas, devoluções, compras, contagens, perdas e ajustes. Filtre por item, tipo, período, pedido ou usuário. O saldo final do extrato sempre fecha com o saldo exibido na tela de Itens.</p>
+                        <p class="text-sm text-zinc-600">Histórico completo de todas as movimentações de insumo: vendas, devoluções, compras, transferências entre filiais, contagens, perdas e ajustes, com exportação CSV. Para produtos de revenda, clique em <strong>Histórico</strong> na aba Revenda.</p>
                     </div>
                 </div>
             </div>
@@ -1373,6 +1373,14 @@
                             <li>Somente o administrador da empresa</li>
                             <li>Filtre por período, filial, canal e categoria para ver o que mais e o que menos vende</li>
                             <li>Sugestões de venda chegam pelo sino do painel</li>
+                        </ul>
+                    </div>
+                    <div class="info-box">
+                        <p class="sub-title">Relatórios de custo e CMV <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock/relatorios</span></p>
+                        <ul class="list">
+                            <li>Disponível com o módulo Estoque Geral ativo (administrador ou gerente de filial)</li>
+                            <li>Consolida consumo de insumos, perdas, margem por produto (receita × custo) e CMV real × teórico entre contagens</li>
+                            <li>Inclui exportação em CSV</li>
                         </ul>
                     </div>
                 </div>

@@ -122,6 +122,7 @@
                 </div>
             </dl>
             <p class="mt-4 text-xs text-neutral-500 dark:text-neutral-400">Nos últimos 30 dias: {{ $usage['pdv_orders'] }} pedido(s) de PDV · {{ $usage['ifood_orders'] }} do iFood · {{ $usage['food99_orders'] ?? 0 }} da 99Food. Mesas ativas cadastradas: {{ $usage['tables'] }}.</p>
+            <p class="mt-1.5 text-xs text-neutral-500 dark:text-neutral-400">Adoção do Estoque Geral: {{ $usage['stock_items'] ?? 0 }} insumo(s) · {{ $usage['stock_recipe_products'] ?? 0 }} produto(s) com ficha · {{ $usage['stock_entries'] ?? 0 }} entrada(s) lançada(s) · {{ $usage['stock_counts'] ?? 0 }} contagem(ns) fechada(s).</p>
         </div>
 
         <div class="min-w-0 rounded-xl border bg-white p-5 dark:border-zinc-700 dark:bg-zinc-800">
@@ -142,8 +143,24 @@
                                 <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">Grátis ao contratar PDV + Nota Fiscal.</p>
                             @endif
                         </div>
-                        <span @class(['rounded-full px-2 py-1 text-xs font-medium', 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300' => $module['enabled'], 'bg-neutral-100 text-neutral-600 dark:bg-zinc-700 dark:text-neutral-300' => ! $module['enabled']])>
-                            {{ ($module['included'] ?? false) ? 'Incluso (PDV + Fiscal)' : ($module['enabled'] ? 'Ativo' : 'Não contratado') }}
+                        @php
+                            $isIncludedPending = ($module['included'] ?? false) && ! ($module['active_flag'] ?? $module['enabled']);
+                        @endphp
+                        <span @class([
+                            'rounded-full px-2 py-1 text-xs font-medium',
+                            'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300' => $module['enabled'] && ! $isIncludedPending,
+                            'bg-yellow-100 text-yellow-900 dark:bg-yellow-900/40 dark:text-yellow-200' => $isIncludedPending,
+                            'bg-neutral-100 text-neutral-600 dark:bg-zinc-700 dark:text-neutral-300' => ! $module['enabled'],
+                        ])>
+                            @if ($isIncludedPending)
+                                Incluso (pendente de ativação)
+                            @elseif ($module['included'] ?? false)
+                                Incluso (ativo)
+                            @elseif ($module['enabled'])
+                                Ativo
+                            @else
+                                Não contratado
+                            @endif
                         </span>
                     </div>
                 @endforeach

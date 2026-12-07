@@ -77,7 +77,13 @@
                         <td data-label="Módulos ativos" class="px-4 py-3">
                             <div class="flex flex-wrap gap-1">
                                 @forelse(collect(\App\Services\Company\AddonModulePricing::MODULES)->filter(fn ($module, $key) => \App\Services\Company\AddonModulePricing::hasAccess($key, $company)) as $key => $module)
-                                    <span class="whitespace-nowrap rounded-full bg-emerald-50 px-2 py-1 text-xs text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">{{ $module['label'] }}@if(\App\Services\Company\AddonModulePricing::isIncludedByBundle($key, $company)) (Incluso)@endif</span>
+                                    @php
+                                        $includedByBundle = \App\Services\Company\AddonModulePricing::isIncludedByBundle($key, $company);
+                                        $stockPending = $key === 'stock' && $includedByBundle && ! $company->stock_module_enabled;
+                                    @endphp
+                                    <span class="whitespace-nowrap rounded-full px-2 py-1 text-xs {{ $stockPending ? 'bg-yellow-50 text-yellow-900 dark:bg-yellow-900/30 dark:text-yellow-200' : 'bg-emerald-50 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300' }}">
+                                        {{ $module['label'] }}@if($stockPending) (Incluso · pendente)@elseif($includedByBundle) (Incluso · ativo)@endif
+                                    </span>
                                 @empty
                                     <span class="text-xs text-neutral-500 dark:text-neutral-400">Nenhum módulo</span>
                                 @endforelse
