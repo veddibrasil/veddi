@@ -36,8 +36,9 @@ class PauseProductsBySupplyJob implements ShouldQueue
 
     public function handle(StockService $stockService): void
     {
-        // Itens configurados para pausar produtos quando zerados.
+        // Itens configurados para pausar produtos quando zerados nesta filial/empresa.
         $pivots = BranchStockItem::withoutGlobalScopes()
+            ->where('company_id', $this->companyId)
             ->where('branch_id', $this->branchId)
             ->where('pause_products_when_empty', true)
             ->get(['stock_item_id', 'quantity']);
@@ -46,31 +47,48 @@ class PauseProductsBySupplyJob implements ShouldQueue
             return;
         }
 
-        foreach ($pivots as $pivot) {
-            $shouldBlock = (float) $pivot->quantity <= 0;
+        $controlledItemIds = $pivots->pluck('stock_item_id')->all();
+        $emptyItemIds = $pivots->filter(fn ($p) => (float) $p->quantity <= 0)->pluck('stock_item_id')->all();
 
-            // Produtos que usam este item na ficha (recipe_lines → product_id).
-            $productIds = DB::table('recipe_lines')
-                ->where('stock_item_id', $pivot->stock_item_id)
+        // Produtos que usam estes insumos na ficha base (product_option_id NULL: opcional não bloqueia produto).
+        $allControlledProductIds = DB::table('recipe_lines')
+            ->where('company_id', $this->companyId)
+            ->whereIn('stock_item_id', $controlledItemIds)
+            ->whereNotNull('product_id')
+            ->whereNull('product_option_id')
+            ->pluck('product_id')
+            ->unique()
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $blockedProductIds = $emptyItemIds !== []
+            ? DB::table('recipe_lines')
+                ->where('company_id', $this->companyId)
+                ->whereIn('stock_item_id', $emptyItemIds)
                 ->whereNotNull('product_id')
+                ->whereNull('product_option_id')
                 ->pluck('product_id')
-                ->unique();
+                ->unique()
+                ->map(fn ($id) => (int) $id)
+                ->all()
+            : [];
 
-            foreach ($productIds as $productId) {
-                try {
-                    if ($shouldBlock) {
-                        $stockService->blockBySupply($this->branchId, (int) $productId);
-                    } else {
-                        $stockService->unblockBySupply($this->branchId, (int) $productId);
-                    }
-                } catch (\Throwable $e) {
-                    Log::channel('stock')->warning('PauseProductsBySupplyJob: erro ao pausar/retomar produto', [
-                        'branch_id' => $this->branchId,
-                        'product_id' => $productId,
-                        'stock_item_id' => $pivot->stock_item_id,
-                        'error' => $e->getMessage(),
-                    ]);
+        $blockedMap = array_flip($blockedProductIds);
+
+        // Só desbloqueia produto quando NENHUM insumo controlado dele está zerado.
+        foreach ($allControlledProductIds as $productId) {
+            try {
+                if (isset($blockedMap[$productId])) {
+                    $stockService->blockBySupply($this->branchId, $productId);
+                } else {
+                    $stockService->unblockBySupply($this->branchId, $productId);
                 }
+            } catch (\Throwable $e) {
+                Log::channel('stock')->warning('PauseProductsBySupplyJob: erro ao pausar/retomar produto', [
+                    'branch_id' => $this->branchId,
+                    'product_id' => $productId,
+                    'error' => $e->getMessage(),
+                ]);
             }
         }
     }

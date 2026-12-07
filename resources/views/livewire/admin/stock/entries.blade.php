@@ -18,6 +18,18 @@
         @endif
     </div>
 
+    @if (session('status'))
+        <div class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
+            {{ session('status') }}
+        </div>
+    @endif
+
+    @if (session('error'))
+        <div class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm dark:bg-red-900/30 dark:border-red-700 dark:text-red-400">
+            {{ session('error') }}
+        </div>
+    @endif
+
     {{-- Formulário inline --}}
     @if ($showForm)
         <div class="bg-white border rounded-xl shadow-sm p-5 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
@@ -101,7 +113,24 @@
                                 @foreach ($lines as $i => $line)
                                     <tr>
                                         <td class="px-3 py-2 font-medium dark:text-neutral-200">
-                                            {{ $line['item_label'] }}
+                                            @if (empty($line['stock_item_id']) && empty($line['product_id']))
+                                                <div class="space-y-1">
+                                                    <div class="text-xs text-amber-600 dark:text-amber-400">
+                                                        Sem vínculo: {{ $line['supplier_name'] ?? $line['item_label'] }}
+                                                        @if (! empty($line['supplier_code']))
+                                                            <span class="font-mono">({{ $line['supplier_code'] }})</span>
+                                                        @endif
+                                                    </div>
+                                                    <flux:select size="sm" wire:model="lines.{{ $i }}.stock_item_id">
+                                                        <flux:select.option value="">Vincular a um insumo...</flux:select.option>
+                                                        @foreach ($stockItems as $si)
+                                                            <flux:select.option value="{{ $si->id }}">{{ $si->name }} ({{ $si->unit }})</flux:select.option>
+                                                        @endforeach
+                                                    </flux:select>
+                                                </div>
+                                            @else
+                                                {{ $line['item_label'] }}
+                                            @endif
                                         </td>
                                         <td class="px-3 py-2">
                                             <flux:input type="number" step="0.001" min="0.001" size="sm"

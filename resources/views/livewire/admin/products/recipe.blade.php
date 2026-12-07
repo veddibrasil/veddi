@@ -37,16 +37,16 @@
             </div>
             <div>
                 <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase">Custo estimado</span>
-                <p class="text-lg font-semibold {{ $totalCost > $product->price ? 'text-red-600 dark:text-red-400' : 'text-neutral-800 dark:text-neutral-100' }}">
-                    R$ {{ number_format($totalCost, 2, ',', '.') }}
+                <p class="text-lg font-semibold {{ $hasCost && $totalCost > $product->price ? 'text-red-600 dark:text-red-400' : 'text-neutral-800 dark:text-neutral-100' }}">
+                    {{ $hasCost ? 'R$ '.number_format($totalCost, 2, ',', '.') : 'Sem custo' }}
                 </p>
             </div>
-            @if ($totalCost > $product->price)
+            @if ($hasCost && $totalCost > $product->price)
                 <div class="bg-red-50 border border-red-200 text-red-700 px-3 py-1 rounded-lg text-sm dark:bg-red-900/30 dark:border-red-700 dark:text-red-400">
                     ⚠ Custo maior que o preço de venda — verifique as quantidades.
                 </div>
             @endif
-            @if ($totalCost == 0 && $lines->isNotEmpty())
+            @if (! $hasCost && $lines->isNotEmpty())
                 <span class="text-xs text-neutral-400">Sem custo médio cadastrado nas filiais.</span>
             @endif
         </div>

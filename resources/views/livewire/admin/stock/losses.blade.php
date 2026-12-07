@@ -8,6 +8,12 @@
         @endif
     </div>
 
+    @if (session('status'))
+        <div class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
+            {{ session('status') }}
+        </div>
+    @endif
+
     {{-- Formulário --}}
     @if ($showForm)
         <div class="bg-white border rounded-xl shadow-sm p-5 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
@@ -141,7 +147,7 @@
                                     @endif
                                 </td>
                                 <td class="px-4 py-3">
-                                    @if ($canLoss && $mov->type === 'loss')
+                                    @if ($canLoss && $mov->type === 'loss' && ! isset($reversedReasons["Estorno da perda #{$mov->id}"]))
                                         <flux:button size="xs" variant="ghost" class="text-red-600"
                                                      wire:click="reverseLoss({{ $mov->id }})"
                                                      wire:confirm="Estornar esta perda? O saldo será devolvido.">

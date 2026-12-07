@@ -16,13 +16,18 @@ class ReconcileOrderSupplies extends Command
 
     public function handle(): int
     {
+        if (! config('stock.enabled')) {
+            return self::SUCCESS;
+        }
+
         $hours = (int) $this->option('hours');
         $companyId = $this->option('company');
 
+        // Inclui pedidos pending que já tenham itens (ex.: comandas abertas e pagamento na entrega).
         $query = Order::withoutGlobalScopes()
             ->whereHas('company', fn ($q) => $q->where('stock_module_enabled', true))
-            ->where('updated_at', '>=', now()->subHours($hours))
-            ->whereNotIn('status', ['pending']); // pending sem itens não tem insumo para reconciliar
+            ->whereHas('items')
+            ->where('updated_at', '>=', now()->subHours($hours));
 
         if ($companyId) {
             $query->where('company_id', (int) $companyId);

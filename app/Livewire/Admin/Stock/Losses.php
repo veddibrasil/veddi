@@ -83,11 +83,13 @@ class Losses extends Component
         $this->validate();
 
         $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
 
         $item = StockItem::where('company_id', $company->id)
             ->findOrFail($this->form_stock_item_id);
 
         $branch = Branch::where('company_id', $company->id)
+            ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
             ->findOrFail($this->form_branch_id);
 
         $qty = (float) $this->form_quantity;
@@ -120,15 +122,17 @@ class Losses extends Component
                 'type' => StockItemMovement::TYPE_LOSS,
                 'quantity' => -$qty,
                 'quantity_after' => $newQty,
-                'unit_cost' => $pivot?->avg_cost ?? 0,
+                'unit_cost' => $pivot?->avg_cost,
                 'user_id' => auth()->id(),
                 'reason' => $this->form_reason,
                 'notes' => $this->form_notes ?: null,
             ]);
+
+            \App\Jobs\PauseProductsBySupplyJob::dispatch($branch->id, $company->id)->afterCommit();
         });
 
         $this->showForm = false;
-        $this->dispatch('notify', message: 'Perda lançada.');
+        session()->flash('status', 'Perda lançada.');
     }
 
     public function reverseLoss(int $movementId): void
@@ -136,19 +140,33 @@ class Losses extends Component
         $this->authorize('supplies.loss');
 
         $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
 
         $movement = StockItemMovement::where('company_id', $company->id)
+            ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
             ->where('type', StockItemMovement::TYPE_LOSS)
             ->findOrFail($movementId);
 
-        // Verifica que não foi revertido ainda (sem loss_reversal com mesmo user/branch/item próximo)
         $qty = abs((float) $movement->quantity);
+        $reversalReason = "Estorno da perda #{$movement->id}";
 
-        DB::transaction(function () use ($company, $movement, $qty) {
+        $reversed = DB::transaction(function () use ($company, $movement, $qty, $reversalReason) {
             $pivot = BranchStockItem::where('branch_id', $movement->branch_id)
                 ->where('stock_item_id', $movement->stock_item_id)
                 ->lockForUpdate()
                 ->first();
+
+            $alreadyReversed = StockItemMovement::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->where('branch_id', $movement->branch_id)
+                ->where('stock_item_id', $movement->stock_item_id)
+                ->where('type', StockItemMovement::TYPE_LOSS_REVERSAL)
+                ->where('reason', $reversalReason)
+                ->exists();
+
+            if ($alreadyReversed) {
+                return false;
+            }
 
             $currentQty = $pivot ? (float) $pivot->quantity : 0.0;
             $newQty = round($currentQty + $qty, 3);
@@ -174,17 +192,25 @@ class Losses extends Component
                 'quantity_after' => $newQty,
                 'unit_cost' => $movement->unit_cost,
                 'user_id' => auth()->id(),
-                'reason' => "Estorno da perda #{$movement->id}",
+                'reason' => $reversalReason,
             ]);
+
+            \App\Jobs\PauseProductsBySupplyJob::dispatch($movement->branch_id, $company->id)->afterCommit();
+
+            return true;
         });
 
-        $this->dispatch('notify', message: 'Perda estornada.');
+        session()->flash('status', $reversed ? 'Perda estornada.' : 'Esta perda já foi estornada anteriormente.');
     }
 
     public function branches()
     {
-        return Branch::where('company_id', app('current.company')->id)
+        $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+
+        return Branch::where('company_id', $company->id)
             ->where('active', true)
+            ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
             ->orderBy('name')
             ->get();
     }
@@ -192,11 +218,13 @@ class Losses extends Component
     public function render()
     {
         $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+        $effectiveBranchId = $lockedBranchId ?? $this->branchFilter;
 
         $query = StockItemMovement::with(['stockItem', 'branch', 'user'])
             ->where('company_id', $company->id)
             ->whereIn('type', [StockItemMovement::TYPE_LOSS, StockItemMovement::TYPE_LOSS_REVERSAL])
-            ->when($this->branchFilter, fn ($q) => $q->where('branch_id', $this->branchFilter))
+            ->when($effectiveBranchId, fn ($q) => $q->where('branch_id', $effectiveBranchId))
             ->when($this->itemFilter, fn ($q) => $q->where('stock_item_id', $this->itemFilter))
             ->latest();
 
@@ -205,10 +233,23 @@ class Losses extends Component
             ->orderBy('name')
             ->get(['id', 'name', 'unit']);
 
+        $movements = $query->paginate(20);
+        $lossIds = $movements->where('type', StockItemMovement::TYPE_LOSS)->pluck('id');
+        $reversedReasons = $lossIds->isNotEmpty()
+            ? StockItemMovement::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->where('type', StockItemMovement::TYPE_LOSS_REVERSAL)
+                ->whereIn('reason', $lossIds->map(fn ($id) => "Estorno da perda #{$id}")->all())
+                ->pluck('reason')
+                ->flip()
+                ->all()
+            : [];
+
         return view('livewire.admin.stock.losses', [
-            'movements' => $query->paginate(20),
+            'movements' => $movements,
             'branches' => $this->branches(),
             'stockItems' => $stockItems,
+            'reversedReasons' => $reversedReasons,
         ]);
     }
 }

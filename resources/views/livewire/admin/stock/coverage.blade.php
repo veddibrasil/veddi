@@ -4,6 +4,12 @@
         Produtos vendidos no período sem ficha técnica cadastrada. Adicione as fichas para calcular o consumo de insumos.
     </p>
 
+    @if (session('status'))
+        <div class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
+            {{ session('status') }}
+        </div>
+    @endif
+
     {{-- Filtros --}}
     <div class="bg-white border rounded-xl shadow-sm p-4 dark:bg-zinc-800 dark:border-zinc-700">
         <div class="flex flex-wrap gap-3 items-end">

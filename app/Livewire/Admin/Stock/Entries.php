@@ -4,9 +4,11 @@ namespace App\Livewire\Admin\Stock;
 
 use App\Models\Branch;
 use App\Models\CompanyFiscalConfig;
+use App\Models\Product;
 use App\Models\StockEntry;
 use App\Models\StockEntryLine;
 use App\Models\StockItem;
+use App\Models\StockItemSupplier;
 use App\Models\Supplier;
 use App\Services\Supply\FocusReceivedNfeService;
 use App\Services\Supply\NfeXmlParser;
@@ -108,7 +110,11 @@ class Entries extends Component
     {
         $this->authorize('supplies.receive');
 
-        $entry = StockEntry::where('company_id', app('current.company')->id)
+        $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+
+        $entry = StockEntry::where('company_id', $company->id)
+            ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
             ->where('status', 'draft')
             ->findOrFail($id);
 
@@ -124,9 +130,11 @@ class Entries extends Component
                 'id' => $l->id,
                 'stock_item_id' => $l->stock_item_id,
                 'product_id' => $l->product_id,
+                'supplier_code' => $l->supplier_code,
+                'supplier_name' => $l->supplier_name,
                 'item_label' => $l->stock_item_id
                     ? ($l->stockItem?->name ?? '')
-                    : ($l->product?->name ?? ''),
+                    : ($l->product_id ? ($l->product?->name ?? '') : ($l->supplier_name ?: 'Item sem vínculo')),
                 'qty' => (string) $l->quantity,
                 'unit_name' => $l->purchase_unit_name ?? '',
                 'factor' => (string) $l->purchase_unit_factor,
@@ -178,15 +186,48 @@ class Entries extends Component
         $this->validate();
 
         $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+
+        $branch = Branch::where('company_id', $company->id)
+            ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
+            ->findOrFail((int) $this->form_branch_id);
+
+        $supplierId = null;
+        if ($this->form_supplier_id !== '') {
+            $supplierId = Supplier::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->findOrFail((int) $this->form_supplier_id)
+                ->id;
+        }
+
+        // Valida isolamento multi-tenant de todos os itens/produtos nas linhas.
+        $stockItemIds = collect($this->lines)->pluck('stock_item_id')->filter()->map(fn ($id) => (int) $id)->unique()->all();
+        if ($stockItemIds !== []) {
+            $validCount = StockItem::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->whereIn('id', $stockItemIds)
+                ->count();
+            abort_unless($validCount === count($stockItemIds), 403);
+        }
+
+        $productIds = collect($this->lines)->pluck('product_id')->filter()->map(fn ($id) => (int) $id)->unique()->all();
+        if ($productIds !== []) {
+            $validCount = Product::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->whereIn('id', $productIds)
+                ->count();
+            abort_unless($validCount === count($productIds), 403);
+        }
 
         if ($this->editingId) {
             $entry = StockEntry::where('company_id', $company->id)
+                ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
                 ->where('status', 'draft')
                 ->findOrFail($this->editingId);
 
             $entry->update([
-                'branch_id' => $this->form_branch_id,
-                'supplier_id' => $this->form_supplier_id ?: null,
+                'branch_id' => $branch->id,
+                'supplier_id' => $supplierId,
                 'reference_number' => $this->form_reference_number ?: null,
                 'entry_date' => $this->form_entry_date,
                 'notes' => $this->form_notes ?: null,
@@ -196,8 +237,8 @@ class Entries extends Component
         } else {
             $entry = StockEntry::create([
                 'company_id' => $company->id,
-                'branch_id' => $this->form_branch_id,
-                'supplier_id' => $this->form_supplier_id ?: null,
+                'branch_id' => $branch->id,
+                'supplier_id' => $supplierId,
                 'reference_number' => $this->form_reference_number ?: null,
                 'entry_date' => $this->form_entry_date,
                 'status' => 'draft',
@@ -207,15 +248,35 @@ class Entries extends Component
         }
 
         foreach ($this->lines as $l) {
+            $lineStockItemId = ! empty($l['stock_item_id']) ? (int) $l['stock_item_id'] : null;
+            $lineProductId = ! empty($l['product_id']) ? (int) $l['product_id'] : null;
+            $supplierCode = $l['supplier_code'] ?? null;
+            $supplierName = $l['supplier_name'] ?? null;
+
             $entry->lines()->create([
                 'company_id' => $company->id,
-                'stock_item_id' => $l['stock_item_id'],
-                'product_id' => $l['product_id'],
+                'stock_item_id' => $lineStockItemId,
+                'product_id' => $lineProductId,
+                'supplier_code' => $supplierCode,
+                'supplier_name' => $supplierName,
                 'purchase_unit_name' => $l['unit_name'] ?: null,
                 'purchase_unit_factor' => (float) ($l['factor'] ?: 1),
                 'quantity' => (float) $l['qty'],
                 'unit_cost' => (float) $l['unit_cost'],
             ]);
+
+            // Se a linha veio de XML/Focus e o usuário vinculou ao item, lembra o vínculo para as próximas notas.
+            if ($supplierId && $supplierCode && ($lineStockItemId || $lineProductId)) {
+                StockItemSupplier::withoutGlobalScopes()->updateOrCreate(
+                    ['supplier_id' => $supplierId, 'supplier_code' => $supplierCode],
+                    [
+                        'company_id' => $company->id,
+                        'supplier_name' => $supplierName,
+                        'stock_item_id' => $lineStockItemId,
+                        'product_id' => $lineProductId,
+                    ]
+                );
+            }
         }
 
         $total = collect($this->lines)
@@ -226,67 +287,94 @@ class Entries extends Component
         $this->showForm = false;
         $this->editingId = null;
         $this->lines = [];
-        $this->dispatch('notify', message: 'Rascunho salvo.');
+        session()->flash('status', 'Rascunho salvo.');
     }
 
     public function post(int $id): void
     {
         $this->authorize('supplies.receive');
 
-        $entry = StockEntry::where('company_id', app('current.company')->id)
+        $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+
+        $entry = StockEntry::where('company_id', $company->id)
+            ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
             ->where('status', 'draft')
             ->findOrFail($id);
 
         if ($entry->lines()->count() === 0) {
-            $this->dispatch('notify', message: 'Adicione ao menos uma linha antes de lançar.', type: 'error');
+            session()->flash('error', 'Adicione ao menos uma linha antes de lançar.');
+
+            return;
+        }
+
+        $hasUnlinked = $entry->lines()
+            ->whereNull('stock_item_id')
+            ->whereNull('product_id')
+            ->exists();
+
+        if ($hasUnlinked) {
+            session()->flash('error', 'Há itens sem vínculo neste rascunho. Edite e vincule todos os itens antes de lançar.');
 
             return;
         }
 
         app(StockEntryService::class)->post($entry);
 
-        $this->dispatch('notify', message: 'Entrada lançada com sucesso.');
+        session()->flash('status', 'Entrada lançada com sucesso.');
     }
 
     public function reverse(int $id): void
     {
         $this->authorize('supplies.receive');
 
-        $entry = StockEntry::where('company_id', app('current.company')->id)
+        $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+
+        $entry = StockEntry::where('company_id', $company->id)
+            ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
             ->where('status', 'posted')
             ->findOrFail($id);
 
         app(StockEntryService::class)->reverse($entry);
 
-        $this->dispatch('notify', message: 'Entrada estornada.');
+        session()->flash('status', 'Entrada estornada.');
     }
 
     public function correct(int $id): void
     {
         $this->authorize('supplies.receive');
 
-        $entry = StockEntry::where('company_id', app('current.company')->id)
+        $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+
+        $entry = StockEntry::where('company_id', $company->id)
+            ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
             ->where('status', 'posted')
             ->findOrFail($id);
 
         $newEntry = app(StockEntryService::class)->correct($entry);
 
         $this->openEdit($newEntry->id);
-        $this->dispatch('notify', message: 'Rascunho de correção aberto.');
+        session()->flash('status', 'Rascunho de correção aberto.');
     }
 
     public function deleteDraft(int $id): void
     {
         $this->authorize('supplies.receive');
 
-        $entry = StockEntry::where('company_id', app('current.company')->id)
+        $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+
+        $entry = StockEntry::where('company_id', $company->id)
+            ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
             ->where('status', 'draft')
             ->findOrFail($id);
 
         $entry->lines()->delete();
         $entry->delete();
 
-        $this->dispatch('notify', message: 'Rascunho excluído.');
+        session()->flash('status', 'Rascunho excluído.');
     }
 
     public function openXmlImport(): void
@@ -318,7 +406,11 @@ class Entries extends Component
             'xmlFile.max' => 'O arquivo não pode ter mais de 2 MB.',
         ]);
 
-        $branch = Branch::where('company_id', app('current.company')->id)
+        $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+
+        $branch = Branch::where('company_id', $company->id)
+            ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
             ->findOrFail((int) $this->xmlBranchId);
 
         try {
@@ -327,7 +419,7 @@ class Entries extends Component
             $entry = $entryService->importFromXml($branch, $parsed);
 
             $this->closeXmlImport();
-            $this->dispatch('toast', message: 'Nota importada. Confira os itens antes de postar.', type: 'success');
+            session()->flash('status', 'Nota importada. Confira os itens antes de postar.');
             $this->openEdit($entry->id);
         } catch (\RuntimeException $e) {
             $this->xmlError = $e->getMessage();
@@ -352,21 +444,25 @@ class Entries extends Component
             try {
                 $created += $service->syncForConfig($config);
             } catch (\Throwable $e) {
-                $this->dispatch('toast', message: 'Erro ao sincronizar Focus NFe: '.$e->getMessage(), type: 'error');
+                session()->flash('error', 'Erro ao sincronizar Focus NFe: '.$e->getMessage());
 
                 return;
             }
         }
 
-        $this->dispatch('toast', message: $created > 0
+        session()->flash('status', $created > 0
             ? "{$created} rascunho(s) recebido(s) da Focus NFe."
-            : 'Nenhuma nota nova completa encontrada na Focus NFe.', type: 'success');
+            : 'Nenhuma nota nova completa encontrada na Focus NFe.');
     }
 
     public function branches()
     {
-        return Branch::where('company_id', app('current.company')->id)
+        $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+
+        return Branch::where('company_id', $company->id)
             ->where('active', true)
+            ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
             ->orderBy('name')
             ->get();
     }
@@ -389,15 +485,16 @@ class Entries extends Component
     public function render()
     {
         $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+        $effectiveBranchId = $lockedBranchId ?? $this->branchFilter;
 
         $query = StockEntry::with(['supplier', 'branch'])
             ->where('company_id', $company->id)
             ->when($this->statusFilter, fn ($q) => $q->where('status', $this->statusFilter))
-            ->when($this->branchFilter, fn ($q) => $q->where('branch_id', $this->branchFilter))
+            ->when($effectiveBranchId, fn ($q) => $q->where('branch_id', $effectiveBranchId))
             ->latest('entry_date')
             ->latest('id');
 
-        $lockedBranchId = auth()->user()?->lockedBranchId($company);
         $hasFocusReceivedNfe = CompanyFiscalConfig::withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->where('received_nfe_enabled', true)

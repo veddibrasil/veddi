@@ -70,6 +70,12 @@ class Coverage extends Component
 
         $company = $this->currentCompany();
 
+        $itemBelongs = StockItem::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->whereKey((int) $this->linkStockItemId)
+            ->exists();
+        abort_unless($itemBelongs, 403);
+
         MarketplaceItemLink::withoutGlobalScopes()->updateOrCreate(
             [
                 'company_id' => $company->id,
@@ -83,7 +89,7 @@ class Coverage extends Component
         );
 
         $this->showLinkModal = false;
-        $this->dispatch('toast', message: 'Vínculo salvo. Próximos pedidos já baixarão o insumo.', type: 'success');
+        session()->flash('status', 'Vínculo salvo. Próximos pedidos já baixarão o insumo.');
     }
 
     public function removeLink(string $channel, string $externalName): void
@@ -102,27 +108,31 @@ class Coverage extends Component
     public function render()
     {
         $company = $this->currentCompany();
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+        $effectiveBranchId = $lockedBranchId ?? $this->branchFilter;
 
         $branches = Branch::withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->where('active', true)
+            ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
             ->orderBy('name')
             ->get();
 
         $dateFrom = $this->dateFrom ?: now()->subDays(30)->format('Y-m-d');
         $dateTo = $this->dateTo ?: now()->format('Y-m-d');
 
-        // Produtos com order_items no período.
+        // Produtos com order_items no período (ignora pedidos cancelados/estornados).
         $orderItemQuery = DB::table('order_items')
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
             ->where('orders.company_id', $company->id)
+            ->whereNotIn('orders.status', ['cancelled', 'refunded'])
             ->whereBetween('orders.created_at', [$dateFrom.' 00:00:00', $dateTo.' 23:59:59']);
 
-        if ($this->branchFilter) {
-            $orderItemQuery->where('orders.branch_id', $this->branchFilter);
+        if ($effectiveBranchId) {
+            $orderItemQuery->where('orders.branch_id', $effectiveBranchId);
         }
 
-        // Produtos sem ficha.
+        // Produtos sem ficha (exclui produtos de revenda com track_stock = true).
         $productData = (clone $orderItemQuery)
             ->whereNotNull('order_items.product_id')
             ->select('order_items.product_id', DB::raw('SUM(order_items.quantity) as total_qty'))
@@ -131,11 +141,21 @@ class Coverage extends Component
 
         $productIds = $productData->pluck('product_id')->unique();
         $withRecipe = RecipeLine::withoutGlobalScopes()
+            ->where('company_id', $company->id)
             ->whereIn('product_id', $productIds)
             ->pluck('product_id')
             ->unique();
 
-        $withoutRecipeIds = $productIds->diff($withRecipe);
+        $trackedResale = $productIds->isNotEmpty()
+            ? DB::table('branch_product')
+                ->whereIn('product_id', $productIds)
+                ->when($effectiveBranchId, fn ($q) => $q->where('branch_id', $effectiveBranchId))
+                ->where('track_stock', true)
+                ->pluck('product_id')
+                ->unique()
+            : collect();
+
+        $withoutRecipeIds = $productIds->diff($withRecipe)->diff($trackedResale);
 
         $productsWithoutRecipe = collect();
         if ($withoutRecipeIds->isNotEmpty()) {

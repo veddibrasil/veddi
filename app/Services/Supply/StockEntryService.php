@@ -25,6 +25,12 @@ class StockEntryService
     public function post(StockEntry $entry): void
     {
         DB::transaction(function () use ($entry) {
+            $entry = StockEntry::withoutGlobalScopes()->lockForUpdate()->findOrFail($entry->id);
+
+            if ($entry->status !== 'draft') {
+                return;
+            }
+
             $branch = $entry->branch;
             $lines = $entry->lines()->with(['stockItem', 'product'])->get();
 
@@ -125,6 +131,12 @@ class StockEntryService
     public function reverse(StockEntry $entry): void
     {
         DB::transaction(function () use ($entry) {
+            $entry = StockEntry::withoutGlobalScopes()->lockForUpdate()->findOrFail($entry->id);
+
+            if ($entry->status !== 'posted') {
+                return;
+            }
+
             $branch = $entry->branch;
             $lines = $entry->lines()->with(['stockItem', 'product'])->get();
 
@@ -137,6 +149,9 @@ class StockEntryService
             }
 
             $entry->update(['status' => 'reversed']);
+
+            // Estorno pode zerar item → recalcula pausas por insumo.
+            PauseProductsBySupplyJob::dispatch($entry->branch_id, $entry->branch->company_id)->afterCommit();
         });
     }
 

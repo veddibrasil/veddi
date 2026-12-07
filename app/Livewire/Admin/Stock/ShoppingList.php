@@ -36,11 +36,14 @@ class ShoppingList extends Component
     public function supplyItems(): Collection
     {
         $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+        $effectiveBranchId = $lockedBranchId ?? $this->branchFilter;
 
         $query = BranchStockItem::query()
             ->join('stock_items', 'stock_items.id', '=', 'branch_stock_item.stock_item_id')
             ->leftJoin('suppliers', 'suppliers.id', '=', 'stock_items.default_supplier_id')
             ->where('branch_stock_item.company_id', $company->id)
+            ->whereNull('stock_items.deleted_at')
             ->where('stock_items.active', true)
             ->where(function ($q) {
                 $q->where(function ($q2) {
@@ -48,7 +51,7 @@ class ShoppingList extends Component
                         ->whereRaw('branch_stock_item.quantity <= branch_stock_item.min_quantity');
                 })->orWhere('branch_stock_item.quantity', '<', 0);
             })
-            ->when($this->branchFilter, fn ($q) => $q->where('branch_stock_item.branch_id', $this->branchFilter))
+            ->when($effectiveBranchId, fn ($q) => $q->where('branch_stock_item.branch_id', $effectiveBranchId))
             ->select(
                 'branch_stock_item.stock_item_id',
                 'branch_stock_item.branch_id',
@@ -69,8 +72,16 @@ class ShoppingList extends Component
 
         return $query->map(function ($row) {
             $key = 'supply:'.$row->stock_item_id.':'.$row->branch_id;
-            $needed = max(0, (float) $row->par_quantity - (float) $row->quantity);
-            $qty = isset($this->quantities[$key]) ? (float) $this->quantities[$key] : $needed;
+            $target = $row->par_quantity ?? $row->min_quantity ?? 0;
+            $neededBase = max(0, (float) $target - (float) $row->quantity);
+            $factor = (float) ($row->purchase_unit_factor ?: 1);
+            $purchaseUnit = $row->purchase_unit_name ?: $row->unit;
+            $neededPurchase = ($row->purchase_unit_name && $factor > 0)
+                ? round($neededBase / $factor, 3)
+                : round($neededBase, 3);
+            $qty = isset($this->quantities[$key]) && $this->quantities[$key] !== ''
+                ? (float) $this->quantities[$key]
+                : $neededPurchase;
 
             return (object) [
                 'key' => $key,
@@ -78,14 +89,15 @@ class ShoppingList extends Component
                 'branch_id' => $row->branch_id,
                 'item_name' => $row->item_name,
                 'unit' => $row->unit,
-                'purchase_unit_name' => $row->purchase_unit_name ?: $row->unit,
-                'purchase_unit_factor' => (float) $row->purchase_unit_factor,
+                'purchase_unit_name' => $purchaseUnit,
+                'purchase_unit_factor' => $factor,
                 'quantity' => (float) $row->quantity,
                 'min_quantity' => (float) $row->min_quantity,
                 'par_quantity' => (float) $row->par_quantity,
                 'quantity_formatted' => StockUnit::format((float) $row->quantity, $row->unit),
                 'min_formatted' => StockUnit::format((float) $row->min_quantity, $row->unit),
-                'needed' => $needed,
+                'needed' => $neededBase,
+                'needed_purchase' => $neededPurchase,
                 'order_qty' => $qty,
                 'supplier_id' => $row->supplier_id,
                 'supplier_name' => $row->supplier_name,
@@ -99,10 +111,12 @@ class ShoppingList extends Component
     public function productItems(): Collection
     {
         $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+        $effectiveBranchId = $lockedBranchId ?? $this->branchFilter;
 
         $branches = Branch::where('company_id', $company->id)
             ->where('active', true)
-            ->when($this->branchFilter, fn ($q) => $q->whereKey($this->branchFilter))
+            ->when($effectiveBranchId, fn ($q) => $q->whereKey($effectiveBranchId))
             ->get();
 
         $rows = collect();
@@ -140,10 +154,25 @@ class ShoppingList extends Component
 
     public function branches(): Collection
     {
-        return Branch::where('company_id', app('current.company')->id)
+        $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+
+        return Branch::where('company_id', $company->id)
             ->where('active', true)
+            ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
             ->orderBy('name')
             ->get(['id', 'name']);
+    }
+
+    /** Normaliza telefone brasileiro para wa.me sem duplicar DDI 55. */
+    public static function whatsappNumber(?string $phone): ?string
+    {
+        $digits = preg_replace('/\D/', '', (string) $phone);
+        if ($digits === '') {
+            return null;
+        }
+
+        return strlen($digits) <= 11 ? '55'.$digits : $digits;
     }
 
     /** Texto para copiar / WhatsApp: lista completa de itens abaixo do mínimo. */

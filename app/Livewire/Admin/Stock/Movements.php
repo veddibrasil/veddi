@@ -52,8 +52,12 @@ class Movements extends Component
 
     public function branches()
     {
-        return Branch::where('company_id', app('current.company')->id)
+        $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+
+        return Branch::where('company_id', $company->id)
             ->where('active', true)
+            ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
             ->orderBy('name')
             ->get();
     }
@@ -61,11 +65,13 @@ class Movements extends Component
     public function render()
     {
         $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+        $effectiveBranchId = $lockedBranchId ?? $this->branchFilter;
         $showCost = Gate::allows('supplies.manage') || Gate::allows('supplies.receive');
 
         $query = StockItemMovement::with(['stockItem', 'branch', 'user', 'order'])
             ->where('company_id', $company->id)
-            ->when($this->branchFilter, fn ($q) => $q->where('branch_id', $this->branchFilter))
+            ->when($effectiveBranchId, fn ($q) => $q->where('branch_id', $effectiveBranchId))
             ->when($this->itemFilter, fn ($q) => $q->where('stock_item_id', $this->itemFilter))
             ->when($this->typeFilter, fn ($q) => $q->where('type', $this->typeFilter))
             ->when($this->fromFilter, fn ($q) => $q->whereDate('created_at', '>=', $this->fromFilter))

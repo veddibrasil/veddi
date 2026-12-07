@@ -8,6 +8,12 @@
         @endif
     </div>
 
+    @if (session('status'))
+        <div class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
+            {{ session('status') }}
+        </div>
+    @endif
+
     {{-- Painel da contagem ativa --}}
     @if ($countOpen && $activeCount)
         <div class="bg-white border-2 border-blue-500 rounded-xl shadow-sm p-5 space-y-4 dark:bg-zinc-800 dark:border-blue-600">
@@ -79,10 +85,10 @@
                                     </td>
                                     @if (!$activeCount->blind)
                                         @php
-                                            $counted = isset($counted[$line->id]) && $counted[$line->id] !== ''
+                                            $lineCounted = isset($counted[$line->id]) && $counted[$line->id] !== ''
                                                 ? (float) $counted[$line->id]
                                                 : null;
-                                            $diff = $counted !== null ? $counted - (float)($line->expected ?? 0) : null;
+                                            $diff = $lineCounted !== null ? $lineCounted - (float)($line->expected ?? 0) : null;
                                         @endphp
                                         <td class="px-3 py-2 text-right text-xs font-medium
                                             {{ $diff === null ? 'text-neutral-400' : ($diff > 0 ? 'text-green-600 dark:text-green-400' : ($diff < 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-500')) }}">

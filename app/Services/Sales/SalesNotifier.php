@@ -212,6 +212,7 @@ class SalesNotifier
             ->join('stock_items', 'stock_items.id', '=', 'branch_stock_item.stock_item_id')
             ->join('branches', 'branches.id', '=', 'branch_stock_item.branch_id')
             ->where('branch_stock_item.company_id', $company->id)
+            ->whereNull('stock_items.deleted_at')
             ->where('stock_items.active', true)
             ->where('branches.active', true)
             ->whereNotNull('branch_stock_item.min_quantity')
@@ -227,12 +228,6 @@ class SalesNotifier
             )
             ->orderBy('stock_items.name')
             ->get();
-
-        if ($low->isEmpty()) {
-            $this->saveStockState($company, ['low' => []] + $state);
-
-            return 0;
-        }
 
         $created = 0;
 
@@ -274,6 +269,7 @@ class SalesNotifier
             ->join('stock_items', 'stock_items.id', '=', 'branch_stock_item.stock_item_id')
             ->join('branches', 'branches.id', '=', 'branch_stock_item.branch_id')
             ->where('branch_stock_item.company_id', $company->id)
+            ->whereNull('stock_items.deleted_at')
             ->where('stock_items.active', true)
             ->where('branches.active', true)
             ->where('branch_stock_item.quantity', '<', 0)

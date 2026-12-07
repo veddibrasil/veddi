@@ -3,6 +3,9 @@
 namespace App\Livewire\Admin\Stock;
 
 use App\Models\Branch;
+use App\Models\OrderSupplyRule;
+use App\Models\RecipeLine;
+use App\Models\StockEntryLine;
 use App\Models\StockItem;
 use App\Models\StockItemMovement;
 use App\Models\Supplier;
@@ -143,6 +146,28 @@ class Items extends Component
 
         $company = $this->currentCompany();
 
+        // §8.2: nome único por empresa.
+        $nameExists = StockItem::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->whereNull('deleted_at')
+            ->where('name', $data['form_name'])
+            ->when($this->editingId, fn ($q) => $q->where('id', '!=', $this->editingId))
+            ->exists();
+
+        if ($nameExists) {
+            $this->addError('form_name', 'Já existe um item com este nome nesta empresa.');
+
+            return;
+        }
+
+        if ($data['form_supplier_id'] !== null) {
+            $supplierBelongs = Supplier::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->whereKey($data['form_supplier_id'])
+                ->exists();
+            abort_unless($supplierBelongs, 403);
+        }
+
         $fill = [
             'company_id' => $company->id,
             'name' => $data['form_name'],
@@ -176,10 +201,17 @@ class Items extends Component
     {
         abort_unless($this->canManage, 403);
         $item = $this->findItem($id);
-        $hasMovements = StockItemMovement::withoutGlobalScopes()->where('stock_item_id', $item->id)->exists();
-        if ($hasMovements) {
+
+        // §8.2: nos dois casos (excluir ou arquivar), sai das receitas e regras de embalagem.
+        RecipeLine::withoutGlobalScopes()->where('stock_item_id', $item->id)->delete();
+        OrderSupplyRule::withoutGlobalScopes()->where('stock_item_id', $item->id)->delete();
+
+        $hasHistory = StockItemMovement::withoutGlobalScopes()->where('stock_item_id', $item->id)->exists()
+            || StockEntryLine::withoutGlobalScopes()->where('stock_item_id', $item->id)->exists();
+
+        if ($hasHistory) {
             $item->delete(); // soft delete
-            session()->flash('status', 'Item arquivado.');
+            session()->flash('status', 'Item arquivado e removido das fichas e regras.');
         } else {
             $item->forceDelete();
             session()->flash('status', 'Item removido.');
@@ -244,17 +276,28 @@ class Items extends Component
             $factor = (float) str_replace(',', '.', $r['fator_compra'] ?? '1') ?: 1.0;
             $supplierId = $suppliers[trim($r['fornecedor'] ?? '')] ?? null;
 
-            StockItem::updateOrCreate(
-                ['company_id' => $company->id, 'name' => $name],
-                [
-                    'kind' => $kind,
-                    'unit' => $unit,
-                    'purchase_unit_name' => trim($r['unidade_compra'] ?? '') ?: null,
-                    'purchase_unit_factor' => $factor,
-                    'default_supplier_id' => $supplierId,
-                    'active' => true,
-                ]
-            );
+            $existingItem = StockItem::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->where('name', $name)
+                ->first();
+
+            $payload = [
+                'kind' => $kind,
+                'unit' => $unit,
+                'purchase_unit_name' => trim($r['unidade_compra'] ?? '') ?: null,
+                'purchase_unit_factor' => $factor,
+                'default_supplier_id' => $supplierId,
+                'active' => true,
+            ];
+
+            if ($existingItem) {
+                if (StockItemMovement::withoutGlobalScopes()->where('stock_item_id', $existingItem->id)->exists()) {
+                    unset($payload['unit']);
+                }
+                $existingItem->update($payload);
+            } else {
+                StockItem::create(['company_id' => $company->id, 'name' => $name] + $payload);
+            }
             $count++;
         }
         fclose($handle);
@@ -269,10 +312,20 @@ class Items extends Component
 
     public function exportCsv(): mixed
     {
+        $user = auth()->user();
         $company = $this->currentCompany();
+        if (! $user->isSuperAdmin()) {
+            abort_unless($user->hasPermission('supplies.view', $company) || $user->hasPermission('stock.view', $company), 403);
+        }
+
+        $lockedBranchId = $user->lockedBranchId($company);
         $items = StockItem::withoutGlobalScopes()
             ->where('company_id', $company->id)
-            ->with(['defaultSupplier', 'branchPivots'])
+            ->with(['defaultSupplier', 'branchPivots' => function ($q) use ($lockedBranchId) {
+                if ($lockedBranchId !== null) {
+                    $q->where('branch_id', $lockedBranchId);
+                }
+            }])
             ->orderBy('name')
             ->get();
 
@@ -316,10 +369,13 @@ class Items extends Component
     public function render()
     {
         $company = $this->currentCompany();
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+        $effectiveBranchId = $lockedBranchId ?? $this->branchFilter;
 
         $branches = Branch::withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->where('active', true)
+            ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
             ->orderBy('name')
             ->get();
 
@@ -328,10 +384,14 @@ class Items extends Component
             ->orderBy('name')
             ->get();
 
+        $pivotBranchIds = $effectiveBranchId
+            ? [$effectiveBranchId]
+            : $branches->pluck('id')->all();
+
         $query = StockItem::withoutGlobalScopes()
             ->where('company_id', $company->id)
-            ->with(['defaultSupplier', 'branchPivots' => function ($q) use ($branches) {
-                $q->whereIn('branch_id', $branches->pluck('id'));
+            ->with(['defaultSupplier', 'branchPivots' => function ($q) use ($pivotBranchIds) {
+                $q->whereIn('branch_id', $pivotBranchIds);
             }]);
 
         if ($this->search) {
@@ -340,8 +400,8 @@ class Items extends Component
         if ($this->kindFilter) {
             $query->where('kind', $this->kindFilter);
         }
-        if ($this->branchFilter) {
-            $query->whereHas('branchPivots', fn ($q) => $q->where('branch_id', $this->branchFilter));
+        if ($effectiveBranchId) {
+            $query->whereHas('branchPivots', fn ($q) => $q->where('branch_id', $effectiveBranchId));
         }
 
         $items = $query->orderBy('name')->paginate(25);

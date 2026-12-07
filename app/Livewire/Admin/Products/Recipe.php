@@ -249,6 +249,7 @@ class Recipe extends Component
             ->value('id');
 
         $totalCost = 0.0;
+        $hasCost = false;
         foreach ($lines as $line) {
             $avgCost = null;
             if ($branchId) {
@@ -258,6 +259,7 @@ class Recipe extends Component
                     ->value('avg_cost');
             }
             if ($avgCost !== null) {
+                $hasCost = true;
                 $totalCost += (float) $line->quantity * (float) $avgCost;
             }
         }
@@ -287,7 +289,7 @@ class Recipe extends Component
         $contexts = ['always' => 'Sempre', 'to_go' => 'Viagem', 'dine_in' => 'Salão'];
 
         return view('livewire.admin.products.recipe', compact(
-            'product', 'lines', 'stockItems', 'productOptions', 'copyProducts', 'contexts', 'totalCost'
+            'product', 'lines', 'stockItems', 'productOptions', 'copyProducts', 'contexts', 'totalCost', 'hasCost'
         ))->layout('layouts.app', ['title' => 'Ficha técnica — '.$product->name]);
     }
 }

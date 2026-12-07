@@ -48,18 +48,21 @@
                         <div x-show="open" x-on:click.away="open = false"
                             class="absolute left-0 mt-1 z-10 bg-white border border-zinc-200 rounded-xl shadow-lg min-w-48 dark:bg-zinc-800 dark:border-zinc-700">
                             @foreach ($suppliers as $supplier)
-                                <button
-                                    type="button"
-                                    class="w-full text-left px-4 py-2.5 text-sm text-zinc-700 hover:bg-zinc-50 first:rounded-t-xl last:rounded-b-xl dark:text-zinc-200 dark:hover:bg-zinc-700"
-                                    x-data
-                                    x-on:click="
-                                        open = false;
-                                        const text = $wire.listText(true, {{ $supplier->id }});
-                                        text.then(t => window.open('https://wa.me/{{ preg_replace('/\D/', '', $supplier->phone) }}?text=' + encodeURIComponent(t), '_blank'));
-                                    "
-                                >
-                                    {{ $supplier->name }}
-                                </button>
+                                @php $waNum = \App\Livewire\Admin\Stock\ShoppingList::whatsappNumber($supplier->phone); @endphp
+                                @if ($waNum)
+                                    <button
+                                        type="button"
+                                        class="w-full text-left px-4 py-2.5 text-sm text-zinc-700 hover:bg-zinc-50 first:rounded-t-xl last:rounded-b-xl dark:text-zinc-200 dark:hover:bg-zinc-700"
+                                        x-data
+                                        x-on:click="
+                                            open = false;
+                                            const text = $wire.listText(true, {{ $supplier->id }});
+                                            text.then(t => window.open('https://wa.me/{{ $waNum }}?text=' + encodeURIComponent(t), '_blank'));
+                                        "
+                                    >
+                                        {{ $supplier->name }}
+                                    </button>
+                                @endif
                             @endforeach
                         </div>
                     </div>
@@ -71,7 +74,7 @@
                 @foreach ($supplyGroups as $supplierName => $items)
                     @php
                         $first = $items->first();
-                        $phone = $first->supplier_phone ? preg_replace('/\D/', '', $first->supplier_phone) : null;
+                        $phone = \App\Livewire\Admin\Stock\ShoppingList::whatsappNumber($first->supplier_phone);
                     @endphp
                     <div class="bg-white border border-zinc-200 rounded-xl overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
                         <div class="flex items-center gap-3 px-4 py-3 border-b border-zinc-100 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900/40">
@@ -87,7 +90,7 @@
                                     x-data
                                     x-on:click.prevent="
                                         const text = $wire.listText(true, {{ $first->supplier_id }});
-                                        text.then(t => window.open('https://wa.me/55{{ $phone }}?text=' + encodeURIComponent(t), '_blank'));
+                                        text.then(t => window.open('https://wa.me/{{ $phone }}?text=' + encodeURIComponent(t), '_blank'));
                                     "
                                     class="text-xs text-green-600 hover:text-green-700 flex items-center gap-1 dark:text-green-400"
                                 >
@@ -119,7 +122,7 @@
                                             step="0.001"
                                             min="0"
                                             wire:model.blur="quantities.{{ $item->key }}"
-                                            placeholder="{{ rtrim(rtrim(number_format($item->needed, 3, ',', '.'), '0'), ',') }}"
+                                            placeholder="{{ rtrim(rtrim(number_format($item->needed_purchase, 3, ',', '.'), '0'), ',') }}"
                                             class="w-28 text-sm"
                                         />
                                     </div>
