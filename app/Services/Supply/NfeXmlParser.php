@@ -87,20 +87,26 @@ class NfeXmlParser
             );
         }
 
-        // Emitente (fornecedor).
-        $emitCnpj = $this->text($xpath, '//nfe:emit/nfe:CNPJ') ?: $this->text($xpath, '//emit/CNPJ');
-        $emitCnpj = preg_replace('/\D/', '', (string) $emitCnpj);
+        // Emitente (fornecedor — aceita CNPJ ou CPF de produtor rural).
+        $emitDoc = $this->text($xpath, '//nfe:emit/nfe:CNPJ')
+            ?: $this->text($xpath, '//emit/CNPJ')
+            ?: $this->text($xpath, '//nfe:emit/nfe:CPF')
+            ?: $this->text($xpath, '//emit/CPF');
+        $emitCnpj = preg_replace('/\D/', '', (string) $emitDoc);
         $emitName = $this->text($xpath, '//nfe:emit/nfe:xNome') ?: $this->text($xpath, '//emit/xNome');
 
         if (empty($emitCnpj)) {
-            throw new RuntimeException('CNPJ do emitente ausente no XML.');
+            throw new RuntimeException('CNPJ/CPF do emitente ausente no XML.');
         }
 
         // Número da nota.
         $number = $this->text($xpath, '//nfe:ide/nfe:nNF') ?: $this->text($xpath, '//ide/nNF');
 
-        // Data de emissão.
-        $issuedAt = $this->text($xpath, '//nfe:ide/nfe:dhEmi') ?: $this->text($xpath, '//ide/dhEmi');
+        // Data de emissão (dhEmi na NF-e 3.10+/4.00, fallback dEmi em notas antigas).
+        $issuedAt = $this->text($xpath, '//nfe:ide/nfe:dhEmi')
+            ?: $this->text($xpath, '//ide/dhEmi')
+            ?: $this->text($xpath, '//nfe:ide/nfe:dEmi')
+            ?: $this->text($xpath, '//ide/dEmi');
         if ($issuedAt) {
             // Normaliza para Y-m-d
             $issuedAt = substr($issuedAt, 0, 10);
@@ -154,7 +160,10 @@ class NfeXmlParser
             $vIPI = (float) ($this->nodeText($detXpath, $det, './/nfe:imposto/nfe:IPI/nfe:IPITrib/nfe:vIPI') ?: $this->nodeText($detXpath, $det, './/imposto/IPI/IPITrib/vIPI') ?: '0');
             $vICMSST = (float) ($this->nodeText($detXpath, $det, './/nfe:imposto/nfe:ICMS//nfe:vICMSST') ?: $this->nodeText($detXpath, $det, './/imposto/ICMS//vICMSST') ?: '0');
 
-            $lineTotal = $vProd - $vDesc + $vFrete + $vSeg + $vOutro + $vIPI + $vICMSST;
+            $vFCPST = (float) ($this->nodeText($detXpath, $det, './/nfe:imposto/nfe:ICMS//nfe:vFCPST') ?: $this->nodeText($detXpath, $det, './/imposto/ICMS//vFCPST') ?: '0');
+            $vIPIDevol = (float) ($this->nodeText($detXpath, $det, './/nfe:impostoDevol/nfe:IPI/nfe:vIPIDevol') ?: $this->nodeText($detXpath, $det, './/impostoDevol/IPI/vIPIDevol') ?: '0');
+
+            $lineTotal = $vProd - $vDesc + $vFrete + $vSeg + $vOutro + $vIPI + $vICMSST + $vFCPST + $vIPIDevol;
             $unitCost = $qty > 0 ? round($lineTotal / $qty, 6) : 0.0;
 
             $items[] = [

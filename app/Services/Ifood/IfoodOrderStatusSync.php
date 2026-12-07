@@ -140,8 +140,10 @@ class IfoodOrderStatusSync
                 'external_metadata' => $metadata,
                 'cancellation_reason' => mb_substr($reason, 0, 500),
                 'cancelled_at' => now(),
-                'supply_kept_on_cancel' => $locked->supply_kept_on_cancel ?? SupplyStockService::shouldKeepOnCancel($previousStatus),
+                'supply_kept_on_cancel' => $locked->supply_kept_on_cancel ?? SupplyStockService::shouldKeepOnCancel($previousStatus, $locked),
             ]);
+
+            app(StockService::class)->restoreForOrder($locked);
 
             app(OrderService::class)->recordStatusHistory(
                 $locked, null, $previousStatus, 'cancelled', $reason,
@@ -156,7 +158,6 @@ class IfoodOrderStatusSync
         }
 
         $order->setRawAttributes($changed->getAttributes(), true);
-        app(StockService::class)->restoreForOrder($order);
         OrderStatusUpdated::dispatch($order);
 
         return true;

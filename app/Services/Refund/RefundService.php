@@ -159,23 +159,26 @@ class RefundService implements RefundServiceInterface
 
             $orderUpdate = ['status' => 'refunded'];
             if ($refund->order->supply_kept_on_cancel === null) {
-                $orderUpdate['supply_kept_on_cancel'] = SupplyStockService::shouldKeepOnCancel($previousStatus);
+                $orderUpdate['supply_kept_on_cancel'] = SupplyStockService::shouldKeepOnCancel($previousStatus, $refund->order);
             }
 
             $refund->order->update($orderUpdate);
 
-            // Maquininha: o pedido não é cancelado antes da confirmação, então o estoque volta aqui
-            // (restoreForOrder não devolve duas vezes se o pedido já tinha sido cancelado).
-            if ($refund->gateway === 'connecttef' && ! $closedBefore) {
+            // Maquininha (ou estorno direto sem cancelamento prévio): restaura estoque aqui
+            // (restoreForOrder é idempotente e não devolve duas vezes se já foi cancelado antes).
+            if (! $closedBefore) {
                 app(StockService::class)->restoreForOrder($refund->order);
-                $byOperator = ($gatewayResponse['external_status'] ?? null) === PaymentRefund::CONFIRMED_BY_OPERATOR;
-                $userId = $gatewayResponse['confirmed_by'] ?? ($refund->requested_by_type === 'admin' ? $refund->requested_by_id : null);
-                $note = $byOperator ? 'Estorno conferido pelo operador, sem retorno da maquininha.' : 'Estorno confirmado pela maquininha.';
 
-                app(OrderService::class)->recordStatusHistory($refund->order, $userId, $previousStatus, 'refunded', $note, [
-                    'source' => 'terminal_refund',
-                    'refund_id' => $refund->id,
-                ]);
+                if ($refund->gateway === 'connecttef') {
+                    $byOperator = ($gatewayResponse['external_status'] ?? null) === PaymentRefund::CONFIRMED_BY_OPERATOR;
+                    $userId = $gatewayResponse['confirmed_by'] ?? ($refund->requested_by_type === 'admin' ? $refund->requested_by_id : null);
+                    $note = $byOperator ? 'Estorno conferido pelo operador, sem retorno da maquininha.' : 'Estorno confirmado pela maquininha.';
+
+                    app(OrderService::class)->recordStatusHistory($refund->order, $userId, $previousStatus, 'refunded', $note, [
+                        'source' => 'terminal_refund',
+                        'refund_id' => $refund->id,
+                    ]);
+                }
             }
 
             $this->settleRefundedPayment($refund);

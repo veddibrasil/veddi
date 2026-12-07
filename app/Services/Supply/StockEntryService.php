@@ -113,13 +113,15 @@ class StockEntryService
             ->exists();
 
         if (! $hasTracking) {
-            Log::channel('stock')->warning('Entrada: produto sem track_stock na filial, pulado', [
+            Log::channel('stock')->warning('Entrada: produto sem track_stock na filial bloqueado no post', [
                 'entry_id' => $entry->id,
                 'product_id' => $line->product_id,
                 'branch_id' => $branch->id,
             ]);
 
-            return;
+            $productName = $line->product?->name ?? "Produto #{$line->product_id}";
+
+            throw new \DomainException("O produto '{$productName}' não tem controle de estoque (Revenda) ativado na filial '{$branch->name}'. Ative o rastreio na aba Revenda ou remova a linha antes de lançar.");
         }
 
         $this->stockService->adjust($branch, $line->product, $qtyUnits, "Entrada #{$entry->id}");
@@ -148,7 +150,12 @@ class StockEntryService
                 }
             }
 
-            $entry->update(['status' => 'reversed']);
+            // Libera access_key no estorno (guardando em original_access_key) para permitir reimportar NF-e se necessário.
+            $entry->update([
+                'status' => 'reversed',
+                'original_access_key' => $entry->access_key ?? $entry->original_access_key,
+                'access_key' => null,
+            ]);
 
             // Estorno pode zerar item → recalcula pausas por insumo.
             PauseProductsBySupplyJob::dispatch($entry->branch_id, $entry->branch->company_id)->afterCommit();
@@ -243,18 +250,34 @@ class StockEntryService
                 throw new RuntimeException('Essa nota fiscal já foi importada nesta empresa.');
             }
 
-            // Fornecedor: busca por documento, cria se não existir.
+            // Fornecedor: busca por documento, depois por nome (incluindo arquivados), cria se não existir.
             $supplier = Supplier::withoutGlobalScopes()
                 ->where('company_id', $companyId)
                 ->where('document', $parsed['supplier']['document'])
                 ->first();
 
             if (! $supplier) {
-                $supplier = Supplier::create([
-                    'company_id' => $companyId,
-                    'name' => $parsed['supplier']['name'],
-                    'document' => $parsed['supplier']['document'],
-                ]);
+                $supplierName = trim((string) $parsed['supplier']['name']);
+                $supplier = Supplier::withoutGlobalScopes()
+                    ->withTrashed()
+                    ->where('company_id', $companyId)
+                    ->where('name', $supplierName)
+                    ->first();
+
+                if ($supplier) {
+                    if ($supplier->trashed()) {
+                        $supplier->restore();
+                    }
+                    if (! $supplier->document && $parsed['supplier']['document']) {
+                        $supplier->update(['document' => $parsed['supplier']['document']]);
+                    }
+                } else {
+                    $supplier = Supplier::create([
+                        'company_id' => $companyId,
+                        'name' => $supplierName,
+                        'document' => $parsed['supplier']['document'],
+                    ]);
+                }
             }
 
             // Rascunho de entrada.
@@ -306,9 +329,14 @@ class StockEntryService
 
                 if ($stockItemId && $purchaseUnitFactor === 1.0) {
                     $si = \App\Models\StockItem::withoutGlobalScopes()->find($stockItemId);
-                    if ($si && $si->purchase_unit_name) {
-                        $purchaseUnitName = $si->purchase_unit_name;
-                        $purchaseUnitFactor = (float) $si->purchase_unit_factor;
+                    if ($si) {
+                        $inferred = self::inferXmlPurchaseFactor((string) $item['unit'], $si->unit);
+                        if ($inferred !== null) {
+                            $purchaseUnitFactor = $inferred;
+                        } elseif ($si->purchase_unit_name) {
+                            $purchaseUnitName = $si->purchase_unit_name;
+                            $purchaseUnitFactor = (float) $si->purchase_unit_factor;
+                        }
                     }
                 }
 
@@ -387,5 +415,40 @@ class StockEntryService
 
             return $newEntry;
         });
+    }
+
+    /**
+     * Infere o fator de conversão quando a unidade comercial da NF-e (uCom) é explicitamente
+     * compatível com a unidade base do insumo (evita multiplicar KG pelo fator de um saco 25kg).
+     */
+    public static function inferXmlPurchaseFactor(string $xmlUnit, string $itemBaseUnit): ?float
+    {
+        $u = strtoupper(trim($xmlUnit));
+        $base = strtolower(trim($itemBaseUnit));
+
+        if ($base === 'g') {
+            return match ($u) {
+                'KG', 'KGS', 'QUILO', 'QUILOGRAMA' => 1000.0,
+                'G', 'GR', 'GRAMA', 'GRAMAS' => 1.0,
+                default => null,
+            };
+        }
+
+        if ($base === 'ml') {
+            return match ($u) {
+                'L', 'LT', 'LTS', 'LITRO', 'LITROS' => 1000.0,
+                'ML' => 1.0,
+                default => null,
+            };
+        }
+
+        if ($base === 'un') {
+            return match ($u) {
+                'UN', 'UND', 'UNID', 'UNIDADE', 'PC', 'PÇ', 'PÇA', 'EA' => 1.0,
+                default => null,
+            };
+        }
+
+        return null;
     }
 }

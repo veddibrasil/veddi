@@ -169,10 +169,34 @@ class BarcodeResolver
             return true;
         }
 
-        return StockItemBarcode::withoutGlobalScopes()
-            ->where('company_id', $companyId)
-            ->where('barcode', $code)
-            ->when($ignoreStockItemBarcodeId !== null, fn ($q) => $q->where('id', '!=', $ignoreStockItemBarcodeId))
+        $inExtra = StockItemBarcode::withoutGlobalScopes()
+            ->join('stock_items', 'stock_items.id', '=', 'stock_item_barcodes.stock_item_id')
+            ->where('stock_item_barcodes.company_id', $companyId)
+            ->whereNull('stock_items.deleted_at')
+            ->where('stock_item_barcodes.barcode', $code)
+            ->when($ignoreStockItemBarcodeId !== null, fn ($q) => $q->where('stock_item_barcodes.id', '!=', $ignoreStockItemBarcodeId))
             ->exists();
+
+        return $inExtra;
+    }
+
+    /**
+     * Verifica se um código já está em uso em produtos ou insumos da empresa.
+     */
+    public function isProductBarcodeTakenInCompany(int $companyId, string $rawCode, ?int $ignoreProductId = null): bool
+    {
+        $code = self::normalize($rawCode);
+        if ($code === '') {
+            return false;
+        }
+
+        $inProducts = Product::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->whereNull('deleted_at')
+            ->where('barcode', $code)
+            ->when($ignoreProductId !== null, fn ($q) => $q->where('id', '!=', $ignoreProductId))
+            ->exists();
+
+        return $inProducts || $this->isBarcodeTakenInCompany($companyId, $code);
     }
 }

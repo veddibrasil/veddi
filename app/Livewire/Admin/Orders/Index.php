@@ -90,6 +90,10 @@ class Index extends Component
 
     public string $cancelReason = '';
 
+    public bool $cancelAsksProduction = false;
+
+    public bool $cancelProductionKept = true;
+
     /** Modal de cancelamento aberto pelo "Recusar": muda o texto, a ação é a mesma. */
     public bool $rejectingOrder = false;
 
@@ -496,9 +500,12 @@ class Index extends Component
     {
         abort_unless($this->canUpdate, 403);
 
+        $order = $this->findActionableOrder($orderId);
         $this->cancelOrderId = $orderId;
         $this->rejectingOrder = false;
         $this->cancelReason = '';
+        $this->cancelAsksProduction = \App\Support\Stock\OrderSupplyCancelPolicy::requiresProductionPrompt($order);
+        $this->cancelProductionKept = true;
         $this->resetErrorBag('cancelReason');
     }
 
@@ -506,6 +513,8 @@ class Index extends Component
     {
         $this->cancelOrderId = null;
         $this->cancelReason = '';
+        $this->cancelAsksProduction = false;
+        $this->cancelProductionKept = true;
     }
 
     /**
@@ -527,10 +536,11 @@ class Index extends Component
         $order = $this->findActionableOrder($this->cancelOrderId);
 
         $reason = $this->cancelReason;
+        $supplyDecision = $this->cancelAsksProduction ? $this->cancelProductionKept : null;
         $this->closeCancelModal();
 
         try {
-            $cancelled = app(OrderService::class)->cancelOrderAsAdmin($order, auth()->id(), $reason);
+            $cancelled = app(OrderService::class)->cancelOrderAsAdmin($order, auth()->id(), $reason, $supplyDecision);
         } catch (\RuntimeException $e) {
             session()->flash('error', $e->getMessage());
 

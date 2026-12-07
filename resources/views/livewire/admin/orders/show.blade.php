@@ -1182,116 +1182,106 @@
         @include('livewire.admin.orders._fiscal-modal')
     @endif
 
-    {{-- Manual Refund Modal --}}
-    @if ($showConfirmPaymentModal)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-            <div class="bg-white dark:bg-zinc-800 rounded-xl shadow-xl p-6 w-full max-w-md mx-4 space-y-5">
-                <div class="flex items-start gap-4">
-                    <div class="w-10 h-10 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center shrink-0">
-                        <svg class="w-5 h-5 text-green-600 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
-                    </div>
-                    <div>
-                        <h3 class="text-lg font-semibold text-neutral-800 dark:text-neutral-100">Confirmar pagamento</h3>
-                        @if ($order->channel === 'totem')
-                            <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Senha <strong>{{ str_pad((string) $order->pickup_code, 3, '0', STR_PAD_LEFT) }}</strong> · {{ 'R$ '.number_format((float) $order->total, 2, ',', '.') }}. Como você recebeu?</p>
-                        @else
-                            <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Confirmar que o pagamento foi recebido {{ $order->order_type === 'pickup' ? 'na retirada' : 'na entrega' }}?</p>
-                        @endif
-                    </div>
+    {{-- Confirm Payment Modal --}}
+    <flux:modal wire:model.self="showConfirmPaymentModal" class="max-w-md">
+        <div class="space-y-5">
+            <div class="flex items-start gap-4">
+                <div class="w-10 h-10 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5 text-green-600 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
                 </div>
-                @if ($order->channel === 'totem')
-                    <flux:radio.group wire:model="receivedAs" label="Forma de recebimento">
-                        <flux:radio value="cash" label="Dinheiro" />
-                        <flux:radio value="credit_card" label="Cartão (maquininha do PDV)" />
-                        <flux:radio value="pix" label="Pix direto para a loja" />
-                    </flux:radio.group>
-                @endif
-
-                <div class="flex justify-end gap-3 pt-1">
-                    <button wire:click="closeConfirmPaymentModal"
-                            class="px-4 py-2 text-sm text-neutral-600 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200">
-                        Cancelar
-                    </button>
-                    <button wire:click="confirmPayment"
-                            wire:loading.attr="disabled"
-                            class="px-4 py-2 text-sm font-medium bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white rounded-lg transition-colors">
-                        <span wire:loading.remove wire:target="confirmPayment">Confirmar pagamento</span>
-                        <span wire:loading wire:target="confirmPayment">Confirmando...</span>
-                    </button>
+                <div>
+                    <flux:heading size="lg">Confirmar pagamento</flux:heading>
+                    @if ($order->channel === 'totem')
+                        <p class="text-sm text-neutral-600 dark:text-neutral-300 mt-1">Senha <strong>{{ str_pad((string) $order->pickup_code, 3, '0', STR_PAD_LEFT) }}</strong> · {{ 'R$ '.number_format((float) $order->total, 2, ',', '.') }}. Como você recebeu?</p>
+                    @else
+                        <p class="text-sm text-neutral-600 dark:text-neutral-300 mt-1">Confirmar que o pagamento foi recebido {{ $order->order_type === 'pickup' ? 'na retirada' : 'na entrega' }}?</p>
+                    @endif
                 </div>
             </div>
-        </div>
-    @endif
+            @if ($order->channel === 'totem')
+                <flux:radio.group wire:model="receivedAs" label="Forma de recebimento">
+                    <flux:radio value="cash" label="Dinheiro" />
+                    <flux:radio value="credit_card" label="Cartão (maquininha do PDV)" />
+                    <flux:radio value="pix" label="Pix direto para a loja" />
+                </flux:radio.group>
+            @endif
 
-    @if ($showCancelModal)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-            <div class="bg-white dark:bg-zinc-800 rounded-xl shadow-xl p-6 w-full max-w-md mx-4 space-y-5">
-                <div class="flex items-start gap-4">
-                    <div class="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center shrink-0">
-                        <svg class="w-5 h-5 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                    </div>
-                    <div>
-                        <h3 class="text-lg font-semibold text-neutral-800 dark:text-neutral-100">{{ $rejectingOrder ? 'Recusar pedido' : 'Cancelar pedido' }}</h3>
-                        <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Informe o motivo do cancelamento. Essa ação fica registrada no histórico do pedido com seu usuário como operador.</p>
-                    </div>
-                </div>
-
-                <div>
-                    <label class="text-sm font-medium text-neutral-700 dark:text-neutral-300">Motivo <span class="text-red-500">*</span></label>
-                    <textarea wire:model="cancelReason"
-                              rows="3"
-                              placeholder="Descreva o motivo do cancelamento..."
-                              class="mt-1 w-full text-sm border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-400 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-100 dark:placeholder-neutral-400"></textarea>
-                    @error('cancelReason')
-                        <p class="text-xs text-red-500 mt-1">{{ $message }}</p>
-                    @enderror
-                </div>
-
-                <div class="flex justify-end gap-3 pt-1">
-                    <button wire:click="closeCancelModal"
-                            class="px-4 py-2 text-sm text-neutral-600 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200">
-                        Voltar
-                    </button>
-                    <button wire:click="confirmCancel"
-                            wire:loading.attr="disabled"
-                            class="px-4 py-2 text-sm font-medium bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-lg transition-colors">
-                        <span wire:loading.remove wire:target="confirmCancel">Confirmar cancelamento</span>
-                        <span wire:loading wire:target="confirmCancel">Cancelando...</span>
-                    </button>
-                </div>
+            <div class="flex justify-end gap-3 pt-1">
+                <flux:button variant="ghost" wire:click="closeConfirmPaymentModal">Cancelar</flux:button>
+                <flux:button wire:click="confirmPayment"
+                             wire:loading.attr="disabled"
+                             wire:target="confirmPayment"
+                             class="!bg-green-600 hover:!bg-green-700 !text-white">
+                    <span wire:loading.remove wire:target="confirmPayment">Confirmar pagamento</span>
+                    <span wire:loading wire:target="confirmPayment">Confirmando...</span>
+                </flux:button>
             </div>
         </div>
-    @endif
+    </flux:modal>
 
-    @if ($showProductionKeptModal)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-            <div class="bg-white dark:bg-zinc-800 rounded-xl shadow-xl p-6 w-full max-w-md mx-4 space-y-5">
-                <div>
-                    <h3 class="text-lg font-semibold text-neutral-800 dark:text-neutral-100">Já foi produzido?</h3>
-                    <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
-                        O pedido já foi enviado para produção. Os insumos já foram consumidos?
-                    </p>
+    <flux:modal wire:model.self="showCancelModal" class="max-w-md">
+        <div class="space-y-5">
+            <div class="flex items-start gap-4">
+                <div class="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
                 </div>
-                <p class="text-sm text-neutral-600 dark:text-neutral-300">
-                    Responda para que o estoque seja ajustado corretamente ao cancelar.
+                <div>
+                    <flux:heading size="lg">{{ $rejectingOrder ? 'Recusar pedido' : 'Cancelar pedido' }}</flux:heading>
+                    <p class="text-sm text-neutral-600 dark:text-neutral-300 mt-1">Informe o motivo do cancelamento. Essa ação fica registrada no histórico do pedido com seu usuário como operador.</p>
+                </div>
+            </div>
+
+            <div>
+                <label for="order-show-cancel-reason" class="text-sm font-medium text-neutral-700 dark:text-neutral-300">Motivo <span class="text-red-500">*</span></label>
+                <textarea id="order-show-cancel-reason"
+                          wire:model="cancelReason"
+                          rows="3"
+                          placeholder="Descreva o motivo do cancelamento..."
+                          class="mt-1 w-full text-sm border rounded-lg px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-100 dark:placeholder-neutral-400"></textarea>
+                @error('cancelReason')
+                    <p role="alert" class="text-xs text-red-600 dark:text-red-400 mt-1">{{ $message }}</p>
+                @enderror
+            </div>
+
+            <div class="flex justify-end gap-3 pt-1">
+                <flux:button variant="ghost" wire:click="closeCancelModal">Voltar</flux:button>
+                <flux:button wire:click="confirmCancel"
+                             variant="danger"
+                             wire:loading.attr="disabled"
+                             wire:target="confirmCancel">
+                    <span wire:loading.remove wire:target="confirmCancel">Confirmar cancelamento</span>
+                    <span wire:loading wire:target="confirmCancel">Cancelando...</span>
+                </flux:button>
+            </div>
+        </div>
+    </flux:modal>
+
+    <flux:modal wire:model.self="showProductionKeptModal" class="max-w-md">
+        <div class="space-y-5">
+            <div>
+                <flux:heading size="lg">Já foi produzido?</flux:heading>
+                <p class="text-sm text-neutral-600 dark:text-neutral-300 mt-1">
+                    O pedido já foi enviado para produção. Os insumos já foram consumidos?
                 </p>
-                <div class="flex flex-col gap-2 sm:flex-row sm:justify-end">
-                    <button wire:click="confirmCancelWithProductionKept"
-                        class="px-4 py-2 rounded-lg bg-orange-500 text-white text-sm font-medium hover:bg-orange-600 transition">
-                        Sim, já produziu (manter consumo)
-                    </button>
-                    <button wire:click="confirmCancelWithoutProductionKept"
-                        class="px-4 py-2 rounded-lg bg-neutral-200 dark:bg-zinc-700 text-neutral-700 dark:text-neutral-200 text-sm font-medium hover:bg-neutral-300 dark:hover:bg-zinc-600 transition">
-                        Não, devolver ao estoque
-                    </button>
-                </div>
+            </div>
+            <p class="text-sm text-neutral-600 dark:text-neutral-300">
+                Responda para que o estoque seja ajustado corretamente ao cancelar.
+            </p>
+            <div class="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                <flux:button variant="ghost" wire:click="closeProductionKeptModal">Voltar</flux:button>
+                <flux:button wire:click="confirmCancelWithoutProductionKept" variant="filled">
+                    Não, devolver ao estoque
+                </flux:button>
+                <flux:button wire:click="confirmCancelWithProductionKept" variant="danger">
+                    Sim, já produziu (manter consumo)
+                </flux:button>
             </div>
         </div>
-    @endif
+    </flux:modal>
 
     @if ($food99CancelOrderId)
         @include('livewire.admin.orders.partials.food99-cancel-modal')
@@ -1305,75 +1295,90 @@
         @include('livewire.admin.orders.partials.ifood-cancel-modal', ['accepted' => ! $order->ifoodDetails()?->awaitingConfirmation()])
     @endif
 
-    @if ($showManualRefundModal)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-            <div class="bg-white dark:bg-zinc-800 rounded-xl shadow-xl p-6 w-full max-w-md mx-4 space-y-5">
-                <div class="flex items-start gap-4">
-                    <div class="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center shrink-0">
-                        <svg class="w-5 h-5 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
-                        </svg>
-                    </div>
-                    <div>
-                        <h3 class="text-lg font-semibold text-neutral-800 dark:text-neutral-100">Iniciar Reembolso</h3>
-                        <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Escolha como o reembolso será processado.</p>
-                    </div>
+    <flux:modal wire:model.self="showManualRefundModal" class="max-w-md">
+        @if ($showManualRefundModal)
+        <div class="space-y-5">
+            <div class="flex items-start gap-4">
+                <div class="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                    </svg>
                 </div>
-
-                {{-- Só dinheiro, PIX ou cartão passado por fora: não há o que pedir a gateway nem à máquina. --}}
-                @php $refundByGateway = $order->payments->where('status', 'paid')->whereNotIn('payment_gateway', \App\Models\Payment::OFFLINE_GATEWAYS)->isNotEmpty(); @endphp
-                <div class="space-y-3">
-                    @if ($refundByGateway)
-                    <label class="flex items-start gap-3 p-3 border rounded-lg cursor-pointer {{ $manualRefundType === 'gateway' ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : 'dark:border-zinc-600' }}">
-                        <input type="radio" wire:model.live="manualRefundType" value="gateway" class="mt-0.5">
-                        <div>
-                            @if ($order->payments->contains('payment_gateway', 'connecttef'))
-                                <p class="font-medium text-sm text-neutral-800 dark:text-neutral-100">Na maquininha</p>
-                                <p class="text-xs text-neutral-500 dark:text-neutral-400">Envia o estorno para a mesma maquininha da venda. A máquina pode pedir a senha do lojista; o resultado chega sozinho.</p>
-                            @else
-                                <p class="font-medium text-sm text-neutral-800 dark:text-neutral-100">Via gateway</p>
-                                <p class="text-xs text-neutral-500 dark:text-neutral-400">Solicita o estorno diretamente ao gateway de pagamento (Asaas/Vindi).</p>
-                            @endif
-                        </div>
-                    </label>
-                    @endif
-                    <label class="flex items-start gap-3 p-3 border rounded-lg cursor-pointer {{ $manualRefundType === 'offline' ? 'border-amber-500 bg-amber-50 dark:bg-amber-900/20' : 'dark:border-zinc-600' }}">
-                        <input type="radio" wire:model.live="manualRefundType" value="offline" class="mt-0.5">
-                        <div>
-                            <p class="font-medium text-sm text-neutral-800 dark:text-neutral-100">Reembolso offline</p>
-                            <p class="text-xs text-neutral-500 dark:text-neutral-400">Registra como reembolsado sem acionar o gateway (devolução manual, espécie, etc.).</p>
-                        </div>
-                    </label>
-                </div>
-
-                @if ($manualRefundType === 'offline')
-                    <div>
-                        <label class="text-sm font-medium text-neutral-700 dark:text-neutral-300">Justificativa <span class="text-red-500">*</span></label>
-                        <textarea wire:model="manualRefundJustification"
-                                  rows="3"
-                                  placeholder="Descreva como o reembolso foi realizado offline..."
-                                  class="mt-1 w-full text-sm border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-400 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-100 dark:placeholder-neutral-400"></textarea>
-                        @error('manualRefundJustification')
-                            <p class="text-xs text-red-500 mt-1">{{ $message }}</p>
-                        @enderror
-                    </div>
-                @endif
-
-                <div class="flex justify-end gap-3 pt-1">
-                    <button wire:click="closeManualRefundModal"
-                            class="px-4 py-2 text-sm text-neutral-600 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200">
-                        Cancelar
-                    </button>
-                    <button wire:click="manualRefund"
-                            wire:loading.attr="disabled"
-                            class="px-4 py-2 text-sm font-medium bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-lg transition-colors">
-                        <span wire:loading.remove wire:target="manualRefund">Confirmar reembolso</span>
-                        <span wire:loading wire:target="manualRefund">Processando...</span>
-                    </button>
+                <div>
+                    <flux:heading size="lg">Iniciar Reembolso</flux:heading>
+                    <p class="text-sm text-neutral-600 dark:text-neutral-300 mt-1">Escolha como o reembolso será processado.</p>
                 </div>
             </div>
+
+            {{-- Só dinheiro, PIX ou cartão passado por fora: não há o que pedir a gateway nem à máquina. --}}
+            @php $refundByGateway = $order->payments->where('status', 'paid')->whereNotIn('payment_gateway', \App\Models\Payment::OFFLINE_GATEWAYS)->isNotEmpty(); @endphp
+            <div class="space-y-3">
+                @if ($refundByGateway)
+                <label class="flex items-start gap-3 p-3 border rounded-lg cursor-pointer {{ $manualRefundType === 'gateway' ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : 'dark:border-zinc-600' }}">
+                    <input type="radio" wire:model.live="manualRefundType" value="gateway" class="mt-0.5">
+                    <div>
+                        @if ($order->payments->contains('payment_gateway', 'connecttef'))
+                            <p class="font-medium text-sm text-neutral-800 dark:text-neutral-100">Na maquininha</p>
+                            <p class="text-xs text-neutral-600 dark:text-neutral-400">Envia o estorno para a mesma maquininha da venda. A máquina pode pedir a senha do lojista; o resultado chega sozinho.</p>
+                        @else
+                            <p class="font-medium text-sm text-neutral-800 dark:text-neutral-100">Via gateway</p>
+                            <p class="text-xs text-neutral-600 dark:text-neutral-400">Solicita o estorno diretamente ao gateway de pagamento (Asaas/Vindi).</p>
+                        @endif
+                    </div>
+                </label>
+                @endif
+                <label class="flex items-start gap-3 p-3 border rounded-lg cursor-pointer {{ $manualRefundType === 'offline' ? 'border-amber-500 bg-amber-50 dark:bg-amber-900/20' : 'dark:border-zinc-600' }}">
+                    <input type="radio" wire:model.live="manualRefundType" value="offline" class="mt-0.5">
+                    <div>
+                        <p class="font-medium text-sm text-neutral-800 dark:text-neutral-100">Reembolso offline</p>
+                        <p class="text-xs text-neutral-600 dark:text-neutral-400">Registra como reembolsado sem acionar o gateway (devolução manual, espécie, etc.).</p>
+                    </div>
+                </label>
+            </div>
+
+            @if ($manualRefundType === 'offline')
+                <div>
+                    <label for="order-show-refund-justification" class="text-sm font-medium text-neutral-700 dark:text-neutral-300">Justificativa <span class="text-red-500">*</span></label>
+                    <textarea id="order-show-refund-justification"
+                              wire:model="manualRefundJustification"
+                              rows="3"
+                              placeholder="Descreva como o reembolso foi realizado offline..."
+                              class="mt-1 w-full text-sm border rounded-lg px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-100 dark:placeholder-neutral-400"></textarea>
+                    @error('manualRefundJustification')
+                        <p role="alert" class="text-xs text-red-600 dark:text-red-400 mt-1">{{ $message }}</p>
+                    @enderror
+                </div>
+            @endif
+
+            @if ($manualRefundAsksProduction)
+                <div class="rounded-lg border border-yellow-300 bg-yellow-50 p-3 dark:border-yellow-700 dark:bg-yellow-950/30">
+                    <p class="text-xs font-semibold text-yellow-900 dark:text-yellow-200 mb-2">Estoque de insumos — já foi produzido?</p>
+                    <div class="space-y-2 text-xs text-neutral-800 dark:text-neutral-200">
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="radio" wire:model.live="manualRefundProductionKept" value="1">
+                            <span>Sim, já produziu (manter consumo de insumos)</span>
+                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="radio" wire:model.live="manualRefundProductionKept" value="0">
+                            <span>Não, devolver insumos ao estoque</span>
+                        </label>
+                    </div>
+                </div>
+            @endif
+
+            <div class="flex justify-end gap-3 pt-1">
+                <flux:button variant="ghost" wire:click="closeManualRefundModal">Cancelar</flux:button>
+                <flux:button wire:click="manualRefund"
+                             variant="danger"
+                             wire:loading.attr="disabled"
+                             wire:target="manualRefund">
+                    <span wire:loading.remove wire:target="manualRefund">Confirmar reembolso</span>
+                    <span wire:loading wire:target="manualRefund">Processando...</span>
+                </flux:button>
+            </div>
         </div>
-    @endif
+        @endif
+    </flux:modal>
 
     {{-- Barra de status fixa embaixo (mobile) — ação principal sempre na zona do polegar --}}
     @if ($userStation === 'entrega')

@@ -18,12 +18,14 @@ class StockEntryLine extends Model
         'purchase_unit_name',
         'purchase_unit_factor',
         'quantity',
+        'checked_quantity',
         'unit_cost',
     ];
 
     protected $casts = [
         'purchase_unit_factor' => 'decimal:3',
         'quantity' => 'decimal:3',
+        'checked_quantity' => 'decimal:3',
         'unit_cost' => 'decimal:6',
     ];
 

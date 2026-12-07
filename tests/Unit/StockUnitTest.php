@@ -34,3 +34,12 @@ it('calcula quantidade da unidade de compra', function () {
     // 2 pacotes de 24 un
     expect(StockUnit::fromPurchaseUnit(2.0, 24.0, 'un'))->toBe(48.0);
 });
+
+it('formata inteiros múltiplos de 10 e decimais sem cortar zeros à esquerda da vírgula', function () {
+    expect(StockUnit::format(0.0, 'un'))->toBe('0 un')
+        ->and(StockUnit::format(10.0, 'un'))->toBe('10 un')
+        ->and(StockUnit::format(100.0, 'un'))->toBe('100 un')
+        ->and(StockUnit::format(1000.0, 'un'))->toBe('1.000 un')
+        ->and(StockUnit::format(1500.0, 'g'))->toBe('1,5 kg')
+        ->and(StockUnit::format(250.5, 'ml'))->toBe('250,5 ml');
+});

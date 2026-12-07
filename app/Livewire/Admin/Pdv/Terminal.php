@@ -161,6 +161,10 @@ class Terminal extends Component
     /** Descrição livre do cancelamento — obrigatória quando o motivo é "Outro". */
     public string $cancelReasonDescription = '';
 
+    public bool $cancelAsksProduction = false;
+
+    public bool $cancelProductionKept = true;
+
     // ── Cliente novo (criação inline) ─────────────────────────────────────────
     public bool $showCreateCustomer = false;
 

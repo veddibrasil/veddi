@@ -44,7 +44,7 @@ class OrderSupplyContext
                 return SupplyContext::ToGo;
             }
 
-            if ($order->delivery_type === 'retirar') {
+            if (in_array($order->delivery_type, ['entrega', 'retirar'], true)) {
                 return SupplyContext::ToGo;
             }
 

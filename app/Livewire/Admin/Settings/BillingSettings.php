@@ -202,6 +202,9 @@ class BillingSettings extends Component
 
     // Módulo Estoque Geral: R$ 49,00/mês avulso, ou grátis quando PDV + Fiscal estão ativos.
     #[Locked]
+    public bool $canUseSupplyStock = false;
+
+    #[Locked]
     public bool $stockModuleEnabled = false;
 
     #[Locked]
@@ -272,6 +275,7 @@ class BillingSettings extends Component
         $this->waiterAddonAmount = AddonModulePricing::price('waiter');
         $this->kioskModuleEnabled = (bool) $company->kiosk_module_enabled;
         $this->kioskAddonAmount = AddonModulePricing::price('kiosk');
+        $this->canUseSupplyStock = $company->canUseSupplyStock();
         $this->stockModuleEnabled = (bool) $company->stock_module_enabled;
         $this->stockIncludedByBundle = AddonModulePricing::isIncludedByBundle('stock', $company);
         $this->stockAddonAmount = AddonModulePricing::price('stock');
@@ -579,6 +583,12 @@ class BillingSettings extends Component
     {
         $company = app('current.company');
 
+        if (! $company->canUseSupplyStock()) {
+            session()->flash('error', 'O módulo Estoque Geral ainda não está liberado para esta empresa.');
+
+            return;
+        }
+
         if (AddonModulePricing::isIncludedByBundle('stock', $company)) {
             $this->activateIncludedStockModule(app(SubscriptionBillingService::class));
 
@@ -618,6 +628,12 @@ class BillingSettings extends Component
     {
         $company = app('current.company');
 
+        if (! $company->canUseSupplyStock()) {
+            session()->flash('error', 'O módulo Estoque Geral ainda não está liberado para esta empresa.');
+
+            return;
+        }
+
         if (! AddonModulePricing::isIncludedByBundle('stock', $company)) {
             session()->flash('error', 'O módulo Estoque Geral gratuito está disponível apenas com PDV + Nota Fiscal ativos.');
 
@@ -627,6 +643,7 @@ class BillingSettings extends Component
         try {
             $result = $billing->activateModule($company, 'stock', null, null);
             $company->refresh();
+            $this->canUseSupplyStock = $company->canUseSupplyStock();
             $this->stockModuleEnabled = (bool) $company->stock_module_enabled;
             $this->stockIncludedByBundle = AddonModulePricing::isIncludedByBundle('stock', $company);
             $this->combinedMonthlyAmount = $result['monthly_total'];
@@ -957,6 +974,12 @@ class BillingSettings extends Component
             return;
         }
 
+        if ($module === 'stock' && ! $company->canUseSupplyStock()) {
+            $this->stockError = 'O módulo Estoque Geral ainda não está liberado para esta empresa.';
+
+            return;
+        }
+
         $useSavedCard = $this->useSavedCard && $company->hasSavedAsaasCard();
 
         if (! $useSavedCard) {
@@ -980,6 +1003,7 @@ class BillingSettings extends Component
 
             $this->{"{$module}ModuleEnabled"} = true;
             $company->refresh();
+            $this->canUseSupplyStock = $company->canUseSupplyStock();
             $this->stockModuleEnabled = (bool) $company->stock_module_enabled;
             $this->stockIncludedByBundle = AddonModulePricing::isIncludedByBundle('stock', $company);
             $this->asaasSubscriptionId = $result['subscription_id'];
@@ -1032,6 +1056,7 @@ class BillingSettings extends Component
         $this->fiscalModuleEnabled = (bool) $company->fiscal_notes_enabled;
         $this->waiterModuleEnabled = (bool) $company->waiter_module_enabled;
         $this->kioskModuleEnabled = (bool) $company->kiosk_module_enabled;
+        $this->canUseSupplyStock = $company->canUseSupplyStock();
         $this->stockModuleEnabled = (bool) $company->stock_module_enabled;
         $this->stockIncludedByBundle = AddonModulePricing::isIncludedByBundle('stock', $company);
 

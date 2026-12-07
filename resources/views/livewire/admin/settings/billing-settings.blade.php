@@ -339,11 +339,13 @@
     </div>
 
     {{-- Módulo Estoque Geral (R$ 49,00/mês avulso; grátis com PDV + Nota Fiscal) --}}
+    @if($canUseSupplyStock)
     <div id="modulo-stock" class="scroll-mt-20 bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
         <div class="flex items-center justify-between flex-wrap gap-4">
             <div class="space-y-1">
-                <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">
-                    📦 Módulo Estoque Geral
+                <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300 flex items-center gap-2">
+                    <flux:icon name="archive-box" class="size-4 text-[#7A00A3] dark:text-purple-300" aria-hidden="true" />
+                    Módulo Estoque Geral
                 </h2>
                 <p class="text-sm text-neutral-500 dark:text-neutral-400">
                     Controle completo de insumos, fichas técnicas, entradas por XML/NF-e, contagem, perdas, lista de compras e CMV.
@@ -368,10 +370,13 @@
                         <span class="text-sm font-semibold text-emerald-700 dark:text-emerald-400">Grátis com PDV + Fiscal</span>
                         <p class="text-xs text-neutral-500 dark:text-neutral-400 line-through">R$ {{ number_format($stockAddonAmount, 2, ',', '.') }}/mês</p>
                     </div>
-                    <button wire:click="activateIncludedStockModule"
-                            class="inline-flex items-center gap-1.5 bg-emerald-600 text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-emerald-700 transition-colors">
-                        Ativar gratuitamente
-                    </button>
+                    <flux:button wire:click="activateIncludedStockModule"
+                                 wire:loading.attr="disabled"
+                                 wire:target="activateIncludedStockModule"
+                                 class="!bg-emerald-600 hover:!bg-emerald-700 !text-white">
+                        <span wire:loading.remove wire:target="activateIncludedStockModule">Ativar gratuitamente</span>
+                        <span wire:loading wire:target="activateIncludedStockModule">Ativando...</span>
+                    </flux:button>
                 @elseif($stockModuleEnabled)
                     <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-semibold bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400">
                         <span class="w-1.5 h-1.5 rounded-full bg-green-500"></span>
@@ -382,7 +387,7 @@
                         Abrir estoque
                     </a>
                     <button wire:click="confirmStockCancellation"
-                            class="text-sm text-neutral-600 hover:text-red-500 dark:text-neutral-400 dark:hover:text-red-400 transition-colors">
+                            class="text-sm text-neutral-600 hover:text-red-500 dark:text-neutral-400 dark:hover:text-red-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A00A3] rounded">
                         Cancelar módulo
                     </button>
                 @else
@@ -395,14 +400,17 @@
                         </div>
                         <p class="text-xs text-emerald-700 dark:text-emerald-400">Grátis com PDV + Fiscal</p>
                     </div>
-                    <button wire:click="confirmStockActivation"
-                            class="inline-flex items-center gap-1.5 bg-[#7A00A3] text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-[#5c0079] transition-colors">
+                    <flux:button wire:click="confirmStockActivation"
+                                 wire:loading.attr="disabled"
+                                 wire:target="confirmStockActivation"
+                                 variant="primary">
                         Ativar módulo
-                    </button>
+                    </flux:button>
                 @endif
             </div>
         </div>
     </div>
+    @endif
 
     {{-- Upgrade cards (shown when not on the target plan) --}}
     @php
@@ -1986,13 +1994,12 @@
                 <flux:modal.close>
                     <flux:button variant="ghost" wire:click="cancelStockActivation">Cancelar</flux:button>
                 </flux:modal.close>
-                <span :class="{ 'opacity-50 pointer-events-none cursor-not-allowed': !termsAccepted }">
-                    <flux:button
-                        x-on:click="$wire.stockAcceptedTerms = termsAccepted; $wire.proceedToStockCardModal()"
-                        variant="primary">
-                        Continuar para pagamento
-                    </flux:button>
-                </span>
+                <flux:button
+                    x-bind:disabled="!termsAccepted"
+                    x-on:click="if (!termsAccepted) return; $wire.stockAcceptedTerms = termsAccepted; $wire.proceedToStockCardModal()"
+                    variant="primary">
+                    Continuar para pagamento
+                </flux:button>
             </div>
         </div>
     </flux:modal>
@@ -2009,14 +2016,14 @@
                 <div>
                     <flux:heading size="lg">Cancelar o módulo Estoque Geral?</flux:heading>
                     <flux:subheading class="mt-1">
-                        O consumo automático de insumos será pausado, o histórico permanece salvo e o valor será debitado da sua assinatura a partir do próximo vencimento.
+                        O consumo automático de insumos será pausado, o histórico permanece salvo e a cobrança do módulo será removida da sua assinatura a partir do próximo vencimento.
                     </flux:subheading>
                 </div>
             </div>
 
             @if($stockError)
-                <div class="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-700/50 p-4 text-sm text-red-700 dark:text-red-400">
-                    <svg class="h-5 w-5 shrink-0 mt-0.5 text-red-500" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                <div role="alert" class="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-700/50 p-4 text-sm text-red-700 dark:text-red-400">
+                    <svg class="h-5 w-5 shrink-0 mt-0.5 text-red-500" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
                     </svg>
                     <span>{{ $stockError }}</span>
@@ -2027,7 +2034,10 @@
                 <flux:modal.close>
                     <flux:button variant="ghost" wire:click="cancelStockCancellation">Manter módulo</flux:button>
                 </flux:modal.close>
-                <flux:button wire:click="cancelStockModule" variant="danger">Cancelar módulo</flux:button>
+                <flux:button wire:click="cancelStockModule" wire:loading.attr="disabled" wire:target="cancelStockModule" variant="danger">
+                    <span wire:loading.remove wire:target="cancelStockModule">Cancelar módulo</span>
+                    <span wire:loading wire:target="cancelStockModule">Cancelando...</span>
+                </flux:button>
             </div>
         </div>
     </flux:modal>
@@ -2319,13 +2329,12 @@
                     <flux:modal.close>
                         <flux:button variant="ghost" wire:click="cancelPlanChange">Cancelar</flux:button>
                     </flux:modal.close>
-                    <span :class="{ 'opacity-50 pointer-events-none cursor-not-allowed': !termsAccepted }">
-                        <flux:button
-                            x-on:click="syncToWire(); $wire.changePlan()"
-                            variant="primary">
-                            Continuar para pagamento
-                        </flux:button>
-                    </span>
+                    <flux:button
+                        x-bind:disabled="!termsAccepted"
+                        x-on:click="if (!termsAccepted) return; syncToWire(); $wire.changePlan()"
+                        variant="primary">
+                        Continuar para pagamento
+                    </flux:button>
                 </div>
             @elseif($targetPlan === 'pro')
                 <div class="flex items-start gap-4">
@@ -2362,13 +2371,12 @@
                     <flux:modal.close>
                         <flux:button variant="ghost" wire:click="cancelPlanChange">Cancelar</flux:button>
                     </flux:modal.close>
-                    <span :class="{ 'opacity-50 pointer-events-none cursor-not-allowed': !termsAccepted }">
-                        <flux:button
-                            x-on:click="syncToWire(); $wire.changePlan()"
-                            variant="primary">
-                            Continuar para pagamento
-                        </flux:button>
-                    </span>
+                    <flux:button
+                        x-bind:disabled="!termsAccepted"
+                        x-on:click="if (!termsAccepted) return; syncToWire(); $wire.changePlan()"
+                        variant="primary">
+                        Continuar para pagamento
+                    </flux:button>
                 </div>
             @endif
         </div>

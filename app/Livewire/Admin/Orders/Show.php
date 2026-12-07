@@ -102,6 +102,10 @@ class Show extends Component
 
     public bool $showManualRefundModal = false;
 
+    public bool $manualRefundAsksProduction = false;
+
+    public bool $manualRefundProductionKept = true;
+
     public string $manualRefundType = 'gateway'; // 'gateway' | 'offline'
 
     public string $manualRefundJustification = '';
@@ -560,18 +564,14 @@ class Show extends Component
         // - preparing, PDV pago, ou comanda enviada à produção: pergunta "Já foi produzido?"
         // - demais (pending/awaiting_payment/scheduled/paid online): devolve sem perguntar
         $order = $this->order;
-        if ($order->company?->stock_module_enabled) {
-            if (in_array($order->status, ['ready', 'out_for_delivery', 'delivered'], true)) {
+        if ($order->company?->canUseSupplyStock() && $order->company?->stock_module_enabled) {
+            if (in_array($order->status, \App\Support\Stock\OrderSupplyCancelPolicy::ALWAYS_KEEP_STATUSES, true)) {
                 $this->doCancelOrder(supplyKeptOnCancel: true);
 
                 return;
             }
 
-            $shouldAsk = $order->status === 'preparing'
-                || ($order->status === 'paid' && ($order->order_type === 'pdv' || $order->production_sent_at !== null))
-                || ($order->status === 'pending' && $order->production_sent_at !== null);
-
-            if ($shouldAsk) {
+            if (\App\Support\Stock\OrderSupplyCancelPolicy::requiresProductionPrompt($order)) {
                 $this->showCancelModal = false;
                 $this->showProductionKeptModal = true;
 
@@ -580,6 +580,12 @@ class Show extends Component
         }
 
         $this->doCancelOrder(supplyKeptOnCancel: false);
+    }
+
+    public function closeProductionKeptModal(): void
+    {
+        $this->showProductionKeptModal = false;
+        $this->showCancelModal = true;
     }
 
     public function confirmCancelWithProductionKept(): void
@@ -598,12 +604,12 @@ class Show extends Component
 
     private function doCancelOrder(bool $supplyKeptOnCancel): void
     {
-        if ($this->order->company?->stock_module_enabled) {
-            $this->order->update(['supply_kept_on_cancel' => $supplyKeptOnCancel]);
-        }
+        $supplyDecision = ($this->order->company?->canUseSupplyStock() && $this->order->company?->stock_module_enabled)
+            ? $supplyKeptOnCancel
+            : null;
 
         try {
-            $cancelled = app(OrderService::class)->cancelOrderAsAdmin($this->order, auth()->id(), $this->cancelReason);
+            $cancelled = app(OrderService::class)->cancelOrderAsAdmin($this->order, auth()->id(), $this->cancelReason, $supplyDecision);
         } catch (\RuntimeException $e) {
             $this->closeCancelModal();
             session()->flash('error', $e->getMessage());
@@ -1620,6 +1626,8 @@ class Show extends Component
         $this->manualRefundType = $this->order->payments->where('status', 'paid')
             ->whereNotIn('payment_gateway', \App\Models\Payment::OFFLINE_GATEWAYS)->isNotEmpty() ? 'gateway' : 'offline';
         $this->manualRefundJustification = '';
+        $this->manualRefundAsksProduction = \App\Support\Stock\OrderSupplyCancelPolicy::requiresProductionPrompt($this->order);
+        $this->manualRefundProductionKept = true;
         $this->showManualRefundModal = true;
     }
 
@@ -1680,8 +1688,10 @@ class Show extends Component
                     'cancelled_at' => now(),
                 ];
 
-                if ($this->order->supply_kept_on_cancel === null) {
-                    $update['supply_kept_on_cancel'] = SupplyStockService::shouldKeepOnCancel($previousStatus);
+                if ($this->manualRefundAsksProduction) {
+                    $update['supply_kept_on_cancel'] = $this->manualRefundProductionKept;
+                } elseif ($this->order->supply_kept_on_cancel === null) {
+                    $update['supply_kept_on_cancel'] = SupplyStockService::shouldKeepOnCancel($previousStatus, $this->order);
                 }
 
                 $this->order->update($update);

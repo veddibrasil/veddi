@@ -28,10 +28,15 @@ trait HasOrderCancellation
         $this->cancelModalOrderId = $orderId;
         // Mesmo filtro do cancelPdvOrder(): o id vem do cliente, só por id expunha o número de
         // pedido de qualquer empresa.
-        $this->cancelModalOrderNumber = Order::withoutGlobalScopes()
+        $order = Order::withoutGlobalScopes()
             ->where('company_id', app('current.company')->id)
             ->where('order_type', 'pdv')
-            ->find($orderId)?->order_number ?? '';
+            ->find($orderId);
+        $this->cancelModalOrderNumber = $order?->order_number ?? '';
+        $this->cancelAsksProduction = $order
+            ? \App\Support\Stock\OrderSupplyCancelPolicy::requiresProductionPrompt($order)
+            : false;
+        $this->cancelProductionKept = true;
         $this->resetCancelReasonFields();
     }
 
@@ -39,6 +44,8 @@ trait HasOrderCancellation
     {
         $this->cancelModalOrderId = null;
         $this->cancelModalOrderNumber = '';
+        $this->cancelAsksProduction = false;
+        $this->cancelProductionKept = true;
         $this->resetCancelReasonFields();
     }
 
@@ -137,8 +144,10 @@ trait HasOrderCancellation
                 'cancelled_at' => now(),
             ];
 
-            if ($order->supply_kept_on_cancel === null) {
-                $update['supply_kept_on_cancel'] = SupplyStockService::shouldKeepOnCancel($previousStatus);
+            if ($this->cancelAsksProduction) {
+                $update['supply_kept_on_cancel'] = $this->cancelProductionKept;
+            } elseif ($order->supply_kept_on_cancel === null) {
+                $update['supply_kept_on_cancel'] = SupplyStockService::shouldKeepOnCancel($previousStatus, $order);
             }
 
             $order->update($update);

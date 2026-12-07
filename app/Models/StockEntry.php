@@ -19,6 +19,7 @@ class StockEntry extends Model
         'supplier_id',
         'reference_number',
         'access_key',
+        'original_access_key',
         'entry_date',
         'total',
         'status',

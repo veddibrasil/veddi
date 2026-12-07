@@ -231,30 +231,34 @@ Route::middleware(['auth', 'verified', 'company.active'])
             Route::get('/products', \App\Livewire\Admin\Products\Index::class)->name('products.index');
             Route::get('/products/create', \App\Livewire\Admin\Products\Form::class)->name('products.create');
             Route::get('/products/{product}/edit', \App\Livewire\Admin\Products\Form::class)->name('products.edit');
-            Route::get('/products/{product}/recipe', \App\Livewire\Admin\Products\Recipe::class)->name('products.recipe');
+            Route::get('/products/{product}/recipe', \App\Livewire\Admin\Products\Recipe::class)
+                ->middleware('stock.supply')
+                ->name('products.recipe');
             // Tributação em lote mexe no cadastro fiscal do produto: mesmo papel do cardápio.
             Route::get('/fiscal/tributacao', \App\Livewire\Admin\Fiscal\Templates::class)->name('fiscal.templates');
 
             // Estoque: ponto de entrada adapta conforme stock_module_enabled (Itens ou Produtos de revenda)
             Route::get('/stock', \App\Http\Controllers\Admin\StockEntrypointController::class)->name('stock.index');
             Route::get('/stock/products', \App\Livewire\Admin\Stock\Index::class)->name('stock.products');
-            Route::get('/stock/suppliers', \App\Livewire\Admin\Stock\Suppliers::class)->name('stock.suppliers');
-            Route::get('/stock/coverage', \App\Livewire\Admin\Stock\Coverage::class)->name('stock.coverage');
-            // E2: entradas (supplies.receive verificado no mount)
-            Route::get('/stock/entries', \App\Livewire\Admin\Stock\Entries::class)->name('stock.entries');
-            // E3: lista de compras (supplies.view verificado no mount)
-            Route::get('/stock/comprar', \App\Livewire\Admin\Stock\ShoppingList::class)->name('stock.shopping');
-            Route::get('/stock/relatorios', \App\Livewire\Admin\Stock\CostReports::class)->name('stock.cost-reports');
+            Route::middleware('stock.supply')->group(function () {
+                Route::get('/stock/suppliers', \App\Livewire\Admin\Stock\Suppliers::class)->name('stock.suppliers');
+                Route::get('/stock/coverage', \App\Livewire\Admin\Stock\Coverage::class)->name('stock.coverage');
+                // E2: entradas (supplies.receive verificado no mount)
+                Route::get('/stock/entries', \App\Livewire\Admin\Stock\Entries::class)->name('stock.entries');
+                // E3: lista de compras (supplies.view verificado no mount)
+                Route::get('/stock/comprar', \App\Livewire\Admin\Stock\ShoppingList::class)->name('stock.shopping');
+                Route::get('/stock/relatorios', \App\Livewire\Admin\Stock\CostReports::class)->name('stock.cost-reports');
+            });
         });
 
         // Estoque E2: contagem e perdas (cozinha e bar também têm acesso)
-        Route::middleware('company.role:company_admin,branch_manager,cozinha,bar')->group(function () {
+        Route::middleware(['company.role:company_admin,branch_manager,cozinha,bar', 'stock.supply'])->group(function () {
             Route::get('/stock/counts', \App\Livewire\Admin\Stock\Count::class)->name('stock.counts');
             Route::get('/stock/losses', \App\Livewire\Admin\Stock\Losses::class)->name('stock.losses');
         });
 
         // Estoque E2: extrato (caixa também tem acesso)
-        Route::middleware('company.role:company_admin,branch_manager,caixa')->group(function () {
+        Route::middleware(['company.role:company_admin,branch_manager,caixa', 'stock.supply'])->group(function () {
             Route::get('/stock/movements', \App\Livewire\Admin\Stock\Movements::class)->name('stock.movements');
         });
 

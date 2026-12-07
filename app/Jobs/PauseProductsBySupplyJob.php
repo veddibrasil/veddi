@@ -43,23 +43,36 @@ class PauseProductsBySupplyJob implements ShouldQueue
             ->where('pause_products_when_empty', true)
             ->get(['stock_item_id', 'quantity']);
 
-        if ($pivots->isEmpty()) {
-            return;
-        }
+        // Produtos atualmente bloqueados por insumo na filial precisam entrar na reavaliação
+        // para serem desbloqueados caso o insumo tenha sido desmarcado, arquivado ou removido da ficha.
+        $currentlyBlockedProductIds = DB::table('branch_product')
+            ->join('products', 'products.id', '=', 'branch_product.product_id')
+            ->where('branch_product.branch_id', $this->branchId)
+            ->where('products.company_id', $this->companyId)
+            ->whereNotNull('branch_product.supply_blocked_at')
+            ->pluck('branch_product.product_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
 
         $controlledItemIds = $pivots->pluck('stock_item_id')->all();
         $emptyItemIds = $pivots->filter(fn ($p) => (float) $p->quantity <= 0)->pluck('stock_item_id')->all();
 
+        if ($controlledItemIds === [] && $currentlyBlockedProductIds === []) {
+            return;
+        }
+
         // Produtos que usam estes insumos na ficha base (product_option_id NULL: opcional não bloqueia produto).
-        $allControlledProductIds = DB::table('recipe_lines')
-            ->where('company_id', $this->companyId)
-            ->whereIn('stock_item_id', $controlledItemIds)
-            ->whereNotNull('product_id')
-            ->whereNull('product_option_id')
-            ->pluck('product_id')
-            ->unique()
-            ->map(fn ($id) => (int) $id)
-            ->all();
+        $allControlledProductIds = $controlledItemIds !== []
+            ? DB::table('recipe_lines')
+                ->where('company_id', $this->companyId)
+                ->whereIn('stock_item_id', $controlledItemIds)
+                ->whereNotNull('product_id')
+                ->whereNull('product_option_id')
+                ->pluck('product_id')
+                ->unique()
+                ->map(fn ($id) => (int) $id)
+                ->all()
+            : [];
 
         $blockedProductIds = $emptyItemIds !== []
             ? DB::table('recipe_lines')
@@ -74,9 +87,10 @@ class PauseProductsBySupplyJob implements ShouldQueue
             : [];
 
         $blockedMap = array_flip($blockedProductIds);
+        $candidateProductIds = array_values(array_unique([...$allControlledProductIds, ...$currentlyBlockedProductIds]));
 
         // Só desbloqueia produto quando NENHUM insumo controlado dele está zerado.
-        foreach ($allControlledProductIds as $productId) {
+        foreach ($candidateProductIds as $productId) {
             try {
                 if (isset($blockedMap[$productId])) {
                     $stockService->blockBySupply($this->branchId, $productId);

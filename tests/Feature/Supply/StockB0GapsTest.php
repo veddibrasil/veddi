@@ -165,8 +165,15 @@ test('empresa sem Estoque Geral abre Controle de Estoque de produtos em /admin/s
         ->assertSee('Controle de Estoque')
         ->assertSee('Coca-Cola Lata 350ml');
 
+    // Em /admin/* a câmera fica liberada para que a navegação SPA via wire:navigate
+    // (Dashboard → Estoque) preserve camera=(self) sem exigir F5.
     $this->actingAs($wOn['admin'])
         ->get(route('admin.dashboard'))
+        ->assertOk()
+        ->assertHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(self)');
+
+    // Rotas públicas fora do /admin mantêm camera=().
+    $this->get(route('docs'))
         ->assertOk()
         ->assertHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
 });

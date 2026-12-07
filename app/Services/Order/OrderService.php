@@ -643,7 +643,7 @@ class OrderService implements OrderServiceInterface
             ] : ['status' => 'cancelled'];
 
             if ($order->supply_kept_on_cancel === null) {
-                $update['supply_kept_on_cancel'] = SupplyStockService::shouldKeepOnCancel($previousStatus);
+                $update['supply_kept_on_cancel'] = SupplyStockService::shouldKeepOnCancel($previousStatus, $order);
             }
 
             $order->update($update);
@@ -688,7 +688,7 @@ class OrderService implements OrderServiceInterface
      * pelo cliente — cancelar não pode deixar um pagamento capturado sem estorno).
      * O motivo é obrigatório e fica registrado no pedido e no histórico de auditoria.
      */
-    public function cancelOrderAsAdmin(Order $order, ?int $adminUserId, string $reason): bool
+    public function cancelOrderAsAdmin(Order $order, ?int $adminUserId, string $reason, ?bool $supplyKeptOnCancel = null): bool
     {
         $policy = app(OrderCancellationPolicy::class);
         $policy->authorizeAdminCancel($order);
@@ -699,7 +699,7 @@ class OrderService implements OrderServiceInterface
 
         $previousStatus = $order->status;
 
-        DB::transaction(function () use ($order, $adminUserId, $reason, $previousStatus) {
+        DB::transaction(function () use ($order, $adminUserId, $reason, $previousStatus, $supplyKeptOnCancel) {
             $update = [
                 'status' => 'cancelled',
                 'cancellation_reason' => $reason,
@@ -707,8 +707,10 @@ class OrderService implements OrderServiceInterface
                 'cancelled_at' => now(),
             ];
 
-            if ($order->supply_kept_on_cancel === null) {
-                $update['supply_kept_on_cancel'] = SupplyStockService::shouldKeepOnCancel($previousStatus);
+            if ($supplyKeptOnCancel !== null) {
+                $update['supply_kept_on_cancel'] = $supplyKeptOnCancel;
+            } elseif ($order->supply_kept_on_cancel === null) {
+                $update['supply_kept_on_cancel'] = SupplyStockService::shouldKeepOnCancel($previousStatus, $order);
             }
 
             $order->update($update);

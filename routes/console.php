@@ -322,6 +322,7 @@ Schedule::job(new \App\Jobs\ArchiveFiscalDocuments)->hourly()->withoutOverlappin
 Schedule::command('stock:reconcile-orders')
     ->name('stock-reconcile-orders')
     ->hourly()
+    ->when(fn () => (bool) config('stock.enabled'))
     ->withoutOverlapping()
     ->onOneServer();
 

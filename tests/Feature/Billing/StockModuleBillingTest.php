@@ -90,6 +90,8 @@ beforeEach(function () {
         'fiscal.addon_monthly_price' => 149.00,
         'waiter.addon_monthly_price' => 99.00,
         'kiosk.addon_monthly_price' => 199.00,
+        'stock.enabled' => true,
+        'stock.company_ids' => [],
         'stock.addon_monthly_price' => 49.00,
     ]);
 });

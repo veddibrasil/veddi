@@ -75,17 +75,30 @@ class SupplyStockService
                 ->where('company_id', $order->company_id)
                 ->where('channel', $order->channel)
                 ->get()
-                ->keyBy(fn ($l) => strtolower(trim($l->external_name)))
+                ->keyBy(fn ($l) => mb_strtolower(trim($l->external_name)))
             : collect();
 
         foreach ($items as $item) {
             if ($item->product_id === null) {
                 // Avulso de marketplace: tenta vincular via MarketplaceItemLink.
-                $link = $marketplaceLinks->get(strtolower(trim((string) $item->product_name)));
+                $link = $marketplaceLinks->get(mb_strtolower(trim((string) $item->product_name)));
 
                 if (! $link) {
+                    // Remove eventual linha antiga caso o vínculo tenha sido removido antes da reconciliação.
+                    OrderSupplyLine::withoutGlobalScopes()
+                        ->where('order_id', $order->id)
+                        ->where('order_item_id', $item->id)
+                        ->delete();
+
                     continue; // sem vínculo: não baixa (igual ao MVP)
                 }
+
+                // Remove linhas antigas de outro stock_item_id caso o vínculo tenha sido trocado.
+                OrderSupplyLine::withoutGlobalScopes()
+                    ->where('order_id', $order->id)
+                    ->where('order_item_id', $item->id)
+                    ->where('stock_item_id', '!=', $link->stock_item_id)
+                    ->delete();
 
                 // Cria/atualiza linha de supply para o item avulso.
                 OrderSupplyLine::withoutGlobalScopes()
@@ -224,6 +237,7 @@ class SupplyStockService
     private function applyDiff(Order $order, Collection $desired, Collection $launched): void
     {
         $stockItemIds = $desired->keys()->merge($launched->keys())->unique()->sort()->values();
+        $hadMovement = false;
 
         foreach ($stockItemIds as $stockItemId) {
             $want = (float) ($desired[$stockItemId] ?? 0);
@@ -234,6 +248,7 @@ class SupplyStockService
                 continue;
             }
 
+            $hadMovement = true;
             $pivot = BranchStockItem::withoutGlobalScopes()
                 ->where('branch_id', $order->branch_id)
                 ->where('stock_item_id', $stockItemId)
@@ -248,8 +263,10 @@ class SupplyStockService
             }
         }
 
-        // Pós-sync: verifica pause_products_when_empty e aplica/remove supply_blocked_at.
-        PauseProductsBySupplyJob::dispatch($order->branch_id, $order->company_id)->afterCommit();
+        // Pós-sync: só reavalia pause_products_when_empty quando houve movimentação real de saldo.
+        if ($hadMovement) {
+            PauseProductsBySupplyJob::dispatch($order->branch_id, $order->company_id)->afterCommit();
+        }
     }
 
     private function applyMovement(Order $order, int $stockItemId, ?BranchStockItem $pivot, float $quantity, string $type): void
@@ -421,9 +438,9 @@ class SupplyStockService
      * `pending`, `awaiting_payment`, `scheduled`, `paid` → devolve (false);
      * `preparing`, `ready`, `out_for_delivery`, `delivered` → mantém (true).
      */
-    public static function shouldKeepOnCancel(?string $previousStatus): bool
+    public static function shouldKeepOnCancel(?string $previousStatus, ?Order $order = null): bool
     {
-        return in_array($previousStatus, ['preparing', 'ready', 'out_for_delivery', 'delivered'], true);
+        return \App\Support\Stock\OrderSupplyCancelPolicy::defaultKeepOnCancel($order, $previousStatus);
     }
 
     /**

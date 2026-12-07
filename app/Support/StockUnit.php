@@ -67,8 +67,10 @@ class StockUnit
         [$value, $unit] = self::toDisplay($quantity, $baseUnit);
 
         $formatted = number_format($value, $value == floor($value) ? 0 : 3, ',', '.');
-        // Remove zeros à direita das casas decimais
-        $formatted = rtrim(rtrim(str_contains($formatted, ',') ? $formatted : $formatted, '0'), ',');
+        // Remove zeros à direita apenas quando há parte decimal (vírgula)
+        if (str_contains($formatted, ',')) {
+            $formatted = rtrim(rtrim($formatted, '0'), ',');
+        }
 
         return "{$formatted} {$unit}";
     }

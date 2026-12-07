@@ -118,6 +118,8 @@ class FocusReceivedNfeService
         $version = (int) $config->received_nfe_last_version;
         $created = 0;
 
+        $hadFailure = false;
+
         for ($page = 0; $page < self::MAX_SYNC_PAGES; $page++) {
             $result = $client->listReceivedNfes($cnpj, $version);
             $items = $result['items'];
@@ -127,19 +129,34 @@ class FocusReceivedNfeService
             }
 
             foreach ($items as $item) {
-                $entry = $this->processReceivedNote($config, $item, $client);
-                if ($entry !== null) {
-                    $created++;
+                try {
+                    $entry = $this->processReceivedNote($config, $item, $client);
+                    if ($entry !== null) {
+                        $created++;
+                    }
+                } catch (\Throwable $e) {
+                    $hadFailure = true;
+                    Log::channel('stock')->warning('Focus NFe MD-e: falha isolada ao processar nota no sync', [
+                        'company_id' => $company->id,
+                        'fiscal_config_id' => $config->id,
+                        'error' => $e->getMessage(),
+                    ]);
                 }
             }
 
             $nextVersion = max($version, (int) $result['max_version']);
             if ($nextVersion <= $version || count($items) < 100) {
-                $version = $nextVersion;
+                if (! $hadFailure) {
+                    $version = $nextVersion;
+                }
                 break;
             }
 
-            $version = $nextVersion;
+            if (! $hadFailure) {
+                $version = $nextVersion;
+            } else {
+                break;
+            }
         }
 
         $config->update([

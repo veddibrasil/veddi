@@ -510,39 +510,56 @@
 @endif
 
 @if ($cancelOrderId)
-    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="orders-index-cancel-title">
         <div class="bg-white dark:bg-zinc-800 rounded-xl shadow-xl p-6 w-full max-w-md mx-4 space-y-5">
             <div class="flex items-start gap-4">
                 <div class="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center shrink-0">
-                    <svg class="w-5 h-5 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="w-5 h-5 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                     </svg>
                 </div>
                 <div>
-                    <h3 class="text-lg font-semibold text-neutral-800 dark:text-neutral-100">{{ $rejectingOrder ? 'Recusar pedido' : 'Cancelar pedido' }}</h3>
-                    <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Informe o motivo do cancelamento. Essa ação fica registrada no histórico do pedido com seu usuário como operador.</p>
+                    <h3 id="orders-index-cancel-title" class="text-lg font-semibold text-neutral-800 dark:text-neutral-100">{{ $rejectingOrder ? 'Recusar pedido' : 'Cancelar pedido' }}</h3>
+                    <p class="text-sm text-neutral-600 dark:text-neutral-300 mt-1">Informe o motivo do cancelamento. Essa ação fica registrada no histórico do pedido com seu usuário como operador.</p>
                 </div>
             </div>
 
             <div>
-                <label class="text-sm font-medium text-neutral-700 dark:text-neutral-300">Motivo <span class="text-red-500">*</span></label>
-                <textarea wire:model="cancelReason"
+                <label for="orders-index-cancel-reason" class="text-sm font-medium text-neutral-700 dark:text-neutral-300">Motivo <span class="text-red-500">*</span></label>
+                <textarea id="orders-index-cancel-reason"
+                          wire:model="cancelReason"
                           rows="3"
                           placeholder="Descreva o motivo do cancelamento..."
-                          class="mt-1 w-full text-sm border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-400 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-100 dark:placeholder-neutral-400"></textarea>
+                          class="mt-1 w-full text-sm border rounded-lg px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-100 dark:placeholder-neutral-400"></textarea>
                 @error('cancelReason')
-                    <p class="text-xs text-red-500 mt-1">{{ $message }}</p>
+                    <p role="alert" class="text-xs text-red-600 dark:text-red-400 mt-1">{{ $message }}</p>
                 @enderror
             </div>
 
+            @if ($cancelAsksProduction)
+                <div class="rounded-lg border border-yellow-300 bg-yellow-50 p-3 dark:border-yellow-700 dark:bg-yellow-950/30">
+                    <p class="text-xs font-semibold text-yellow-900 dark:text-yellow-200 mb-2">Estoque de insumos — já foi produzido?</p>
+                    <div class="space-y-2 text-xs text-neutral-800 dark:text-neutral-200">
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="radio" wire:model.live="cancelProductionKept" value="1">
+                            <span>Sim, já produziu (manter consumo de insumos)</span>
+                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="radio" wire:model.live="cancelProductionKept" value="0">
+                            <span>Não, devolver insumos ao estoque</span>
+                        </label>
+                    </div>
+                </div>
+            @endif
+
             <div class="flex justify-end gap-3 pt-1">
                 <button wire:click="closeCancelModal"
-                        class="px-4 py-2 text-sm text-neutral-600 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200">
+                        class="px-4 py-2 text-sm text-neutral-600 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 rounded-lg">
                     Voltar
                 </button>
                 <button wire:click="confirmCancel"
                         wire:loading.attr="disabled"
-                        class="px-4 py-2 text-sm font-medium bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-lg transition-colors">
+                        class="px-4 py-2 text-sm font-medium bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500">
                     <span wire:loading.remove wire:target="confirmCancel">Confirmar cancelamento</span>
                     <span wire:loading wire:target="confirmCancel">Cancelando...</span>
                 </button>

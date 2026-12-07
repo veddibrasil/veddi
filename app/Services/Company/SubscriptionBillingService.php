@@ -166,6 +166,10 @@ class SubscriptionBillingService
                 throw new SubscriptionBillingException('Ative o módulo PDV antes de ativar o módulo Garçom.');
             }
 
+            if ($module === 'stock' && ! $company->canUseSupplyStock()) {
+                throw new SubscriptionBillingException('O módulo Estoque Geral ainda não está disponível para esta empresa.');
+            }
+
             if ($module === 'stock' && AddonModulePricing::isIncludedByBundle('stock', $company)) {
                 $company->update($this->activationColumns($company, 'stock'));
                 $monthlyTotal = $this->monthlyTotal($company, AddonModulePricing::extraFor($company));
@@ -175,10 +179,15 @@ class SubscriptionBillingService
                     'monthly_total' => $monthlyTotal,
                 ]);
 
+                $localNextDue = $company->subscriptions()->latest()->value('next_due_date');
+                $nextDueDate = $localNextDue
+                    ? CarbonImmutable::parse($localNextDue)
+                    : CarbonImmutable::today()->addMonthNoOverflow();
+
                 return [
                     'charged' => 0.0,
                     'monthly_total' => $monthlyTotal,
-                    'next_due_date' => CarbonImmutable::today()->addMonthNoOverflow(),
+                    'next_due_date' => $nextDueDate,
                     'subscription_id' => (string) ($company->asaas_subscription_id ?? ''),
                 ];
             }
@@ -242,12 +251,16 @@ class SubscriptionBillingService
 
             if ($module === 'stock' && $wasStockIncludedByBundle) {
                 $company->update($columns);
+                app(\App\Services\Order\StockService::class)->unblockAllBySupplyForCompany($company->id);
 
                 return ['monthly_total' => $monthly, 'subscription_id' => $subscriptionId];
             }
 
             if (! $subscriptionId) {
                 $company->update($columns);
+                if (($disabled['stock'] ?? null) === false) {
+                    app(\App\Services\Order\StockService::class)->unblockAllBySupplyForCompany($company->id);
+                }
 
                 return ['monthly_total' => $monthly, 'subscription_id' => null];
             }
@@ -265,10 +278,18 @@ class SubscriptionBillingService
                         ->update(['status' => 'cancelled']);
                 });
 
+                if (($disabled['stock'] ?? null) === false) {
+                    app(\App\Services\Order\StockService::class)->unblockAllBySupplyForCompany($company->id);
+                }
+
                 return ['monthly_total' => 0.0, 'subscription_id' => null];
             }
 
             $result = $this->updateSubscriptionAmount($company, $subscriptionId, $extra, $monthly, $columns, "módulo {$module} desativado");
+
+            if (($disabled['stock'] ?? null) === false) {
+                app(\App\Services\Order\StockService::class)->unblockAllBySupplyForCompany($company->id);
+            }
 
             return ['monthly_total' => $result['monthly_total'], 'subscription_id' => $result['subscription_id']];
         });

@@ -50,6 +50,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'super.admin' => \App\Http\Middleware\RequireSuperAdmin::class,
             'company.active' => \App\Http\Middleware\EnsureCompanyIsActive::class,
             'kiosk.device' => \App\Http\Middleware\EnsureKioskDevice::class,
+            'stock.supply' => \App\Http\Middleware\EnsureSupplyStockEnabled::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -599,6 +599,22 @@ class StockService
     }
 
     /**
+     * Remove todos os bloqueios automáticos por insumo de uma empresa (ex.: ao desligar o módulo).
+     */
+    public function unblockAllBySupplyForCompany(int $companyId): void
+    {
+        $rows = DB::table('branch_product')
+            ->join('branches', 'branches.id', '=', 'branch_product.branch_id')
+            ->where('branches.company_id', $companyId)
+            ->whereNotNull('branch_product.supply_blocked_at')
+            ->get(['branch_product.branch_id', 'branch_product.product_id']);
+
+        foreach ($rows as $row) {
+            $this->unblockBySupply((int) $row->branch_id, (int) $row->product_id);
+        }
+    }
+
+    /**
      * Estoque zerado (ou reposto) muda a disponibilidade do item na filial: avisa iFood e
      * 99Food, senão seguem vendendo sem estoque. Os jobs saem depois do commit e conferem
      * sozinhos se o item já foi publicado.
