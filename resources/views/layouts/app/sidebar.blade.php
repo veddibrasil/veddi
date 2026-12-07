@@ -270,6 +270,11 @@
                                     Extrato
                                 </flux:sidebar.item>
                             @endif
+                            @if($can('supplies.view'))
+                                <flux:sidebar.item icon="shopping-cart" :href="route('admin.stock.shopping')" :current="request()->routeIs('admin.stock.shopping')" wire:navigate>
+                                    Comprar
+                                </flux:sidebar.item>
+                            @endif
                             @if($company && $user?->isCompanyAdmin($company))
                                 <flux:sidebar.item icon="cog-6-tooth" :href="route('admin.stock.settings')" :current="request()->routeIs('admin.stock.settings')" wire:navigate>
                                     Ajustes

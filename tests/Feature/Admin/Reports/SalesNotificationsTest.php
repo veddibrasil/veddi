@@ -205,6 +205,8 @@ test('comando sai com falha quando uma empresa falha, sem parar as outras', func
     $real = app(SalesNotifier::class);
     $this->mock(SalesNotifier::class, function ($mock) use ($real, $a) {
         $mock->shouldReceive('companies')->andReturnUsing(fn (...$args) => $real->companies(...$args));
+        $mock->shouldReceive('stockCompanies')->andReturnUsing(fn (...$args) => $real->stockCompanies(...$args));
+        $mock->shouldReceive('stockLow')->andReturn(0);
         $mock->shouldReceive('daily')->andReturnUsing(function (Company $company) use ($real, $a) {
             throw_if($company->id === $a['company']->id, new RuntimeException('boom'));
 

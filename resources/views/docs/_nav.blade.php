@@ -19,6 +19,7 @@
             'cardapio' => 'Categorias e produtos',
             'pausar-produtos' => 'Pausar produtos',
             'estoque' => 'Estoque',
+            'estoque-insumos' => 'Estoque de insumos',
             'cupons' => 'Cupons',
         ],
         'Vendas' => [

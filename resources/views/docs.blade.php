@@ -665,6 +665,81 @@
             </div>
         </section>
 
+        {{-- Estoque de insumos --}}
+        <section id="estoque-insumos" class="scroll-mt-20">
+            <div class="section-card">
+                <div class="section-head">
+                    <div class="p-2.5 rounded-xl bg-teal-100 shrink-0">
+                        <svg class="size-6 text-teal-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v17.25m0 0c-1.472 0-2.882.265-4.185.75M12 20.25c1.472 0 2.882.265 4.185.75M18.75 4.97A48.416 48.416 0 0 0 12 4.5c-2.291 0-4.545.16-6.75.47m13.5 0c1.01.143 2.01.317 3 .52m-3-.52 2.62 10.726c.122.499-.106 1.028-.589 1.202a5.988 5.988 0 0 1-2.031.352 5.988 5.988 0 0 1-2.031-.352c-.483-.174-.711-.703-.59-1.202L18.75 4.97Zm-16.5.52c.99-.203 1.99-.377 3-.52m0 0 2.62 10.726c.122.499-.106 1.028-.589 1.202a5.989 5.989 0 0 1-2.031.352 5.989 5.989 0 0 1-2.031-.352c-.483-.174-.711-.703-.59-1.202L5.25 4.97Z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h2 class="text-xl font-bold text-zinc-900">Estoque de insumos</h2>
+                        <div class="flex gap-2 mt-1">
+                            <span class="badge bg-purple-100 text-purple-700">company_admin</span>
+                            <span class="badge bg-indigo-100 text-indigo-700">branch_manager</span>
+                            <span class="badge bg-zinc-100 text-zinc-600">cozinha / bar</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-5 space-y-3">
+                    <div class="info-box">
+                        <p class="sub-title">O que é e como ativar</p>
+                        <p class="text-sm text-zinc-600">O módulo de estoque de insumos controla ingredientes, embalagens, descartáveis e produtos de limpeza separadamente do estoque de produtos do cardápio. Ative em <strong>Estoque → Ajustes</strong> (só administrador da empresa). Depois de ativar, faça a primeira <strong>contagem</strong> para registrar o saldo inicial antes de lançar as primeiras vendas.</p>
+                    </div>
+                    <div class="grid sm:grid-cols-2 gap-3">
+                        <div class="info-box">
+                            <p class="sub-title">Itens <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock</span></p>
+                            <p class="text-sm text-zinc-600">Cadastre os insumos com nome, tipo (ingrediente, embalagem…), unidade base (un, g ou ml) e unidade de compra (ex.: pacote com 24 un). Importe em lote via CSV. Defina o mínimo e o ideal por filial — quando o saldo cair abaixo do mínimo, o item aparece em <strong>Comprar</strong> e um aviso chega no sino do painel.</p>
+                        </div>
+                        <div class="info-box">
+                            <p class="sub-title">Receitas (fichas técnicas) <span class="font-mono text-purple-700 text-xs font-normal">/admin/products/{id}/recipe</span></p>
+                            <p class="text-sm text-zinc-600">Monte a ficha de cada produto: quais insumos ele consome por unidade vendida. Adicionais e variações têm ficha própria. A tela de <strong>Cobertura</strong> mostra produtos vendidos sem ficha, para você saber o que ainda falta mapear.</p>
+                        </div>
+                        <div class="info-box">
+                            <p class="sub-title">Entradas <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock/entries</span></p>
+                            <p class="text-sm text-zinc-600">Registre as compras de insumos e produtos de revenda. Salve como rascunho e lance quando a mercadoria chegar. O custo médio de cada item é atualizado automaticamente a cada entrada. Entradas lançadas podem ser estornadas ou corrigidas.</p>
+                        </div>
+                        <div class="info-box">
+                            <p class="sub-title">Contagem <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock/counts</span></p>
+                            <p class="text-sm text-zinc-600">Faça o inventário pelo celular, item a item, por local. Ative a contagem cega para o operador não ver o saldo esperado. A diferença contada vs. esperado (calculado no momento exato da contagem, já descontando as vendas do período) é lançada automaticamente no extrato.</p>
+                        </div>
+                        <div class="info-box">
+                            <p class="sub-title">Perdas <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock/losses</span></p>
+                            <p class="text-sm text-zinc-600">Registre saídas sem venda: vencido, queimado, refeição de equipe. Todo lançamento pede um motivo. Perdas podem ser desfeitas (geram um movimento contrário no extrato).</p>
+                        </div>
+                        <div class="info-box">
+                            <p class="sub-title">Comprar <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock/comprar</span></p>
+                            <p class="text-sm text-zinc-600">Lista automaticamente os itens abaixo do mínimo, agrupados por fornecedor. Edite as quantidades, copie a lista ou abra direto no WhatsApp do fornecedor. Os itens somem da lista assim que a entrada é lançada e o saldo ultrapassa o mínimo.</p>
+                        </div>
+                    </div>
+                    <div class="info-box">
+                        <p class="sub-title">Consumo automático por pedido</p>
+                        <p class="text-sm text-zinc-600 mb-2">Quando um pedido é criado, o sistema desconta automaticamente os insumos das fichas técnicas dos produtos vendidos. O desconto é assíncrono (não atrasa o pedido) e idempotente (rodar duas vezes não desconta duas vezes). Se precisar recalcular, rode <code class="bg-zinc-100 px-1 rounded text-xs">php artisan stock:reconcile-orders</code>.</p>
+                        <div class="grid sm:grid-cols-3 gap-2">
+                            <div class="bg-white rounded-lg border border-zinc-200 p-3">
+                                <p class="font-semibold text-xs text-zinc-700 mb-1">Embalagem por pedido</p>
+                                <p class="text-xs text-zinc-500">Sacola, guardanapo e talher saem uma vez por pedido, independente dos itens. Configure em <strong>Ajustes → Embalagem por pedido</strong>.</p>
+                            </div>
+                            <div class="bg-white rounded-lg border border-zinc-200 p-3">
+                                <p class="font-semibold text-xs text-zinc-700 mb-1">Cancelamento</p>
+                                <p class="text-xs text-zinc-500">Pedido cancelado antes do preparo devolve o insumo. Cancelado em preparo ou depois mantém o consumo — a tela pergunta nos casos dúbios.</p>
+                            </div>
+                            <div class="bg-white rounded-lg border border-zinc-200 p-3">
+                                <p class="font-semibold text-xs text-zinc-700 mb-1">Produto ≠ insumo</p>
+                                <p class="text-xs text-zinc-500">Produto com ficha técnica não pode usar o controle de estoque por unidade (e vice-versa). O sistema avisa se houver conflito.</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="info-box">
+                        <p class="sub-title">Extrato <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock/movements</span></p>
+                        <p class="text-sm text-zinc-600">Histórico completo de todas as movimentações de insumo: vendas, devoluções, compras, contagens, perdas e ajustes. Filtre por item, tipo, período, pedido ou usuário. O saldo final do extrato sempre fecha com o saldo exibido na tela de Itens.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
         {{-- Cupons --}}
         <section id="cupons" class="scroll-mt-20">
             <div class="section-card">

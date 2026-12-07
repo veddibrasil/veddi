@@ -235,6 +235,8 @@ Route::middleware(['auth', 'verified', 'company.active'])
             Route::get('/stock/coverage', \App\Livewire\Admin\Stock\Coverage::class)->name('stock.coverage');
             // E2: entradas (supplies.receive verificado no mount)
             Route::get('/stock/entries', \App\Livewire\Admin\Stock\Entries::class)->name('stock.entries');
+            // E3: lista de compras (supplies.view verificado no mount)
+            Route::get('/stock/comprar', \App\Livewire\Admin\Stock\ShoppingList::class)->name('stock.shopping');
         });
 
         // Estoque E2: contagem e perdas (cozinha e bar também têm acesso)

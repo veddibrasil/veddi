@@ -142,6 +142,7 @@ class Company extends Model
         'chat_acceptance_timeout_minutes' => 'integer',
         'chat_highlights' => 'array',
         'sales_notifications_state' => 'array',
+        'stock_notifications_state' => 'array',
         'plan' => Plan::class,
         'pending_plan' => Plan::class,
         'status' => 'string',
