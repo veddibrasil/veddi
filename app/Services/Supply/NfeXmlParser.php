@@ -1,0 +1,183 @@
+<?php
+
+namespace App\Services\Supply;
+
+use App\Models\Branch;
+use App\Models\Supplier;
+use DOMDocument;
+use DOMXPath;
+use RuntimeException;
+
+/**
+ * Parser de XML de NF-e para importação como rascunho de entrada de estoque.
+ *
+ * Segurança:
+ * - Máximo de 2 MB
+ * - LIBXML_NONET: sem requisições externas
+ * - Sem LIBXML_NOENT: sem expansão de entidades
+ * - DOCTYPE recusado
+ */
+class NfeXmlParser
+{
+    private const MAX_BYTES = 2 * 1024 * 1024; // 2 MB
+
+    /**
+     * Lê o XML e retorna um array estruturado pronto para criar o rascunho de entrada.
+     *
+     * @return array{
+     *   access_key: string,
+     *   number: string,
+     *   issued_at: string,
+     *   total: float,
+     *   supplier: array{document: string, name: string},
+     *   items: list<array{
+     *     supplier_code: string,
+     *     supplier_name: string,
+     *     unit: string,
+     *     quantity: float,
+     *     unit_cost: float,
+     *     line_total: float,
+     *   }>
+     * }
+     *
+     * @throws RuntimeException com mensagem amigável em caso de erro
+     */
+    public function parse(string $xmlContent, Branch $branch): array
+    {
+        if (strlen($xmlContent) > self::MAX_BYTES) {
+            throw new RuntimeException('Arquivo XML maior que 2 MB.');
+        }
+
+        // Bloquear DOCTYPE para evitar XXE.
+        if (preg_match('/<!DOCTYPE/i', $xmlContent)) {
+            throw new RuntimeException('XML com DOCTYPE não é aceito por segurança.');
+        }
+
+        $dom = new DOMDocument;
+        $loaded = @$dom->loadXML($xmlContent, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+
+        if (! $loaded) {
+            throw new RuntimeException('XML inválido ou malformado.');
+        }
+
+        $xpath = new DOMXPath($dom);
+        $xpath->registerNamespace('nfe', 'http://www.portalfiscal.inf.br/nfe');
+
+        // Aceita XML com e sem namespace.
+        $root = $xpath->query('//nfe:infNFe') ?: $xpath->query('//infNFe');
+
+        if (! $root || $root->length === 0) {
+            throw new RuntimeException('Estrutura de NF-e não reconhecida (infNFe ausente).');
+        }
+
+        $accessKey = $this->text($xpath, '//nfe:infNFe/@Id') ?: $this->text($xpath, '//infNFe/@Id');
+        $accessKey = preg_replace('/\D/', '', (string) $accessKey); // remove "NFe" prefix se houver
+        if (strlen($accessKey) !== 44) {
+            throw new RuntimeException('Chave de acesso inválida (esperado 44 dígitos).');
+        }
+
+        // Validar CNPJ do destinatário.
+        $destCnpj = $this->text($xpath, '//nfe:dest/nfe:CNPJ') ?: $this->text($xpath, '//dest/CNPJ');
+        $destCnpj = preg_replace('/\D/', '', (string) $destCnpj);
+        $branchCnpj = preg_replace('/\D/', '', (string) $branch->cnpj);
+
+        if ($branchCnpj && $destCnpj && $destCnpj !== $branchCnpj) {
+            throw new RuntimeException(
+                "CNPJ do destinatário ({$destCnpj}) não corresponde à filial ({$branchCnpj})."
+            );
+        }
+
+        // Emitente (fornecedor).
+        $emitCnpj = $this->text($xpath, '//nfe:emit/nfe:CNPJ') ?: $this->text($xpath, '//emit/CNPJ');
+        $emitCnpj = preg_replace('/\D/', '', (string) $emitCnpj);
+        $emitName = $this->text($xpath, '//nfe:emit/nfe:xNome') ?: $this->text($xpath, '//emit/xNome');
+
+        if (empty($emitCnpj)) {
+            throw new RuntimeException('CNPJ do emitente ausente no XML.');
+        }
+
+        // Número da nota.
+        $number = $this->text($xpath, '//nfe:ide/nfe:nNF') ?: $this->text($xpath, '//ide/nNF');
+
+        // Data de emissão.
+        $issuedAt = $this->text($xpath, '//nfe:ide/nfe:dhEmi') ?: $this->text($xpath, '//ide/dhEmi');
+        if ($issuedAt) {
+            // Normaliza para Y-m-d
+            $issuedAt = substr($issuedAt, 0, 10);
+        }
+
+        // Total da nota: vNF (valor total líquido da NF-e).
+        $total = (float) ($this->text($xpath, '//nfe:ICMSTot/nfe:vNF') ?: $this->text($xpath, '//ICMSTot/vNF') ?: '0');
+
+        // Itens.
+        $items = $this->parseItems($xpath);
+
+        return [
+            'access_key' => $accessKey,
+            'number' => (string) $number,
+            'issued_at' => $issuedAt ?? now()->toDateString(),
+            'total' => $total,
+            'supplier' => [
+                'document' => $emitCnpj,
+                'name' => (string) $emitName,
+            ],
+            'items' => $items,
+        ];
+    }
+
+    /**
+     * @return list<array{supplier_code: string, supplier_name: string, unit: string, quantity: float, unit_cost: float, line_total: float}>
+     */
+    private function parseItems(DOMXPath $xpath): array
+    {
+        $detNodes = $xpath->query('//nfe:det') ?: $xpath->query('//det');
+        $items = [];
+
+        foreach ($detNodes as $det) {
+            $detXpath = new DOMXPath($det->ownerDocument);
+            $detXpath->registerNamespace('nfe', 'http://www.portalfiscal.inf.br/nfe');
+
+            $code = $this->nodeText($detXpath, $det, './/nfe:prod/nfe:cProd') ?: $this->nodeText($detXpath, $det, './/prod/cProd');
+            $name = $this->nodeText($detXpath, $det, './/nfe:prod/nfe:xProd') ?: $this->nodeText($detXpath, $det, './/prod/xProd');
+            $unit = $this->nodeText($detXpath, $det, './/nfe:prod/nfe:uCom') ?: $this->nodeText($detXpath, $det, './/prod/uCom');
+            $qty = (float) ($this->nodeText($detXpath, $det, './/nfe:prod/nfe:qCom') ?: $this->nodeText($detXpath, $det, './/prod/qCom') ?: '0');
+
+            // Custo por unidade = (vProd − vDesc + vFrete + vSeg + vOutro + vIPI + vICMSST) / qCom
+            $vProd = (float) ($this->nodeText($detXpath, $det, './/nfe:prod/nfe:vProd') ?: $this->nodeText($detXpath, $det, './/prod/vProd') ?: '0');
+            $vDesc = (float) ($this->nodeText($detXpath, $det, './/nfe:prod/nfe:vDesc') ?: $this->nodeText($detXpath, $det, './/prod/vDesc') ?: '0');
+            $vFrete = (float) ($this->nodeText($detXpath, $det, './/nfe:prod/nfe:vFrete') ?: $this->nodeText($detXpath, $det, './/prod/vFrete') ?: '0');
+            $vSeg = (float) ($this->nodeText($detXpath, $det, './/nfe:prod/nfe:vSeg') ?: $this->nodeText($detXpath, $det, './/prod/vSeg') ?: '0');
+            $vOutro = (float) ($this->nodeText($detXpath, $det, './/nfe:prod/nfe:vOutro') ?: $this->nodeText($detXpath, $det, './/prod/vOutro') ?: '0');
+            $vIPI = (float) ($this->nodeText($detXpath, $det, './/nfe:imposto/nfe:IPI/nfe:IPITrib/nfe:vIPI') ?: $this->nodeText($detXpath, $det, './/imposto/IPI/IPITrib/vIPI') ?: '0');
+            $vICMSST = (float) ($this->nodeText($detXpath, $det, './/nfe:imposto/nfe:ICMS//nfe:vICMSST') ?: $this->nodeText($detXpath, $det, './/imposto/ICMS//vICMSST') ?: '0');
+
+            $lineTotal = $vProd - $vDesc + $vFrete + $vSeg + $vOutro + $vIPI + $vICMSST;
+            $unitCost = $qty > 0 ? round($lineTotal / $qty, 6) : 0.0;
+
+            $items[] = [
+                'supplier_code' => (string) $code,
+                'supplier_name' => (string) $name,
+                'unit' => strtoupper((string) $unit),
+                'quantity' => $qty,
+                'unit_cost' => $unitCost,
+                'line_total' => round($lineTotal, 2),
+            ];
+        }
+
+        return $items;
+    }
+
+    private function text(DOMXPath $xpath, string $query): string
+    {
+        $nodes = $xpath->query($query);
+
+        return $nodes && $nodes->length > 0 ? trim($nodes->item(0)->nodeValue ?? '') : '';
+    }
+
+    private function nodeText(DOMXPath $xpath, \DOMNode $context, string $query): string
+    {
+        $nodes = $xpath->query($query, $context);
+
+        return $nodes && $nodes->length > 0 ? trim($nodes->item(0)->nodeValue ?? '') : '';
+    }
+}

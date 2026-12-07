@@ -2,14 +2,18 @@
 
 namespace App\Services\Supply;
 
+use App\Jobs\PauseProductsBySupplyJob;
 use App\Models\Branch;
 use App\Models\BranchStockItem;
 use App\Models\StockEntry;
 use App\Models\StockEntryLine;
 use App\Models\StockItemMovement;
+use App\Models\StockItemSupplier;
+use App\Models\Supplier;
 use App\Services\Order\StockService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 
 class StockEntryService
 {
@@ -33,6 +37,9 @@ class StockEntryService
             }
 
             $entry->update(['status' => 'posted']);
+
+            // Entrada pode repor itens zerados → recalcula pausas por insumo.
+            PauseProductsBySupplyJob::dispatch($entry->branch_id, $entry->branch->company_id)->afterCommit();
         });
     }
 
@@ -178,6 +185,119 @@ class StockEntryService
     {
         $qtyUnits = (int) round($line->quantity * $line->purchase_unit_factor);
         $this->stockService->adjust($branch, $line->product, -$qtyUnits, "Estorno entrada #{$entry->id}");
+    }
+
+    /**
+     * Cria um rascunho de entrada a partir de um XML de NF-e.
+     *
+     * - Valida chave de acesso única por empresa.
+     * - Encontra ou cria o fornecedor pelo CNPJ.
+     * - Pré-preenche item de estoque via StockItemSupplier (código do fornecedor → item).
+     * - Salva o vínculo para a próxima nota do mesmo fornecedor.
+     *
+     * @throws RuntimeException em caso de chave duplicada ou XML inválido
+     */
+    public function importFromXml(Branch $branch, array $parsed): StockEntry
+    {
+        return DB::transaction(function () use ($branch, $parsed) {
+            $companyId = $branch->company_id;
+
+            // Chave de acesso única por empresa.
+            $exists = StockEntry::withoutGlobalScopes()
+                ->where('company_id', $companyId)
+                ->where('access_key', $parsed['access_key'])
+                ->exists();
+
+            if ($exists) {
+                throw new RuntimeException('Essa nota fiscal já foi importada nesta empresa.');
+            }
+
+            // Fornecedor: busca por documento, cria se não existir.
+            $supplier = Supplier::withoutGlobalScopes()
+                ->where('company_id', $companyId)
+                ->where('document', $parsed['supplier']['document'])
+                ->first();
+
+            if (! $supplier) {
+                $supplier = Supplier::create([
+                    'company_id' => $companyId,
+                    'name' => $parsed['supplier']['name'],
+                    'document' => $parsed['supplier']['document'],
+                ]);
+            }
+
+            // Rascunho de entrada.
+            $entry = StockEntry::create([
+                'company_id' => $companyId,
+                'branch_id' => $branch->id,
+                'supplier_id' => $supplier->id,
+                'reference_number' => $parsed['number'],
+                'access_key' => $parsed['access_key'],
+                'entry_date' => $parsed['issued_at'],
+                'total' => $parsed['total'],
+                'status' => 'draft',
+                'source' => 'xml',
+            ]);
+
+            foreach ($parsed['items'] as $item) {
+                // Busca vínculo salvo anteriormente.
+                $link = StockItemSupplier::withoutGlobalScopes()
+                    ->where('supplier_id', $supplier->id)
+                    ->where('supplier_code', $item['supplier_code'])
+                    ->first();
+
+                $stockItemId = $link?->stock_item_id;
+                $productId = $link?->product_id;
+
+                // Infere fator e unidade de compra a partir do item de estoque vinculado.
+                $purchaseUnitName = $item['unit'];
+                $purchaseUnitFactor = 1.0;
+
+                if ($stockItemId) {
+                    $si = \App\Models\StockItem::withoutGlobalScopes()->find($stockItemId);
+                    if ($si && $si->purchase_unit_name) {
+                        $purchaseUnitName = $si->purchase_unit_name;
+                        $purchaseUnitFactor = (float) $si->purchase_unit_factor;
+                    }
+                }
+
+                $line = $entry->lines()->create([
+                    'company_id' => $companyId,
+                    'stock_item_id' => $stockItemId,
+                    'product_id' => $productId,
+                    'supplier_code' => $item['supplier_code'],
+                    'supplier_name' => $item['supplier_name'],
+                    'purchase_unit_name' => $purchaseUnitName,
+                    'purchase_unit_factor' => $purchaseUnitFactor,
+                    'quantity' => $item['quantity'],
+                    'unit_cost' => $item['unit_cost'],
+                ]);
+
+                // Persiste o vínculo para próximas notas.
+                if ($stockItemId || $productId) {
+                    StockItemSupplier::withoutGlobalScopes()->updateOrCreate(
+                        ['supplier_id' => $supplier->id, 'supplier_code' => $item['supplier_code']],
+                        [
+                            'company_id' => $companyId,
+                            'supplier_name' => $item['supplier_name'],
+                            'stock_item_id' => $stockItemId,
+                            'product_id' => $productId,
+                        ]
+                    );
+                } else {
+                    // Cria vínculo sem item, para ser preenchido pelo usuário na UI.
+                    StockItemSupplier::withoutGlobalScopes()->firstOrCreate(
+                        ['supplier_id' => $supplier->id, 'supplier_code' => $item['supplier_code']],
+                        [
+                            'company_id' => $companyId,
+                            'supplier_name' => $item['supplier_name'],
+                        ]
+                    );
+                }
+            }
+
+            return $entry;
+        });
     }
 
     /**

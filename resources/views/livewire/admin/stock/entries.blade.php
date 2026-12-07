@@ -2,9 +2,14 @@
     <div class="flex items-center justify-between">
         <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Entradas de Estoque</h1>
         @if ($canReceive)
-            <flux:button size="sm" icon="plus" wire:click="openCreate">
-                Nova entrada
-            </flux:button>
+            <div class="flex gap-2">
+                <flux:button size="sm" variant="ghost" icon="document-arrow-up" wire:click="openXmlImport">
+                    Importar XML NF-e
+                </flux:button>
+                <flux:button size="sm" icon="plus" wire:click="openCreate">
+                    Nova entrada
+                </flux:button>
+            </div>
         @endif
     </div>
 
@@ -259,4 +264,48 @@
             </div>
         @endif
     </div>
+
+    {{-- Modal: Importar XML NF-e --}}
+    <flux:modal wire:model="showXmlImport" class="max-w-lg">
+        <div class="p-5 space-y-4">
+            <h2 class="font-semibold text-neutral-800 dark:text-neutral-100">Importar XML NF-e</h2>
+            <p class="text-sm text-neutral-500 dark:text-neutral-400">
+                Selecione a filial e o arquivo XML da nota fiscal. Um rascunho de entrada será criado para você conferir antes de postar.
+            </p>
+
+            @if ($xmlError)
+                <flux:callout color="red" icon="exclamation-triangle">
+                    <flux:callout.heading>Erro na importação</flux:callout.heading>
+                    <flux:callout.text>{{ $xmlError }}</flux:callout.text>
+                </flux:callout>
+            @endif
+
+            <div>
+                <label class="block text-xs font-medium text-neutral-500 mb-1 dark:text-neutral-400">Filial *</label>
+                <flux:select wire:model="xmlBranchId">
+                    <flux:select.option value="">Selecione...</flux:select.option>
+                    @foreach ($branches as $branch)
+                        <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+            </div>
+
+            <div>
+                <label class="block text-xs font-medium text-neutral-500 mb-1 dark:text-neutral-400">Arquivo XML *</label>
+                <input type="file" wire:model="xmlFile" accept=".xml,application/xml,text/xml"
+                       class="block w-full text-sm text-neutral-700 dark:text-neutral-200 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-neutral-100 file:text-neutral-700 dark:file:bg-zinc-700 dark:file:text-neutral-200 hover:file:bg-neutral-200 dark:hover:file:bg-zinc-600">
+                @error('xmlFile')
+                    <p class="text-xs text-red-500 mt-1">{{ $message }}</p>
+                @enderror
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2">
+                <flux:button variant="ghost" wire:click="closeXmlImport">Cancelar</flux:button>
+                <flux:button variant="primary" wire:click="importXml" wire:loading.attr="disabled">
+                    <span wire:loading.remove wire:target="importXml">Importar</span>
+                    <span wire:loading wire:target="importXml">Processando...</span>
+                </flux:button>
+            </div>
+        </div>
+    </flux:modal>
 </div>

@@ -204,6 +204,9 @@ class Count extends Component
             ]);
         });
 
+        // Contagem pode ter reposto itens zerados → recalcula pausas por insumo.
+        \App\Jobs\PauseProductsBySupplyJob::dispatch($count->branch_id, $count->company_id)->afterCommit();
+
         $this->countOpen = false;
         $this->countId = null;
         $this->counted = [];

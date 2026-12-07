@@ -3,9 +3,12 @@
 namespace App\Livewire\Admin\Stock;
 
 use App\Models\Branch;
+use App\Models\MarketplaceItemLink;
 use App\Models\Product;
 use App\Models\RecipeLine;
+use App\Models\StockItem;
 use Illuminate\Support\Facades\DB;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class Coverage extends Component
@@ -15,6 +18,19 @@ class Coverage extends Component
     public string $dateTo = '';
 
     public ?int $branchFilter = null;
+
+    // Modal: vincular item avulso a um item de estoque
+    public bool $showLinkModal = false;
+
+    #[Locked]
+    public string $linkChannel = '';
+
+    #[Locked]
+    public string $linkExternalName = '';
+
+    public string $linkStockItemId = '';
+
+    public string $linkQty = '1';
 
     public function mount(): void
     {
@@ -31,6 +47,56 @@ class Coverage extends Component
     private function currentCompany(): \App\Models\Company
     {
         return app()->bound('current.company') ? app('current.company') : auth()->user()->companies()->firstOrFail();
+    }
+
+    public function openLinkModal(string $channel, string $externalName): void
+    {
+        $this->authorize('supplies.manage');
+        $this->linkChannel = $channel;
+        $this->linkExternalName = $externalName;
+        $this->linkStockItemId = '';
+        $this->linkQty = '1';
+        $this->showLinkModal = true;
+    }
+
+    public function saveLink(): void
+    {
+        $this->authorize('supplies.manage');
+
+        $this->validate([
+            'linkStockItemId' => ['required', 'integer'],
+            'linkQty' => ['required', 'numeric', 'min:0.001'],
+        ]);
+
+        $company = $this->currentCompany();
+
+        MarketplaceItemLink::withoutGlobalScopes()->updateOrCreate(
+            [
+                'company_id' => $company->id,
+                'channel' => $this->linkChannel,
+                'external_name' => $this->linkExternalName,
+            ],
+            [
+                'stock_item_id' => (int) $this->linkStockItemId,
+                'quantity_per_unit' => (float) $this->linkQty,
+            ]
+        );
+
+        $this->showLinkModal = false;
+        $this->dispatch('toast', message: 'Vínculo salvo. Próximos pedidos já baixarão o insumo.', type: 'success');
+    }
+
+    public function removeLink(string $channel, string $externalName): void
+    {
+        $this->authorize('supplies.manage');
+
+        $company = $this->currentCompany();
+
+        MarketplaceItemLink::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('channel', $channel)
+            ->where('external_name', $externalName)
+            ->delete();
     }
 
     public function render()
@@ -89,18 +155,30 @@ class Coverage extends Component
         // Itens avulsos de marketplace (product_id IS NULL).
         $avulsos = (clone $orderItemQuery)
             ->whereNull('order_items.product_id')
-            ->whereNotNull('order_items.name')
-            ->select('order_items.name', DB::raw('SUM(order_items.quantity) as total_qty'))
-            ->groupBy('order_items.name')
+            ->whereNotNull('order_items.product_name')
+            ->select('orders.channel', 'order_items.product_name as external_name', DB::raw('SUM(order_items.quantity) as total_qty'))
+            ->groupBy('orders.channel', 'order_items.product_name')
             ->orderByDesc('total_qty')
             ->limit(100)
             ->get();
+
+        // Vínculos existentes para marcar quais já têm insumo vinculado.
+        $existingLinks = MarketplaceItemLink::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->get()
+            ->keyBy(fn ($l) => $l->channel.'|'.strtolower(trim($l->external_name)));
+
+        $stockItems = StockItem::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('active', true)
+            ->orderBy('name')
+            ->get(['id', 'name', 'unit']);
 
         $totalSold = $productIds->count();
         $noRecipe = $withoutRecipeIds->count();
 
         return view('livewire.admin.stock.coverage', compact(
-            'branches', 'productsWithoutRecipe', 'avulsos', 'totalSold', 'noRecipe'
+            'branches', 'productsWithoutRecipe', 'avulsos', 'existingLinks', 'stockItems', 'totalSold', 'noRecipe'
         ))->layout('layouts.app', ['title' => 'Cobertura de ficha técnica']);
     }
 }

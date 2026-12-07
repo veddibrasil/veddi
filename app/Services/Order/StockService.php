@@ -413,24 +413,33 @@ class StockService
      */
     public function toggleTracking(Branch $branch, Product $product, bool $track): void
     {
-        $pivot = DB::table('branch_product')
-            ->where('branch_id', $branch->id)
-            ->where('product_id', $product->id)
-            ->first(['available', 'track_stock', 'quantity']);
+        DB::transaction(function () use ($branch, $product, $track) {
+            $pivot = DB::table('branch_product')
+                ->where('branch_id', $branch->id)
+                ->where('product_id', $product->id)
+                ->lockForUpdate()
+                ->first();
 
-        DB::table('branch_product')
-            ->where('branch_id', $branch->id)
-            ->where('product_id', $product->id)
-            ->update(['track_stock' => $track]);
+            if (! $pivot) {
+                return;
+            }
 
-        Cache::forget("stock:low:branch:{$branch->id}");
-        $this->forgetMenu($branch->id, $branch->company_id);
+            // Recalcula `available` levando em conta `paused_at` e `supply_blocked_at`.
+            $hasStock = ! $track || (int) $pivot->quantity > 0;
+            $available = $this->sellable($pivot, $hasStock);
 
-        // Ligar o rastreio com quantidade zerada esgota o item (e desligar reativa): os
-        // marketplaces precisam saber, igual a quando a quantidade muda.
-        if ($pivot && (bool) $pivot->available && (int) $pivot->quantity <= 0) {
-            $this->syncMarketplaceAvailability($branch->id, $product->id, ! $pivot->track_stock, ! $track);
-        }
+            DB::table('branch_product')
+                ->where('branch_id', $branch->id)
+                ->where('product_id', $product->id)
+                ->update(['track_stock' => $track, 'available' => $available]);
+
+            Cache::forget("stock:low:branch:{$branch->id}");
+            $this->forgetMenu($branch->id, $branch->company_id);
+
+            if ($available !== (bool) $pivot->available) {
+                $this->syncMarketplaceAvailability($branch->id, $product->id, (bool) $pivot->available, $available);
+            }
+        });
     }
 
     /**
@@ -503,10 +512,80 @@ class StockService
         return true;
     }
 
-    /** Estoque só devolve o item à venda se ninguém o pausou na filial. */
-    private function sellable(?object $pivot, bool $hasStock): bool
+    /**
+     * Estoque devolve o item à venda apenas se não há pausa manual nem bloqueio por insumo.
+     * `protected` para que PauseProductsBySupplyJob possa recalcular `available`.
+     */
+    protected function sellable(?object $pivot, bool $hasStock): bool
     {
-        return $hasStock && ($pivot?->paused_at ?? null) === null;
+        return $hasStock
+            && ($pivot?->paused_at ?? null) === null
+            && ($pivot?->supply_blocked_at ?? null) === null;
+    }
+
+    /**
+     * Bloqueia um produto por falta de insumo (pausa automática, não manual).
+     * Chama `syncMarketplaceAvailability` e invalida o menu.
+     */
+    public function blockBySupply(int $branchId, int $productId): void
+    {
+        DB::transaction(function () use ($branchId, $productId) {
+            $pivot = DB::table('branch_product')
+                ->where('branch_id', $branchId)
+                ->where('product_id', $productId)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $pivot || $pivot->supply_blocked_at !== null) {
+                return; // já bloqueado ou não existe
+            }
+
+            $wasAvailable = (bool) $pivot->available;
+            DB::table('branch_product')
+                ->where('branch_id', $branchId)
+                ->where('product_id', $productId)
+                ->update(['supply_blocked_at' => now(), 'available' => false]);
+
+            $companyId = DB::table('branches')->where('id', $branchId)->value('company_id');
+            if ($wasAvailable) {
+                $this->syncMarketplaceAvailability($branchId, $productId, true, false);
+            }
+            $this->forgetMenu($branchId, (int) $companyId);
+        });
+    }
+
+    /**
+     * Remove o bloqueio de insumo; devolve o item à venda se não há pausa manual e há estoque.
+     */
+    public function unblockBySupply(int $branchId, int $productId): void
+    {
+        DB::transaction(function () use ($branchId, $productId) {
+            $pivot = DB::table('branch_product')
+                ->where('branch_id', $branchId)
+                ->where('product_id', $productId)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $pivot || $pivot->supply_blocked_at === null) {
+                return; // não estava bloqueado
+            }
+
+            $available = $this->sellable((object) [
+                'paused_at' => $pivot->paused_at,
+                'supply_blocked_at' => null, // será removido
+            ], ! $pivot->track_stock || (int) $pivot->quantity > 0);
+
+            DB::table('branch_product')
+                ->where('branch_id', $branchId)
+                ->where('product_id', $productId)
+                ->update(['supply_blocked_at' => null, 'available' => $available]);
+
+            $companyId = DB::table('branches')->where('id', $branchId)->value('company_id');
+            if ($available !== (bool) $pivot->available) {
+                $this->syncMarketplaceAvailability($branchId, $productId, (bool) $pivot->available, $available);
+            }
+            $this->forgetMenu($branchId, (int) $companyId);
+        });
     }
 
     /**

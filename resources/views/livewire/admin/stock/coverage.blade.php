@@ -80,24 +80,87 @@
         <div class="bg-white border rounded-xl shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
             <div class="px-4 py-3 border-b dark:border-zinc-700">
                 <h2 class="text-base font-semibold text-neutral-700 dark:text-neutral-200">Avulsos de marketplace</h2>
-                <p class="text-xs text-neutral-400 mt-0.5">Itens sem vínculo com produto do sistema. Disponível para vínculo em versão futura.</p>
+                <p class="text-xs text-neutral-400 mt-0.5">Itens sem produto vinculado no sistema. Clique em "Vincular" para baixar insumo nas próximas vendas.</p>
             </div>
             <table class="min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
                 <thead class="bg-neutral-50 dark:bg-zinc-700/50">
                     <tr class="text-xs font-medium text-neutral-400 uppercase tracking-wide">
+                        <th class="px-4 py-2 text-left">Canal</th>
                         <th class="px-4 py-2 text-left">Nome externo</th>
                         <th class="px-4 py-2 text-right">Qtd vendida</th>
+                        <th class="px-4 py-2 text-right">Insumo</th>
+                        <th class="px-4 py-2"></th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                     @foreach ($avulsos as $av)
+                        @php
+                            $linkKey = $av->channel.'|'.strtolower(trim($av->external_name));
+                            $link = $existingLinks->get($linkKey);
+                        @endphp
                         <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/40">
-                            <td class="px-4 py-3 text-sm text-neutral-600 dark:text-neutral-300">{{ $av->name }}</td>
+                            <td class="px-4 py-3 text-xs font-mono text-neutral-500 dark:text-neutral-400">{{ $av->channel }}</td>
+                            <td class="px-4 py-3 text-sm text-neutral-600 dark:text-neutral-300">{{ $av->external_name }}</td>
                             <td class="px-4 py-3 text-sm font-mono text-right text-neutral-600 dark:text-neutral-300">{{ (int) $av->total_qty }}</td>
+                            <td class="px-4 py-3 text-sm text-right">
+                                @if ($link)
+                                    <span class="text-green-600 dark:text-green-400 font-medium">
+                                        {{ $link->stockItem->name ?? '—' }}
+                                        <span class="text-neutral-400 font-normal">(× {{ number_format((float) $link->quantity_per_unit, 3) }})</span>
+                                    </span>
+                                @else
+                                    <span class="text-neutral-400 text-xs">sem vínculo</span>
+                                @endif
+                            </td>
+                            <td class="px-4 py-3 text-right">
+                                @if ($link)
+                                    <flux:button size="xs" variant="ghost" class="text-red-500"
+                                        wire:click="removeLink('{{ $av->channel }}', '{{ addslashes($av->external_name) }}')"
+                                        wire:confirm="Remover vínculo?">
+                                        Remover
+                                    </flux:button>
+                                @else
+                                    <flux:button size="xs" variant="ghost"
+                                        wire:click="openLinkModal('{{ $av->channel }}', '{{ addslashes($av->external_name) }}')">
+                                        Vincular
+                                    </flux:button>
+                                @endif
+                            </td>
                         </tr>
                     @endforeach
                 </tbody>
             </table>
         </div>
     @endif
+
+    {{-- Modal: vincular avulso a item de estoque --}}
+    <flux:modal wire:model="showLinkModal" class="max-w-md">
+        <div class="p-5 space-y-4">
+            <h2 class="font-semibold text-neutral-800 dark:text-neutral-100">Vincular item avulso</h2>
+            <p class="text-sm text-neutral-500 dark:text-neutral-400">
+                Canal: <strong>{{ $linkChannel }}</strong><br>
+                Nome externo: <strong>{{ $linkExternalName }}</strong>
+            </p>
+
+            <div>
+                <label class="block text-xs font-medium text-neutral-500 mb-1 dark:text-neutral-400">Item de estoque *</label>
+                <flux:select wire:model="linkStockItemId">
+                    <flux:select.option value="">Selecione...</flux:select.option>
+                    @foreach ($stockItems as $si)
+                        <flux:select.option value="{{ $si->id }}">{{ $si->name }} ({{ $si->unit }})</flux:select.option>
+                    @endforeach
+                </flux:select>
+            </div>
+
+            <div>
+                <label class="block text-xs font-medium text-neutral-500 mb-1 dark:text-neutral-400">Quantidade de insumo por unidade vendida *</label>
+                <flux:input type="number" step="0.001" min="0.001" wire:model="linkQty" />
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2">
+                <flux:button variant="ghost" wire:click="$set('showLinkModal', false)">Cancelar</flux:button>
+                <flux:button variant="primary" wire:click="saveLink">Salvar</flux:button>
+            </div>
+        </div>
+    </flux:modal>
 </div>

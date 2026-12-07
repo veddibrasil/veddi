@@ -3,7 +3,9 @@
 namespace App\Services\Supply;
 
 use App\Enums\SupplyContext;
+use App\Jobs\PauseProductsBySupplyJob;
 use App\Models\BranchStockItem;
+use App\Models\MarketplaceItemLink;
 use App\Models\Order;
 use App\Models\OrderSupplyLine;
 use App\Models\OrderSupplyRule;
@@ -67,9 +69,40 @@ class SupplyStockService
         $items = $order->items;
 
         // Linhas de ficha técnica por item de pedido.
+        // Carrega vínculos de itens avulsos de marketplace para esta empresa.
+        $marketplaceLinks = $order->isMarketplaceOrder()
+            ? MarketplaceItemLink::withoutGlobalScopes()
+                ->where('company_id', $order->company_id)
+                ->where('channel', $order->channel)
+                ->get()
+                ->keyBy(fn ($l) => strtolower(trim($l->external_name)))
+            : collect();
+
         foreach ($items as $item) {
             if ($item->product_id === null) {
-                // Avulso de marketplace: não baixa no MVP.
+                // Avulso de marketplace: tenta vincular via MarketplaceItemLink.
+                $link = $marketplaceLinks->get(strtolower(trim((string) $item->product_name)));
+
+                if (! $link) {
+                    continue; // sem vínculo: não baixa (igual ao MVP)
+                }
+
+                // Cria/atualiza linha de supply para o item avulso.
+                OrderSupplyLine::withoutGlobalScopes()
+                    ->updateOrCreate(
+                        [
+                            'order_id' => $order->id,
+                            'order_item_id' => $item->id,
+                            'stock_item_id' => $link->stock_item_id,
+                        ],
+                        [
+                            'company_id' => $order->company_id,
+                            'quantity_per_unit' => $link->quantity_per_unit,
+                            'units' => $item->quantity,
+                            'supply_signature' => null, // avulso não tem assinatura de ficha
+                        ]
+                    );
+
                 continue;
             }
 
@@ -214,6 +247,9 @@ class SupplyStockService
                 $this->applyMovement($order, $stockItemId, $pivot, -$diff, StockItemMovement::TYPE_SALE);
             }
         }
+
+        // Pós-sync: verifica pause_products_when_empty e aplica/remove supply_blocked_at.
+        PauseProductsBySupplyJob::dispatch($order->branch_id, $order->company_id)->afterCommit();
     }
 
     private function applyMovement(Order $order, int $stockItemId, ?BranchStockItem $pivot, float $quantity, string $type): void

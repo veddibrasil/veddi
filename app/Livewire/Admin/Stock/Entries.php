@@ -7,15 +7,18 @@ use App\Models\StockEntry;
 use App\Models\StockEntryLine;
 use App\Models\StockItem;
 use App\Models\Supplier;
+use App\Services\Supply\NfeXmlParser;
 use App\Services\Supply\StockEntryService;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 
 class Entries extends Component
 {
+    use WithFileUploads;
     use WithPagination;
 
     #[Url(as: 'status')]
@@ -48,6 +51,16 @@ class Entries extends Component
 
     #[Locked]
     public bool $canManage = false;
+
+    // XML import state
+    public bool $showXmlImport = false;
+
+    public string $xmlBranchId = '';
+
+    /** @var \Livewire\Features\SupportFileUploads\TemporaryUploadedFile|null */
+    public $xmlFile = null;
+
+    public string $xmlError = '';
 
     public function mount(): void
     {
@@ -272,6 +285,51 @@ class Entries extends Component
         $entry->delete();
 
         $this->dispatch('notify', message: 'Rascunho excluído.');
+    }
+
+    public function openXmlImport(): void
+    {
+        $this->authorize('supplies.receive');
+        $this->xmlFile = null;
+        $this->xmlBranchId = '';
+        $this->xmlError = '';
+        $this->showXmlImport = true;
+    }
+
+    public function closeXmlImport(): void
+    {
+        $this->showXmlImport = false;
+        $this->xmlFile = null;
+        $this->xmlError = '';
+    }
+
+    public function importXml(NfeXmlParser $parser, StockEntryService $entryService): void
+    {
+        $this->authorize('supplies.receive');
+
+        $this->validate([
+            'xmlBranchId' => ['required', 'integer'],
+            'xmlFile' => ['required', 'file', 'mimes:xml', 'max:2048'],
+        ], [
+            'xmlFile.required' => 'Selecione um arquivo XML.',
+            'xmlFile.mimes' => 'O arquivo deve ser XML.',
+            'xmlFile.max' => 'O arquivo não pode ter mais de 2 MB.',
+        ]);
+
+        $branch = Branch::where('company_id', app('current.company')->id)
+            ->findOrFail((int) $this->xmlBranchId);
+
+        try {
+            $xml = file_get_contents($this->xmlFile->getRealPath());
+            $parsed = $parser->parse($xml, $branch);
+            $entry = $entryService->importFromXml($branch, $parsed);
+
+            $this->closeXmlImport();
+            $this->dispatch('toast', message: 'Nota importada. Confira os itens antes de postar.', type: 'success');
+            $this->openEdit($entry->id);
+        } catch (\RuntimeException $e) {
+            $this->xmlError = $e->getMessage();
+        }
     }
 
     public function branches()
