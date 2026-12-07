@@ -1,55 +1,55 @@
 <div class="space-y-4">
-    <div class="flex items-center justify-between">
+    <x-admin.stock-nav current="movements" />
+
+    <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Extrato de Estoque</h1>
-        <flux:button size="sm" variant="ghost" wire:click="resetFilters" icon="arrow-path">
-            Limpar filtros
-        </flux:button>
     </div>
 
     {{-- Filtros --}}
-    <div class="bg-white border rounded-xl shadow-sm p-4 dark:bg-zinc-800 dark:border-zinc-700">
-        <div class="flex flex-wrap gap-3 items-end">
-            <div class="flex-1 min-w-36">
-                <label class="block text-xs font-medium text-neutral-500 mb-1 dark:text-neutral-400">Filial</label>
-                <flux:select wire:model.live="branchFilter">
-                    <flux:select.option value="">Todas</flux:select.option>
-                    @foreach ($branches as $branch)
-                        <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
-                    @endforeach
-                </flux:select>
+    <section class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700" aria-labelledby="movements-filters-title">
+        <div class="flex items-center justify-between gap-3">
+            <div>
+                <h2 id="movements-filters-title" class="text-sm font-semibold text-neutral-800 dark:text-neutral-100">Filtrar movimentos</h2>
+                <p class="text-xs text-neutral-500 dark:text-neutral-400" aria-live="polite">
+                    {{ $movements->total() }} {{ $movements->total() === 1 ? 'movimento encontrado' : 'movimentos encontrados' }}
+                </p>
             </div>
-            <div class="flex-1 min-w-40">
-                <label class="block text-xs font-medium text-neutral-500 mb-1 dark:text-neutral-400">Item</label>
-                <flux:select wire:model.live="itemFilter">
-                    <flux:select.option value="">Todos</flux:select.option>
-                    @foreach ($stockItems as $item)
-                        <flux:select.option value="{{ $item->id }}">{{ $item->name }}</flux:select.option>
-                    @endforeach
-                </flux:select>
-            </div>
-            <div class="flex-1 min-w-36">
-                <label class="block text-xs font-medium text-neutral-500 mb-1 dark:text-neutral-400">Tipo</label>
-                <flux:select wire:model.live="typeFilter">
-                    <flux:select.option value="">Todos</flux:select.option>
-                    @foreach ($types as $value => $label)
-                        <flux:select.option value="{{ $value }}">{{ $label }}</flux:select.option>
-                    @endforeach
-                </flux:select>
-            </div>
-            <div class="min-w-36">
-                <label class="block text-xs font-medium text-neutral-500 mb-1 dark:text-neutral-400">De</label>
-                <flux:input type="date" wire:model.live="fromFilter" />
-            </div>
-            <div class="min-w-36">
-                <label class="block text-xs font-medium text-neutral-500 mb-1 dark:text-neutral-400">Até</label>
-                <flux:input type="date" wire:model.live="toFilter" />
-            </div>
-            <div class="min-w-36">
-                <label class="block text-xs font-medium text-neutral-500 mb-1 dark:text-neutral-400">Pedido</label>
-                <flux:input type="number" wire:model.live="orderFilter" placeholder="Nº do pedido" />
-            </div>
+            @if ($hasFilters)
+                <flux:button wire:click="resetFilters" variant="ghost" size="sm" icon="x-mark">
+                    Limpar filtros
+                </flux:button>
+            @endif
         </div>
-    </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <flux:select wire:model.live="branchFilter" label="Filial">
+                <flux:select.option value="">Todas as filiais</flux:select.option>
+                @foreach ($branches as $branch)
+                    <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
+                @endforeach
+            </flux:select>
+
+            <flux:select wire:model.live="itemFilter" label="Item">
+                <flux:select.option value="">Todos os itens</flux:select.option>
+                @foreach ($stockItems as $item)
+                    <flux:select.option value="{{ $item->id }}">{{ $item->name }}</flux:select.option>
+                @endforeach
+            </flux:select>
+
+            <flux:select wire:model.live="typeFilter" label="Tipo">
+                <flux:select.option value="">Todos os tipos</flux:select.option>
+                @foreach ($types as $value => $label)
+                    <flux:select.option value="{{ $value }}">{{ $label }}</flux:select.option>
+                @endforeach
+            </flux:select>
+
+            <flux:input type="date" wire:model.live="fromFilter" label="De" />
+
+            <flux:input type="date" wire:model.live="toFilter" label="Até" />
+
+            <flux:input type="number" wire:model.live.debounce.300ms="orderFilter" label="Pedido" placeholder="Nº do pedido" clearable />
+        </div>
+    </section>
 
     {{-- Tabela --}}
     <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
@@ -59,8 +59,8 @@
             </div>
         @else
             <div class="overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead class="bg-neutral-50 dark:bg-zinc-700/50 text-neutral-500 dark:text-neutral-400 text-xs">
+                <table class="table-stack w-full text-sm">
+                    <thead class="bg-neutral-50 dark:bg-zinc-700/50 text-neutral-500 dark:text-neutral-400 text-xs uppercase tracking-wide">
                         <tr>
                             <th class="text-left px-4 py-3">Data</th>
                             <th class="text-left px-4 py-3">Item</th>
@@ -78,33 +78,33 @@
                     <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                         @foreach ($movements as $mov)
                             <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/30">
-                                <td class="px-4 py-3 text-neutral-500 dark:text-neutral-400 text-xs whitespace-nowrap">
+                                <td data-label="Data" class="px-4 py-3 text-neutral-500 dark:text-neutral-400 text-xs whitespace-nowrap">
                                     {{ $mov->created_at->format('d/m/Y H:i') }}
                                 </td>
-                                <td class="px-4 py-3 font-medium dark:text-neutral-200">
+                                <td data-label="Item" class="px-4 py-3 font-medium dark:text-neutral-200">
                                     {{ $mov->stockItem?->name ?? '—' }}
                                 </td>
-                                <td class="px-4 py-3 text-neutral-700 dark:text-neutral-300">
+                                <td data-label="Filial" class="px-4 py-3 text-neutral-700 dark:text-neutral-300">
                                     {{ $mov->branch?->name ?? '—' }}
                                 </td>
-                                <td class="px-4 py-3">
+                                <td data-label="Tipo" class="px-4 py-3">
                                     <span class="text-xs text-neutral-600 dark:text-neutral-400">
                                         {{ $types[$mov->type] ?? $mov->type }}
                                     </span>
                                 </td>
-                                <td class="px-4 py-3 text-right font-medium
+                                <td data-label="Qtd" class="px-4 py-3 text-right font-medium
                                     {{ $mov->quantity > 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400' }}">
                                     {{ $mov->quantity > 0 ? '+' : '' }}{{ number_format($mov->quantity, 3, ',', '.') }}
                                 </td>
                                 @if ($showCost)
-                                    <td class="px-4 py-3 text-right text-neutral-600 dark:text-neutral-400">
+                                    <td data-label="Custo unit." class="px-4 py-3 text-right text-neutral-600 dark:text-neutral-400">
                                         @if ($mov->unit_cost)
                                             R$ {{ number_format($mov->unit_cost, 4, ',', '.') }}
                                         @else
                                             —
                                         @endif
                                     </td>
-                                    <td class="px-4 py-3 text-right text-neutral-700 dark:text-neutral-300">
+                                    <td data-label="Saldo após" class="px-4 py-3 text-right text-neutral-700 dark:text-neutral-300">
                                         @if ($mov->quantity_after !== null)
                                             {{ number_format($mov->quantity_after, 3, ',', '.') }}
                                         @else
@@ -112,20 +112,38 @@
                                         @endif
                                     </td>
                                 @endif
-                                <td class="px-4 py-3 text-neutral-500 dark:text-neutral-400 text-xs">
+                                <td data-label="Ref." class="px-4 py-3 text-neutral-500 dark:text-neutral-400 text-xs">
                                     @if ($mov->order_id)
-                                        Pedido #{{ $mov->order_id }}
+                                        @if ($canViewOrders)
+                                            <a href="{{ route('admin.orders.show', $mov->order_id) }}" wire:navigate class="text-amber-600 hover:underline dark:text-amber-400 font-medium">
+                                                Pedido #{{ $mov->order_id }}
+                                            </a>
+                                        @else
+                                            Pedido #{{ $mov->order_id }}
+                                        @endif
                                     @elseif ($mov->stock_entry_id)
-                                        Entrada #{{ $mov->stock_entry_id }}
+                                        @if ($canViewEntries)
+                                            <a href="{{ route('admin.stock.entries') }}" wire:navigate class="text-amber-600 hover:underline dark:text-amber-400 font-medium">
+                                                Entrada #{{ $mov->stock_entry_id }}
+                                            </a>
+                                        @else
+                                            Entrada #{{ $mov->stock_entry_id }}
+                                        @endif
                                     @elseif ($mov->stock_count_id)
-                                        Contagem #{{ $mov->stock_count_id }}
+                                        @if ($canViewCounts)
+                                            <a href="{{ route('admin.stock.counts') }}" wire:navigate class="text-amber-600 hover:underline dark:text-amber-400 font-medium">
+                                                Contagem #{{ $mov->stock_count_id }}
+                                            </a>
+                                        @else
+                                            Contagem #{{ $mov->stock_count_id }}
+                                        @endif
                                     @elseif ($mov->reason)
                                         {{ Str::limit($mov->reason, 30) }}
                                     @else
                                         —
                                     @endif
                                 </td>
-                                <td class="px-4 py-3 text-neutral-500 dark:text-neutral-400 text-xs">
+                                <td data-label="Usuário" class="px-4 py-3 text-neutral-500 dark:text-neutral-400 text-xs">
                                     {{ $mov->user?->name ?? '—' }}
                                 </td>
                             </tr>
@@ -133,9 +151,11 @@
                     </tbody>
                 </table>
             </div>
-            <div class="px-4 py-3 border-t dark:border-zinc-700">
-                {{ $movements->links() }}
-            </div>
+            @if ($movements->hasPages())
+                <div class="px-4 py-3 border-t dark:border-zinc-700">
+                    {{ $movements->links() }}
+                </div>
+            @endif
         @endif
     </div>
 </div>

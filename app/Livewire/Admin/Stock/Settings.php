@@ -8,6 +8,7 @@ use App\Models\CompanyFiscalConfig;
 use App\Models\OrderSupplyRule;
 use App\Models\StockItem;
 use App\Services\Supply\FocusReceivedNfeService;
+use Flux\Flux;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -80,6 +81,7 @@ class Settings extends Component
         $this->rule_context = 'to_go';
         $this->rule_branch_id = null;
         $this->resetErrorBag();
+        Flux::modal('rule-form')->show();
     }
 
     public function editRule(int $id): void
@@ -91,6 +93,7 @@ class Settings extends Component
         $this->rule_context = $rule->context;
         $this->rule_branch_id = $rule->branch_id;
         $this->resetErrorBag();
+        Flux::modal('rule-form')->show();
     }
 
     public function saveRule(): void
@@ -115,7 +118,7 @@ class Settings extends Component
         }
 
         $this->editingRuleId = null;
-        $this->dispatch('close-modal', name: 'rule-form');
+        Flux::modal('rule-form')->close();
     }
 
     public function deleteRule(int $id): void

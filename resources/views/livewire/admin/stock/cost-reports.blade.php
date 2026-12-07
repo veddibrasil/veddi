@@ -8,32 +8,50 @@
         };
     @endphp
 
-    <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Relatórios de custo</h1>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Relatórios de custo</h1>
+            @if ($results)
+                <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">
+                    {{ $branches->find((int) $appliedFilters['branchFilter'])?->name }}
+                    · {{ \Carbon\CarbonImmutable::parse($appliedFilters['dateFrom'])->format('d/m/Y') }}
+                    a {{ \Carbon\CarbonImmutable::parse($appliedFilters['dateTo'])->format('d/m/Y') }}
+                </p>
+            @endif
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <flux:button size="sm" variant="ghost" icon="clipboard-document-check" :href="route('admin.stock.coverage')" wire:navigate>
+                Cobertura de fichas
+            </flux:button>
+            <flux:button size="sm" variant="ghost" icon="list-bullet" :href="route('admin.stock.movements')" wire:navigate>
+                Extrato
+            </flux:button>
+        </div>
+    </div>
 
     @if ($branches->isEmpty())
-        <flux:text>Nenhuma filial disponível.</flux:text>
+        <div class="bg-white border rounded-xl shadow-sm p-6 text-sm text-neutral-500 dark:bg-zinc-800 dark:border-zinc-700 dark:text-neutral-400">
+            Nenhuma filial disponível.
+        </div>
     @else
-        <form wire:submit="applyFilters" class="flex flex-wrap items-start gap-3 rounded-xl border bg-white p-4 dark:border-zinc-700 dark:bg-zinc-800">
-            <flux:select label="Filial" wire:model="branchFilter" :disabled="$branches->count() === 1">
-                @foreach ($branches as $branch)
-                    <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
-                @endforeach
-            </flux:select>
-            <flux:input type="date" label="De" wire:model="dateFrom" />
-            <flux:input type="date" label="Até" wire:model="dateTo" />
-            <flux:button type="submit" variant="primary" class="mt-6">Aplicar filtros</flux:button>
+        <form wire:submit="applyFilters" class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700">
+            <h2 class="text-sm font-semibold text-neutral-800 dark:text-neutral-100">Filtrar relatório</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+                <flux:select label="Filial" wire:model="branchFilter" :disabled="$branches->count() === 1">
+                    @foreach ($branches as $branch)
+                        <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+                <flux:input type="date" label="De" wire:model="dateFrom" />
+                <flux:input type="date" label="Até" wire:model="dateTo" />
+                <flux:button type="submit" variant="primary" class="w-full sm:w-auto">Aplicar filtros</flux:button>
+            </div>
         </form>
     @endif
 
     @if ($results)
-        <flux:text size="sm">
-            {{ $branches->find((int) $appliedFilters['branchFilter'])->name }}
-            · {{ \Carbon\CarbonImmutable::parse($appliedFilters['dateFrom'])->format('d/m/Y') }}
-            a {{ \Carbon\CarbonImmutable::parse($appliedFilters['dateTo'])->format('d/m/Y') }}
-        </flux:text>
-
         @foreach (['consumption' => 'Consumo por período', 'losses' => 'Perdas por motivo'] as $report => $title)
-            <section class="rounded-xl border bg-white dark:border-zinc-700 dark:bg-zinc-800">
+            <section class="bg-white border rounded-xl shadow-sm overflow-hidden dark:border-zinc-700 dark:bg-zinc-800">
                 <div class="border-b px-4 py-3 dark:border-zinc-700">
                     <flux:heading size="lg">{{ $title }}</flux:heading>
                     @if ($report === 'consumption')
@@ -46,25 +64,25 @@
                     <p class="px-4 py-6 text-sm text-neutral-500 dark:text-neutral-400">Nenhum movimento encontrado no período.</p>
                 @else
                     <table class="table-stack w-full text-sm">
-                        <thead class="border-b text-neutral-500 dark:border-zinc-700 dark:text-neutral-400">
+                        <thead class="bg-neutral-50 border-b text-neutral-500 text-xs uppercase tracking-wide dark:bg-zinc-700/50 dark:border-zinc-700 dark:text-neutral-400">
                             <tr>
                                 @if ($report === 'losses')
-                                    <th scope="col" class="px-4 py-2 text-left">Motivo</th>
+                                    <th scope="col" class="px-4 py-2.5 text-left">Motivo</th>
                                 @endif
-                                <th scope="col" class="px-4 py-2 text-left">Item</th>
-                                <th scope="col" class="px-4 py-2 text-right">Quantidade</th>
-                                <th scope="col" class="px-4 py-2 text-right">Custo</th>
+                                <th scope="col" class="px-4 py-2.5 text-left">Item</th>
+                                <th scope="col" class="px-4 py-2.5 text-right">Quantidade</th>
+                                <th scope="col" class="px-4 py-2.5 text-right">Custo</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y dark:divide-zinc-700">
                             @foreach ($results[$report] as $row)
-                                <tr>
+                                <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/30">
                                     @if ($report === 'losses')
-                                        <td data-label="Motivo" class="px-4 py-2">{{ $row['reason'] }}</td>
+                                        <td data-label="Motivo" class="px-4 py-2.5">{{ $row['reason'] }}</td>
                                     @endif
-                                    <td data-label="Item" class="px-4 py-2">{{ $row['name'] }}</td>
-                                    <td data-label="Quantidade" class="px-4 py-2 text-right">{{ $quantity($row) }}</td>
-                                    <td data-label="Custo" class="px-4 py-2 text-right">{{ $money($row['cost']) }}</td>
+                                    <td data-label="Item" class="px-4 py-2.5 font-medium">{{ $row['name'] }}</td>
+                                    <td data-label="Quantidade" class="px-4 py-2.5 text-right">{{ $quantity($row) }}</td>
+                                    <td data-label="Custo" class="px-4 py-2.5 text-right">{{ $money($row['cost']) }}</td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -73,7 +91,7 @@
             </section>
         @endforeach
 
-        <section class="rounded-xl border bg-white dark:border-zinc-700 dark:bg-zinc-800">
+        <section class="bg-white border rounded-xl shadow-sm overflow-hidden dark:border-zinc-700 dark:bg-zinc-800">
             <div class="border-b px-4 py-3 dark:border-zinc-700">
                 <flux:heading size="lg">Margem por produto</flux:heading>
                 <flux:text size="sm">Receita bruta dos itens vendidos antes dos descontos e taxas do pedido. A margem usa os insumos registrados para cada item vendido. Para revenda, usa o custo da última entrada lançada até a venda que segue válida.</flux:text>
@@ -82,23 +100,23 @@
                 <p class="px-4 py-6 text-sm text-neutral-500 dark:text-neutral-400">Nenhum produto vendido no período.</p>
             @else
                 <table class="table-stack w-full text-sm">
-                    <thead class="border-b text-neutral-500 dark:border-zinc-700 dark:text-neutral-400">
+                    <thead class="bg-neutral-50 border-b text-neutral-500 text-xs uppercase tracking-wide dark:bg-zinc-700/50 dark:border-zinc-700 dark:text-neutral-400">
                         <tr>
-                            <th scope="col" class="px-4 py-2 text-left">Produto</th>
-                            <th scope="col" class="px-4 py-2 text-right">Vendidos</th>
-                            <th scope="col" class="px-4 py-2 text-right">Receita bruta</th>
-                            <th scope="col" class="px-4 py-2 text-right">Custo dos itens</th>
-                            <th scope="col" class="px-4 py-2 text-right">Margem bruta</th>
+                            <th scope="col" class="px-4 py-2.5 text-left">Produto</th>
+                            <th scope="col" class="px-4 py-2.5 text-right">Vendidos</th>
+                            <th scope="col" class="px-4 py-2.5 text-right">Receita bruta</th>
+                            <th scope="col" class="px-4 py-2.5 text-right">Custo dos itens</th>
+                            <th scope="col" class="px-4 py-2.5 text-right">Margem bruta</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y dark:divide-zinc-700">
                         @foreach ($results['margins'] as $row)
-                            <tr>
-                                <td data-label="Produto" class="px-4 py-2">{{ $row['name'] }}</td>
-                                <td data-label="Vendidos" class="px-4 py-2 text-right">{{ number_format($row['quantity'], 0, ',', '.') }}</td>
-                                <td data-label="Receita bruta" class="px-4 py-2 text-right">{{ $money($row['revenue']) }}</td>
-                                <td data-label="Custo dos itens" class="px-4 py-2 text-right">{{ $money($row['cost']) }}</td>
-                                <td data-label="Margem bruta" class="px-4 py-2 text-right">
+                            <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/30">
+                                <td data-label="Produto" class="px-4 py-2.5 font-medium">{{ $row['name'] }}</td>
+                                <td data-label="Vendidos" class="px-4 py-2.5 text-right">{{ number_format($row['quantity'], 0, ',', '.') }}</td>
+                                <td data-label="Receita bruta" class="px-4 py-2.5 text-right">{{ $money($row['revenue']) }}</td>
+                                <td data-label="Custo dos itens" class="px-4 py-2.5 text-right">{{ $money($row['cost']) }}</td>
+                                <td data-label="Margem bruta" class="px-4 py-2.5 text-right">
                                     {{ $row['margin'] !== null ? $money($row['margin']) : '—' }}
                                     @if ($row['margin_percent'] !== null)
                                         ({{ number_format($row['margin_percent'], 1, ',', '.') }}%)
@@ -111,35 +129,38 @@
             @endif
         </section>
 
-        <section class="rounded-xl border bg-white dark:border-zinc-700 dark:bg-zinc-800">
+        <section class="bg-white border rounded-xl shadow-sm overflow-hidden dark:border-zinc-700 dark:bg-zinc-800">
             <div class="border-b px-4 py-3 dark:border-zinc-700">
                 <flux:heading size="lg">CMV real × teórico</flux:heading>
                 <flux:text size="sm">Para cada insumo, o CMV real usa o valor do saldo na primeira contagem, mais compras líquidas, menos o valor do saldo na última contagem. O teórico soma o custo das baixas líquidas das vendas entre essas contagens.</flux:text>
             </div>
             @if ($results['comparison']->isEmpty())
-                <p class="px-4 py-6 text-sm text-neutral-500 dark:text-neutral-400">Comparativo indisponível. São necessárias duas contagens fechadas com o mesmo insumo no período.</p>
+                <p class="px-4 py-6 text-sm text-neutral-500 dark:text-neutral-400">
+                    Comparativo indisponível. São necessárias duas contagens fechadas com o mesmo insumo no período.
+                    <a href="{{ route('admin.stock.counts') }}" wire:navigate class="text-amber-600 hover:underline dark:text-amber-400 font-medium ml-1">Ir para Contagem →</a>
+                </p>
             @else
                 <table class="table-stack w-full text-sm">
-                    <thead class="border-b text-neutral-500 dark:border-zinc-700 dark:text-neutral-400">
+                    <thead class="bg-neutral-50 border-b text-neutral-500 text-xs uppercase tracking-wide dark:bg-zinc-700/50 dark:border-zinc-700 dark:text-neutral-400">
                         <tr>
-                            <th scope="col" class="px-4 py-2 text-left">Insumo</th>
-                            <th scope="col" class="px-4 py-2 text-left">Contagens</th>
-                            <th scope="col" class="px-4 py-2 text-right">CMV real</th>
-                            <th scope="col" class="px-4 py-2 text-right">CMV teórico</th>
-                            <th scope="col" class="px-4 py-2 text-right">Diferença</th>
+                            <th scope="col" class="px-4 py-2.5 text-left">Insumo</th>
+                            <th scope="col" class="px-4 py-2.5 text-left">Contagens</th>
+                            <th scope="col" class="px-4 py-2.5 text-right">CMV real</th>
+                            <th scope="col" class="px-4 py-2.5 text-right">CMV teórico</th>
+                            <th scope="col" class="px-4 py-2.5 text-right">Diferença</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y dark:divide-zinc-700">
                         @foreach ($results['comparison'] as $row)
-                            <tr>
-                                <td data-label="Insumo" class="px-4 py-2">{{ $row['name'] }}</td>
-                                <td data-label="Contagens" class="px-4 py-2">
+                            <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/30">
+                                <td data-label="Insumo" class="px-4 py-2.5 font-medium">{{ $row['name'] }}</td>
+                                <td data-label="Contagens" class="px-4 py-2.5">
                                     {{ \Carbon\CarbonImmutable::parse($row['from'])->format('d/m/Y H:i') }}
                                     a {{ \Carbon\CarbonImmutable::parse($row['to'])->format('d/m/Y H:i') }}
                                 </td>
-                                <td data-label="CMV real" class="px-4 py-2 text-right">{{ $money($row['real']) }}</td>
-                                <td data-label="CMV teórico" class="px-4 py-2 text-right">{{ $money($row['theoretical']) }}</td>
-                                <td data-label="Diferença" class="px-4 py-2 text-right">{{ $row['real'] !== null && $row['theoretical'] !== null ? $money($row['real'] - $row['theoretical']) : '—' }}</td>
+                                <td data-label="CMV real" class="px-4 py-2.5 text-right">{{ $money($row['real']) }}</td>
+                                <td data-label="CMV teórico" class="px-4 py-2.5 text-right">{{ $money($row['theoretical']) }}</td>
+                                <td data-label="Diferença" class="px-4 py-2.5 text-right">{{ $row['real'] !== null && $row['theoretical'] !== null ? $money($row['real'] - $row['theoretical']) : '—' }}</td>
                             </tr>
                         @endforeach
                     </tbody>

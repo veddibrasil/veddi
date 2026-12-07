@@ -54,6 +54,23 @@ class Losses extends Component
         $this->form_branch_id = (string) $this->branches()->first()?->id ?? '';
     }
 
+    public function updatingBranchFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingItemFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function resetFilters(): void
+    {
+        $this->branchFilter = null;
+        $this->itemFilter = null;
+        $this->resetPage();
+    }
+
     protected function rules(): array
     {
         return [
@@ -250,6 +267,7 @@ class Losses extends Component
             'branches' => $this->branches(),
             'stockItems' => $stockItems,
             'reversedReasons' => $reversedReasons,
-        ]);
+            'hasFilters' => $this->branchFilter !== null || $this->itemFilter !== null,
+        ])->layout('layouts.app', ['title' => 'Perdas e Uso Interno']);
     }
 }

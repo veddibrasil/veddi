@@ -1,9 +1,16 @@
 <div class="w-full space-y-6">
-    <div data-setup-hide class="flex items-center gap-3">
-        <a href="{{ route('admin.products.index') }}" class="text-neutral-400 hover:text-neutral-600 dark:text-neutral-500 dark:hover:text-neutral-300">←</a>
-        <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">
-            {{ $isEditing ? 'Editar Produto' : 'Novo Produto' }}
-        </h1>
+    <div data-setup-hide class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+            <a href="{{ route('admin.products.index') }}" wire:navigate class="text-neutral-400 hover:text-neutral-600 dark:text-neutral-500 dark:hover:text-neutral-300">←</a>
+            <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">
+                {{ $isEditing ? 'Editar Produto' : 'Novo Produto' }}
+            </h1>
+        </div>
+        @if ($isEditing && $product && app()->bound('current.company') && app('current.company')->canUseSupplyStock() && app('current.company')->stock_module_enabled && (auth()->user()?->isSuperAdmin() || auth()->user()?->hasPermission('supplies.manage', app('current.company'))))
+            <flux:button size="sm" variant="ghost" icon="clipboard-document-check" :href="route('admin.products.recipe', $product)" wire:navigate>
+                Ficha técnica
+            </flux:button>
+        @endif
     </div>
 
     @if ($isEditing && $product)

@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\ProductOption;
 use App\Models\RecipeLine;
 use App\Models\StockItem;
+use Flux\Flux;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
@@ -93,6 +94,7 @@ class Recipe extends Component
         $this->form_context = 'always';
         $this->form_product_option_id = null;
         $this->resetErrorBag();
+        Flux::modal('line-form')->show();
     }
 
     public function editLine(int $id): void
@@ -104,6 +106,7 @@ class Recipe extends Component
         $this->form_context = $line->context ?? 'always';
         $this->form_product_option_id = $line->product_option_id;
         $this->resetErrorBag();
+        Flux::modal('line-form')->show();
     }
 
     public function saveLine(): void
@@ -166,7 +169,7 @@ class Recipe extends Component
         }
 
         $this->editingLineId = null;
-        $this->dispatch('close-modal', name: 'line-form');
+        Flux::modal('line-form')->close();
     }
 
     public function removeLine(int $id): void
@@ -216,7 +219,7 @@ class Recipe extends Component
         $this->copyFromProductId = null;
         $this->copySearch = '';
         session()->flash('status', 'Ficha copiada de "'.$source->name.'".');
-        $this->dispatch('close-modal', name: 'copy-recipe');
+        Flux::modal('copy-recipe')->close();
     }
 
     private function findLine(int $id): RecipeLine

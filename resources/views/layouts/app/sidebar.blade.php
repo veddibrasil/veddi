@@ -133,6 +133,14 @@
                                 </flux:sidebar.item>
                             </flux:sidebar.group>
                         @endif
+                        @php $stationStockRoute = \App\Support\Stock\StockNavigation::primaryRoute($user, $company); @endphp
+                        @if($stationStockRoute)
+                            <flux:sidebar.group heading="Estoque" class="grid">
+                                <flux:sidebar.item icon="archive-box" :href="route($stationStockRoute)" :current="request()->routeIs('admin.stock.*')" wire:navigate>
+                                    Estoque
+                                </flux:sidebar.item>
+                            </flux:sidebar.group>
+                        @endif
                     @else
 
                     {{-- Dashboard é do painel administrativo (User::canAccessDashboard): caixa e demais papéis operacionais não veem. --}}
@@ -193,10 +201,9 @@
                         $showBranches   = $can('branches.view') && (!$isBranchScoped || $isBranchManager);
                         $showCategories = $can('categories.view');
                         $showProducts   = $can('products.view');
-                        $showCostReports = ($isAdmin || $isCustomRole || $user?->isSuperAdmin())
-                            && $company?->canUseSupplyStock() && $company->stock_module_enabled
-                            && ($can('supplies.manage') || $can('supplies.receive'));
-                        $showStock      = $can('stock.view') || $can('supplies.view') || $showCostReports;
+                        $stockPrimaryRoute = \App\Support\Stock\StockNavigation::primaryRoute($user, $company);
+                        $showCostReports = \App\Support\Stock\StockNavigation::canViewCostReports($user, $company);
+                        $showStock      = $stockPrimaryRoute !== null || $showCostReports;
                         $showCoupons    = $can('coupons.view');
                         $showPauses     = $canPauseProducts;
                         $showCardapio   = $showCategories || $showProducts || $showCoupons || $showPauses;
@@ -238,54 +245,14 @@
 
                     @if($showStock)
                         <flux:sidebar.group heading="Estoque" class="grid">
-                            @if($can('supplies.manage') || $can('supplies.view'))
-                                <flux:sidebar.item icon="archive-box" :href="route('admin.stock.index')" :current="request()->routeIs('admin.stock.index')" wire:navigate>
-                                    Itens
-                                </flux:sidebar.item>
-                            @endif
-                            @if($can('suppliers.manage'))
-                                <flux:sidebar.item icon="truck" :href="route('admin.stock.suppliers')" :current="request()->routeIs('admin.stock.suppliers')" wire:navigate>
-                                    Fornecedores
-                                </flux:sidebar.item>
-                            @endif
-                            @if($can('supplies.manage') || $can('supplies.view'))
-                                <flux:sidebar.item icon="chart-bar" :href="route('admin.stock.coverage')" :current="request()->routeIs('admin.stock.coverage')" wire:navigate>
-                                    Cobertura
-                                </flux:sidebar.item>
-                            @endif
-                            @if($can('supplies.receive'))
-                                <flux:sidebar.item icon="inbox-arrow-down" :href="route('admin.stock.entries')" :current="request()->routeIs('admin.stock.entries')" wire:navigate>
-                                    Entradas
-                                </flux:sidebar.item>
-                            @endif
-                            @if($can('supplies.count'))
-                                <flux:sidebar.item icon="calculator" :href="route('admin.stock.counts')" :current="request()->routeIs('admin.stock.counts')" wire:navigate>
-                                    Contagem
-                                </flux:sidebar.item>
-                            @endif
-                            @if($can('supplies.loss'))
-                                <flux:sidebar.item icon="trash" :href="route('admin.stock.losses')" :current="request()->routeIs('admin.stock.losses')" wire:navigate>
-                                    Perdas
-                                </flux:sidebar.item>
-                            @endif
-                            @if($can('supplies.view'))
-                                <flux:sidebar.item icon="list-bullet" :href="route('admin.stock.movements')" :current="request()->routeIs('admin.stock.movements')" wire:navigate>
-                                    Extrato
-                                </flux:sidebar.item>
-                            @endif
-                            @if($can('supplies.view'))
-                                <flux:sidebar.item icon="shopping-cart" :href="route('admin.stock.shopping')" :current="request()->routeIs('admin.stock.shopping')" wire:navigate>
-                                    Comprar
+                            @if($stockPrimaryRoute)
+                                <flux:sidebar.item icon="archive-box" :href="route($stockPrimaryRoute)" :current="request()->routeIs('admin.stock.*') && ! request()->routeIs('admin.stock.cost-reports')" wire:navigate>
+                                    Estoque
                                 </flux:sidebar.item>
                             @endif
                             @if($showCostReports)
                                 <flux:sidebar.item icon="chart-bar" :href="route('admin.stock.cost-reports')" :current="request()->routeIs('admin.stock.cost-reports')" wire:navigate>
                                     Relatórios de custo
-                                </flux:sidebar.item>
-                            @endif
-                            @if($company && $user?->isCompanyAdmin($company))
-                                <flux:sidebar.item icon="cog-6-tooth" :href="route('admin.stock.settings')" :current="request()->routeIs('admin.stock.settings')" wire:navigate>
-                                    Ajustes
                                 </flux:sidebar.item>
                             @endif
                         </flux:sidebar.group>

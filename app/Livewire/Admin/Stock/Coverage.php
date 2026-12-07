@@ -44,6 +44,13 @@ class Coverage extends Component
         $this->dateTo = now()->format('Y-m-d');
     }
 
+    public function resetFilters(): void
+    {
+        $this->dateFrom = now()->subDays(30)->format('Y-m-d');
+        $this->dateTo = now()->format('Y-m-d');
+        $this->branchFilter = null;
+    }
+
     private function currentCompany(): \App\Models\Company
     {
         return app()->bound('current.company') ? app('current.company') : auth()->user()->companies()->firstOrFail();
@@ -196,9 +203,18 @@ class Coverage extends Component
 
         $totalSold = $productIds->count();
         $noRecipe = $withoutRecipeIds->count();
+        $user = auth()->user();
+        $stockModuleEnabled = $company->canUseSupplyStock() && $company->stock_module_enabled;
+        $canOpenRecipe = $user?->isSuperAdmin() || ($stockModuleEnabled && $user?->hasPermission('supplies.manage', $company));
+        $canManageLinks = $user?->isSuperAdmin() || $user?->hasPermission('supplies.manage', $company);
+        $isCompanyAdmin = $user?->isSuperAdmin() || $user?->isCompanyAdmin($company);
+        $hasFilters = $this->branchFilter !== null
+            || $this->dateFrom !== now()->subDays(30)->format('Y-m-d')
+            || $this->dateTo !== now()->format('Y-m-d');
 
         return view('livewire.admin.stock.coverage', compact(
-            'branches', 'productsWithoutRecipe', 'avulsos', 'existingLinks', 'stockItems', 'totalSold', 'noRecipe'
+            'branches', 'productsWithoutRecipe', 'avulsos', 'existingLinks', 'stockItems',
+            'totalSold', 'noRecipe', 'canOpenRecipe', 'canManageLinks', 'stockModuleEnabled', 'isCompanyAdmin', 'hasFilters'
         ))->layout('layouts.app', ['title' => 'Cobertura de ficha técnica']);
     }
 }

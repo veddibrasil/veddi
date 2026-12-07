@@ -217,15 +217,20 @@ class ShoppingList extends Component
     public function render()
     {
         $company = app('current.company');
+        $user = auth()->user();
+        $isCompanyAdmin = $user?->isSuperAdmin() || $user?->isCompanyAdmin($company);
+        $canReceive = Gate::allows('supplies.receive');
 
         if (! $company->canUseSupplyStock() || ! $company->stock_module_enabled) {
             return view('livewire.admin.stock.shopping-list', [
                 'disabled' => true,
+                'isCompanyAdmin' => $isCompanyAdmin,
+                'canReceive' => $canReceive,
                 'supplyGroups' => collect(),
                 'productItems' => collect(),
                 'branches' => collect(),
                 'suppliers' => collect(),
-            ]);
+            ])->layout('layouts.app', ['title' => 'Lista de Compras']);
         }
 
         $supplyGroups = $this->supplyItems();
@@ -238,10 +243,12 @@ class ShoppingList extends Component
 
         return view('livewire.admin.stock.shopping-list', [
             'disabled' => false,
+            'isCompanyAdmin' => $isCompanyAdmin,
+            'canReceive' => $canReceive,
             'supplyGroups' => $supplyGroups,
             'productItems' => $productItems,
             'branches' => $this->branches(),
             'suppliers' => $suppliers,
-        ]);
+        ])->layout('layouts.app', ['title' => 'Lista de Compras']);
     }
 }

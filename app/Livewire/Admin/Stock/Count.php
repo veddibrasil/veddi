@@ -8,6 +8,7 @@ use App\Models\StockCount;
 use App\Models\StockCountLine;
 use App\Models\StockItem;
 use App\Models\StockItemMovement;
+use Flux\Flux;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
@@ -49,16 +50,30 @@ class Count extends Component
         if (! Gate::allows('supplies.view') && ! $this->canCount) {
             abort(403);
         }
+
+        $this->new_branch_id = (string) ($this->branches()->first()?->id ?? '');
+    }
+
+    public function updatingBranchFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function resetFilters(): void
+    {
+        $this->branchFilter = null;
+        $this->resetPage();
     }
 
     public function openCreate(): void
     {
         $this->authorize('supplies.count');
 
-        $this->new_branch_id = (string) $this->branches()->first()?->id ?? '';
+        $this->new_branch_id = (string) ($this->branches()->first()?->id ?? '');
         $this->new_scope = '';
         $this->new_blind = false;
-        $this->dispatch('open-create-count');
+        $this->resetErrorBag();
+        Flux::modal('new-count')->show();
     }
 
     public function createCount(): void
@@ -126,6 +141,7 @@ class Count extends Component
         }
 
         $this->openCount($count->id);
+        Flux::modal('new-count')->close();
         session()->flash('status', 'Contagem iniciada.');
     }
 
@@ -356,6 +372,7 @@ class Count extends Component
             'branches' => $this->branches(),
             'activeCount' => $activeCount,
             'activeCountLines' => $activeCountLines,
-        ]);
+            'hasFilters' => $this->branchFilter !== null,
+        ])->layout('layouts.app', ['title' => 'Contagem de Estoque']);
     }
 }

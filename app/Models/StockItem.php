@@ -30,6 +30,11 @@ class StockItem extends Model
         'active' => 'boolean',
     ];
 
+    public function scopeActive($query)
+    {
+        return $query->where('active', true);
+    }
+
     public function defaultSupplier(): BelongsTo
     {
         return $this->belongsTo(Supplier::class, 'default_supplier_id');

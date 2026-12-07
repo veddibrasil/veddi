@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin\Stock;
 
 use App\Models\Supplier;
+use Flux\Flux;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -67,6 +68,12 @@ class Suppliers extends Component
         $this->resetPage();
     }
 
+    public function resetFilters(): void
+    {
+        $this->search = '';
+        $this->resetPage();
+    }
+
     public function openCreate(): void
     {
         abort_unless($this->canManage, 403);
@@ -77,6 +84,7 @@ class Suppliers extends Component
         $this->form_email = '';
         $this->form_notes = '';
         $this->resetErrorBag();
+        Flux::modal('supplier-form')->show();
     }
 
     public function edit(int $id): void
@@ -90,6 +98,7 @@ class Suppliers extends Component
         $this->form_email = (string) ($sup->email ?? '');
         $this->form_notes = (string) ($sup->notes ?? '');
         $this->resetErrorBag();
+        Flux::modal('supplier-form')->show();
     }
 
     public function save(): void
@@ -115,7 +124,7 @@ class Suppliers extends Component
         }
 
         $this->editingId = null;
-        $this->dispatch('close-modal', name: 'supplier-form');
+        Flux::modal('supplier-form')->close();
     }
 
     public function archive(int $id): void

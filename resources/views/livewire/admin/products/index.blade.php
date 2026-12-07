@@ -132,7 +132,7 @@
             <span class="flex-1 text-xs font-medium text-neutral-400 uppercase tracking-wide">Produto</span>
             <span class="text-xs font-medium text-neutral-400 uppercase tracking-wide w-24 text-right shrink-0">Preço</span>
             <span class="text-xs font-medium text-neutral-400 uppercase tracking-wide w-16 text-center shrink-0">Status</span>
-            <span class="text-xs font-medium text-neutral-400 uppercase tracking-wide w-28 text-right shrink-0">Ações</span>
+            <span class="text-xs font-medium text-neutral-400 uppercase tracking-wide w-36 text-right shrink-0">Ações</span>
         </div>
         <div class="divide-y dark:divide-zinc-700">
             @forelse ($products as $product)
@@ -172,7 +172,21 @@
                             {{ $product->active ? 'Ativo' : 'Inativo' }}
                         </span>
                     </div>
-                    <div class="sm:w-28 flex items-center justify-end gap-1 shrink-0">
+                    <div class="sm:w-36 flex items-center justify-end gap-1 shrink-0">
+                        {{-- Ficha técnica --}}
+                        @if ($canManageRecipe)
+                        <div class="relative group">
+                            <a href="{{ route('admin.products.recipe', $product) }}" wire:navigate
+                                aria-label="Ficha técnica de {{ $product->name }}"
+                                class="inline-flex items-center justify-center p-3 sm:p-2 rounded text-neutral-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:text-amber-400 dark:hover:bg-amber-900/20 transition-colors">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+                                </svg>
+                            </a>
+                            <span class="pointer-events-none absolute bottom-full right-0 mb-1.5 px-2 py-1 rounded bg-neutral-800 text-white text-xs whitespace-nowrap opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity z-10 dark:bg-zinc-600">Ficha técnica</span>
+                        </div>
+                        @endif
+
                         {{-- Estoque --}}
                         <div class="relative group">
                             <a href="{{ route('admin.stock.index', ['search' => $product->name]) }}" wire:navigate

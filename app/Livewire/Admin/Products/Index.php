@@ -294,6 +294,13 @@ class Index extends Component
             )
             : collect();
 
+        $company = app()->bound('current.company') ? app('current.company') : null;
+        $user = auth()->user();
+        $canManageRecipe = $company
+            && $company->canUseSupplyStock()
+            && $company->stock_module_enabled
+            && ($user?->isSuperAdmin() || $user?->hasPermission('supplies.manage', $company));
+
         return view('livewire.admin.products.index', [
             'products' => $products,
             'reorderGroups' => $reorderGroups,
@@ -301,6 +308,7 @@ class Index extends Component
             'categories' => $categoryQuery->get(),
             'companies' => $companies,
             'isSuperAdmin' => $this->isSuperAdmin,
+            'canManageRecipe' => $canManageRecipe,
         ])->layout('layouts.app', ['title' => 'Produtos']);
     }
 }

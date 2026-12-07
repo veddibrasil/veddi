@@ -1,7 +1,7 @@
 <div class="space-y-4">
-    <div class="flex items-center justify-between">
+    <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-            <div class="flex items-center gap-2 text-sm text-neutral-500 dark:text-neutral-400 mb-1">
+            <div class="flex flex-wrap items-center gap-2 text-sm text-neutral-500 dark:text-neutral-400 mb-1">
                 <a href="{{ route('admin.products.index') }}" wire:navigate class="hover:underline">Produtos</a>
                 <span>/</span>
                 <a href="{{ route('admin.products.edit', $product) }}" wire:navigate class="hover:underline">{{ $product->name }}</a>
@@ -10,27 +10,29 @@
             </div>
             <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Ficha técnica</h1>
         </div>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+            <flux:button size="sm" variant="ghost" icon="clipboard-document-check" :href="route('admin.stock.coverage')" wire:navigate>
+                Cobertura
+            </flux:button>
             <flux:button size="sm" variant="ghost" icon="document-duplicate"
                 x-on:click="$flux.modal('copy-recipe').show()">
-                Copiar ficha de outro produto
+                Copiar ficha
             </flux:button>
-            <flux:button size="sm" icon="plus"
-                x-on:click="$wire.openCreate(); $flux.modal('line-form').show()">
+            <flux:button size="sm" variant="primary" icon="plus" wire:click="openCreate">
                 Adicionar linha
             </flux:button>
         </div>
     </div>
 
     @if (session('status'))
-        <div class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
+        <div role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
             {{ session('status') }}
         </div>
     @endif
 
     {{-- Resumo de custo --}}
     <div class="bg-white border rounded-xl shadow-sm p-4 dark:bg-zinc-800 dark:border-zinc-700">
-        <div class="flex items-center gap-6">
+        <div class="flex flex-wrap items-center gap-6">
             <div>
                 <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase">Preço de venda</span>
                 <p class="text-lg font-semibold text-neutral-800 dark:text-neutral-100">R$ {{ number_format($product->price, 2, ',', '.') }}</p>
@@ -42,7 +44,7 @@
                 </p>
             </div>
             @if ($hasCost && $totalCost > $product->price)
-                <div class="bg-red-50 border border-red-200 text-red-700 px-3 py-1 rounded-lg text-sm dark:bg-red-900/30 dark:border-red-700 dark:text-red-400">
+                <div class="bg-red-50 border border-red-200 text-red-700 px-3 py-1.5 rounded-lg text-sm dark:bg-red-900/30 dark:border-red-700 dark:text-red-400">
                     ⚠ Custo maior que o preço de venda — verifique as quantidades.
                 </div>
             @endif
@@ -60,41 +62,42 @@
                 <p class="text-xs mt-1">Adicione os insumos que compõem este produto.</p>
             </div>
         @else
-            <table class="min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
+            <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
                 <thead class="bg-neutral-50 dark:bg-zinc-700/50">
                     <tr class="text-xs font-medium text-neutral-400 uppercase tracking-wide">
-                        <th class="px-4 py-2 text-left">Insumo</th>
-                        <th class="px-4 py-2 text-left">Quantidade</th>
-                        <th class="px-4 py-2 text-left">Contexto</th>
-                        <th class="px-4 py-2 text-left">Adicional</th>
-                        <th class="px-4 py-2 text-right">Ações</th>
+                        <th class="px-4 py-2.5 text-left">Insumo</th>
+                        <th class="px-4 py-2.5 text-left">Quantidade</th>
+                        <th class="px-4 py-2.5 text-left">Contexto</th>
+                        <th class="px-4 py-2.5 text-left">Adicional</th>
+                        <th class="px-4 py-2.5 text-right">Ações</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                     @foreach ($lines as $line)
                         <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/40">
-                            <td class="px-4 py-3 text-sm font-medium text-neutral-800 dark:text-neutral-100">
+                            <td data-label="Insumo" class="px-4 py-3 text-sm font-medium text-neutral-800 dark:text-neutral-100">
                                 {{ $line->stockItem?->name ?? '—' }}
                             </td>
-                            <td class="px-4 py-3 text-sm font-mono text-neutral-600 dark:text-neutral-300">
+                            <td data-label="Quantidade" class="px-4 py-3 text-sm font-mono text-neutral-600 dark:text-neutral-300">
                                 {{ $line->quantity }} {{ $line->stockItem?->unit }}
                             </td>
-                            <td class="px-4 py-3 text-sm text-neutral-500 dark:text-neutral-400">
+                            <td data-label="Contexto" class="px-4 py-3 text-sm text-neutral-500 dark:text-neutral-400">
                                 {{ $contexts[$line->context] ?? $line->context }}
                             </td>
-                            <td class="px-4 py-3 text-sm text-neutral-500 dark:text-neutral-400">
+                            <td data-label="Adicional" class="px-4 py-3 text-sm text-neutral-500 dark:text-neutral-400">
                                 {{ $line->productOption?->name ?? '—' }}
                             </td>
                             <td class="px-4 py-3 text-right whitespace-nowrap">
-                                <flux:button size="sm" variant="ghost"
-                                    x-on:click="$wire.editLine({{ $line->id }}); $flux.modal('line-form').show()">
-                                    Editar
-                                </flux:button>
-                                <flux:button size="sm" variant="ghost" class="text-red-500"
-                                    wire:click="removeLine({{ $line->id }})"
-                                    wire:confirm="Remover esta linha da ficha?">
-                                    Remover
-                                </flux:button>
+                                <div class="flex items-center justify-end gap-1">
+                                    <flux:button size="sm" variant="ghost" wire:click="editLine({{ $line->id }})">
+                                        Editar
+                                    </flux:button>
+                                    <flux:button size="sm" variant="ghost" class="!text-red-600 dark:!text-red-400"
+                                        wire:click="removeLine({{ $line->id }})"
+                                        wire:confirm="Remover esta linha da ficha?">
+                                        Remover
+                                    </flux:button>
+                                </div>
                             </td>
                         </tr>
                     @endforeach
@@ -104,49 +107,44 @@
     </div>
 
     {{-- Modal: linha da ficha --}}
-    <flux:modal name="line-form" class="max-w-md">
-        <div class="space-y-4 p-4">
-            <h3 class="text-lg font-semibold text-neutral-800 dark:text-neutral-100">
-                {{ $editingLineId ? 'Editar linha' : 'Nova linha' }}
-            </h3>
-            <div class="space-y-3">
-                <div>
-                    <label class="block text-xs font-medium text-neutral-500 mb-1 dark:text-neutral-400">Insumo *</label>
-                    <flux:select wire:model="form_stock_item_id">
-                        <flux:select.option value="">— Selecione —</flux:select.option>
-                        @foreach ($stockItems as $item)
-                            <flux:select.option value="{{ $item->id }}">{{ $item->name }} ({{ $item->unit }})</flux:select.option>
+    <flux:modal name="line-form" class="w-full max-w-md">
+        <div class="space-y-5">
+            <div>
+                <flux:heading size="lg">{{ $editingLineId ? 'Editar linha' : 'Nova linha' }}</flux:heading>
+                <flux:subheading class="mt-1">Defina quanto deste insumo é consumido por unidade vendida.</flux:subheading>
+            </div>
+
+            <div class="space-y-4">
+                <flux:select wire:model="form_stock_item_id" label="Insumo *">
+                    <flux:select.option value="">— Selecione —</flux:select.option>
+                    @foreach ($stockItems as $item)
+                        <flux:select.option value="{{ $item->id }}">{{ $item->name }} ({{ $item->unit }})</flux:select.option>
+                    @endforeach
+                </flux:select>
+
+                <flux:input wire:model="form_quantity" label="Quantidade *" type="number" step="0.001" min="0.001" />
+
+                <flux:select wire:model="form_context" label="Contexto *">
+                    <flux:select.option value="always">Sempre</flux:select.option>
+                    <flux:select.option value="to_go">Viagem</flux:select.option>
+                    <flux:select.option value="dine_in">Salão</flux:select.option>
+                </flux:select>
+
+                @if ($productOptions->isNotEmpty())
+                    <flux:select wire:model="form_product_option_id" label="Adicional (opcional)">
+                        <flux:select.option value="">— Nenhum (linha do produto) —</flux:select.option>
+                        @foreach ($productOptions as $opt)
+                            <flux:select.option value="{{ $opt->id }}">{{ $opt->name }}</flux:select.option>
                         @endforeach
                     </flux:select>
-                    @error('form_stock_item_id') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
-                </div>
-                <div>
-                    <flux:input wire:model="form_quantity" label="Quantidade *" type="number" step="0.001" min="0.001" />
-                    @error('form_quantity') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
-                </div>
-                <div>
-                    <label class="block text-xs font-medium text-neutral-500 mb-1 dark:text-neutral-400">Contexto *</label>
-                    <flux:select wire:model="form_context">
-                        <flux:select.option value="always">Sempre</flux:select.option>
-                        <flux:select.option value="to_go">Viagem</flux:select.option>
-                        <flux:select.option value="dine_in">Salão</flux:select.option>
-                    </flux:select>
-                </div>
-                @if ($productOptions->isNotEmpty())
-                    <div>
-                        <label class="block text-xs font-medium text-neutral-500 mb-1 dark:text-neutral-400">Adicional (opcional)</label>
-                        <flux:select wire:model="form_product_option_id">
-                            <flux:select.option value="">— Nenhum (linha do produto) —</flux:select.option>
-                            @foreach ($productOptions as $opt)
-                                <flux:select.option value="{{ $opt->id }}">{{ $opt->name }}</flux:select.option>
-                            @endforeach
-                        </flux:select>
-                    </div>
                 @endif
             </div>
+
             <div class="flex justify-end gap-3 pt-2 border-t dark:border-zinc-700">
-                <flux:button variant="ghost" x-on:click="$flux.modal('line-form').close()">Cancelar</flux:button>
-                <flux:button wire:click="saveLine" wire:loading.attr="disabled">
+                <flux:modal.close>
+                    <flux:button variant="ghost">Cancelar</flux:button>
+                </flux:modal.close>
+                <flux:button variant="primary" wire:click="saveLine" wire:loading.attr="disabled" wire:target="saveLine">
                     <span wire:loading.remove wire:target="saveLine">Salvar</span>
                     <span wire:loading wire:target="saveLine">Salvando...</span>
                 </flux:button>
@@ -155,13 +153,21 @@
     </flux:modal>
 
     {{-- Modal: copiar ficha --}}
-    <flux:modal name="copy-recipe" class="max-w-md">
-        <div class="space-y-4 p-4">
-            <h3 class="text-lg font-semibold text-neutral-800 dark:text-neutral-100">Copiar ficha de outro produto</h3>
-            <p class="text-sm text-neutral-500 dark:text-neutral-400">As linhas atuais serão substituídas.</p>
-            <flux:input wire:model.live.debounce.300ms="copySearch" placeholder="Buscar produto..." />
+    <flux:modal name="copy-recipe" class="w-full max-w-md">
+        <div class="space-y-5">
+            <div>
+                <flux:heading size="lg">Copiar ficha de outro produto</flux:heading>
+                <flux:subheading class="mt-1">As linhas atuais serão substituídas pelas do produto selecionado.</flux:subheading>
+            </div>
+
+            <flux:input wire:model.live.debounce.300ms="copySearch" label="Buscar produto" placeholder="Digite o nome..." icon="magnifying-glass" clearable />
+
+            @error('copyFromProductId')
+                <p role="alert" class="text-xs text-red-500">{{ $message }}</p>
+            @enderror
+
             @if ($copyProducts->isNotEmpty())
-                <ul class="border rounded-lg divide-y dark:border-zinc-700 dark:divide-zinc-700 max-h-60 overflow-y-auto">
+                <ul class="border rounded-xl divide-y dark:border-zinc-700 dark:divide-zinc-700 max-h-60 overflow-y-auto">
                     @foreach ($copyProducts as $p)
                         <li class="px-3 py-2 flex items-center justify-between hover:bg-neutral-50 dark:hover:bg-zinc-700">
                             <span class="text-sm text-neutral-800 dark:text-neutral-100">{{ $p->name }}</span>
@@ -175,8 +181,11 @@
             @elseif ($copySearch)
                 <p class="text-sm text-neutral-400">Nenhum produto encontrado.</p>
             @endif
+
             <div class="flex justify-end pt-2 border-t dark:border-zinc-700">
-                <flux:button variant="ghost" x-on:click="$flux.modal('copy-recipe').close()">Fechar</flux:button>
+                <flux:modal.close>
+                    <flux:button variant="ghost">Fechar</flux:button>
+                </flux:modal.close>
             </div>
         </div>
     </flux:modal>

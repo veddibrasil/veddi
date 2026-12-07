@@ -78,6 +78,23 @@ class Entries extends Component
         $this->form_entry_date = now()->toDateString();
     }
 
+    public function updatingStatusFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingBranchFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function resetFilters(): void
+    {
+        $this->statusFilter = '';
+        $this->branchFilter = null;
+        $this->resetPage();
+    }
+
     protected function rules(): array
     {
         return [
@@ -89,6 +106,19 @@ class Entries extends Component
             'lines' => ['array', 'min:1'],
             'lines.*.qty' => ['required', 'numeric', 'min:0.001'],
             'lines.*.unit_cost' => ['required', 'numeric', 'min:0'],
+        ];
+    }
+
+    protected function messages(): array
+    {
+        return [
+            'form_branch_id.required' => 'Selecione a filial.',
+            'form_entry_date.required' => 'Informe a data da entrada.',
+            'lines.min' => 'Adicione ao menos um item à entrada.',
+            'lines.*.qty.required' => 'Informe a quantidade.',
+            'lines.*.qty.min' => 'A quantidade deve ser maior que zero.',
+            'lines.*.unit_cost.required' => 'Informe o custo unitário.',
+            'lines.*.unit_cost.min' => 'O custo não pode ser negativo.',
         ];
     }
 
@@ -155,7 +185,7 @@ class Entries extends Component
     public function addLine(int $stockItemId): void
     {
         $item = StockItem::where('company_id', app('current.company')->id)
-            ->active()
+            ->where('active', true)
             ->find($stockItemId);
 
         if (! $item) {
@@ -507,6 +537,7 @@ class Entries extends Component
             'suppliers' => $this->suppliers(),
             'stockItems' => $this->stockItems(),
             'hasFocusReceivedNfe' => $hasFocusReceivedNfe,
-        ]);
+            'hasFilters' => $this->statusFilter !== '' || $this->branchFilter !== null,
+        ])->layout('layouts.app', ['title' => 'Entradas de Estoque']);
     }
 }

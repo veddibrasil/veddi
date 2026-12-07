@@ -39,6 +39,36 @@ class Movements extends Component
         }
     }
 
+    public function updatingBranchFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingItemFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingTypeFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingFromFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingToFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingOrderFilter(): void
+    {
+        $this->resetPage();
+    }
+
     public function resetFilters(): void
     {
         $this->branchFilter = null;
@@ -97,12 +127,27 @@ class Movements extends Component
             StockItemMovement::TYPE_TRANSFER_OUT => 'Transferência saída',
         ];
 
+        $user = auth()->user();
+        $canViewOrders = $user?->isSuperAdmin() || $user?->hasPermission('orders.view', $company);
+        $canViewEntries = $user?->isSuperAdmin() || (\App\Http\Middleware\CheckCompanyRole::allows($user, $company, ['company_admin', 'branch_manager']) && Gate::any(['supplies.receive', 'supplies.view']));
+        $canViewCounts = $user?->isSuperAdmin() || (\App\Http\Middleware\CheckCompanyRole::allows($user, $company, ['company_admin', 'branch_manager', 'cozinha', 'bar']) && Gate::any(['supplies.count', 'supplies.view']));
+        $hasFilters = $this->branchFilter !== null
+            || $this->itemFilter !== null
+            || $this->typeFilter !== ''
+            || $this->fromFilter !== ''
+            || $this->toFilter !== ''
+            || $this->orderFilter !== null;
+
         return view('livewire.admin.stock.movements', [
             'movements' => $query->paginate(30),
             'branches' => $this->branches(),
             'stockItems' => $stockItems,
             'types' => $types,
             'showCost' => $showCost,
-        ]);
+            'canViewOrders' => $canViewOrders,
+            'canViewEntries' => $canViewEntries,
+            'canViewCounts' => $canViewCounts,
+            'hasFilters' => $hasFilters,
+        ])->layout('layouts.app', ['title' => 'Extrato de Estoque']);
     }
 }

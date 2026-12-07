@@ -9,6 +9,7 @@ use App\Models\StockEntryLine;
 use App\Models\StockItem;
 use App\Models\StockItemMovement;
 use App\Models\Supplier;
+use Flux\Flux;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -108,6 +109,14 @@ class Items extends Component
         $this->resetPage();
     }
 
+    public function resetFilters(): void
+    {
+        $this->search = '';
+        $this->kindFilter = '';
+        $this->branchFilter = null;
+        $this->resetPage();
+    }
+
     public function openCreate(): void
     {
         abort_unless($this->canManage, 403);
@@ -121,6 +130,7 @@ class Items extends Component
         $this->form_supplier_id = null;
         $this->form_active = true;
         $this->resetErrorBag();
+        Flux::modal('item-form')->show();
     }
 
     public function edit(int $id): void
@@ -137,6 +147,7 @@ class Items extends Component
         $this->form_supplier_id = $item->default_supplier_id;
         $this->form_active = (bool) $item->active;
         $this->resetErrorBag();
+        Flux::modal('item-form')->show();
     }
 
     public function save(): void
@@ -194,7 +205,7 @@ class Items extends Component
         }
 
         $this->editingId = null;
-        $this->dispatch('close-modal', name: 'item-form');
+        Flux::modal('item-form')->close();
     }
 
     public function archive(int $id): void
@@ -414,7 +425,12 @@ class Items extends Component
             'other' => 'Outro',
         ];
 
-        return view('livewire.admin.stock.items', compact('items', 'branches', 'suppliers', 'kinds'))
+        $canViewMovements = auth()->user()?->isSuperAdmin()
+            || auth()->user()?->hasPermission('supplies.view', $company);
+
+        $hasFilters = $this->search !== '' || $this->kindFilter !== '' || $this->branchFilter !== null;
+
+        return view('livewire.admin.stock.items', compact('items', 'branches', 'suppliers', 'kinds', 'canViewMovements', 'hasFilters'))
             ->layout('layouts.app', ['title' => 'Itens de Estoque']);
     }
 }

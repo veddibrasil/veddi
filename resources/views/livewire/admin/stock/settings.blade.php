@@ -1,14 +1,16 @@
-<div class="space-y-6">
-    <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Configurações de estoque</h1>
+<div class="space-y-5">
+    <x-admin.stock-nav current="settings" />
+
+    <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Ajustes de estoque</h1>
 
     @if (session('status'))
-        <div class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
+        <div role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
             {{ session('status') }}
         </div>
     @endif
 
     @if (session('error'))
-        <div class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm dark:bg-red-900/30 dark:border-red-700 dark:text-red-400">
+        <div role="alert" class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm dark:bg-red-900/30 dark:border-red-700 dark:text-red-400">
             {{ session('error') }}
         </div>
     @endif
@@ -29,54 +31,55 @@
             </div>
         </div>
         @if ($stockEnabled)
-            <div class="mt-3 bg-green-50 border border-green-200 text-green-700 px-3 py-2 rounded text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
+            <div class="mt-3 bg-green-50 border border-green-200 text-green-700 px-3 py-2 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
                 Estoque ligado. Os pedidos novos registrarão o consumo de insumos.
+                <a href="{{ route('admin.stock.counts') }}" wire:navigate class="font-medium underline ml-1">Abrir contagem inicial →</a>
             </div>
         @endif
     </div>
 
     {{-- 2. Embalagem por pedido --}}
-    <div class="bg-white border rounded-xl shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
-        <div class="flex items-center justify-between px-5 py-4 border-b dark:border-zinc-700">
+    <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
+        <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b dark:border-zinc-700">
             <div>
                 <h2 class="text-base font-semibold text-neutral-700 dark:text-neutral-200">Embalagem por pedido</h2>
                 <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">Insumos consumidos uma vez por pedido (sacola, guardanapo, talher etc.).</p>
             </div>
-            <flux:button size="sm" icon="plus"
-                x-on:click="$wire.openCreateRule(); $flux.modal('rule-form').show()">
+            <flux:button size="sm" variant="primary" icon="plus" wire:click="openCreateRule">
                 Nova regra
             </flux:button>
         </div>
         @if ($rules->isEmpty())
             <p class="text-center py-10 text-sm text-neutral-400 dark:text-neutral-500">Nenhuma regra cadastrada.</p>
         @else
-            <table class="min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
+            <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
                 <thead class="bg-neutral-50 dark:bg-zinc-700/50">
                     <tr class="text-xs font-medium text-neutral-400 uppercase tracking-wide">
-                        <th class="px-4 py-2 text-left">Insumo</th>
-                        <th class="px-4 py-2 text-left">Qtd</th>
-                        <th class="px-4 py-2 text-left">Contexto</th>
-                        <th class="px-4 py-2 text-left">Filial</th>
-                        <th class="px-4 py-2 text-right">Ações</th>
+                        <th class="px-4 py-2.5 text-left">Insumo</th>
+                        <th class="px-4 py-2.5 text-left">Qtd</th>
+                        <th class="px-4 py-2.5 text-left">Contexto</th>
+                        <th class="px-4 py-2.5 text-left">Filial</th>
+                        <th class="px-4 py-2.5 text-right">Ações</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                     @foreach ($rules as $rule)
                         <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/40">
-                            <td class="px-4 py-3 text-sm font-medium text-neutral-800 dark:text-neutral-100">{{ $rule->stockItem?->name ?? '—' }}</td>
-                            <td class="px-4 py-3 text-sm font-mono text-neutral-600 dark:text-neutral-300">{{ $rule->quantity }} {{ $rule->stockItem?->unit }}</td>
-                            <td class="px-4 py-3 text-sm text-neutral-500 dark:text-neutral-400">{{ $contexts[$rule->context] ?? $rule->context }}</td>
-                            <td class="px-4 py-3 text-sm text-neutral-500 dark:text-neutral-400">{{ $rule->branch?->name ?? 'Todas' }}</td>
+                            <td data-label="Insumo" class="px-4 py-3 text-sm font-medium text-neutral-800 dark:text-neutral-100">{{ $rule->stockItem?->name ?? '—' }}</td>
+                            <td data-label="Qtd" class="px-4 py-3 text-sm font-mono text-neutral-600 dark:text-neutral-300">{{ $rule->quantity }} {{ $rule->stockItem?->unit }}</td>
+                            <td data-label="Contexto" class="px-4 py-3 text-sm text-neutral-500 dark:text-neutral-400">{{ $contexts[$rule->context] ?? $rule->context }}</td>
+                            <td data-label="Filial" class="px-4 py-3 text-sm text-neutral-500 dark:text-neutral-400">{{ $rule->branch?->name ?? 'Todas' }}</td>
                             <td class="px-4 py-3 text-right whitespace-nowrap">
-                                <flux:button size="sm" variant="ghost"
-                                    x-on:click="$wire.editRule({{ $rule->id }}); $flux.modal('rule-form').show()">
-                                    Editar
-                                </flux:button>
-                                <flux:button size="sm" variant="ghost" class="text-red-500"
-                                    wire:click="deleteRule({{ $rule->id }})"
-                                    wire:confirm="Remover esta regra?">
-                                    Remover
-                                </flux:button>
+                                <div class="flex items-center justify-end gap-1">
+                                    <flux:button size="sm" variant="ghost" wire:click="editRule({{ $rule->id }})">
+                                        Editar
+                                    </flux:button>
+                                    <flux:button size="sm" variant="ghost" class="!text-red-600 dark:!text-red-400"
+                                        wire:click="deleteRule({{ $rule->id }})"
+                                        wire:confirm="Remover esta regra?">
+                                        Remover
+                                    </flux:button>
+                                </div>
                             </td>
                         </tr>
                     @endforeach
@@ -86,7 +89,7 @@
     </div>
 
     {{-- 3. Balcão do PDV por filial --}}
-    <div class="bg-white border rounded-xl shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
+    <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
         <div class="px-5 py-4 border-b dark:border-zinc-700">
             <h2 class="text-base font-semibold text-neutral-700 dark:text-neutral-200">Balcão do PDV</h2>
             <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
@@ -96,21 +99,22 @@
         @if ($branches->isEmpty())
             <p class="text-center py-10 text-sm text-neutral-400 dark:text-neutral-500">Nenhuma filial ativa.</p>
         @else
-            <table class="min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
+            <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
                 <thead class="bg-neutral-50 dark:bg-zinc-700/50">
                     <tr class="text-xs font-medium text-neutral-400 uppercase tracking-wide">
-                        <th class="px-4 py-2 text-left">Filial</th>
-                        <th class="px-4 py-2 text-left">Balcão</th>
+                        <th class="px-4 py-2.5 text-left">Filial</th>
+                        <th class="px-4 py-2.5 text-left">Balcão</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                     @foreach ($branches as $branch)
                         <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/40">
-                            <td class="px-4 py-3 text-sm font-medium text-neutral-800 dark:text-neutral-100">{{ $branch->name }}</td>
-                            <td class="px-4 py-3">
+                            <td data-label="Filial" class="px-4 py-3 text-sm font-medium text-neutral-800 dark:text-neutral-100">{{ $branch->name }}</td>
+                            <td data-label="Balcão" class="px-4 py-3">
                                 <flux:select
+                                    aria-label="Contexto do balcão para {{ $branch->name }}"
                                     wire:change="saveCounterContext({{ $branch->id }}, $event.target.value)"
-                                    class="text-sm max-w-40">
+                                    class="text-sm max-w-44">
                                     <flux:select.option value="to_go" :selected="($branch->counter_supply_context ?? 'to_go') === 'to_go'">Viagem</flux:select.option>
                                     <flux:select.option value="dine_in" :selected="($branch->counter_supply_context ?? '') === 'dine_in'">Salão</flux:select.option>
                                 </flux:select>
@@ -123,7 +127,7 @@
     </div>
 
     {{-- 4. Notas recebidas pela Focus NFe (MD-e) --}}
-    <div class="bg-white border rounded-xl shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
+    <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
         <div class="px-5 py-4 border-b dark:border-zinc-700">
             <h2 class="text-base font-semibold text-neutral-700 dark:text-neutral-200">Notas recebidas (Focus NFe)</h2>
             <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
@@ -132,15 +136,20 @@
         </div>
         @if ($fiscalConfigs->isEmpty())
             <p class="text-center py-8 px-4 text-sm text-neutral-400 dark:text-neutral-500">
-                Nenhuma configuração fiscal da Focus NFe cadastrada. Cadastre o certificado em Notas Fiscais primeiro.
+                Nenhuma configuração fiscal da Focus NFe cadastrada.
+                @if (app('current.company')?->canUseFiscalNotes())
+                    <a href="{{ route('admin.fiscal.config') }}" wire:navigate class="text-amber-600 hover:underline dark:text-amber-400 ml-1">Configurar dados fiscais →</a>
+                @else
+                    Cadastre o certificado em Dados fiscais primeiro.
+                @endif
             </p>
         @else
             <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
                 <thead class="bg-neutral-50 dark:bg-zinc-700/50">
                     <tr class="text-xs font-medium text-neutral-400 uppercase tracking-wide">
-                        <th class="px-4 py-2 text-left">Filial / CNPJ</th>
-                        <th class="px-4 py-2 text-left">Última sincronização</th>
-                        <th class="px-4 py-2 text-right">Recebimento automático</th>
+                        <th class="px-4 py-2.5 text-left">Filial / CNPJ</th>
+                        <th class="px-4 py-2.5 text-left">Última sincronização</th>
+                        <th class="px-4 py-2.5 text-right">Recebimento automático</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
@@ -175,47 +184,42 @@
     </div>
 
     {{-- Modal: regra de embalagem --}}
-    <flux:modal name="rule-form" class="max-w-md">
-        <div class="space-y-4 p-4">
-            <h3 class="text-lg font-semibold text-neutral-800 dark:text-neutral-100">
-                {{ $editingRuleId ? 'Editar regra' : 'Nova regra de embalagem' }}
-            </h3>
-            <div class="space-y-3">
-                <div>
-                    <label class="block text-xs font-medium text-neutral-500 mb-1 dark:text-neutral-400">Insumo *</label>
-                    <flux:select wire:model="rule_stock_item_id">
-                        <flux:select.option value="">— Selecione —</flux:select.option>
-                        @foreach ($stockItems as $item)
-                            <flux:select.option value="{{ $item->id }}">{{ $item->name }} ({{ $item->unit }})</flux:select.option>
-                        @endforeach
-                    </flux:select>
-                    @error('rule_stock_item_id') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
-                </div>
-                <div>
-                    <flux:input wire:model="rule_quantity" label="Quantidade *" type="number" step="0.001" min="0.001" />
-                    @error('rule_quantity') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
-                </div>
-                <div>
-                    <label class="block text-xs font-medium text-neutral-500 mb-1 dark:text-neutral-400">Contexto *</label>
-                    <flux:select wire:model="rule_context">
-                        <flux:select.option value="always">Sempre</flux:select.option>
-                        <flux:select.option value="to_go">Viagem</flux:select.option>
-                        <flux:select.option value="dine_in">Salão</flux:select.option>
-                    </flux:select>
-                </div>
-                <div>
-                    <label class="block text-xs font-medium text-neutral-500 mb-1 dark:text-neutral-400">Filial (vazio = todas)</label>
-                    <flux:select wire:model="rule_branch_id">
-                        <flux:select.option value="">Todas as filiais</flux:select.option>
-                        @foreach ($branches as $branch)
-                            <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
-                        @endforeach
-                    </flux:select>
-                </div>
+    <flux:modal name="rule-form" class="w-full max-w-md">
+        <div class="space-y-5">
+            <div>
+                <flux:heading size="lg">{{ $editingRuleId ? 'Editar regra' : 'Nova regra de embalagem' }}</flux:heading>
+                <flux:subheading class="mt-1">Define um insumo baixado automaticamente a cada pedido no contexto escolhido.</flux:subheading>
             </div>
+
+            <div class="space-y-4">
+                <flux:select wire:model="rule_stock_item_id" label="Insumo *">
+                    <flux:select.option value="">— Selecione —</flux:select.option>
+                    @foreach ($stockItems as $item)
+                        <flux:select.option value="{{ $item->id }}">{{ $item->name }} ({{ $item->unit }})</flux:select.option>
+                    @endforeach
+                </flux:select>
+
+                <flux:input wire:model="rule_quantity" label="Quantidade *" type="number" step="0.001" min="0.001" />
+
+                <flux:select wire:model="rule_context" label="Contexto *">
+                    <flux:select.option value="always">Sempre</flux:select.option>
+                    <flux:select.option value="to_go">Viagem</flux:select.option>
+                    <flux:select.option value="dine_in">Salão</flux:select.option>
+                </flux:select>
+
+                <flux:select wire:model="rule_branch_id" label="Filial (vazio = todas)">
+                    <flux:select.option value="">Todas as filiais</flux:select.option>
+                    @foreach ($branches as $branch)
+                        <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+            </div>
+
             <div class="flex justify-end gap-3 pt-2 border-t dark:border-zinc-700">
-                <flux:button variant="ghost" x-on:click="$flux.modal('rule-form').close()">Cancelar</flux:button>
-                <flux:button wire:click="saveRule" wire:loading.attr="disabled">
+                <flux:modal.close>
+                    <flux:button variant="ghost">Cancelar</flux:button>
+                </flux:modal.close>
+                <flux:button variant="primary" wire:click="saveRule" wire:loading.attr="disabled" wire:target="saveRule">
                     <span wire:loading.remove wire:target="saveRule">Salvar</span>
                     <span wire:loading wire:target="saveRule">Salvando...</span>
                 </flux:button>
