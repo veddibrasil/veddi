@@ -115,6 +115,8 @@ class Company extends Model
         'vindi_affiliate_token',
         'vindi_partner_id',
         'email',
+        'stock_module_enabled',
+        'stock_module_enabled_at',
     ];
 
     protected $attributes = [
@@ -132,6 +134,8 @@ class Company extends Model
         'pdv_manual_discount_enabled' => 'boolean',
         'waiter_module_enabled' => 'boolean',
         'kiosk_module_enabled' => 'boolean',
+        'stock_module_enabled' => 'boolean',
+        'stock_module_enabled_at' => 'datetime',
         'kiosk_max_units' => 'integer',
         'card_terminal_provisioned_at' => 'datetime',
         'schedule_min_advance_minutes' => 'integer',
@@ -479,6 +483,22 @@ class Company extends Model
     public function canUseIfoodIntegration(): bool
     {
         return $this->canUseMarketplaceIntegrations();
+    }
+
+    /**
+     * Verifica se a empresa pode acessar o módulo de estoque geral.
+     * Flag global STOCK_ENABLED + lista opcional STOCK_COMPANY_IDS (vazia = todas).
+     * A empresa ainda precisa ter stock_module_enabled = true para o módulo funcionar.
+     */
+    public function canUseSupplyStock(): bool
+    {
+        if (! config('stock.enabled')) {
+            return false;
+        }
+
+        $allowed = (array) config('stock.company_ids', []);
+
+        return $allowed === [] || in_array($this->id, $allowed, true);
     }
 
     /**

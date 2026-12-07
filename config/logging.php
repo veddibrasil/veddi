@@ -165,6 +165,19 @@ return [
             'path' => storage_path('logs/laravel.log'),
         ],
 
+        'stock' => [
+            'driver' => 'stack',
+            'channels' => ['stock_target', ...$nightwatch],
+            'ignore_exceptions' => false,
+        ],
+
+        'stock_target' => [
+            'driver' => 'single',
+            'path' => storage_path('logs/laravel.log'),
+            'level' => 'debug',
+            'replace_placeholders' => true,
+        ],
+
         'orders' => [
             'driver' => 'stack',
             'channels' => ['orders_target', ...$nightwatch],

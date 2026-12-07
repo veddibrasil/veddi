@@ -7,6 +7,7 @@ use App\Exceptions\InsufficientStockException;
 use App\Jobs\SetFood99ItemStatusJob;
 use App\Jobs\SyncIfoodCatalogJob;
 use App\Jobs\SyncKeetaCatalogJob;
+use App\Jobs\SyncOrderSuppliesJob;
 use App\Models\Branch;
 use App\Models\IfoodIntegration;
 use App\Models\Order;
@@ -108,6 +109,8 @@ class StockService
         }
 
         $this->forgetMenu($order->branch_id, $order->company_id);
+
+        SyncOrderSuppliesJob::dispatch($order->id)->afterCommit();
     }
 
     /**
@@ -120,6 +123,8 @@ class StockService
      */
     public function restoreForOrder(Order $order): void
     {
+        SyncOrderSuppliesJob::dispatch($order->id)->afterCommit();
+
         $movements = StockMovement::withoutGlobalScopes()
             ->where('order_id', $order->id)
             ->whereIn('type', [StockMovement::TYPE_ORDER_DEDUCTION, StockMovement::TYPE_ORDER_RESTORE])
@@ -181,6 +186,8 @@ class StockService
     public function deductQuantity(Order $order, int $productId, int $quantity): void
     {
         if ($quantity <= 0) {
+            SyncOrderSuppliesJob::dispatch($order->id)->afterCommit();
+
             return;
         }
 
@@ -227,6 +234,7 @@ class StockService
         ]);
 
         $this->forgetMenu($order->branch_id, $order->company_id);
+        SyncOrderSuppliesJob::dispatch($order->id)->afterCommit();
     }
 
     /**
@@ -236,6 +244,8 @@ class StockService
     public function restoreQuantity(Order $order, int $productId, int $quantity): void
     {
         if ($quantity <= 0) {
+            SyncOrderSuppliesJob::dispatch($order->id)->afterCommit();
+
             return;
         }
 
@@ -246,6 +256,8 @@ class StockService
             ->first();
 
         if (! $pivot || ! $pivot->track_stock) {
+            SyncOrderSuppliesJob::dispatch($order->id)->afterCommit();
+
             return;
         }
 
@@ -274,6 +286,7 @@ class StockService
         ]);
 
         $this->forgetMenu($order->branch_id, $order->company_id);
+        SyncOrderSuppliesJob::dispatch($order->id)->afterCommit();
     }
 
     /**

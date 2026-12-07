@@ -225,6 +225,37 @@ class AppServiceProvider extends ServiceProvider
 
             return $company && $user->hasPermission('company.settings', $company);
         });
+
+        Gate::define('supplies.view', function (User $user) {
+            $company = app('current.company');
+
+            return $company && $user->hasPermission('supplies.view', $company);
+        });
+        Gate::define('supplies.manage', function (User $user) {
+            $company = app('current.company');
+
+            return $company && $user->hasPermission('supplies.manage', $company);
+        });
+        Gate::define('supplies.receive', function (User $user) {
+            $company = app('current.company');
+
+            return $company && $user->hasPermission('supplies.receive', $company);
+        });
+        Gate::define('supplies.count', function (User $user) {
+            $company = app('current.company');
+
+            return $company && $user->hasPermission('supplies.count', $company);
+        });
+        Gate::define('supplies.loss', function (User $user) {
+            $company = app('current.company');
+
+            return $company && $user->hasPermission('supplies.loss', $company);
+        });
+        Gate::define('suppliers.manage', function (User $user) {
+            $company = app('current.company');
+
+            return $company && $user->hasPermission('suppliers.manage', $company);
+        });
     }
 
     protected function configureNotifications(): void

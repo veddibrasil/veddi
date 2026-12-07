@@ -1,5 +1,6 @@
 # Plano: estoque geral (insumos, embalagens, limpeza e tudo que entra num pedido)
 
+> Versão 4, 07/12/2026 (contradições factuais corrigidas contra `dev` commit `5bd93026`; chargeback Vindi documentado; status `refunded`; nomes de método; data de migration).
 > Versão 3, 02/12/2026 (decisões de balcão, cancelamento e cobrança incorporadas). Revisão do plano v1 contra o código da branch `feat/totem-autoatendimento` (commit `94a94a9c`).
 > Feito para executar fase por fase: cada fase tem escopo, arquivos, testes e critério de aceite.
 > `[A CONFIRMAR]` depende de fornecedor ou de teste. `[A DECIDIR]` é escolha de produto (lista na §16).
@@ -54,6 +55,20 @@ Entradas: compra manual (MVP), XML de NF-e (fase 4), notas recebidas pela Focus 
 
 Confirmado como a v1 dizia: `restoreForOrder` retorna cedo sem movimento de produto; item avulso é pulado na baixa; marketplace nunca é recusado por estoque.
 
+**Achados adicionais (revisão v4, 07/12/2026):**
+
+| # | O plano assumia | O que o código faz | Consequência | Correção |
+|---|---|---|---|---|
+| 14 | `Orders/Show::saveEditedItems` dispara o job | Método real: `saveItems()` ([Show.php:1379](app/Livewire/Admin/Orders/Show.php)) | Nome errado no gancho | §5.3 corrigido |
+| 15 | Todos os cancelamentos chamam `restoreForOrder` | `ProcessVindiWebhook::handleChargeback` cancela sem chamar `restoreForOrder` nem gravar `OrderStatusHistory` | Chargeback não devolve insumo | §5.3 e §6.6 corrigidos |
+| 16 | Motor trata só pedido `cancelled` | `RefundService::markSucceeded` fecha o pedido como `'refunded'` (estorno TEF), chamando `restoreForOrder` | Sem o status `refunded`, pedido estornado fica "ativo" no motor | §5.2 corrigido |
+| 17 | Dispatch na 1ª linha de `restoreForOrder` garante histórico | Em 4 fluxos sem `DB::transaction` (`cancelOrder`, `cancelOrderAsAdmin`, `cancelPdvOrder`, `confirmManualRefund`) o job é despachado **antes** de `recordStatusHistory` ser gravado | Em `QUEUE_CONNECTION=sync` o job não acha `from_status` no histórico | §5.3: dispatch deve ser `afterCommit` nesses 4 fluxos; wrappá-los em `DB::transaction` |
+| 18 | Passagens de pagamento gravam `order_status_histories` | `pending→paid`, `pending→awaiting_payment` e 10+ transições de pagamento **não** gravam `OrderStatusHistory` | Motor não consegue inferir status anterior para decidir sobre o insumo | §6.6: status anterior vem de `order->getRawOriginal('status')` antes de cancelar, não do histórico; E0 deve verificar |
+| 19 | `HasOpenTabs`: `createOrder` e update da mesa atômicos | `createOrder` commita antes do `update(['is_open_tab' => true, 'table_label' => ...])` | `afterCommit()` dispara com `is_open_tab = false` → comanda classifica como balcão | §5.4: envolver em `DB::transaction` externa (confirmado na v3) |
+| 20 | `StockService::adjust` valida `track_stock` | `adjust()` não verifica se o produto tem `track_stock` na filial; pivot ausente → `StockMovement` órfão | Entrada de produto sem tracking grava movimento sem atualizar saldo | §7: validar antes de chamar `adjust` |
+| 21 | `StockService::sellable()` acessível de fora | Método é `private` | E4 (pausa por insumo) não pode chamá-lo sem mudar visibilidade | §6.9: tornar `protected` ou extrair lógica |
+| 22 | `delivery_address` como campo | Campo real é `delivery_address_id !== null` (relação `deliveryAddressRecord`) | Comparação direta com "endereço" falha | §5.4: usar `$order->delivery_address_id !== null` |
+
 ---
 
 ## 2. Escopo
@@ -78,7 +93,7 @@ XML de NF-e e pausa por insumo (E4), relatórios de custo (E5), notas recebidas 
 
 ## 3. Modelo de dados
 
-Tabelas novas com `company_id` e trait `BelongsToCompany`. Migrations datadas depois de `2026_12_02_000002`.
+Tabelas novas com `company_id` e trait `BelongsToCompany`. Migrations datadas depois de `2026_12_04_000001` (última migration existente em 07/12/2026).
 
 ### 3.1 Unidade base
 
@@ -144,7 +159,7 @@ Dentro de uma transação, com `lockForUpdate` no pedido:
    - item novo ou com produto/opções trocados: lê a ficha de hoje e refaz as linhas;
    - item que sumiu do pedido: apaga as linhas;
    - regras por pedido: aplica uma vez e marca `supply_rules_applied_at`.
-3. `desejado` por insumo = Σ `quantity_per_unit × units`; zero se o pedido está cancelado e não é para manter o consumo (§6.6).
+3. `desejado` por insumo = Σ `quantity_per_unit × units`; zero se o pedido está `cancelled` ou `refunded` e não é para manter o consumo (§6.6).
 4. `lançado` = −Σ dos movimentos `sale` e `sale_restore` do pedido.
 5. Gravar a diferença (`sale` ou `sale_restore`) com o `avg_cost` vigente e atualizar o saldo com `quantity = quantity ± ?`, em ordem de `stock_item_id`.
 
@@ -159,9 +174,12 @@ A foto garante que mudar a ficha não altera pedido já vendido.
 | `StockService::deductForOrder` | Criação em todos os canais |
 | `StockService::deductQuantity` e `restoreQuantity`, **antes** dos retornos antecipados | Comanda: somar, remover, mudar quantidade |
 | `StockService::restoreForOrder`, na **primeira linha** | Todos os caminhos de cancelamento |
-| `Orders/Show::saveEditedItems` | Troca de opção sem mudar quantidade |
+| `Orders/Show::saveItems` (v3 chamava erroneamente `saveEditedItems`) | Troca de opção sem mudar quantidade |
+| `ProcessVindiWebhook::handleChargeback` (**gap existente**) | Chargeback cancela pedido sem chamar `restoreForOrder`; E0 deve adicionar o gancho aqui |
 
 Nenhuma assinatura existente muda. Como o job roda depois do commit, o item novo já existe.
+
+**Atenção (dispatch ordering):** Em 4 fluxos sem `DB::transaction` externa — `OrderService::cancelOrder`, `cancelOrderAsAdmin`, `HasOrderCancellation::cancelPdvOrder`, `Orders/Show::confirmManualRefund` — `restoreForOrder` é chamado **antes** de `recordStatusHistory`. Se `QUEUE_CONNECTION=sync`, o job executa antes do registro de histórico existir. Solução: envolver cada um desses métodos em `DB::transaction` ou mover o dispatch para depois de `recordStatusHistory`. Já coberto pela reconciliação horária.
 
 Rede de segurança: comando `stock:reconcile-orders` (a cada hora, pedidos alterados nas últimas 48 h) refaz o `sync`. Cobre job perdido e ponto de gancho esquecido.
 
@@ -174,7 +192,7 @@ Por que assíncrono: o saldo de insumo não decide nada na hora da venda. Assim 
 1. `consumption = to_go` → viagem; `here` → salão (totem).
 2. `is_open_tab`, `table_label` ou `restaurant_table_id` → salão.
 3. `order_type` `delivery` ou `pickup` → viagem (chat e marketplaces).
-4. PDV com `delivery_type = retirar` ou com endereço de entrega → viagem.
+4. PDV com `delivery_type = retirar` ou com `delivery_address_id !== null` → viagem.
 5. PDV balcão → `branches.counter_supply_context`.
 
 Ajuste obrigatório: em `HasOpenTabs`, envolver `createOrder` e o `update` da mesa numa única transação, para o job nunca ler a comanda pela metade. Totem e PDV balcão já gravam esses campos dentro de uma transação externa.
@@ -224,6 +242,7 @@ O que decide é o status **anterior** ao cancelamento:
 - Remover item ou reduzir quantidade na comanda devolve, como correção de lançamento. Comida feita e retirada da conta se lança em Perdas.
 - Cancelamento sem pessoa (sistema, marketplace): segue a tabela sem perguntar; em `preparing`, mantém. O status anterior vem do histórico do pedido. Em E0, conferir se toda passagem de status grava `order_status_histories`; se não gravar, usar um carimbo próprio.
 - Vale só para insumo. Produto por unidade continua devolvendo como hoje.
+- **Nota de implementação (v4):** Passagens de pagamento (`pending→paid`, `pending→awaiting_payment`, etc.) **não** gravam `OrderStatusHistory`. O motor deve obter o status anterior diretamente de `$order->getRawOriginal('status')` antes de qualquer `update`, não do histórico. Isso já é o que `OrderService::cancelOrder` faz (`$previousStatus = $order->status` antes do `update`). Garantir que `ProcessVindiWebhook::handleChargeback` também chame `restoreForOrder` e grave `OrderStatusHistory`.
 
 ### 6.7 Custo
 `novo = (saldo⁺ × médio + entrada × custo) / (saldo⁺ + entrada)`, com `saldo⁺ = max(saldo, 0)`. Sem entrada ainda, a tela mostra "sem custo", nunca zero. Custo da ficha = Σ linha × médio da filial. Alerta quando o custo passa do preço (pega 150 kg digitado no lugar de 150 g).
@@ -232,7 +251,7 @@ O que decide é o status **anterior** ao cancelamento:
 O `expected` de cada linha é o saldo **no momento em que o item é contado**, e não na abertura. Ao fechar, lança `counted − expected` por item, somando ao saldo atual. Vendas feitas durante a contagem deixam de virar diferença falsa.
 
 ### 6.9 Pausa por insumo (E4, opcional por item)
-Job pós-sync marca `branch_product.supply_blocked_at` quando o item cruza zero, e libera na entrada ou contagem. Centralizar o cálculo de `available` num método único do `StockService`, usado por `sellable`, `setPaused` e `toggleTracking`; conferir o `sync` do pivot em `Products/Form` e o `BranchMenuCopier`. Os leitores (chat, PDV, totem, marketplaces) não mudam. Disparar `syncMarketplaceAvailability` e `MenuCache`. Pausa manual nunca é desfeita pelo estoque.
+Job pós-sync marca `branch_product.supply_blocked_at` quando o item cruza zero, e libera na entrada ou contagem. Centralizar o cálculo de `available` num método único do `StockService`, usado por `sellable`, `setPaused` e `toggleTracking`; conferir o `sync` do pivot em `Products/Form` e o `BranchMenuCopier`. Os leitores (chat, PDV, totem, marketplaces) não mudam. **Atenção (v4):** `sellable()` é `private` e `toggleTracking()` não atualiza `available`; E4 deve tornar `sellable` `protected` (ou extrair para método público) e fazer `toggleTracking` recalcular `available`. Disparar `syncMarketplaceAvailability` e `MenuCache`. Pausa manual nunca é desfeita pelo estoque.
 
 ### 6.10 Concorrência
 Venda usa incremento atômico sem `lockForUpdate`. Entrada, contagem, perda e ajuste usam `lockForUpdate` e gravam `quantity_after`.
@@ -241,7 +260,7 @@ Venda usa incremento atômico sem `lockForUpdate`. Entrada, contagem, perda e aj
 
 ## 7. Produtos de revenda nas entradas e na lista de compras
 
-- Linha de entrada com `product_id` (produto com `track_stock`) chama `StockService::adjust`, que já cuida de disponibilidade, cache e marketplaces. Quantidade precisa ser inteira após o fator.
+- Linha de entrada com `product_id` (produto com `track_stock`) chama `StockService::adjust`, que já cuida de disponibilidade, cache e marketplaces. Quantidade precisa ser inteira após o fator. **Atenção (v4):** `adjust()` não verifica se o produto tem `track_stock` na filial antes de gravar; E2 deve adicionar guard antes da chamada para evitar `StockMovement` órfão.
 - A lista de compras junta insumos abaixo do mínimo e `StockService::getLowStockProducts`.
 - Custo de revenda fica registrado na linha da entrada. CMV de revenda entra em E5.
 
@@ -354,7 +373,7 @@ Sem cobrança: nada em `AddonModulePricing`, assinatura ou Asaas.
 Cada fase: branch própria, PR pequeno, `composer lint` e `pest` verdes, `npm run build` se houver front, seção no `CLAUDE.md`. Estimativas para 1 pessoa; são estimativas, não medições.
 
 ### E0. Motor (4 a 5 dias)
-- Antes: integrar `feat/totem-autoatendimento` e `main`.
+- **Pré-requisito atualizado (v4):** `feat/totem-autoatendimento` já é ancestor de `dev` (confirmado em 07/12/2026). Basta garantir que `dev` → `main` foi mesclado antes do deploy do E0.
 - Migrations do núcleo, models, `StockUnit`, `config/stock.php`, flag e gate.
 - `SupplyStockService::sync`, `OrderSupplyContext`, job, ganchos, `stock:reconcile-orders`, transação na abertura da comanda.
 - **Testes:** idempotência; um por canal passando pelo fluxo real (chat, PDV balcão, PDV entrega, comanda com várias rodadas, remover e mudar quantidade, edição trocando só a opção, totem "aqui" e "levar", Pix vencido, iFood, 99Food, Keeta); cancelamento em cada linha da tabela do §6.6, incluindo comanda enviada à produção; ficha alterada depois da venda; isolamento entre empresas; empresa com o estoque desligado não enfileira nada.

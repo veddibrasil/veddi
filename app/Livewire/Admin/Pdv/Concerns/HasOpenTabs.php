@@ -150,23 +150,29 @@ trait HasOpenTabs
                 $company = app('current.company');
                 $customerId = $this->resolveCustomerId($company);
 
-                $order = app(OrderService::class)->createOrder(
-                    customerId: $customerId,
-                    branchId: $this->selectedBranchId,
-                    cart: [(string) $product->id => ['product_id' => $product->id, 'qty' => 1, 'options' => $optionSelections]],
-                    notes: $this->notes,
-                    paymentMethod: '',
-                    fiscalRecipient: null,
-                    orderType: 'pdv',
-                    status: 'pending',
-                );
+                // Envolve createOrder + update da mesa numa única transação para o
+                // SyncOrderSuppliesJob nunca ler a comanda pela metade (§5.4 do plano).
+                $order = DB::transaction(function () use ($customerId, $product, $optionSelections, $table) {
+                    $newOrder = app(OrderService::class)->createOrder(
+                        customerId: $customerId,
+                        branchId: $this->selectedBranchId,
+                        cart: [(string) $product->id => ['product_id' => $product->id, 'qty' => 1, 'options' => $optionSelections]],
+                        notes: $this->notes,
+                        paymentMethod: '',
+                        fiscalRecipient: null,
+                        orderType: 'pdv',
+                        status: 'pending',
+                    );
 
-                $order->update([
-                    'pdv_cash_session_id' => $this->cashSessionId,
-                    'is_open_tab' => true,
-                    'table_label' => $this->buildTabLabel($table, $this->tabCustomerName),
-                    'restaurant_table_id' => $table->id,
-                ]);
+                    $newOrder->update([
+                        'pdv_cash_session_id' => $this->cashSessionId,
+                        'is_open_tab' => true,
+                        'table_label' => $this->buildTabLabel($table, $this->tabCustomerName),
+                        'restaurant_table_id' => $table->id,
+                    ]);
+
+                    return $newOrder;
+                });
 
                 // Preços já sobem sem taxa de serviço/couvert em createOrder() acima — recalcula
                 // a partir do item real recém-criado pra aplicar a taxa da filial corretamente.

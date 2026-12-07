@@ -54,6 +54,9 @@ class Order extends Model
         'cancellation_reason',
         'cancelled_by',
         'cancelled_at',
+        'supply_rules_applied_at',
+        'supply_kept_on_cancel',
+        'production_sent_at',
     ];
 
     protected $hidden = ['checkout_session_hash'];
@@ -75,6 +78,9 @@ class Order extends Model
         'buyer_data' => 'array',
         'pickup_date' => 'date',
         'kiosk_released_at' => 'datetime',
+        'supply_rules_applied_at' => 'datetime',
+        'production_sent_at' => 'datetime',
+        'supply_kept_on_cancel' => 'boolean',
     ];
 
     protected static function booted(): void

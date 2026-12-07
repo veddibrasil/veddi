@@ -318,6 +318,13 @@ Schedule::call(function () {
 
 Schedule::job(new \App\Jobs\ArchiveFiscalDocuments)->hourly()->withoutOverlapping()->onOneServer();
 
+// Estoque geral: reconcilia consumo de insumos dos pedidos das últimas 48 h (rede de segurança).
+Schedule::command('stock:reconcile-orders')
+    ->name('stock-reconcile-orders')
+    ->hourly()
+    ->withoutOverlapping()
+    ->onOneServer();
+
 // E-mail marketing: inicia campanhas agendadas, decide teste A/B e retoma lotes (inclusive após o
 // limite diário de aquecimento). Os envios em si rodam na fila 'marketing'.
 Schedule::command('marketing:dispatch-scheduled')

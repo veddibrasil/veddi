@@ -1455,6 +1455,7 @@ class Show extends Component
                 app(OrderService::class)->recalculateTotalsFromItems($this->order);
 
                 $this->syncStockWithEditedItems($itemsBeforeEdit);
+                \App\Jobs\SyncOrderSuppliesJob::dispatch($this->order->id)->afterCommit();
             });
         } catch (InsufficientStockException $e) {
             $this->addError('editableItems', $e->getMessage());

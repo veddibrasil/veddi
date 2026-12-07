@@ -11,6 +11,7 @@ use App\Models\Payment;
 use App\Models\PaymentRefund;
 use App\Services\Finance\BalanceService;
 use App\Services\Order\OrderService;
+use App\Services\Order\StockService;
 use App\Services\Payment\VindiService;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -365,6 +366,9 @@ class ProcessVindiWebhook implements ShouldBeUnique, ShouldQueue
             ]);
 
             $order->update(['status' => 'cancelled']);
+
+            // Devolve insumos (gap: chargeback não passava por restoreForOrder).
+            app(StockService::class)->restoreForOrder($order->fresh());
 
             // Debita carteira da empresa (mesmo mecanismo do estorno).
             app(WalletServiceInterface::class)->debitForRefund($order, $payment);
