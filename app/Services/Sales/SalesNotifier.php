@@ -266,7 +266,60 @@ class SalesNotifier
         $activeKeys = $low->map(fn ($r) => $r->stock_item_id.'|'.$r->branch_id)->flip()->all();
         $sent = array_intersect_key($sent, $activeKeys);
 
-        $this->saveStockState($company, ['low' => $sent] + $state);
+        // Alertas de saldo negativo há mais de 3 dias ("conte este item").
+        $sentNegative = (array) ($state['negative'] ?? []);
+        $negativeFrom = $today->subDays(3);
+
+        $negative = BranchStockItem::query()
+            ->join('stock_items', 'stock_items.id', '=', 'branch_stock_item.stock_item_id')
+            ->join('branches', 'branches.id', '=', 'branch_stock_item.branch_id')
+            ->where('branch_stock_item.company_id', $company->id)
+            ->where('stock_items.active', true)
+            ->where('branches.active', true)
+            ->where('branch_stock_item.quantity', '<', 0)
+            ->where('branch_stock_item.updated_at', '<=', $negativeFrom)
+            ->select(
+                'branch_stock_item.stock_item_id',
+                'branch_stock_item.branch_id',
+                'branch_stock_item.quantity',
+                'stock_items.name as item_name',
+                'stock_items.unit',
+                'branches.name as branch_name',
+            )
+            ->orderBy('stock_items.name')
+            ->get();
+
+        $activeNegativeKeys = $negative->map(fn ($r) => $r->stock_item_id.'|'.$r->branch_id)->flip()->all();
+
+        foreach ($negative as $row) {
+            if ($created >= self::MAX_DAILY) {
+                break;
+            }
+
+            $key = $row->stock_item_id.'|'.$row->branch_id;
+
+            if (isset($sentNegative[$key]) && CarbonImmutable::parse($sentNegative[$key])->greaterThan($reminderFrom)) {
+                continue;
+            }
+
+            $qty = rtrim(rtrim(number_format((float) $row->quantity, 3, ',', '.'), '0'), ',');
+
+            CompanyNotification::create([
+                'company_id' => $company->id,
+                'type' => 'stock_negative',
+                'is_admin_only' => true,
+                'title' => Str::limit('Saldo negativo: '.$row->item_name, 250),
+                'subtitle' => Str::limit($row->branch_name.' — '.$qty.' '.$row->unit.'. Faça uma contagem para corrigir.', 250),
+                'link' => route('admin.stock.counts', absolute: false),
+            ]);
+
+            $sentNegative[$key] = $today->toDateString();
+            $created++;
+        }
+
+        $sentNegative = array_intersect_key($sentNegative, $activeNegativeKeys);
+
+        $this->saveStockState($company, ['low' => $sent, 'negative' => $sentNegative] + $state);
 
         if ($created > 0) {
             Log::info('Estoque: alertas de item abaixo do mínimo no sino do admin', [

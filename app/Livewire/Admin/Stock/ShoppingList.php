@@ -42,8 +42,12 @@ class ShoppingList extends Component
             ->leftJoin('suppliers', 'suppliers.id', '=', 'stock_items.default_supplier_id')
             ->where('branch_stock_item.company_id', $company->id)
             ->where('stock_items.active', true)
-            ->whereNotNull('branch_stock_item.min_quantity')
-            ->whereRaw('branch_stock_item.quantity <= branch_stock_item.min_quantity')
+            ->where(function ($q) {
+                $q->where(function ($q2) {
+                    $q2->whereNotNull('branch_stock_item.min_quantity')
+                        ->whereRaw('branch_stock_item.quantity <= branch_stock_item.min_quantity');
+                })->orWhere('branch_stock_item.quantity', '<', 0);
+            })
             ->when($this->branchFilter, fn ($q) => $q->where('branch_stock_item.branch_id', $this->branchFilter))
             ->select(
                 'branch_stock_item.stock_item_id',
