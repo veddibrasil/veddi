@@ -372,18 +372,7 @@ trait HasCashSession
             return 0;
         }
 
-        return Order::withoutGlobalScopes()
-            ->where('pdv_cash_session_id', $this->cashSessionId)
-            ->where('is_open_tab', false)
-            ->whereNotIn('status', ['cancelled', 'refunded'])
-            ->where(function ($query) {
-                $query->whereHas('payments', fn ($p) => $p->where('payment_gateway', 'connecttef')->where('status', 'pending'))
-                    ->orWhereHas('payments', fn ($p) => $p->where('payment_gateway', 'connecttef')->where('terminal_status', \App\Models\Payment::TERMINAL_AMOUNT_MISMATCH))
-                    ->orWhereHas('refunds', fn ($r) => $r->where('gateway', 'connecttef')->whereIn('status', ['requested', 'in_progress']))
-                    ->orWhere(fn ($q) => $q->where('status', 'awaiting_payment')->where('payment_method', 'split')
-                        ->whereHas('payments', fn ($p) => $p->where('payment_gateway', 'connecttef')->where('status', 'paid')));
-            })
-            ->count();
+        return app(CashClosingReportService::class)->pendingTerminalCount($this->cashSessionId);
     }
 
     public function cashSessionExpected(PdvCashSession $session): float

@@ -258,7 +258,7 @@ class CashClosingReportService
     }
 
     /** Cobranças ou estornos na maquininha desta sessão ainda pendentes de retorno ou conciliação. */
-    private function pendingTerminalCount(int $sessionId): int
+    public function pendingTerminalCount(int $sessionId): int
     {
         return \App\Models\Order::withoutGlobalScopes()
             ->where('pdv_cash_session_id', $sessionId)
@@ -267,7 +267,10 @@ class CashClosingReportService
             ->where(function ($query) {
                 $query->whereHas('payments', fn ($p) => $p->where('payment_gateway', 'connecttef')->where('status', 'pending'))
                     ->orWhereHas('payments', fn ($p) => $p->where('payment_gateway', 'connecttef')->where('terminal_status', \App\Models\Payment::TERMINAL_AMOUNT_MISMATCH))
-                    ->orWhereHas('refunds', fn ($r) => $r->where('gateway', 'connecttef')->whereIn('status', ['requested', 'in_progress']));
+                    ->orWhereHas('refunds', fn ($r) => $r->where('gateway', 'connecttef')->whereIn('status', ['requested', 'in_progress']))
+                    // Venda dividida com parte já aprovada e o restante por receber.
+                    ->orWhere(fn ($q) => $q->where('status', 'awaiting_payment')->where('payment_method', 'split')
+                        ->whereHas('payments', fn ($p) => $p->where('payment_gateway', 'connecttef')->where('status', 'paid')));
             })
             ->count();
     }

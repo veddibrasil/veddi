@@ -344,3 +344,25 @@ test('pedido de entrega (pagar na entrega) confirmado pelo kanban entra no TOTAL
         ->and($report['payments']['credit_card'])->toBe(66.90)
         ->and($paymentsSum)->toBe($report['revenue']);
 });
+
+test('venda dividida com uma parte paga conta como pendência na tela e no relatório', function () {
+    ['admin' => $admin, 'company' => $company, 'branch' => $branch, 'customer' => $customer] = cashClosingContext();
+
+    $session = PdvCashSession::withoutGlobalScopes()->create([
+        'company_id' => $company->id, 'branch_id' => $branch->id, 'user_id' => $admin->id, 'opening_amount' => 0,
+    ]);
+    $order = Order::withoutGlobalScopes()->create([
+        'company_id' => $company->id, 'customer_id' => $customer->id, 'branch_id' => $branch->id,
+        'pdv_cash_session_id' => $session->id, 'subtotal' => 30, 'total' => 30, 'fee' => 0, 'net_value' => 30,
+        'status' => 'awaiting_payment', 'payment_method' => 'split', 'order_type' => 'pdv', 'is_open_tab' => false,
+    ]);
+    \App\Models\Payment::create([
+        'order_id' => $order->id, 'payment_gateway' => 'connecttef', 'amount' => 10, 'status' => 'paid',
+        'terminal_status' => 'approved', 'integration_type' => 'integrated',
+    ]);
+
+    $this->actingAs($admin);
+
+    expect(app(\App\Services\Pdv\CashClosingReportService::class)->pendingTerminalCount($session->id))->toBe(1)
+        ->and(Livewire::test(\App\Livewire\Admin\Pdv\Terminal::class)->instance()->sessionPendingTerminalCount)->toBe(1);
+});
