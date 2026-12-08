@@ -800,7 +800,7 @@ class OrderService implements OrderServiceInterface
 
         // A máquina pode responder "falhou" mesmo tendo devolvido: reenviar sozinho arrisca devolver em dobro.
         if ($refunds->isNotEmpty()) {
-            throw new RuntimeException('O último estorno não foi confirmado. Confira no app da credenciadora e use Iniciar Reembolso na página do pedido: offline se o valor já saiu, na maquininha para tentar de novo.');
+            throw new RuntimeException('O último estorno não foi confirmado. Confira na maquininha (comprovante de estorno ou histórico de vendas) e use Iniciar Reembolso na página do pedido: offline se o valor já saiu, na maquininha para tentar de novo.');
         }
 
         // Guarda a escolha de insumos ("Já foi produzido?") agora para que RefundService::markSucceeded

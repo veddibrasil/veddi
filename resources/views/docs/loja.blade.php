@@ -60,7 +60,7 @@
     </div>
     <div class="info-box-amber">
         <p class="text-xs text-amber-700"><strong>Cobrança sem confirmação:</strong> não cobre o cliente de novo antes de conferir na maquininha. Resolva em <strong>Financeiro › Conciliar maquininha</strong>.</p>
-        <p class="text-xs text-amber-700"><strong>Cancelar venda paga na maquininha:</strong> o sistema envia o estorno e o pedido só é cancelado quando a máquina confirmar. Se ela não confirmar, confira no app da credenciadora antes de tentar de novo.</p>
+        <p class="text-xs text-amber-700"><strong>Cancelar venda paga na maquininha:</strong> o sistema envia o estorno e o pedido só é cancelado quando a máquina confirmar. Se ela não confirmar, confira na maquininha (comprovante de estorno ou histórico de vendas) antes de tentar de novo.</p>
         <p class="text-xs text-amber-700"><strong>Totem preso em "Cancele também na maquininha":</strong> toque em <strong>Sou atendente</strong>, confira que nada foi cobrado e digite o PIN do totem.</p>
     </div>
     <x-docs.media file="maquininha.png" alt="Tela de maquininhas da filial" />

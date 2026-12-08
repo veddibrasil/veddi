@@ -918,11 +918,11 @@
                         <p class="mt-1 text-xs text-blue-700 dark:text-blue-400">
                             {{ $waitingRefund->external_status === \App\Models\PaymentRefund::TERMINAL_RECEIVED ? 'A maquininha recebeu o estorno.' : 'Estorno enviado.' }}
                             Olhe a tela dela e conclua (senha e comprovante). O retorno pode levar alguns minutos; o pedido só muda quando ela confirmar.
-                            Se a máquina travar, estorne por ela ou pelo app da credenciadora e confirme abaixo. Sem retorno em {{ $limit }} minutos, você também pode marcar como não devolvido. Não repita o estorno.
+                            Se a máquina travar, reinicie, estorne pelo menu dela e confirme abaixo. Sem retorno em {{ $limit }} minutos, você também pode marcar como não devolvido. Não repita o estorno.
                         </p>
                         @if ($canUpdate && ! $userStation && ! $order->isMarketplaceOrder())
                             <button type="button" wire:click="resolveTerminalRefund({{ $waitingRefund->id }}, true)"
-                                    wire:confirm="Você conferiu no app da credenciadora que o valor FOI devolvido ao cliente? O pedido passa para estornado."
+                                    wire:confirm="Você conferiu na maquininha que o valor FOI devolvido ao cliente? O pedido passa para estornado."
                                     data-confirm-title="Confirmar valor devolvido?"
                                     data-confirm-action="Confirmar estorno"
                                     data-confirm-variant="primary"
@@ -947,14 +947,14 @@
                             <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $unconfirmedRefund->failure_message }}</p>
                         @endif
                         <p class="mt-1 text-xs text-red-700 dark:text-red-400">
-                            Confira no app da credenciadora antes de qualquer coisa. Se o valor já saiu, use Iniciar Reembolso › offline (não aciona a máquina). Se não saiu, tente de novo na maquininha.
+                            Confira na maquininha (comprovante de estorno ou histórico de vendas) antes de qualquer coisa. Se o valor já saiu, use Iniciar Reembolso › offline (não aciona a máquina). Se não saiu, tente de novo na maquininha.
                         </p>
                     </div>
                 @endforeach
                 @foreach ($overdueRefunds as $overdueRefund)
                     <div class="mt-3 bg-yellow-50 border border-yellow-200 rounded-xl p-3 dark:bg-yellow-900/20 dark:border-yellow-700" role="alert" wire:key="terminal-refund-overdue-{{ $overdueRefund->id }}">
                         <p class="text-sm font-semibold text-yellow-800 dark:text-yellow-300">Sem retorno da maquininha no estorno de R$ {{ number_format($overdueRefund->amount, 2, ',', '.') }}</p>
-                        <p class="mt-1 text-xs text-yellow-700 dark:text-yellow-400">Confira na máquina e no app da credenciadora se o valor foi devolvido antes de marcar o resultado.</p>
+                        <p class="mt-1 text-xs text-yellow-700 dark:text-yellow-400">Confira na maquininha (comprovante de estorno ou histórico de vendas) se o valor foi devolvido antes de marcar o resultado.</p>
                         @if ($canUpdate && ! $userStation && ! $order->isMarketplaceOrder())
                             <div class="mt-3 flex flex-col gap-2">
                                 <button type="button" wire:click="resolveTerminalRefund({{ $overdueRefund->id }}, true)"
@@ -1036,7 +1036,7 @@
                                         <span class="text-red-600 dark:text-red-400 col-span-2">{{ $refund->failure_message }}</span>
                                     @endif
                                     @if (in_array($refund->status, ['failed', 'canceled'], true) && $refund->gateway === 'connecttef')
-                                        <span class="col-span-2">Confira no aplicativo da credenciadora se o valor foi devolvido antes de tentar de novo.</span>
+                                        <span class="col-span-2">Confira na maquininha (comprovante de estorno ou histórico de vendas) se o valor foi devolvido antes de tentar de novo.</span>
                                     @endif
                                 </div>
                             </div>

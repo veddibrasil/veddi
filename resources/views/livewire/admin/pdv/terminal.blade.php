@@ -80,7 +80,7 @@
                                     Já existe um estorno aguardando confirmação da maquininha. Conclua na máquina; o pedido será cancelado quando ela confirmar.
                                     @break
                                 @case('failed_refund')
-                                    O último estorno na maquininha não foi confirmado. Confira no app da credenciadora e use Iniciar Reembolso na página do pedido.
+                                    O último estorno na maquininha não foi confirmado. Confira na maquininha (comprovante de estorno ou histórico de vendas) e use Iniciar Reembolso na página do pedido.
                                     @break
                                 @default
                                     Estoque será restaurado e sem reembolso automático. Informe o motivo — fica registrado com seu usuário como operador do cancelamento.

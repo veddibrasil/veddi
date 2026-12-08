@@ -53,7 +53,7 @@ class CardTerminalRefundResolver
 
         // O operador marcou como devolvido e a máquina diz que falhou: nada é desfeito, mas precisa ser conferido.
         if ($refund->status === 'succeeded' && $refund->external_status === PaymentRefund::CONFIRMED_BY_OPERATOR) {
-            $this->notify($refund, 'Maquininha informou falha em estorno marcado como devolvido', 'Confira no app da credenciadora se o cliente recebeu o valor.');
+            $this->notify($refund, 'Maquininha informou falha em estorno marcado como devolvido', 'Confira na maquininha (comprovante de estorno ou histórico de vendas) se o cliente recebeu o valor.');
 
             return;
         }
@@ -67,8 +67,8 @@ class CardTerminalRefundResolver
         $this->refunds->markFailed($refund, 'ESTORNO_FALHOU', mb_substr($message, 0, 500));
 
         // A máquina pode devolver "falhou" por motivo que não é a recusa (ex.: impressão cancelada):
-        // quem decide é o operador, conferindo a credenciadora.
-        $this->notify($refund, 'Estorno não confirmado pela maquininha', 'Confira no app da credenciadora antes de tentar de novo: '.$message);
+        // quem decide é o operador, conferindo a maquininha.
+        $this->notify($refund, 'Estorno não confirmado pela maquininha', 'Confira na maquininha (comprovante de estorno ou histórico de vendas) antes de tentar de novo: '.$message);
     }
 
     /**
@@ -91,7 +91,7 @@ class CardTerminalRefundResolver
     }
 
     /**
-     * O operador confere a máquina e a credenciadora e informa o que houve. "Devolvido" vale a qualquer momento
+     * O operador confere a máquina e informa o que houve. "Devolvido" vale a qualquer momento
      * (ex.: estornou direto na máquina); "não devolvido" só depois do prazo, para não liberar um segundo envio com
      * o primeiro ainda na tela. "Não devolvido" vira canceled, para um job atrasado na fila não enviar o estorno depois. Um
      * estorno.aprovado que chegue mais tarde ainda conclui o estorno.
