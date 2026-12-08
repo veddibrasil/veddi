@@ -20,6 +20,8 @@
         $isStationOnly = in_array($roleSlug, ['cozinha', 'bar'], true);
         // Caixa não precisa de notificações de pedido — opera o PDV diretamente.
         $isCashier = $roleSlug === 'caixa';
+        // Guia de primeiros passos: só enquanto setup_state existe e ainda não tem completed_at.
+        $showSetupGuide = $company && is_array($company->setup_state) && ! isset($company->setup_state['completed_at']);
         $canPauseProducts = $company && $user?->canPauseProducts($company);
         // Sino, toasts e alarme abrem o pedido: sem orders.view (ex.: tipo só de garçom) cada clique dava 403.
         $showOrderNotifications = $orderNotifications && !$isWaiterOnly && !$isCashier && ($user?->isSuperAdmin() || $can('orders.view')) && !request()->routeIs('admin.pdv*');
@@ -153,8 +155,7 @@
                             <flux:sidebar.item icon="home" :href="route('admin.dashboard')" :current="request()->routeIs('admin.dashboard')" wire:navigate>
                                 {{ __('Dashboard') }}
                             </flux:sidebar.item>
-                            {{-- Fixo: depois dos obrigatórios o cartão do Dashboard some e o guia ficava sem entrada. --}}
-                            @if($user?->isCompanyAdmin($company) && $can('company.settings'))
+                            @if($showSetupGuide && $user?->isCompanyAdmin($company) && $can('company.settings'))
                                 <flux:sidebar.item icon="flag" :href="route('admin.setup')" :current="request()->routeIs('admin.setup')">
                                     {{ __('Primeiros passos') }}
                                 </flux:sidebar.item>
