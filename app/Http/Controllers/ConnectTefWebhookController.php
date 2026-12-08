@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Jobs\ProcessCardTerminalEvent;
 use App\Models\CardTerminalEvent;
 use App\Services\Fiscal\FiscalRecipient;
+use App\Services\Payment\Terminal\CardTerminalPaymentResolver;
 use App\Services\Payment\Terminal\CardTerminalRefundResolver;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -18,7 +19,7 @@ use Illuminate\Support\Str;
  */
 class ConnectTefWebhookController extends Controller
 {
-    public function __invoke(Request $request, CardTerminalRefundResolver $refunds): JsonResponse
+    public function __invoke(Request $request, CardTerminalRefundResolver $refunds, CardTerminalPaymentResolver $payments): JsonResponse
     {
         $expected = (string) config('connecttef.webhook_token', '');
         $bearer = (string) Str::of((string) $request->header('Authorization'))->after('Bearer ');
@@ -37,10 +38,10 @@ class ConnectTefWebhookController extends Controller
         // guardado nem logado: só o nome da situação.
         if ($eventId === '' && ! isset($body['tipo']) && is_string($body['statusOperacao'] ?? null)) {
             if ($body['statusOperacao'] === 'RECEBIDA_POS') {
-                $refunds->received(
-                    (string) ($body['identificacao'] ?? $body['hash'] ?? ''),
-                    (string) ($body['cnpj'] ?? ''),
-                );
+                $ref = (string) ($body['identificacao'] ?? $body['hash'] ?? '');
+                $doc = (string) ($body['cnpj'] ?? '');
+                $refunds->received($ref, $doc);
+                $payments->received($ref, $doc);
             } else {
                 Log::channel('payments')->info('ConnectTEF webhook: aviso do terminal ignorado', [
                     'status' => mb_substr((string) preg_replace('/[^A-Z0-9_]/', '', $body['statusOperacao']), 0, 40),

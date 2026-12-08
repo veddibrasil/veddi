@@ -693,7 +693,7 @@ class OrderService implements OrderServiceInterface
         $policy = app(OrderCancellationPolicy::class);
         $policy->authorizeAdminCancel($order);
 
-        if ($this->settleTerminalBeforeCancel($order, $adminUserId, $reason)) {
+        if ($this->settleTerminalBeforeCancel($order, $adminUserId, $reason, $supplyKeptOnCancel)) {
             return false;
         }
 
@@ -753,7 +753,7 @@ class OrderService implements OrderServiceInterface
     /**
      * Maquininha integrada antes de cancelar um pedido: o cancelamento nunca passa na frente dela.
      *
-     * - cobrança em aberto: pede a remoção da fila e bloqueia, porque o cliente ainda pode pagar;
+     * - cobrança em aberto: bloqueia, porque o cliente ainda pode pagar (a remoção da fila só vai quando alcança a máquina);
      * - cobrança aprovada: pede o estorno e mantém o pedido como está; quem o encerra é
      *   RefundService::markSucceeded, quando a máquina (ou o operador) confirmar a devolução.
      *
@@ -761,7 +761,7 @@ class OrderService implements OrderServiceInterface
      *
      * @throws RuntimeException quando o cancelamento precisa ser resolvido antes
      */
-    public function settleTerminalBeforeCancel(Order $order, ?int $userId, string $reason): bool
+    public function settleTerminalBeforeCancel(Order $order, ?int $userId, string $reason, ?bool $supplyKeptOnCancel = null): bool
     {
         $open = $order->payments()
             ->where('payment_gateway', 'connecttef')
@@ -770,10 +770,13 @@ class OrderService implements OrderServiceInterface
             ->get();
 
         if ($open->isNotEmpty()) {
-            $open->whereIn('terminal_status', ['sending', 'sent', 'queued'])
-                ->each(fn (Payment $payment) => app(CardTerminalPaymentService::class)->requestCancel($payment));
+            $terminalService = app(CardTerminalPaymentService::class);
 
-            throw new RuntimeException('Há uma cobrança em aberto na maquininha. Cancele também na máquina e confirme em Financeiro › Conciliar maquininha: o pedido é cancelado por lá.');
+            $open->whereIn('terminal_status', ['sending', 'sent', 'queued', Payment::TERMINAL_RECEIVED])
+                ->filter(fn (Payment $payment) => $terminalService->removalReachesTerminal($payment))
+                ->each(fn (Payment $payment) => $terminalService->requestCancel($payment));
+
+            throw new RuntimeException('Há uma cobrança em aberto na maquininha. Cancele primeiro na própria máquina e tente de novo em alguns segundos. Se ela não avisar, o gerente confirma em Financeiro › Conciliar maquininha.');
         }
 
         $charged = $order->payments()->where('payment_gateway', 'connecttef')->where('status', 'paid')->get();
@@ -798,6 +801,12 @@ class OrderService implements OrderServiceInterface
         // A máquina pode responder "falhou" mesmo tendo devolvido: reenviar sozinho arrisca devolver em dobro.
         if ($refunds->isNotEmpty()) {
             throw new RuntimeException('O último estorno não foi confirmado. Confira no app da credenciadora e use Iniciar Reembolso na página do pedido: offline se o valor já saiu, na maquininha para tentar de novo.');
+        }
+
+        // Guarda a escolha de insumos ("Já foi produzido?") agora para que RefundService::markSucceeded
+        // respeite exatamente o que o operador escolheu quando a maquininha confirmar o estorno.
+        if ($supplyKeptOnCancel !== null) {
+            $order->update(['supply_kept_on_cancel' => $supplyKeptOnCancel]);
         }
 
         $this->recordStatusHistory($order, $userId, $order->status, $order->status, $reason, [

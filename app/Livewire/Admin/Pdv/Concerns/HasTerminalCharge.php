@@ -31,8 +31,8 @@ use Livewire\Attributes\Locked;
  * Com alguma parte aprovada a venda não pode mais ser descartada nem mudar de total, e sobrevive a um
  * recarregamento da tela.
  *
- * Na tela de espera o operador pode cancelar a cobrança (pede a remoção da fila e só dá por cancelada
- * depois de conferir a máquina) e, sem retorno há alguns minutos, deixar a cobrança para a
+ * Na tela de espera o operador pode cancelar a cobrança (na própria máquina, que avisa pelo webhook; a
+ * remoção da fila só vai quando alcança a máquina ou quando ela não responde) e, sem retorno há alguns minutos, deixar a cobrança para a
  * conciliação do gerente e seguir vendendo.
  */
 trait HasTerminalCharge
@@ -607,12 +607,18 @@ trait HasTerminalCharge
         }
 
         if ($payment->status === 'paid') {
+            $askedToCancel = $this->terminalCancelRequested;
+
             if ($payment->order->heldByTerminalAmount()) {
                 $this->leaveHeldTerminalSale($payment->order);
             } elseif ($payment->order->payment_method === 'split' && $payment->order->status === 'awaiting_payment') {
-                $this->continueSplitAfterApproval($payment);
+                $this->continueSplitAfterApproval($payment, $askedToCancel);
             } else {
                 $this->finishTerminalSale($payment->order);
+
+                if ($askedToCancel) {
+                    $this->dispatch('pdv-toast', message: 'A maquininha aprovou antes do cancelamento: a venda foi concluída. Para desfazer, cancele o pedido.', duration: 10000);
+                }
             }
 
             return;
@@ -633,7 +639,7 @@ trait HasTerminalCharge
      * Uma parte aprovada: segue sozinha para o próximo cartão ou, sem mais cobranças, grava o restante e fecha
      * (o operador já confirmou todas as partes ao tocar em cobrar). Qualquer impedimento volta ao checkout.
      */
-    private function continueSplitAfterApproval(Payment $payment): void
+    private function continueSplitAfterApproval(Payment $payment, bool $askedToCancel = false): void
     {
         $this->terminalPaymentId = null;
         $this->terminalCancelRequested = false;
@@ -642,7 +648,7 @@ trait HasTerminalCharge
         $this->saveSplitSnapshot();
 
         // Aprovação fora do normal (o caixa tinha pedido cancelamento, ficou em revisão): não cobra nem fecha sozinha.
-        if ($payment->terminal_status !== 'approved') {
+        if ($askedToCancel || $payment->terminal_status !== 'approved') {
             $this->step = 'payment';
             $this->addError('order', 'A maquininha aprovou esta cobrança fora do esperado. Confira com o cliente antes de continuar.');
 
@@ -652,7 +658,10 @@ trait HasTerminalCharge
         $this->continueSplitSale($payment->order);
     }
 
-    /** Primeiro passo do cancelamento: pede a remoção da fila e mostra a conferência na máquina. */
+    /**
+     * Primeiro passo do cancelamento. Onde a remoção da fila alcança a máquina, ela vai na hora; nas demais a
+     * tela só pede para cancelar na própria máquina e o webhook encerra a cobrança.
+     */
     public function cancelTerminalCharge(): void
     {
         abort_unless(! $this->isWaiter, 403);
@@ -665,8 +674,13 @@ trait HasTerminalCharge
             return;
         }
 
-        app(CardTerminalPaymentService::class)->requestCancel($payment);
-        unset($this->terminalCharge);
+        $service = app(CardTerminalPaymentService::class);
+
+        if ($service->removalReachesTerminal($payment)) {
+            $service->requestCancel($payment);
+            unset($this->terminalCharge);
+        }
+
         $this->terminalCancelRequested = true;
 
         $this->audit('terminal_charge_cancel_requested', [
@@ -674,6 +688,27 @@ trait HasTerminalCharge
             'amount' => (float) $payment->amount,
             'metadata' => ['payment_id' => $payment->id],
         ]);
+    }
+
+    /** A máquina não avisou o cancelamento: pede a remoção da fila e leva à conferência manual. */
+    public function forceTerminalCancel(): void
+    {
+        abort_unless(! $this->isWaiter, 403);
+
+        $payment = $this->terminalCharge;
+
+        if (! $payment || $payment->status !== 'pending') {
+            $this->checkTerminalPayment();
+
+            return;
+        }
+
+        if (! $this->terminalCancelRequested) {
+            return;
+        }
+
+        app(CardTerminalPaymentService::class)->requestCancel($payment);
+        unset($this->terminalCharge);
     }
 
     public function keepWaitingTerminal(): void

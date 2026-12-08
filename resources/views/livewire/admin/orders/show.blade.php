@@ -918,8 +918,19 @@
                         <p class="mt-1 text-xs text-blue-700 dark:text-blue-400">
                             {{ $waitingRefund->external_status === \App\Models\PaymentRefund::TERMINAL_RECEIVED ? 'A maquininha recebeu o estorno.' : 'Estorno enviado.' }}
                             Olhe a tela dela e conclua (senha e comprovante). O retorno pode levar alguns minutos; o pedido só muda quando ela confirmar.
-                            Sem retorno em {{ $limit }} minutos, você informa o resultado aqui. Não repita o estorno.
+                            Se a máquina travar, estorne por ela ou pelo app da credenciadora e confirme abaixo. Sem retorno em {{ $limit }} minutos, você também pode marcar como não devolvido. Não repita o estorno.
                         </p>
+                        @if ($canUpdate && ! $userStation && ! $order->isMarketplaceOrder())
+                            <button type="button" wire:click="resolveTerminalRefund({{ $waitingRefund->id }}, true)"
+                                    wire:confirm="Você conferiu no app da credenciadora que o valor FOI devolvido ao cliente? O pedido passa para estornado."
+                                    data-confirm-title="Confirmar valor devolvido?"
+                                    data-confirm-action="Confirmar estorno"
+                                    data-confirm-variant="primary"
+                                    wire:loading.attr="disabled"
+                                    class="mt-3 w-full text-sm bg-white text-blue-800 border border-blue-200 hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-700 px-4 py-2 rounded-lg transition-colors">
+                                Já estornei na máquina
+                            </button>
+                        @endif
                     </div>
                 @endforeach
                 @php

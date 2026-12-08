@@ -27,6 +27,19 @@
             </div>
         @endif
 
+        @if ($this->sessionPendingTerminalCount > 0)
+            <div class="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-200" role="alert">
+                <p class="font-semibold">
+                    {{ $this->sessionPendingTerminalCount === 1
+                        ? 'Há 1 cobrança ou estorno da maquininha pendente neste turno.'
+                        : "Há {$this->sessionPendingTerminalCount} cobranças ou estornos da maquininha pendentes neste turno." }}
+                </p>
+                <p class="mt-1 text-xs text-amber-800 dark:text-amber-300/90">
+                    Você pode fechar o caixa normalmente, mas avise o gerente para conferir em Financeiro › Conciliar maquininha.
+                </p>
+            </div>
+        @endif
+
         <div class="space-y-2">
             <flux:label>Valor contado no caixa</flux:label>
             <flux:input

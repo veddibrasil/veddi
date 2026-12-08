@@ -2,10 +2,10 @@
 
 namespace App\Services\Refund;
 
+use App\Contracts\CardTerminalGatewayInterface;
 use App\Contracts\PaymentRefundGatewayInterface;
 use App\Exceptions\ConnectTefException;
 use App\Models\Payment;
-use App\Services\Payment\Terminal\ConnectTefGateway;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -15,6 +15,8 @@ use Illuminate\Support\Str;
  */
 class ConnectTefRefundGateway implements PaymentRefundGatewayInterface
 {
+    public function __construct(private readonly CardTerminalGatewayInterface $gateway) {}
+
     public function requestRefund(Payment $payment, float $amount, ?string $reason = null): array
     {
         $terminal = $payment->terminal;
@@ -28,7 +30,7 @@ class ConnectTefRefundGateway implements PaymentRefundGatewayInterface
         $reference = (string) Str::uuid();
 
         try {
-            ConnectTefGateway::make()->refund([
+            $this->gateway->refund([
                 'referencia' => $reference,
                 'documentoCliente' => $terminal->customer?->document,
                 'smartposId' => $terminal->external_terminal_id,

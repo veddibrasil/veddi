@@ -23,7 +23,7 @@ class KioskOrderStatus
 
     public const COUNTER = 'counter';
 
-    /** @return array{state: string, message: ?string, pickup_code: ?string, cancelled?: bool} */
+    /** @return array{state: string, message: ?string, pickup_code: ?string, cancelled?: bool, received?: bool} */
     public function for(Order $order): array
     {
         $base = ['message' => null, 'pickup_code' => $order->pickup_code ? PickupCodeGenerator::format((int) $order->pickup_code) : null];
@@ -63,14 +63,47 @@ class KioskOrderStatus
             return match ($payment->terminal_status) {
                 'needs_review', Payment::TERMINAL_AMOUNT_MISMATCH => ['state' => self::REVIEW] + $base,
                 // Texto do terminal é para o operador (cita Configurações/ConnectTEF): ao cliente vai mensagem própria.
-                'send_failed' => ['state' => self::DECLINED, 'message' => 'A maquininha está indisponível. Tente de novo ou pague no caixa.'] + $base,
-                'declined', 'cancelled' => ['state' => self::DECLINED, 'message' => $payment->terminal_message ?: 'Pagamento não aprovado.'] + $base,
+                'send_failed', Payment::TERMINAL_SEND_UNCONFIRMED => ['state' => self::DECLINED, 'message' => 'A maquininha está indisponível. Tente de novo ou pague no caixa.'] + $base,
+                'declined', 'cancelled' => ['state' => self::DECLINED, 'message' => $this->friendlyDeclineMessage($payment->terminal_message)] + $base,
                 default => $payment->status === 'failed'
                     ? ['state' => self::DECLINED, 'message' => 'Pagamento não aprovado.'] + $base
-                    : ['state' => self::WAITING] + $base,
+                    : ['state' => self::WAITING, 'received' => $payment->terminal_status === Payment::TERMINAL_RECEIVED] + $base,
             };
         }
 
         return ['state' => self::WAITING] + $base;
+    }
+
+    /**
+     * Traduz códigos técnicos/CAIXA ALTA devolvidos pela credenciadora para linguagem clara ao cliente no totem,
+     * preservando mensagens curtas já legíveis (ex.: "Saldo insuficiente").
+     */
+    private function friendlyDeclineMessage(?string $raw): string
+    {
+        $text = trim((string) $raw);
+
+        if ($text === '') {
+            return 'Pagamento não aprovado.';
+        }
+
+        $normalized = mb_strtoupper(\Illuminate\Support\Str::ascii($text));
+
+        // Mensagens curtas já em linguagem amigável sem código numérico na frente seguem como vieram.
+        $looksTechnical = preg_match('/^\d{2,}\s*[-:]/', $text) === 1
+            || ($text === mb_strtoupper($text) && mb_strlen($text) >= 6);
+
+        if (! $looksTechnical) {
+            return $text;
+        }
+
+        return match (true) {
+            str_contains($normalized, 'SALDO') || str_contains($normalized, 'INSUFICIENT') => 'Saldo insuficiente. Tente outro cartão ou forma de pagamento.',
+            str_contains($normalized, 'SENHA') || str_contains($normalized, 'PIN') => 'Senha incorreta. Tente novamente.',
+            str_contains($normalized, 'VENCID') || str_contains($normalized, 'EXPIRAD') => 'Cartão vencido. Tente outro cartão ou forma de pagamento.',
+            str_contains($normalized, 'BLOQUEAD') || str_contains($normalized, 'RESTRIT') => 'Cartão bloqueado. Tente outro cartão ou forma de pagamento.',
+            str_contains($normalized, 'COMUNICACAO') || str_contains($normalized, 'HOST') || str_contains($normalized, 'TIMEOUT') || str_contains($normalized, 'TEMPO ESGOTADO') => 'Sem comunicação com a operadora do cartão. Tente novamente.',
+            str_contains($normalized, 'NEGAD') || str_contains($normalized, 'NAO AUTORIZAD') || str_contains($normalized, 'RECUSAD') => 'Pagamento não autorizado pelo banco. Tente outro cartão ou forma de pagamento.',
+            default => 'Pagamento não aprovado. Tente novamente ou escolha outra forma.',
+        };
     }
 }

@@ -286,6 +286,7 @@ test('cancelar cobrança pede a remoção da fila e só cancela depois da confer
         '*/v1/queue-removals' => Http::response(['status' => 'remocao_solicitada'], 202),
     ]);
     $ctx = pdvIntegratedSetup();
+    $ctx['terminal']->update(['acquirer_name' => 'STONE']);
     $this->actingAs($ctx['admin']);
 
     [$component, $payment] = pdvStartIntegratedSale($ctx);
@@ -318,6 +319,7 @@ test('cancelamento não vale se a máquina já aprovou a cobrança', function ()
         '*/v1/queue-removals' => Http::response(['status' => 'falha_remocao'], 202),
     ]);
     $ctx = pdvIntegratedSetup();
+    $ctx['terminal']->update(['acquirer_name' => 'STONE']);
     $this->actingAs($ctx['admin']);
 
     [$component, $payment] = pdvStartIntegratedSale($ctx);
@@ -334,6 +336,74 @@ test('cancelamento não vale se a máquina já aprovou a cobrança', function ()
     $component->call('confirmTerminalChargeNotPaid')->assertSet('step', 'catalog');
 
     expect($payment->refresh()->status)->toBe('paid');
+    expect(Order::withoutGlobalScopes()->first()->status)->toBe('paid');
+});
+
+test('credenciadora que não aborta pela remoção: o caixa cancela na máquina e o aviso dela encerra a cobrança', function () {
+    Http::fake(['*/v1/payments' => Http::response(pdvAcceptedResponse(), 202)]);
+    $ctx = pdvIntegratedSetup();
+    $ctx['terminal']->update(['acquirer_name' => 'MERCADOPAGO']);
+    $this->actingAs($ctx['admin']);
+
+    [$component, $payment] = pdvStartIntegratedSale($ctx);
+
+    $component->call('cancelTerminalCharge')
+        ->assertSet('terminalCancelRequested', true)
+        ->assertSee('Cancele na maquininha')
+        ->assertDontSee('Cliente não pagou: cancelar');
+
+    expect($payment->refresh()->terminal_status)->toBe('sent');
+    Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/v1/queue-removals'));
+
+    pdvDecline($payment, 'evt_cancelado_na_maquina');
+    $component->call('checkTerminalPayment')
+        ->assertSet('step', 'payment')
+        ->assertSet('terminalCancelRequested', false);
+
+    expect($payment->refresh()->status)->toBe('failed');
+});
+
+test('máquina que não avisa: "não respondeu" pede a remoção e abre a conferência do caixa', function () {
+    Http::fake([
+        '*/v1/payments' => Http::response(pdvAcceptedResponse(), 202),
+        '*/v1/queue-removals' => Http::response(['status' => 'remocao_solicitada'], 202),
+    ]);
+    $ctx = pdvIntegratedSetup();
+    $this->actingAs($ctx['admin']);
+
+    [$component, $payment] = pdvStartIntegratedSale($ctx);
+
+    // Sem o caixa ter pedido o cancelamento, não faz nada.
+    $component->call('forceTerminalCancel');
+    expect($payment->refresh()->terminal_status)->toBe('sent');
+
+    $component->call('cancelTerminalCharge')
+        ->call('forceTerminalCancel')
+        ->assertSee('Cliente não pagou: cancelar');
+
+    expect($payment->refresh()->terminal_status)->toBe('cancel_requested');
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/v1/queue-removals'));
+});
+
+test('aprovação que chega depois de o caixa pedir o cancelamento conclui a venda e avisa', function () {
+    Http::fake(['*/v1/payments' => Http::response(pdvAcceptedResponse(), 202)]);
+    $ctx = pdvIntegratedSetup();
+    $this->actingAs($ctx['admin']);
+
+    [$component, $payment] = pdvStartIntegratedSale($ctx);
+    $component->call('cancelTerminalCharge');
+
+    ProcessCardTerminalEvent::dispatchSync(pdvWebhookEvent('pagamento.aprovado', [
+        'referencia' => $payment->terminal_charge_id,
+        'documentoCliente' => PDV_CT_DOC,
+        'valorCentavos' => 800,
+        'formaPagamento' => 'credito',
+        'autorizacao' => ['codigo' => 'A1', 'numeroTransacao' => 'NSU-1'],
+    ], 'evt_aprovou_antes')->id);
+
+    $component->call('checkTerminalPayment')
+        ->assertDispatched('pdv-toast', fn (string $event, array $params) => str_contains($params['message'] ?? '', 'aprovou antes do cancelamento'));
+
     expect(Order::withoutGlobalScopes()->first()->status)->toBe('paid');
 });
 

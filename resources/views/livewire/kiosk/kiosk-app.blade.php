@@ -456,29 +456,82 @@
         {{-- T7 Pagamento --}}
         @case('payment')
             @php($methods = $this->payMethods())
-            <div class="k-screen" wire:key="screen-payment" x-data="{ card: false }">
+            @php($blockedByCharge = $this->hasOpenCharge)
+            <div class="k-screen" wire:key="screen-payment" x-data="{ card: false, attendant: false }">
                 @include('livewire.kiosk.partials.topbar')
-                <div class="k-center">
+                <div class="k-center" x-show="!attendant">
                     <h1 class="k-title">Como você quer pagar?</h1>
                     <div class="k-tot">Total {{ $money($this->total) }}</div>
                     @if ($coupon)<div class="k-muted">Cupom {{ $coupon['code'] }}{{ $coupon['gift'] ? ': brinde '.$coupon['gift'] : ': você economiza '.$money($coupon['discount']) }}{{ $coupon['payment_label'] ? ' · só no '.$coupon['payment_label'] : '' }}</div>@endif
+                    @if ($notice)<div class="k-note" role="status">{{ $notice }}</div>@endif
                     @if ($error)<div class="k-note" role="alert">{{ $error }}</div>@endif
+                    @if ($blockedByCharge)
+                        <div class="k-note" role="alert">
+                            A maquininha deste totem tem uma cobrança anterior pendente.
+                            {{ in_array('counter', $methods) ? 'Você pode pagar no caixa ou chamar um atendente.' : 'Procure um atendente para liberar.' }}
+                        </div>
+                    @endif
                     @if ($methods === [])
                         <p class="k-big">No momento o totem está sem forma de pagamento. Procure o caixa.</p>
                     @else
                         <div class="sub-choice" x-show="card" x-cloak>
-                            <button type="button" class="k-btn pri" wire:click="pay('card', 'credit')">Crédito à vista</button>
-                            <button type="button" class="k-btn pri" wire:click="pay('card', 'debit')">Débito</button>
-                            <button type="button" class="k-btn ghost" @click="card = false">Voltar</button>
+                            <button type="button" class="k-btn pri" wire:click="pay('card', 'credit')" wire:loading.attr="disabled" wire:target="pay">
+                                <span wire:loading.remove wire:target="pay">Crédito à vista</span>
+                                <span wire:loading wire:target="pay">Enviando…</span>
+                            </button>
+                            <button type="button" class="k-btn pri" wire:click="pay('card', 'debit')" wire:loading.attr="disabled" wire:target="pay">
+                                <span wire:loading.remove wire:target="pay">Débito</span>
+                                <span wire:loading wire:target="pay">Enviando…</span>
+                            </button>
+                            <button type="button" class="k-btn ghost" @click="card = false" wire:loading.attr="disabled" wire:target="pay">Voltar</button>
                         </div>
                         <div class="k-pay" x-show="!card">
-                            @if (in_array('card', $methods))<button type="button" class="k-btn" @click="card = true">{{ $icon['card'] }}Cartão</button>@endif
-                            @if (in_array('pix', $methods))<button type="button" class="k-btn" wire:click="pay('pix')">{{ $icon['pix'] }}Pix</button>@endif
-                            @if (in_array('counter', $methods))<button type="button" class="k-btn" wire:click="pay('counter')">{{ $icon['cash'] }}Pagar no caixa</button>@endif
+                            @if (in_array('card', $methods))<button type="button" class="k-btn" @click="card = true" wire:loading.attr="disabled" wire:target="pay">{{ $icon['card'] }}Cartão</button>@endif
+                            @if (in_array('pix', $methods))
+                                <button type="button" class="k-btn" wire:click="pay('pix')" wire:loading.attr="disabled" wire:target="pay">
+                                    <span wire:loading.remove wire:target="pay">{{ $icon['pix'] }}Pix</span>
+                                    <span wire:loading wire:target="pay">Enviando…</span>
+                                </button>
+                            @endif
+                            @if (in_array('counter', $methods))
+                                <button type="button" class="k-btn {{ $blockedByCharge ? 'pri' : '' }}" wire:click="pay('counter')" wire:loading.attr="disabled" wire:target="pay">
+                                    <span wire:loading.remove wire:target="pay">{{ $icon['cash'] }}Pagar no caixa</span>
+                                    <span wire:loading wire:target="pay">Confirmando…</span>
+                                </button>
+                            @endif
                         </div>
                     @endif
-                    <button type="button" class="k-btn ghost sm" wire:click="backToMenu">Voltar ao pedido</button>
+                    <div class="k-row">
+                        <button type="button" class="k-btn ghost sm" wire:click="backToMenu" wire:loading.attr="disabled" wire:target="pay">Voltar ao pedido</button>
+                        @if ($blockedByCharge && $kiosk->admin_pin_hash)
+                            <button type="button" class="k-btn ghost sm" @click="attendant = true">Sou atendente</button>
+                        @endif
+                    </div>
                 </div>
+
+                @if ($blockedByCharge && $kiosk->admin_pin_hash)
+                    <div class="k-attendant" x-show="attendant" x-cloak x-data="kioskKeyboard('pin', 'pin', '')" @kiosk-pin-reset.window="value = ''">
+                        <div class="k-center">
+                            <h1 class="k-title">Liberar maquininha?</h1>
+                            <p class="k-big" style="font-size:28px;max-width:900px">Confira na maquininha e no comprovante que a cobrança anterior <strong>não foi paga</strong>. Depois digite o PIN e toque em OK.</p>
+                            <div class="dots k-dots-dark" role="img" x-bind:aria-label="value.length + ' de 6 dígitos'">
+                                <template x-for="i in 6" :key="i"><i :class="{ f: i <= value.length }"></i></template>
+                            </div>
+                            <div class="k-err" role="alert">{{ $error }}</div>
+                            <button type="button" class="k-btn ghost sm" @click="attendant = false; value = ''; sync()">Voltar</button>
+                        </div>
+                        <div class="k-kb num" role="group" aria-label="Teclado numérico">
+                            <template x-for="(row, i) in rows.pin.slice(0, 3)" :key="i">
+                                <div class="kr"><template x-for="k in row" :key="k"><button type="button" class="k-key" x-text="k" @click="press(k)"></button></template></div>
+                            </template>
+                            <div class="kr">
+                                <button type="button" class="k-key" aria-label="Apagar" @click="back()">⌫</button>
+                                <button type="button" class="k-key" @click="press('0')">0</button>
+                                <button type="button" class="k-key act" wire:click="releaseCancelledCharge" wire:loading.attr="disabled" wire:target="releaseCancelledCharge">OK</button>
+                            </div>
+                        </div>
+                    </div>
+                @endif
             </div>
             @break
 
@@ -505,13 +558,18 @@
                         @include('livewire.kiosk.partials.ring')
                         <div class="k-tot">Valor {{ $money($this->total) }}</div>
                     </div>
+                    @if ($terminalReceived)
+                        <p class="k-note" role="status">Cobrança na tela da maquininha — conclua o pagamento nela.</p>
+                    @else
+                        <p class="k-muted" x-show="total - left >= 15" x-cloak role="status">A maquininha ainda não confirmou o recebimento. Verifique se ela está acesa.</p>
+                    @endif
                     {{-- Quem cancela é a máquina: só assim ela avisa o sistema e fica livre para a próxima cobrança. --}}
                     <p class="k-note" role="status">Para cancelar ou trocar a forma, aperte <strong>cancelar na maquininha</strong></p>
                     {{-- Só depois de um tempo: a remoção pelo sistema pode calar o aviso da máquina. --}}
                     <div class="k-row" x-data="{ sure: false }" x-show="total - left >= 20" x-cloak>
                         <button type="button" class="k-btn ghost sm" x-show="!sure" @click="sure = true">A maquininha não respondeu</button>
                         <span class="k-row" x-show="sure" x-cloak>
-                            <button type="button" class="k-btn sm" wire:click="cancelPayment">Cancelar por aqui</button>
+                            <button type="button" class="k-btn sm" wire:click="cancelPayment" wire:loading.attr="disabled" wire:target="cancelPayment">Cancelar por aqui</button>
                             <button type="button" class="k-btn pri sm" @click="sure = false">Continuar esperando</button>
                         </span>
                     </div>
@@ -622,12 +680,18 @@
                     @endif
                     <div class="k-row">
                         @if (in_array('card', $methods))
-                            <button type="button" class="k-btn pri" wire:click="retryCard('credit')">Tentar no crédito</button>
-                            <button type="button" class="k-btn pri" wire:click="retryCard('debit')">Tentar no débito</button>
+                            <button type="button" class="k-btn pri" wire:click="retryCard('credit')" wire:loading.attr="disabled" wire:target="retryCard,payPixInstead,switchToCounter,cancelPayment">
+                                <span wire:loading.remove wire:target="retryCard('credit')">Tentar no crédito</span>
+                                <span wire:loading wire:target="retryCard('credit')">Enviando…</span>
+                            </button>
+                            <button type="button" class="k-btn pri" wire:click="retryCard('debit')" wire:loading.attr="disabled" wire:target="retryCard,payPixInstead,switchToCounter,cancelPayment">
+                                <span wire:loading.remove wire:target="retryCard('debit')">Tentar no débito</span>
+                                <span wire:loading wire:target="retryCard('debit')">Enviando…</span>
+                            </button>
                         @endif
-                        @if (in_array('pix', $methods))<button type="button" class="k-btn" wire:click="payPixInstead">Pagar com Pix</button>@endif
-                        @if (in_array('counter', $methods))<button type="button" class="k-btn" wire:click="switchToCounter">Pagar no caixa</button>@endif
-                        <button type="button" class="k-btn ghost" wire:click="cancelPayment">Recomeçar</button>
+                        @if (in_array('pix', $methods))<button type="button" class="k-btn" wire:click="payPixInstead" wire:loading.attr="disabled" wire:target="retryCard,payPixInstead,switchToCounter,cancelPayment">Pagar com Pix</button>@endif
+                        @if (in_array('counter', $methods))<button type="button" class="k-btn" wire:click="switchToCounter" wire:loading.attr="disabled" wire:target="retryCard,payPixInstead,switchToCounter,cancelPayment">Pagar no caixa</button>@endif
+                        <button type="button" class="k-btn ghost" wire:click="cancelPayment" wire:loading.attr="disabled" wire:target="retryCard,payPixInstead,switchToCounter,cancelPayment">Recomeçar</button>
                     </div>
                 </div>
             </div>
@@ -635,16 +699,45 @@
 
         @case('no_reply')
             {{-- A confirmação pode chegar atrasada (a maquininha espera um toque na tela final): continua conferindo. --}}
-            <div class="k-screen k-warnscr" wire:key="screen-no-reply" wire:poll.3s="poll" x-data="kioskCountdown(60, () => $wire.restart())">
+            <div class="k-screen k-warnscr" wire:key="screen-no-reply" wire:poll.3s="poll" x-data="{ attendant: false }">
                 @include('livewire.kiosk.partials.topbar')
-                <div class="k-center">
+                <div class="k-center" x-show="!attendant" x-data="kioskCountdown(60, () => { if (!attendant) $wire.restart(); })">
                     <h1 class="k-title">Não conseguimos confirmar</h1>
                     <p class="k-big" style="max-width:900px">Procure um atendente e informe o código</p>
                     <div class="senha" style="font-size:110px;letter-spacing:.02em">T{{ $kiosk->id }}-{{ $pickupCode }}</div>
                     <p class="k-muted" role="status">Se a maquininha mostrou aprovado, aguarde: ainda estamos conferindo. Não pague de novo.</p>
                     <div class="k-note">Voltando ao início em <span x-text="left"></span> s</div>
-                    <button type="button" class="k-btn pri" wire:click="restart">Entendi</button>
+                    <div class="k-row">
+                        <button type="button" class="k-btn pri" wire:click="restart">Entendi</button>
+                        @if ($kiosk->admin_pin_hash)
+                            <button type="button" class="k-btn ghost sm" @click="attendant = true">Sou atendente</button>
+                        @endif
+                    </div>
                 </div>
+
+                @if ($kiosk->admin_pin_hash)
+                    <div class="k-attendant" x-show="attendant" x-cloak x-data="kioskKeyboard('pin', 'pin', '')" @kiosk-pin-reset.window="value = ''">
+                        <div class="k-center">
+                            <h1 class="k-title">A maquininha cobrou?</h1>
+                            <p class="k-big" style="font-size:28px;max-width:900px">Confira nela e no comprovante que <strong>nada foi cobrado</strong>. Depois digite o PIN e toque em OK para cancelar o pedido e liberar o totem.</p>
+                            <div class="dots k-dots-dark" role="img" x-bind:aria-label="value.length + ' de 6 dígitos'">
+                                <template x-for="i in 6" :key="i"><i :class="{ f: i <= value.length }"></i></template>
+                            </div>
+                            <div class="k-err" role="alert">{{ $error }}</div>
+                            <button type="button" class="k-btn ghost sm" @click="attendant = false; value = ''; sync()">Voltar</button>
+                        </div>
+                        <div class="k-kb num" role="group" aria-label="Teclado numérico">
+                            <template x-for="(row, i) in rows.pin.slice(0, 3)" :key="i">
+                                <div class="kr"><template x-for="k in row" :key="k"><button type="button" class="k-key" x-text="k" @click="press(k)"></button></template></div>
+                            </template>
+                            <div class="kr">
+                                <button type="button" class="k-key" aria-label="Apagar" @click="back()">⌫</button>
+                                <button type="button" class="k-key" @click="press('0')">0</button>
+                                <button type="button" class="k-key act" wire:click="releaseCancelledCharge" wire:loading.attr="disabled" wire:target="releaseCancelledCharge">OK</button>
+                            </div>
+                        </div>
+                    </div>
+                @endif
             </div>
             @break
 

@@ -60,10 +60,15 @@
                 @endif
 
                 @if ($failedCharge = $this->failedTerminalCharge)
-                    @php $notSent = $failedCharge->terminal_status === 'send_failed'; @endphp
+                    @php
+                        $notSent = $failedCharge->terminal_status === 'send_failed';
+                        $uncertainSend = $notSent && str_contains(mb_strtolower((string) $failedCharge->terminal_message), 'conexão');
+                    @endphp
                     <div class="space-y-2 rounded-xl border border-red-200 bg-red-50 p-3 dark:border-red-500/40 dark:bg-red-500/10" role="alert">
                         <p class="text-sm font-semibold text-red-700 dark:text-red-400">
-                            @if ($notSent)
+                            @if ($uncertainSend)
+                                {{ $failedCharge->terminal_message }}
+                            @elseif ($notSent)
                                 {{ $failedCharge->terminal_message ?? 'A cobrança não chegou à maquininha.' }} Nada foi cobrado.
                             @elseif ($failedCharge->terminal_status === 'declined')
                                 Pagamento recusado na maquininha: {{ $failedCharge->terminal_message ?? 'sem motivo informado' }}

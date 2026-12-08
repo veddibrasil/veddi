@@ -79,10 +79,24 @@ class FakeCardTerminalGateway implements CardTerminalGatewayInterface
         return [];
     }
 
+    /** @var array<int, array<string, mixed>> */
+    public array $refunds = [];
+
     public function requestQueueRemoval(array $payload): array
     {
         $this->queueRemovals++;
 
         return $this->queueRemovalResponse;
+    }
+
+    public function refund(array $payload): array
+    {
+        if ($this->failWith !== null) {
+            throw new ConnectTefException($this->failWith, 'falha simulada', $this->failRetryable ? 0 : 400, $this->failRetryable);
+        }
+
+        $this->refunds[] = $payload;
+
+        return [];
     }
 }

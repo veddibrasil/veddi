@@ -288,17 +288,30 @@ test('aviso RECEBIDA_POS responde 200, mostra que a máquina recebeu e não conc
         ->assertSee('A maquininha recebeu o estorno');
 });
 
-test('dentro do prazo a tela consulta sozinha e não deixa marcar o resultado', function () {
+test('dentro do prazo a tela consulta sozinha e não deixa marcar como não devolvido', function () {
     Http::fake(['*/v1/refunds' => Http::response(['referencia' => 'ack'], 202)]);
     $sale = refundPaidSale();
     $screen = refundFromOrderScreen($sale);
     $refund = PaymentRefund::withoutGlobalScopes()->firstOrFail();
 
     $screen->assertSeeHtml('wire:poll.5s')->assertDontSee('Sem retorno da maquininha')
-        ->call('resolveTerminalRefund', $refund->id, true);
+        ->call('resolveTerminalRefund', $refund->id, false);
 
     expect($refund->refresh()->status)->toBe('in_progress');
     expect($sale['order']->refresh()->status)->toBe('paid');
+});
+
+test('estornou direto na máquina: confirma na hora, sem esperar o prazo', function () {
+    Http::fake(['*/v1/refunds' => Http::response(['referencia' => 'ack'], 202)]);
+    $sale = refundPaidSale();
+    $screen = refundFromOrderScreen($sale);
+    $refund = PaymentRefund::withoutGlobalScopes()->firstOrFail();
+
+    $screen->assertSee('Já estornei na máquina')->call('resolveTerminalRefund', $refund->id, true);
+
+    expect($refund->refresh()->status)->toBe('succeeded');
+    expect($refund->external_status)->toBe(PaymentRefund::CONFIRMED_BY_OPERATOR);
+    expect($sale['order']->refresh()->status)->toBe('refunded');
 });
 
 test('sem retorno no prazo a tela para de consultar; "devolvido" fecha o pedido e registra o operador', function () {

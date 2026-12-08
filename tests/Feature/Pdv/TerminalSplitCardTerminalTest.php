@@ -307,7 +307,7 @@ test('aprovação que chega depois de dada como não paga ocupa a parte e não �
         ->call('processOrder');
     $first = lastCharge();
 
-    $component->call('cancelTerminalCharge')->call('confirmTerminalChargeNotPaid');
+    $component->call('cancelTerminalCharge')->call('forceTerminalCancel')->call('confirmTerminalChargeNotPaid');
     splitWebhook($first);
 
     $component->call('processOrder')->assertHasNoErrors()->assertSet('step', 'catalog');

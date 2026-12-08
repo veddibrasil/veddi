@@ -1763,13 +1763,13 @@ class Show extends Component
         });
     }
 
-    /** Estorno da maquininha sem retorno no prazo: o operador informa se o valor foi devolvido. */
+    /** Estorno da maquininha ainda sem retorno: o operador informa se o valor foi devolvido. */
     public function resolveTerminalRefund(int $refundId, bool $refunded): void
     {
         abort_unless($this->canUpdate && ! $this->userStation && ! $this->order->isMarketplaceOrder(), 403);
 
         $refund = $this->order->refunds()->where('gateway', 'connecttef')->findOrFail($refundId);
-        $resolved = app(CardTerminalRefundResolver::class)->resolveOverdue($refund, $refunded, (int) auth()->id());
+        $resolved = app(CardTerminalRefundResolver::class)->resolveByOperator($refund, $refunded, (int) auth()->id());
 
         $this->order->refresh()->load('payments');
 

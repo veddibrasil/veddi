@@ -151,8 +151,22 @@ test('liberação pelo atendente só existe na espera do cancelamento', function
 
 // ── Cancelar pelo painel ───────────────────────────────────────────────────
 
+test('cancelar pedido com cobrança em aberto na Mercado Pago não manda remoção e espera a máquina', function () {
+    $ctx = cancelFlowWaiting();
+    $ctx['terminal']->update(['acquirer_name' => 'MERCADOPAGO']);
+    $order = Order::withoutGlobalScopes()->sole();
+
+    expect(fn () => app(OrderService::class)->cancelOrderAsAdmin($order, null, 'cliente desistiu'))
+        ->toThrow(RuntimeException::class, 'cobrança em aberto');
+
+    expect($this->gateway->queueRemovals)->toBe(0)
+        ->and($order->refresh()->status)->toBe('awaiting_payment')
+        ->and(Payment::query()->sole()->terminal_status)->toBe('sent');
+});
+
 test('cancelar pedido com cobrança em aberto pede a remoção na máquina e não cancela', function () {
-    cancelFlowWaiting();
+    $ctx = cancelFlowWaiting();
+    $ctx['terminal']->update(['acquirer_name' => 'PAGSEGURO']);
     $order = Order::withoutGlobalScopes()->sole();
 
     expect(fn () => app(OrderService::class)->cancelOrderAsAdmin($order, null, 'cliente desistiu'))

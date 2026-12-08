@@ -332,7 +332,7 @@ trait HasCashSession
             ->where('pdv_cash_session_id', $sessionId)
             ->where('is_open_tab', false)
             ->whereNull('staff_user_id')
-            ->whereNotIn('status', ['cancelled', 'refunded'])
+            ->whereNotIn('status', ['pending', 'awaiting_payment', 'cancelled', 'refunded'])
             ->selectRaw('COUNT(*) as total_orders, COALESCE(SUM(total), 0) as total_revenue')
             ->first();
 
@@ -355,9 +355,35 @@ trait HasCashSession
             ->with('customer')
             ->select(['id', 'order_number', 'total', 'payment_method', 'status', 'order_type', 'created_at', 'customer_id', 'discount', 'manual_discount'])
             ->withExists('payments')
+            ->withExists(['payments as has_open_terminal_charge' => fn ($q) => $q->where('payment_gateway', 'connecttef')->where('status', 'pending')])
+            ->withExists(['payments as has_amount_mismatch' => fn ($q) => $q->where('payment_gateway', 'connecttef')->where('terminal_status', \App\Models\Payment::TERMINAL_AMOUNT_MISMATCH)])
+            ->withExists(['refunds as has_pending_terminal_refund' => fn ($q) => $q->where('gateway', 'connecttef')->whereIn('status', ['requested', 'in_progress'])])
+            ->withExists(['refunds as has_failed_terminal_refund' => fn ($q) => $q->where('gateway', 'connecttef')->whereIn('status', ['failed', 'canceled'])])
             ->latest()
             ->limit(50)
             ->get();
+    }
+
+    /** Quantidade de pedidos da sessão atual com cobrança ou estorno pendente na maquininha. */
+    #[Computed]
+    public function sessionPendingTerminalCount(): int
+    {
+        if (! $this->cashSessionId) {
+            return 0;
+        }
+
+        return Order::withoutGlobalScopes()
+            ->where('pdv_cash_session_id', $this->cashSessionId)
+            ->where('is_open_tab', false)
+            ->whereNotIn('status', ['cancelled', 'refunded'])
+            ->where(function ($query) {
+                $query->whereHas('payments', fn ($p) => $p->where('payment_gateway', 'connecttef')->where('status', 'pending'))
+                    ->orWhereHas('payments', fn ($p) => $p->where('payment_gateway', 'connecttef')->where('terminal_status', \App\Models\Payment::TERMINAL_AMOUNT_MISMATCH))
+                    ->orWhereHas('refunds', fn ($r) => $r->where('gateway', 'connecttef')->whereIn('status', ['requested', 'in_progress']))
+                    ->orWhere(fn ($q) => $q->where('status', 'awaiting_payment')->where('payment_method', 'split')
+                        ->whereHas('payments', fn ($p) => $p->where('payment_gateway', 'connecttef')->where('status', 'paid')));
+            })
+            ->count();
     }
 
     public function cashSessionExpected(PdvCashSession $session): float

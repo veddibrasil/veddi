@@ -91,11 +91,12 @@ class CardTerminalRefundResolver
     }
 
     /**
-     * Estorno sem retorno dentro do prazo: o operador confere a máquina e a credenciadora e informa o que houve.
-     * "Não devolvido" vira canceled, para um job atrasado na fila não enviar o estorno depois. Um
+     * O operador confere a máquina e a credenciadora e informa o que houve. "Devolvido" vale a qualquer momento
+     * (ex.: estornou direto na máquina); "não devolvido" só depois do prazo, para não liberar um segundo envio com
+     * o primeiro ainda na tela. "Não devolvido" vira canceled, para um job atrasado na fila não enviar o estorno depois. Um
      * estorno.aprovado que chegue mais tarde ainda conclui o estorno.
      */
-    public function resolveOverdue(PaymentRefund $refund, bool $refunded, int $userId): bool
+    public function resolveByOperator(PaymentRefund $refund, bool $refunded, int $userId): bool
     {
         return DB::transaction(function () use ($refund, $refunded, $userId) {
             $locked = PaymentRefund::withoutGlobalScopes()
@@ -104,7 +105,7 @@ class CardTerminalRefundResolver
                 ->find($refund->id);
 
             // O webhook pode ter chegado enquanto o operador decidia.
-            if (! $locked?->terminalReturnOverdue()) {
+            if (! $locked || ! ($refunded ? $locked->awaitsTerminal() : $locked->terminalReturnOverdue())) {
                 return false;
             }
 
@@ -123,7 +124,7 @@ class CardTerminalRefundResolver
                 ]);
             }
 
-            Log::channel('payments')->warning('Estorno sem retorno resolvido pelo operador', [
+            Log::channel('payments')->warning('Estorno sem retorno da maquininha resolvido pelo operador', [
                 'refund_id' => $locked->id,
                 'order_id' => $locked->order_id,
                 'user_id' => $userId,

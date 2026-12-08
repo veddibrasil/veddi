@@ -33,6 +33,7 @@ class CashClosingReportService
             'discounts' => $orderStats['discounts'],
             'top_products' => $this->topProducts($session->id),
             'staff' => $this->staffConsumption($session->id),
+            'pending_terminal_count' => $this->pendingTerminalCount($session->id),
         ];
     }
 
@@ -187,7 +188,7 @@ class CashClosingReportService
             ->where('pdv_cash_session_id', $sessionId)
             ->where('is_open_tab', false)
             ->whereNull('staff_user_id')
-            ->whereNotIn('status', ['cancelled', 'refunded'])
+            ->whereNotIn('status', ['pending', 'awaiting_payment', 'cancelled', 'refunded'])
             ->selectRaw('
                 COUNT(*) as total_orders,
                 COALESCE(SUM(total), 0) as total_revenue,
@@ -248,11 +249,26 @@ class CashClosingReportService
             ->where('orders.pdv_cash_session_id', $sessionId)
             ->where('orders.is_open_tab', false)
             ->whereNull('orders.staff_user_id')
-            ->whereNotIn('orders.status', ['cancelled', 'refunded'])
+            ->whereNotIn('orders.status', ['pending', 'awaiting_payment', 'cancelled', 'refunded'])
             ->selectRaw('order_items.product_name, SUM(order_items.quantity) as total_qty')
             ->groupBy('order_items.product_name')
             ->orderByDesc('total_qty')
             ->limit($limit)
             ->get();
+    }
+
+    /** Cobranças ou estornos na maquininha desta sessão ainda pendentes de retorno ou conciliação. */
+    private function pendingTerminalCount(int $sessionId): int
+    {
+        return \App\Models\Order::withoutGlobalScopes()
+            ->where('pdv_cash_session_id', $sessionId)
+            ->where('is_open_tab', false)
+            ->whereNotIn('status', ['cancelled', 'refunded'])
+            ->where(function ($query) {
+                $query->whereHas('payments', fn ($p) => $p->where('payment_gateway', 'connecttef')->where('status', 'pending'))
+                    ->orWhereHas('payments', fn ($p) => $p->where('payment_gateway', 'connecttef')->where('terminal_status', \App\Models\Payment::TERMINAL_AMOUNT_MISMATCH))
+                    ->orWhereHas('refunds', fn ($r) => $r->where('gateway', 'connecttef')->whereIn('status', ['requested', 'in_progress']));
+            })
+            ->count();
     }
 }

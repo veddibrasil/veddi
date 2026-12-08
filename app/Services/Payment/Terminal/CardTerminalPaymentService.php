@@ -9,6 +9,7 @@ use App\Exceptions\PdvPaymentException;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentTerminal;
+use App\Support\CardTerminal\Acquirers;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -110,6 +111,17 @@ class CardTerminalPaymentService
         }
 
         return $payment->refresh();
+    }
+
+    /**
+     * A remoção da fila alcança esta cobrança? Só se ela ainda está na fila ou se a credenciadora aborta a tela.
+     * Nas demais, a remoção não para a máquina e parece impedir o aviso de cancelamento dela (visto em 04/12,
+     * Mercado Pago): o certo é cancelar na própria máquina e esperar o webhook.
+     */
+    public function removalReachesTerminal(Payment $payment): bool
+    {
+        return $payment->terminal_status === 'queued'
+            || Acquirers::abortsRemotely($payment->terminal?->acquirer_name);
     }
 
     /**
@@ -257,7 +269,7 @@ class CardTerminalPaymentService
             'SMARTPOS_INDISPONIVEL' => 'Maquininha indisponível no momento.',
             'CLIENTE_NAO_AUTORIZADO', 'API_KEY_INVALIDA', 'API_KEY_NAO_INFORMADA' => 'Integração com a maquininha indisponível. Avise o suporte.',
             default => $e->retryable
-                ? 'A maquininha não respondeu. Tente de novo ou registre manualmente.'
+                ? 'A conexão caiu durante o envio. Confira a tela da maquininha antes de tentar de novo ou registrar manualmente.'
                 : 'O ConnectTEF recusou o envio ('.$e->codigo.').',
         };
 

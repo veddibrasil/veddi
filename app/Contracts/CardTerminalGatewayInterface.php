@@ -47,4 +47,13 @@ interface CardTerminalGatewayInterface
      * @return array<string, mixed>
      */
     public function requestPrint(array $payload): array;
+
+    /**
+     * Pede estorno na Smart POS (POST /v1/refunds). 202 = aceito; o resultado vem por webhook
+     * (estorno.aprovado/estorno.falhou).
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public function refund(array $payload): array;
 }

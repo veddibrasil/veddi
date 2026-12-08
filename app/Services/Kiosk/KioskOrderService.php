@@ -29,7 +29,7 @@ use Illuminate\Support\Facades\Log;
 class KioskOrderService
 {
     /** Estados de cobrança de cartão que ainda podem virar dinheiro: bloqueiam nova cobrança e o cancelamento. */
-    public const OPEN_CHARGE_STATES = ['sending', 'sent', 'queued', 'cancel_requested', 'needs_review'];
+    public const OPEN_CHARGE_STATES = ['sending', 'sent', 'queued', Payment::TERMINAL_RECEIVED, 'cancel_requested', 'needs_review'];
 
     public function __construct(
         private readonly OrderService $orders,
@@ -383,13 +383,38 @@ class KioskOrderService
      */
     public function hasOpenCharge(Kiosk $kiosk): bool
     {
-        return Payment::query()
+        return $this->openChargeOrderFor($kiosk) !== null;
+    }
+
+    /**
+     * Pedido do totem que está segurando uma cobrança aberta na maquininha (sem corte de 30 min: o atendente com PIN
+     * precisa conseguir destravar o aparelho mesmo que a cobrança tenha ficado parada por mais tempo).
+     */
+    public function openChargeOrderFor(Kiosk $kiosk): ?Order
+    {
+        $orderId = Payment::query()
             ->where('payment_gateway', 'connecttef')
             ->where('status', 'pending')
             ->whereIn('terminal_status', self::OPEN_CHARGE_STATES)
             ->notRemovalRequested()
-            ->whereIn('order_id', Order::withoutGlobalScopes()->where('kiosk_id', $kiosk->id)->where('status', 'awaiting_payment')->select('id'))
-            ->exists();
+            ->whereIn('order_id', Order::withoutGlobalScopes()
+                ->where('company_id', $kiosk->company_id)
+                ->where('kiosk_id', $kiosk->id)
+                ->where('channel', OrderChannel::Totem->value)
+                ->where('status', 'awaiting_payment')
+                ->select('id'))
+            ->latest('id')
+            ->value('order_id');
+
+        if (! $orderId) {
+            return null;
+        }
+
+        return Order::withoutGlobalScopes()
+            ->where('company_id', $kiosk->company_id)
+            ->where('kiosk_id', $kiosk->id)
+            ->where('channel', OrderChannel::Totem->value)
+            ->find($orderId);
     }
 
     public function hasOpenChargeFor(Order $order): bool

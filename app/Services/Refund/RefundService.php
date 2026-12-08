@@ -162,6 +162,21 @@ class RefundService implements RefundServiceInterface
                 $orderUpdate['supply_kept_on_cancel'] = SupplyStockService::shouldKeepOnCancel($previousStatus, $refund->order);
             }
 
+            if (! $closedBefore && $refund->gateway === 'connecttef') {
+                $pendingCancel = $refund->order->statusHistories()
+                    ->latest('id')
+                    ->get()
+                    ->first(fn ($history) => ($history->metadata['source'] ?? null) === 'admin_cancel_awaiting_terminal');
+
+                $orderUpdate['cancellation_reason'] = $refund->order->cancellation_reason
+                    ?: ($pendingCancel?->reason ?: 'Estorno confirmado pela maquininha.');
+                $orderUpdate['cancelled_by'] = $refund->order->cancelled_by
+                    ?? $pendingCancel?->user_id
+                    ?? $gatewayResponse['confirmed_by']
+                    ?? ($refund->requested_by_type === 'admin' ? $refund->requested_by_id : null);
+                $orderUpdate['cancelled_at'] = $refund->order->cancelled_at ?? now();
+            }
+
             $refund->order->update($orderUpdate);
 
             // Maquininha (ou estorno direto sem cancelamento prévio): restaura estoque aqui

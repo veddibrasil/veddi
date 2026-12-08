@@ -65,7 +65,27 @@
                     </div>
                     <div>
                         <h3 class="text-lg font-semibold text-neutral-800 dark:text-neutral-100">Cancelar pedido {{ $cancelModalOrderNumber }}</h3>
-                        <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Estoque será restaurado e sem reembolso automático. Informe o motivo — fica registrado com seu usuário como operador do cancelamento.</p>
+                        <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
+                            @switch($cancelModalTerminalMode)
+                                @case('paid')
+                                    Este pedido foi pago na maquininha integrada. Ao confirmar, o sistema envia o estorno para a maquininha — conclua na tela dela. O pedido só é cancelado e o estoque devolvido após a confirmação.
+                                    @break
+                                @case('open_charge')
+                                    Há uma cobrança em aberto na maquininha para este pedido. Cancele primeiro na própria máquina e tente de novo. Se ela não avisar, o gerente confirma em Financeiro › Conciliar maquininha.
+                                    @break
+                                @case('amount_mismatch')
+                                    A maquininha aprovou um valor diferente neste pedido. Resolva em Financeiro › Conciliar maquininha.
+                                    @break
+                                @case('pending_refund')
+                                    Já existe um estorno aguardando confirmação da maquininha. Conclua na máquina; o pedido será cancelado quando ela confirmar.
+                                    @break
+                                @case('failed_refund')
+                                    O último estorno na maquininha não foi confirmado. Confira no app da credenciadora e use Iniciar Reembolso na página do pedido.
+                                    @break
+                                @default
+                                    Estoque será restaurado e sem reembolso automático. Informe o motivo — fica registrado com seu usuário como operador do cancelamento.
+                            @endswitch
+                        </p>
                     </div>
                 </div>
 
@@ -128,8 +148,12 @@
                                  size="sm"
                                  wire:loading.attr="disabled"
                                  wire:target="cancelPdvOrder({{ $cancelModalOrderId }})">
-                        <span wire:loading.remove wire:target="cancelPdvOrder({{ $cancelModalOrderId }})">Confirmar cancelamento</span>
-                        <span wire:loading wire:target="cancelPdvOrder({{ $cancelModalOrderId }})">Cancelando...</span>
+                        <span wire:loading.remove wire:target="cancelPdvOrder({{ $cancelModalOrderId }})">
+                            {{ $cancelModalTerminalMode === 'paid' ? 'Enviar estorno à maquininha' : 'Confirmar cancelamento' }}
+                        </span>
+                        <span wire:loading wire:target="cancelPdvOrder({{ $cancelModalOrderId }})">
+                            {{ $cancelModalTerminalMode === 'paid' ? 'Enviando estorno...' : 'Cancelando...' }}
+                        </span>
                     </flux:button>
                 </div>
             </div>
@@ -314,7 +338,10 @@
 
             {{-- ── Overlay: Histórico de sessão ── --}}
             @if ($showSessionHistory)
-                <div class="absolute inset-0 z-20 flex flex-col bg-white dark:bg-zinc-900">
+                @php
+                    $hasLiveTerminalActivity = $this->sessionOrders->contains(fn ($o) => $o->has_open_terminal_charge || $o->has_pending_terminal_refund);
+                @endphp
+                <div class="absolute inset-0 z-20 flex flex-col bg-white dark:bg-zinc-900" @if ($hasLiveTerminalActivity) wire:poll.5s @endif>
                     <div class="shrink-0 px-4 py-3 flex items-center gap-3 border-b dark:border-zinc-700 bg-white dark:bg-zinc-900">
                         <flux:button wire:click="backFromSessionHistory" variant="ghost" icon="arrow-left" size="sm" aria-label="Voltar para o catálogo" />
                         <h2 class="text-base font-bold text-neutral-800 dark:text-neutral-100">Pedidos da sessão</h2>
@@ -331,12 +358,24 @@
                                     @php
                                         $isCancelled = in_array($sessionOrder->status, ['cancelled', 'refunded']);
                                         $isAwaitingPayment = $sessionOrder->needsPdvPaymentConfirmation();
+                                        $isPendingTerminal = ! $isCancelled && $sessionOrder->status === 'awaiting_payment' && ! $isAwaitingPayment;
                                         $methodLabel = match(strtolower($sessionOrder->payment_method ?? '')) {
                                             'pix' => 'PIX',
                                             'credit_card' => 'Cartão',
                                             'cash' => 'Dinheiro',
+                                            'split' => 'Dividido',
                                             'staff' => 'Consumo de funcionário',
                                             default => $sessionOrder->payment_method,
+                                        };
+                                        [$badgeClass, $badgeText] = match (true) {
+                                            $sessionOrder->status === 'refunded' => ['bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400', 'Estornado'],
+                                            $isCancelled => ['bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400', 'Cancelado'],
+                                            (bool) $sessionOrder->has_pending_terminal_refund => ['bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400', 'Estorno na maquininha'],
+                                            (bool) $sessionOrder->has_amount_mismatch => ['bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300', 'Valor divergente'],
+                                            $isPendingTerminal && (bool) $sessionOrder->has_open_terminal_charge => ['bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300', 'Ag. maquininha'],
+                                            $isPendingTerminal => ['bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300', 'Em conciliação'],
+                                            $isAwaitingPayment => ['bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400', 'Ag. pagamento'],
+                                            default => ['bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400', 'Pago'],
                                         };
                                     @endphp
                                     <div class="bg-white border rounded-xl px-4 py-3 dark:bg-zinc-800 dark:border-zinc-700 {{ $isCancelled ? 'opacity-60' : '' }}">
@@ -344,10 +383,14 @@
                                             <div class="flex-1 min-w-0">
                                                 <div class="flex items-center gap-2 flex-wrap">
                                                     <span class="font-mono text-sm font-semibold text-amber-500 dark:text-amber-400">{{ $sessionOrder->order_number }}</span>
-                                                    <span class="text-xs px-1.5 py-0.5 rounded-full font-medium
-                                                        {{ $isCancelled ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' : ($isAwaitingPayment ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400' : 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400') }}">
-                                                        {{ $isCancelled ? 'Cancelado' : ($isAwaitingPayment ? 'Ag. pagamento' : 'Pago') }}
+                                                    <span class="text-xs px-1.5 py-0.5 rounded-full font-medium {{ $badgeClass }}">
+                                                        {{ $badgeText }}
                                                     </span>
+                                                    @if (! $isCancelled && ! $sessionOrder->has_pending_terminal_refund && $sessionOrder->has_failed_terminal_refund)
+                                                        <span class="text-xs px-1.5 py-0.5 rounded-full font-medium bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400">
+                                                            Estorno não confirmado
+                                                        </span>
+                                                    @endif
                                                 </div>
                                                 <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
                                                     {{ $sessionOrder->created_at->format('H:i') }}
@@ -379,6 +422,17 @@
                                                     </button>
                                                 @endif
                                                 @if (!$isCancelled)
+                                                    @php
+                                                        $canOpenOrderDetails = auth()->user()?->isSuperAdmin()
+                                                            || auth()->user()?->isCompanyAdmin(app('current.company'))
+                                                            || auth()->user()?->hasPermission('orders.view', app('current.company'));
+                                                    @endphp
+                                                    @if ($canOpenOrderDetails && ($sessionOrder->has_pending_terminal_refund || $sessionOrder->has_failed_terminal_refund))
+                                                        <a href="{{ route('admin.orders.show', $sessionOrder->id) }}" wire:navigate
+                                                           class="block text-xs text-blue-600 hover:underline mt-1 font-medium dark:text-blue-400">
+                                                            Acompanhar estorno
+                                                        </a>
+                                                    @endif
                                                     <button
                                                         wire:click="openCancelOrderModal({{ $sessionOrder->id }})"
                                                         class="text-xs text-red-400 hover:text-red-600 mt-1"

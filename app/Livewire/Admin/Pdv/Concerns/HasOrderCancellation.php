@@ -14,6 +14,9 @@ use Illuminate\Validation\Rule;
 
 trait HasOrderCancellation
 {
+    /** Situação da maquininha no pedido aberto no modal de cancelamento (none | paid | open_charge | amount_mismatch | pending_refund | failed_refund). */
+    public string $cancelModalTerminalMode = 'none';
+
     /**
      * Abre o modal de cancelamento pra um pedido específico. O modal guarda seu
      * próprio id/número (não depende de `$lastOrderId`) e só fecha por ação
@@ -42,6 +45,7 @@ trait HasOrderCancellation
             ? \App\Support\Stock\OrderSupplyCancelPolicy::requiresProductionPrompt($order)
             : false;
         $this->cancelProductionKept = true;
+        $this->cancelModalTerminalMode = $order ? $this->detectCancelModalTerminalMode($order) : 'none';
         $this->resetCancelReasonFields();
     }
 
@@ -51,7 +55,46 @@ trait HasOrderCancellation
         $this->cancelModalOrderNumber = '';
         $this->cancelAsksProduction = false;
         $this->cancelProductionKept = true;
+        $this->cancelModalTerminalMode = 'none';
         $this->resetCancelReasonFields();
+    }
+
+    private function detectCancelModalTerminalMode(Order $order): string
+    {
+        $payments = $order->payments()->where('payment_gateway', 'connecttef')->get();
+
+        if ($payments->isEmpty()) {
+            return 'none';
+        }
+
+        if ($payments->contains(fn ($p) => $p->status === 'pending' && in_array($p->terminal_status, \App\Services\Kiosk\KioskOrderService::OPEN_CHARGE_STATES, true))) {
+            return 'open_charge';
+        }
+
+        if ($order->heldByTerminalAmount()) {
+            return 'amount_mismatch';
+        }
+
+        $paidIds = $payments->where('status', 'paid')->pluck('id');
+
+        if ($paidIds->isEmpty()) {
+            return 'none';
+        }
+
+        $refunds = \App\Models\PaymentRefund::withoutGlobalScopes()
+            ->where('company_id', $order->company_id)
+            ->whereIn('payment_id', $paidIds)
+            ->get();
+
+        if ($refunds->contains(fn ($r) => in_array($r->status, ['requested', 'in_progress'], true))) {
+            return 'pending_refund';
+        }
+
+        if ($refunds->isNotEmpty()) {
+            return 'failed_refund';
+        }
+
+        return 'paid';
     }
 
     public function cancelLastOrder(): void
@@ -113,9 +156,13 @@ trait HasOrderCancellation
             ? "{$reasonOption->label()}: {$this->cancelReasonDescription}"
             : $reasonOption->label();
 
+        $supplyDecision = $this->cancelAsksProduction
+            ? $this->cancelProductionKept
+            : ($order->supply_kept_on_cancel ?? SupplyStockService::shouldKeepOnCancel($order->status, $order));
+
         try {
             app(OrderCancellationPolicy::class)->authorizeAdminCancel($order);
-            $awaitsTerminal = app(OrderService::class)->settleTerminalBeforeCancel($order, auth()->id(), $reasonText);
+            $awaitsTerminal = app(OrderService::class)->settleTerminalBeforeCancel($order, auth()->id(), $reasonText, $supplyDecision);
         } catch (\RuntimeException $e) {
             $this->failCancel($e->getMessage());
 

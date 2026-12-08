@@ -137,6 +137,10 @@ class KioskApp extends Component
     #[Locked]
     public bool $ticketFailed = false;
 
+    /** A maquininha avisou (RECEBIDA_POS) que a cobrança chegou na tela dela. */
+    #[Locked]
+    public bool $terminalReceived = false;
+
     public function mount(KioskSessionStore $store): void
     {
         $state = $store->load($this->kiosk());
@@ -222,22 +226,36 @@ class KioskApp extends Component
     }
 
     /**
-     * Desistência no cartão sem resposta da máquina (há credenciadoras que não avisam o cancelamento): o atendente
-     * confere o aparelho, digita o PIN e libera o totem. Se a aprovação chegar depois, a conciliação sinaliza.
+     * Desistência ou cobrança travada sem resposta da máquina (há credenciadoras que não avisam o cancelamento):
+     * o atendente confere o aparelho, digita o PIN e libera o totem. Sem corte de 30 min (pode chegar depois).
+     * Se a aprovação chegar depois, a conciliação sinaliza.
      */
     public function releaseCancelledCharge(KioskOrderService $service): void
     {
-        abort_unless($this->step === 'card_cancel', 403);
+        $allowed = in_array($this->step, ['card_cancel', 'no_reply'], true)
+            || ($this->step === 'payment' && $service->hasOpenCharge($this->kiosk()));
+
+        abort_unless($allowed, 403);
 
         if (! $this->checkAdminPin()) {
             return;
         }
 
-        $order = $this->order();
+        $order = $this->orderForAttendantRelease($service);
 
         // Falso quando a máquina respondeu nesse meio-tempo: o poll decide a tela pelo resultado.
         if ($order && ! $service->releaseUnpaidCharge($order)) {
             $this->poll(app(KioskOrderStatus::class));
+
+            return;
+        }
+
+        // Liberado na tela de pagamento (cobrança antiga de outro cliente): mantém o carrinho atual para o cliente pagar.
+        if ($this->step === 'payment' && $this->cart !== [] && $this->orderId === null) {
+            $this->error = null;
+            $this->notice = 'Maquininha liberada. Escolha a forma de pagamento.';
+            unset($this->hasOpenCharge);
+            $this->persist();
 
             return;
         }
@@ -776,6 +794,11 @@ class KioskApp extends Component
 
     public function pay(string $method, ?string $cardType = null): void
     {
+        // Toque duplo na tela enquanto a 1ª requisição já abriu a espera: ignora sem lançar 403/recarregar o totem.
+        if (in_array($this->step, ['card_wait', 'pix_wait', 'counter_done'], true) && $this->orderId !== null) {
+            return;
+        }
+
         abort_unless(in_array($this->step, ['payment', 'failed'], true) && $this->cart !== [], 403);
         $service = app(KioskOrderService::class);
         $this->error = null;
@@ -844,6 +867,7 @@ class KioskApp extends Component
         $this->orderId = $result['order']->id;
         $this->pickupCode = $this->formatCode($result['order']);
         $this->paidVia = $method;
+        $this->terminalReceived = false;
 
         if ($method === 'pix' && ! $result['on_terminal']) {
             $this->pix = ['copy_paste' => $result['pix']['copy_paste'] ?? null, 'expires_in' => (int) $this->kiosk()->pix_wait_seconds];
@@ -868,6 +892,7 @@ class KioskApp extends Component
         }
 
         $status = $statuses->for($order);
+        $this->terminalReceived = (bool) ($status['received'] ?? false);
 
         if ($status['state'] === KioskOrderStatus::PAID) {
             $this->step = 'done';
@@ -907,12 +932,18 @@ class KioskApp extends Component
 
     public function retryCard(string $cardType, KioskOrderService $service): void
     {
+        // Toque duplo enquanto a nova cobrança já foi aberta: idempotente, sem 403.
+        if ($this->step === 'card_wait' && $this->orderId !== null) {
+            return;
+        }
+
         abort_unless($this->step === 'failed', 403);
 
         try {
             $service->retryCard($this->requireOrder(), $cardType);
             $this->paidVia = $cardType === 'pix' ? 'pix' : 'card';
             $this->cancelledByCustomer = false;
+            $this->terminalReceived = false;
             $this->error = null;
             $this->step = 'card_wait';
         } catch (KioskOrderException $e) {
@@ -1127,7 +1158,7 @@ class KioskApp extends Component
 
     public function resetSession(): void
     {
-        $this->reset(['cart', 'consumption', 'orderId', 'pickupCode', 'lastKey', 'suggestionsShown', 'pix', 'paidVia', 'categoryId', 'sheetProductId', 'selections', 'name', 'cpf', 'error', 'notice', 'added', 'needCpf', 'lastQty', 'suggestionBaseQty', 'coupon', 'couponNotice', 'couponError', 'phone', 'removalFailed', 'cancelledByCustomer', 'printed', 'printNotice', 'ticketFailed']);
+        $this->reset(['cart', 'consumption', 'orderId', 'pickupCode', 'lastKey', 'suggestionsShown', 'pix', 'paidVia', 'categoryId', 'sheetProductId', 'selections', 'name', 'cpf', 'error', 'notice', 'added', 'needCpf', 'lastQty', 'suggestionBaseQty', 'coupon', 'couponNotice', 'couponError', 'phone', 'removalFailed', 'cancelledByCustomer', 'terminalReceived', 'printed', 'printNotice', 'ticketFailed']);
         $this->identity = ['name' => '', 'cpf' => '', 'phone' => ''];
         $this->sheetQty = 1;
         $this->step = 'attract';
@@ -1190,6 +1221,12 @@ class KioskApp extends Component
     public function itemCount(): int
     {
         return (int) array_sum(array_column($this->cart, 'qty'));
+    }
+
+    #[Computed]
+    public function hasOpenCharge(): bool
+    {
+        return app(KioskOrderService::class)->hasOpenCharge($this->kiosk());
     }
 
     #[Computed]
@@ -1433,6 +1470,27 @@ class KioskApp extends Component
     private function requireOrder(): Order
     {
         return $this->order() ?? throw new KioskOrderException('Pedido não encontrado.');
+    }
+
+    /**
+     * Busca o pedido da cobrança a encerrar pelo atendente (PIN já validado): sem limite de 30 min para nunca
+     * deixar o totem preso após uma ausência longa do atendente.
+     */
+    private function orderForAttendantRelease(KioskOrderService $service): ?Order
+    {
+        if ($this->orderId) {
+            $order = Order::withoutGlobalScopes()
+                ->where('company_id', $this->kiosk()->company_id)
+                ->where('kiosk_id', $this->kiosk()->id)
+                ->where('channel', OrderChannel::Totem->value)
+                ->find($this->orderId);
+
+            if ($order) {
+                return $order;
+            }
+        }
+
+        return $service->openChargeOrderFor($this->kiosk());
     }
 
     private function releaseOrderForNewPayment(OrderService $orders, KioskOrderService $service): void

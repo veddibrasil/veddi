@@ -64,7 +64,8 @@ class CardTerminalPaymentResolver
             // cliente pagando a cobrança antiga), mesmo depois de o job ter trocado o estado para revisão.
             $releasedByTotem = $payment->origin === 'totem' && $payment->terminal_message === Payment::TERMINAL_REMOVAL_REQUESTED;
 
-            $needsReview = $orderClosed || $releasedByTotem || $paidElsewhere || in_array($payment->terminal_status, ['cancel_requested', 'cancelled', 'send_failed'], true);
+            $wasCancelledBefore = $orderClosed || in_array($payment->terminal_status, ['cancel_requested', 'cancelled', 'send_failed'], true);
+            $needsReview = $wasCancelledBefore || $releasedByTotem || $paidElsewhere;
 
             if ($reportedCents === null) {
                 $needsReview = true;
@@ -172,6 +173,8 @@ class CardTerminalPaymentResolver
             // No totem, segundo pagamento do mesmo pedido também avisa, mesmo sem a cobrança ter sido cancelada.
             if (($releasedByTotem || ($payment->origin === 'totem' && $paidElsewhere)) && ! $orderClosed) {
                 $this->notifyPaidAfterCancel($order, $paidElsewhere);
+            } elseif ($wasCancelledBefore || $paidElsewhere) {
+                $this->notifyPdvReviewNeeded($order, $paidElsewhere, $orderClosed);
             }
 
             // Só fecha o pedido quando nenhuma outra parte está pendente e os pagamentos cobrem o total.
@@ -221,6 +224,46 @@ class CardTerminalPaymentResolver
 
             $this->touchTerminal($payment);
         });
+    }
+
+    /**
+     * Aviso do terminal de que a cobrança chegou na tela da maquininha (RECEBIDA_POS). Só informa a UI
+     * (PDV e Totem): nunca tem efeito financeiro. Referência desconhecida ou de outra empresa é ignorada.
+     */
+    public function received(string $reference, string $document): void
+    {
+        if ($reference === '') {
+            return;
+        }
+
+        $payment = Payment::query()
+            ->where('payment_gateway', 'connecttef')
+            ->where('terminal_charge_id', $reference)
+            ->where('status', 'pending')
+            ->whereIn('terminal_status', ['sending', 'sent', 'queued'])
+            ->first();
+
+        if (! $payment) {
+            return;
+        }
+
+        $companyId = Order::withoutGlobalScopes()->whereKey($payment->order_id)->value('company_id');
+
+        if (! $companyId) {
+            return;
+        }
+
+        try {
+            $this->assertDocument($payment, (int) $companyId, ['documentoCliente' => $document]);
+        } catch (CardTerminalEventRejected) {
+            return;
+        }
+
+        Payment::query()
+            ->whereKey($payment->id)
+            ->where('status', 'pending')
+            ->whereIn('terminal_status', ['sending', 'sent', 'queued'])
+            ->update(['terminal_status' => Payment::TERMINAL_RECEIVED]);
     }
 
     /**
@@ -305,6 +348,26 @@ class CardTerminalPaymentResolver
         ]);
     }
 
+    private function notifyPdvReviewNeeded(Order $order, bool $paidTwice, bool $orderClosed): void
+    {
+        CompanyNotification::create([
+            'company_id' => $order->company_id,
+            'type' => 'card_paid_after_cancel',
+            'is_admin_only' => true,
+            'title' => match (true) {
+                $paidTwice => 'Possível cobrança em dobro na maquininha',
+                $orderClosed => 'Maquininha aprovou pedido já cancelado',
+                default => 'Maquininha aprovou cobrança cancelada',
+            },
+            'subtitle' => match (true) {
+                $paidTwice => "Pedido {$order->order_number} recebeu mais de um pagamento. Confira e estorne o excedente.",
+                $orderClosed => "Pedido {$order->order_number} foi aprovado na maquininha após cancelamento. Confira em Conciliar maquininha.",
+                default => "Pedido {$order->order_number} foi aprovado após tentativa de cancelamento/falha de envio. Confira em Conciliar maquininha.",
+            },
+            'link' => route('admin.pdv.card-reconcile'),
+        ]);
+    }
+
     private function touchTerminal(Payment $payment): void
     {
         if ($payment->payment_terminal_id) {
@@ -331,7 +394,7 @@ class CardTerminalPaymentResolver
             return (int) $data['valorCentavos'];
         }
 
-        $formatted = (string) ($data['valorFormatado'] ?? '');
+        $formatted = (string) preg_replace('/[^\d.,]/', '', (string) ($data['valorFormatado'] ?? ''));
 
         if (str_contains($formatted, ',')) {
             $formatted = str_replace(['.', ','], ['', '.'], $formatted);

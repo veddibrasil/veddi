@@ -10,7 +10,7 @@ use Illuminate\Support\Str;
  */
 class Acquirers
 {
-    /** @return array{name: string, cnpj: string}|null */
+    /** @return array{name: string, cnpj: string, remote_abort: bool}|null */
     public static function find(?string $reported): ?array
     {
         $key = self::key((string) $reported);
@@ -23,11 +23,17 @@ class Acquirers
             $accepted = array_map(self::key(...), [(string) $code, $acquirer['name'], ...($acquirer['aliases'] ?? [])]);
 
             if (in_array($key, $accepted, true)) {
-                return ['name' => $acquirer['name'], 'cnpj' => $acquirer['cnpj']];
+                return ['name' => $acquirer['name'], 'cnpj' => $acquirer['cnpj'], 'remote_abort' => (bool) ($acquirer['remote_abort'] ?? false)];
             }
         }
 
         return null;
+    }
+
+    /** A remoção da fila aborta a cobrança que já está na tela? Credenciadora desconhecida conta como não. */
+    public static function abortsRemotely(?string $reported): bool
+    {
+        return self::find($reported)['remote_abort'] ?? false;
     }
 
     private static function key(string $value): string

@@ -328,7 +328,8 @@
                                 </flux:sidebar.item>
                             @endif
                             @if($showCardReconciliation)
-                                <flux:sidebar.item icon="check-badge" :href="route('admin.pdv.card-reconcile')" :current="request()->routeIs('admin.pdv.card-reconcile')" wire:navigate>
+                                @php $pendingReconcileCount = \App\Support\CardTerminal\PendingReconciliationCount::for($company, $user); @endphp
+                                <flux:sidebar.item icon="check-badge" :href="route('admin.pdv.card-reconcile')" :current="request()->routeIs('admin.pdv.card-reconcile')" :badge="$pendingReconcileCount > 0 ? $pendingReconcileCount : null" badge:color="amber" wire:navigate>
                                     Conciliar maquininha
                                 </flux:sidebar.item>
                             @endif
