@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin\Pdv;
 use App\Http\Controllers\Controller;
 use App\Models\Company;
 use App\Models\User;
+use App\Support\Printing\QzSigner;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 
@@ -47,7 +48,7 @@ class QzTraySignatureController extends Controller
 
         abort_unless($user && $company && $this->canSign($user, $company), 403);
 
-        $certificate = $this->certificateContents();
+        $certificate = app(QzSigner::class)->certificate();
 
         abort_unless($certificate !== null, 404);
 
@@ -74,17 +75,11 @@ class QzTraySignatureController extends Controller
         $toSign = $request->input('request', '');
         abort_unless(is_string($toSign), 422);
 
-        $privateKey = $this->privateKeyContents();
+        $signature = app(QzSigner::class)->sign($toSign);
 
-        abort_unless($privateKey !== null, 404);
+        abort_unless($signature !== null, 404);
 
-        $privateKey = openssl_pkey_get_private($privateKey);
-
-        abort_if($privateKey === false, 500, 'Chave privada do QZ Tray inválida.');
-
-        openssl_sign($toSign, $signature, $privateKey, OPENSSL_ALGO_SHA512);
-
-        return response(base64_encode($signature), 200, ['Content-Type' => 'text/plain']);
+        return response($signature, 200, ['Content-Type' => 'text/plain']);
     }
 
     private function canSign(User $user, Company $company): bool
@@ -100,27 +95,5 @@ class QzTraySignatureController extends Controller
         }
 
         return false;
-    }
-
-    private function privateKeyContents(): ?string
-    {
-        if ($encoded = config('services.qz.private_key')) {
-            return base64_decode($encoded);
-        }
-
-        $path = storage_path('app/private/qz/private-key.pem');
-
-        return is_readable($path) ? file_get_contents($path) : null;
-    }
-
-    private function certificateContents(): ?string
-    {
-        if ($encoded = config('services.qz.certificate')) {
-            return base64_decode($encoded);
-        }
-
-        $path = storage_path('app/private/qz/digital-certificate.txt');
-
-        return is_readable($path) ? file_get_contents($path) : null;
     }
 }

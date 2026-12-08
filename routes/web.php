@@ -155,6 +155,8 @@ Route::prefix('totem')->name('kiosk.')->group(function () {
     Route::middleware(['kiosk.device', 'throttle:60,1'])->group(function () {
         Route::get('/app', \App\Livewire\Kiosk\KioskApp::class)->name('app');
         Route::post('/api/heartbeat', \App\Http\Controllers\Kiosk\HeartbeatController::class)->name('heartbeat');
+        Route::get('/api/qz-certificate', [\App\Http\Controllers\Kiosk\QzSignatureController::class, 'certificate'])->name('qz-certificate');
+        Route::post('/api/qz-sign', [\App\Http\Controllers\Kiosk\QzSignatureController::class, 'sign'])->name('qz-sign');
     });
 });
 

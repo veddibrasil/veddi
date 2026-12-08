@@ -344,3 +344,42 @@ test('painel: imprimir na maquininha exige maquininha dedicada, mesmo só com pa
     expect($ctx['kiosk']->fresh()->printer_mode)->toBe('smartpos')
         ->and($ctx['kiosk']->fresh()->payment_terminal_id)->toBe($ctx['terminal']->id);
 });
+
+test('QZ Tray no totem: certificado e assinatura só para aparelho pareado que imprime nele', function () {
+    $key = openssl_pkey_new(['private_key_bits' => 2048]);
+    openssl_pkey_export($key, $pem);
+    config(['services.qz.private_key' => base64_encode($pem), 'services.qz.certificate' => base64_encode('-----BEGIN CERTIFICATE-----')]);
+    $ctx = kioskWithCard();
+    $ctx['kiosk']->update(['printer_mode' => 'device']);
+
+    $this->getJson(route('kiosk.qz-certificate'))->assertUnauthorized();
+    $this->postJson(route('kiosk.qz-sign'), ['request' => 'abc'])->assertUnauthorized();
+
+    $this->withCredentials()->withCookie(config('kiosk.token.cookie'), kioskPair($ctx['kiosk']));
+    $this->getJson(route('kiosk.qz-certificate'))->assertOk()->assertSee('BEGIN CERTIFICATE');
+    $signature = $this->postJson(route('kiosk.qz-sign'), ['request' => 'abc'])->assertOk()->getContent();
+    expect(openssl_verify('abc', base64_decode($signature), openssl_pkey_get_details($key)['key'], OPENSSL_ALGO_SHA512))->toBe(1);
+
+    $ctx['kiosk']->update(['printer_mode' => 'smartpos']);
+    $this->postJson(route('kiosk.qz-sign'), ['request' => 'abc'])->assertForbidden();
+});
+
+test('NFC-e do totem sai da fila lenta, a tela espera por ela e não diz "peça no balcão" no meio da emissão', function () {
+    Queue::fake([\App\Jobs\AutoIssueFiscalNote::class]);
+    $ctx = kioskWithCard();
+    $ctx['company']->update(['fiscal_notes_enabled' => true]);
+    CompanyFiscalConfig::create(['company_id' => $ctx['company']->id, 'branch_id' => $ctx['branch']->id, 'enabled' => true, 'is_default' => true, 'auto_issue_enabled' => true, 'auto_issue_enabled_at' => now()->subDay()]);
+    $ctx['kiosk']->update(['fiscal_print' => 'auto']);
+    $screen = printScreen($ctx, 'device');
+    $order = payByCard($screen);
+
+    Queue::assertPushedOn('default', \App\Jobs\AutoIssueFiscalNote::class);
+    $screen->assertSeeHtml('data-hold="1"');
+
+    // Job reservou o pedido e ainda não gravou a nota.
+    Order::withoutGlobalScopes()->whereKey($order->id)->update(['fiscal_auto_attempted_at' => now()]);
+    $screen->call('$refresh')->assertSee('Aguarde a nota fiscal')->assertDontSee('peça no balcão');
+
+    authorizeNote($order);
+    $screen->call('refreshDone')->assertSet('printed.fiscal', 1)->assertSeeHtml('data-hold="0"');
+});

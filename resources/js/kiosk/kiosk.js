@@ -215,16 +215,20 @@ const registerKiosk = () => {
         up() { clearTimeout(this.timer); },
     }));
 
-    window.Alpine.data('kioskCountdown', (seconds, onEnd) => ({
+    // data-hold="1" no elemento segura a contagem (nota fiscal ainda saindo), por no máximo holdMax segundos.
+    window.Alpine.data('kioskCountdown', (seconds, onEnd, holdMax = 90) => ({
         left: seconds,
         total: seconds,
         timer: null,
+        held: 0,
 
         // Anel: circunferência do círculo de raio 70 (a tela desenha o resto).
         offset() { return 2 * Math.PI * 70 * (1 - this.left / Math.max(1, this.total)); },
 
         init() {
+            const el = this.$el;
             this.timer = setInterval(() => {
+                if (el.dataset.hold === '1' && this.held < holdMax) { this.held += 1; return; }
                 this.left = Math.max(0, this.left - 1);
                 if (this.left === 0) { clearInterval(this.timer); onEnd && onEnd(); }
             }, 1000);
@@ -253,7 +257,26 @@ const registerKiosk = () => {
         hint: '',
         usbSupported: window.kioskPrinter.usbSupported(),
 
+        qzPrinters: [],
+
         init() { this.refresh(); },
+
+        async useQz() {
+            this.hint = 'Procurando o QZ Tray…';
+            try {
+                this.qzPrinters = await window.kioskPrinter.qzPrinters();
+                this.hint = this.qzPrinters.length ? 'Escolha a impressora térmica deste totem.' : 'O QZ Tray não achou impressora instalada.';
+            } catch (e) {
+                console.warn('[kiosk-print] QZ Tray', e);
+                this.hint = 'QZ Tray não respondeu. Abra o QZ Tray nesta máquina e tente de novo.';
+            }
+        },
+
+        async chooseQz(name) {
+            window.kioskPrinter.useQz(name);
+            this.qzPrinters = [];
+            await this.refresh();
+        },
 
         async refresh() {
             const status = await window.kioskPrinter.status();

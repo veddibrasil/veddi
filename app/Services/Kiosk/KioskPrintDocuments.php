@@ -85,6 +85,11 @@ class KioskPrintDocuments
             return $latest->status === 'pending' && $latest->model !== '55' ? self::FISCAL_PENDING : self::FISCAL_UNAVAILABLE;
         }
 
+        // A emissão automática reserva o pedido antes de gravar a nota: nesse intervalo ela ainda está saindo.
+        if ($order->fiscal_auto_attempted_at?->gt(now()->subSeconds(30)) && ! $order->fiscal_auto_skip && blank($order->fiscal_error)) {
+            return self::FISCAL_PENDING;
+        }
+
         // Sem nota ainda: só promete se a emissão automática vai de fato tratar este pedido.
         $willIssue = ! $order->fiscal_auto_skip
             && $order->fiscal_auto_attempted_at === null

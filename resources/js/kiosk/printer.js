@@ -1,16 +1,77 @@
 /**
  * Impressora do próprio totem (printer_mode=device). O servidor manda o documento nos dois formatos e o
  * aparelho escolhe o caminho, guardado nele (menu administrativo):
+ *   - "qz": QZ Tray na máquina do totem, como no PDV: ESC/POS na impressora escolhida, sem diálogo;
  *   - "usb": ESC/POS direto pela WebUSB (Chrome/Edge no Android, ChromeOS, Linux), sem diálogo;
  *   - "system": impressão do navegador. Só é silenciosa com o Chrome/Edge iniciado com --kiosk-printing e a
  *     térmica como impressora padrão (Windows).
  */
 const KEY = 'veddi.kiosk.printer';
+const QZ_NAME_KEY = 'veddi.kiosk.printer.qz';
 const PRINTER_CLASS = 7;
 const CHUNK = 4096;
 
 const usbSupported = () => !!navigator.usb;
-const mode = () => (localStorage.getItem(KEY) === 'usb' && usbSupported() ? 'usb' : 'system');
+const mode = () => {
+    const saved = localStorage.getItem(KEY);
+    if (saved === 'qz' && localStorage.getItem(QZ_NAME_KEY)) return 'qz';
+
+    return saved === 'usb' && usbSupported() ? 'usb' : 'system';
+};
+
+let qzLoading = null;
+
+const csrfToken = () => document.querySelector('meta[name=csrf-token]')?.content ?? '';
+
+// Resposta que não é a esperada (aparelho despareado, sessão vencida) nunca vai para o QZ como certificado.
+const textFrom = async (response, valid) => {
+    const text = response.ok ? await response.text() : '';
+    if (!valid(text)) throw new Error('QZ Tray sem certificado ou assinatura');
+
+    return text;
+};
+
+const connectQz = async () => {
+    qzLoading ??= import('qz-tray').then(({ default: qz }) => {
+        qz.security.setCertificatePromise((resolve, reject) => {
+            fetch('/totem/api/qz-certificate', { credentials: 'same-origin' })
+                .then((res) => textFrom(res, (text) => text.includes('-----BEGIN CERTIFICATE-----')))
+                .then(resolve, reject);
+        });
+        qz.security.setSignatureAlgorithm('SHA512');
+        qz.security.setSignaturePromise((toSign) => (resolve, reject) => {
+            fetch('/totem/api/qz-sign', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-CSRF-TOKEN': csrfToken() },
+                body: new URLSearchParams({ request: toSign }),
+            })
+                .then((res) => textFrom(res, (text) => text !== '' && !text.includes('<')))
+                .then(resolve, reject);
+        });
+
+        return qz;
+    });
+
+    const qz = await qzLoading;
+    if (!qz.websocket.isActive()) await qz.websocket.connect();
+
+    return qz;
+};
+
+const sendQz = async (base64) => {
+    const qz = await connectQz();
+    // forceRaw: o driver não pode tratar os bytes ESC/POS como documento (mesmo caso do PDV).
+    const config = qz.configs.create(localStorage.getItem(QZ_NAME_KEY), { forceRaw: true });
+    await qz.print(config, [{ type: 'raw', format: 'command', flavor: 'base64', data: base64 }]);
+};
+
+const send = ({ escpos, html }) => {
+    const current = mode();
+    if (current === 'qz') return sendQz(escpos);
+
+    return current === 'usb' ? sendUsb(escpos) : sendSystem(html);
+};
 
 const pairedDevice = async () => (usbSupported() ? (await navigator.usb.getDevices())[0] ?? null : null);
 
@@ -83,8 +144,8 @@ window.kioskPrinter = {
     usbSupported,
     mode,
 
-    print({ escpos, html }) {
-        const job = queue.then(() => withTimeout(mode() === 'usb' ? sendUsb(escpos) : sendSystem(html), 15000))
+    print(document) {
+        const job = queue.then(() => withTimeout(send(document), 15000))
             .then(() => true)
             .catch((e) => {
                 console.warn('[kiosk-print] falha', e);
@@ -115,7 +176,23 @@ window.kioskPrinter = {
 
     useSystem() { localStorage.setItem(KEY, 'system'); },
 
+    // Impressoras instaladas na máquina do totem, vistas pelo QZ Tray.
+    async qzPrinters() {
+        const qz = await withTimeout(connectQz(), 15000);
+
+        return [].concat(await qz.printers.find());
+    },
+
+    useQz(name) {
+        localStorage.setItem(QZ_NAME_KEY, name);
+        localStorage.setItem(KEY, 'qz');
+    },
+
     async status() {
+        if (mode() === 'qz') {
+            return { label: `QZ Tray: ${localStorage.getItem(QZ_NAME_KEY)}`, hint: 'Imprime sem perguntar, com o QZ Tray aberto. Toque em "Imprimir teste" para conferir.' };
+        }
+
         if (mode() === 'usb') {
             const device = await pairedDevice();
 
@@ -124,6 +201,6 @@ window.kioskPrinter = {
                 : { label: 'USB: desconectada', hint: 'Ligue a impressora e toque em "Conectar impressora USB".' };
         }
 
-        return { label: 'impressora do sistema', hint: 'Para sair sem diálogo: Chrome/Edge com --kiosk-printing e a térmica como impressora padrão.' };
+        return { label: 'impressora do sistema', hint: 'O navegador pergunta antes de imprimir. Para sair direto, toque em "Usar QZ Tray" (ou abra o Chrome/Edge com --kiosk-printing).' };
     },
 };

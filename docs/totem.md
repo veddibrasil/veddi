@@ -134,7 +134,7 @@ São **duas impressões**: um **cupom único com senha e recibo**, que sai na ho
 | Cupom (senha + recibo) | automático, também no "pagar no caixa" | imagem PNG, senha grande | senha em fonte 6x6 |
 | Nota fiscal | conforme `kiosks.fiscal_print` | imagem PNG com QR Code (~31 mm) | ESC/POS ou HTML com QR |
 
-- **`kiosks.fiscal_print`** (`/admin/kiosks` › "Impressão da nota fiscal"): `ask` (padrão) = o cliente toca em "Imprimir nota fiscal"; `auto` = sai sozinha ao autorizar. A automática é disparada pela tela de pedido confirmado (`refreshDone`, poll de 3 s): se o cliente sair antes de a SEFAZ autorizar, não imprime (para não sair papel em cima do pagamento do próximo) e ele pede no balcão.
+- **`kiosks.fiscal_print`** (`/admin/kiosks` › "Impressão da nota fiscal"): `ask` (padrão) = o cliente toca em "Imprimir nota fiscal"; `auto` = sai sozinha ao autorizar. A automática é disparada pela tela de pedido confirmado (`refreshDone`, poll de 3 s): a contagem para voltar ao início fica parada por até 90 s enquanto a nota sai, e a NFC-e do totem vai pela fila `default` com 3 s de espera (`FISCAL_AUTO_ISSUE_KIOSK_DELAY`); se o cliente sair antes de a SEFAZ autorizar, não imprime (para não sair papel em cima do pagamento do próximo) e ele pede no balcão.
 - O DANFE da maquininha (`KioskTicketText::danfe`) usa itens, descontos e pagamento do que foi enviado à SEFAZ (`request_payload`), não do pedido. Em papel, o QR precisa ter 25 mm ou mais. Troco e tributos aproximados (Lei 12.741) só saem se vierem no envio: **conferir o leiaute com o contador** antes de usar em produção.
 - Nada é truncado: nome longo quebra em mais linhas. A imagem tem margem lateral e folga no fim para passar da serrilha.
 - Na Smart POS Mercado Pago, impressão que saiu chega como `impressao.falhou` sem código e com "Impressão realizada com sucesso": isso conta como impresso (`ProcessCardTerminalEvent::printedAnyway`).
@@ -147,6 +147,7 @@ São **duas impressões**: um **cupom único com senha e recibo**, que sai na ho
 | Aparelho | Caminho | O que precisa |
 |---|---|---|
 | Android, ChromeOS, Linux | "Conectar impressora USB" (WebUSB) | térmica ESC/POS no cabo USB; sem diálogo. O Chrome só lembra a permissão de aparelho USB com número de série; sem ele, parear de novo depois de religar |
+| Windows, Linux, macOS | "Usar QZ Tray" e escolher a impressora | QZ Tray aberto na máquina do totem (mesmo preparo do PDV, `docs/qz-tray-setup.md`); sem diálogo. **Preferido** |
 | Windows | "Usar impressora do sistema" | térmica como impressora padrão e Chrome/Edge iniciado com `--kiosk-printing`; sem a flag aparece o diálogo na frente do cliente. O navegador não informa se saiu papel |
 | iPad | não suportado | o Safari não tem WebUSB e sempre abre o diálogo: usar a maquininha |
 | Totem com impressora embutida (SK210, MK15) | a confirmar | se a impressora não aparecer como USB, só com app nativo e SDK do fabricante (K7) |

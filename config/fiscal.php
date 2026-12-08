@@ -34,6 +34,7 @@ return [
     // filial que pausam a emissão automática dela.
     'auto_issue' => [
         'delay_seconds' => (int) env('FISCAL_AUTO_ISSUE_DELAY', 15),
+        'kiosk_delay_seconds' => (int) env('FISCAL_AUTO_ISSUE_KIOSK_DELAY', 3),
         'lookback_days' => (int) env('FISCAL_AUTO_ISSUE_LOOKBACK_DAYS', 3),
         'breaker_threshold' => (int) env('FISCAL_AUTO_ISSUE_BREAKER', 3),
     ],

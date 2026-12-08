@@ -120,8 +120,12 @@
                             <div class="row"><span>Impressora deste aparelho</span><span x-text="label"></span></div>
                             <div class="k-row" style="margin-top:14px;justify-content:flex-start">
                                 <button type="button" class="k-btn sm" x-show="usbSupported" @click="connectUsb()">Conectar impressora USB</button>
+                                <button type="button" class="k-btn sm" @click="useQz()">Usar QZ Tray</button>
                                 <button type="button" class="k-btn sm" @click="useSystem()">Usar impressora do sistema</button>
                                 <button type="button" class="k-btn sm pri" @click="$wire.adminPrintTest()">Imprimir teste</button>
+                            </div>
+                            <div class="k-row" style="margin-top:14px;justify-content:flex-start;flex-wrap:wrap" x-show="qzPrinters.length" x-cloak>
+                                <template x-for="name in qzPrinters" :key="name"><button type="button" class="k-btn sm" x-text="name" @click="chooseQz(name)"></button></template>
                             </div>
                             <p class="k-muted" style="margin-top:10px;font-size:24px;color:#c9d0e6" x-text="hint"></p>
                         </div>
@@ -751,6 +755,7 @@
             {{-- Qualquer toque reinicia a contagem: quem está imprimindo não é expulso da tela. --}}
             <div class="k-screen k-ok {{ $print['printer'] || $print['fiscal'] ? 'has-print' : '' }}" wire:key="screen-{{ $step }}" x-data="kioskCountdown({{ $print['printer'] || $print['fiscal'] ? 45 : 20 }}, () => $wire.restart())"
                  @click="left = total"
+                 data-hold="{{ $kiosk->fiscal_print === 'auto' && $print['printer'] && $print['fiscal'] === 'pending' ? '1' : '0' }}"
                  @if ($print['printer'] || $print['fiscal'] === 'pending') wire:poll.3s="refreshDone" @endif>
                 <div class="check"><svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><path d="M14 34l14 14 24-28" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
                 <h1 class="k-title" style="font-size:{{ $atCounter ? '52' : '60' }}px">{{ $atCounter ? 'Pague no caixa' : ($kiosk->success_message ?: 'Pedido confirmado!') }}</h1>
