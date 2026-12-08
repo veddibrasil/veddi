@@ -4,12 +4,19 @@ namespace App\Livewire\Admin;
 
 use App\Models\Company;
 use App\Models\CompanyNotification;
+use App\Models\Order;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class NotificationBell extends Component
 {
+    private const VISIBLE_LIMIT = 30;
+
+    /** Quem é preso a uma filial busca mais, para o sino não esvaziar quando outra filial tem mais movimento. */
+    private const BRANCH_WINDOW = 200;
+
     // Locked: CompanyNotification não tem escopo global, então a empresa vem só do mount.
     #[Locked]
     public int $companyId = 0;
@@ -78,31 +85,21 @@ class NotificationBell extends Component
     {
         abort_unless($this->canViewNotifications(), 403);
 
-        $this->visibleNotifications()
-            ->where('id', $id)
-            ->whereNull('read_at')
-            ->update(['read_at' => now()]);
+        $this->markAsRead($this->visibleNotifications()->where('id', $id)->whereNull('read_at'));
     }
 
     public function markAllRead(): void
     {
         abort_unless($this->canViewNotifications(), 403);
 
-        $this->visibleNotifications()
-            ->whereNull('read_at')
-            ->update(['read_at' => now()]);
+        $this->markAsRead($this->visibleNotifications()->whereNull('read_at'));
     }
 
     public function delete(int $id): void
     {
         abort_unless($this->canDeleteNotifications(), 403);
 
-        $notification = $this->visibleNotifications()->where('id', $id)->first();
-        if (! $notification || ! $this->notificationAllowedForBranch($notification)) {
-            return;
-        }
-
-        $notification->delete();
+        $this->deleteAllowed($this->visibleNotifications()->where('id', $id));
     }
 
     public function confirmClearAll(): void
@@ -121,44 +118,54 @@ class NotificationBell extends Component
         abort_unless($this->canDeleteNotifications(), 403);
         $this->confirmingClearAll = false;
 
-        $company = $this->resolvedCompany();
-        $lockedBranchId = $company ? auth()->user()?->lockedBranchId($company) : null;
-
-        if ($lockedBranchId === null) {
-            $this->visibleNotifications()->delete();
-
-            return;
-        }
-
-        $notifications = $this->visibleNotifications()->get();
-        $deletableIds = $notifications
-            ->filter(fn (CompanyNotification $n) => $this->notificationAllowedForBranch($n))
-            ->pluck('id')
-            ->all();
-
-        if ($deletableIds !== []) {
-            CompanyNotification::whereIn('id', $deletableIds)->delete();
-        }
+        $this->deleteAllowed($this->visibleNotifications());
     }
 
-    private function notificationAllowedForBranch(CompanyNotification $notification): bool
+    private function markAsRead(Builder $query): void
+    {
+        $query->chunkById(self::BRANCH_WINDOW, function (Collection $chunk) {
+            CompanyNotification::whereKey($this->allowedForBranch($chunk)->modelKeys())->update(['read_at' => now()]);
+        });
+    }
+
+    private function deleteAllowed(Builder $query): void
+    {
+        $query->chunkById(self::BRANCH_WINDOW, function (Collection $chunk) {
+            CompanyNotification::whereKey($this->allowedForBranch($chunk)->modelKeys())->delete();
+        });
+    }
+
+    /**
+     * Para quem é preso a uma filial, tira os avisos de pedidos das outras (a filial vem do link do pedido).
+     * Vale para o que aparece e para o que se marca como lido ou apaga: `read_at` é o mesmo para todos.
+     */
+    private function allowedForBranch(Collection $notifications): Collection
     {
         $company = $this->resolvedCompany();
         $lockedBranchId = $company ? auth()->user()?->lockedBranchId($company) : null;
 
-        if ($lockedBranchId === null) {
-            return true;
+        if ($lockedBranchId === null || $notifications->isEmpty()) {
+            return $notifications;
         }
 
-        if (is_string($notification->link) && preg_match('#/admin/orders/(\d+)#', $notification->link, $m)) {
-            return \App\Models\Order::withoutGlobalScopes()
-                ->where('company_id', $this->companyId)
-                ->where('branch_id', $lockedBranchId)
-                ->whereKey((int) $m[1])
-                ->exists();
+        $orderIds = [];
+        foreach ($notifications as $notification) {
+            if (is_string($notification->link) && preg_match('#/admin/orders/(\d+)#', $notification->link, $m)) {
+                $orderIds[$notification->id] = (int) $m[1];
+            }
         }
 
-        return true;
+        $ownOrders = $orderIds === [] ? [] : Order::withoutGlobalScopes()
+            ->where('company_id', $this->companyId)
+            ->where('branch_id', $lockedBranchId)
+            ->whereIn('id', array_values($orderIds))
+            ->pluck('id')
+            ->flip()
+            ->all();
+
+        return $notifications->filter(
+            fn (CompanyNotification $n) => ! isset($orderIds[$n->id]) || isset($ownOrders[$orderIds[$n->id]])
+        )->values();
     }
 
     private function canViewNotifications(): bool
@@ -238,34 +245,14 @@ class NotificationBell extends Component
 
     public function render()
     {
-        $notifications = $this->visibleNotifications()
-            ->latest()
-            ->limit(30)
-            ->get();
-
         $company = $this->resolvedCompany();
-        $lockedBranchId = $company ? auth()->user()?->lockedBranchId($company) : null;
+        $branchLocked = $company && auth()->user()?->lockedBranchId($company) !== null;
 
-        if ($lockedBranchId !== null && $notifications->isNotEmpty()) {
-            $orderIdsByNotif = [];
-            foreach ($notifications as $notif) {
-                if (is_string($notif->link) && preg_match('#/admin/orders/(\d+)#', $notif->link, $m)) {
-                    $orderIdsByNotif[$notif->id] = (int) $m[1];
-                }
-            }
-            if ($orderIdsByNotif !== []) {
-                $allowedOrderIds = \App\Models\Order::withoutGlobalScopes()
-                    ->where('company_id', $this->companyId)
-                    ->where('branch_id', $lockedBranchId)
-                    ->whereIn('id', array_values($orderIdsByNotif))
-                    ->pluck('id')
-                    ->all();
-
-                $notifications = $notifications->reject(
-                    fn ($n) => isset($orderIdsByNotif[$n->id]) && ! in_array($orderIdsByNotif[$n->id], $allowedOrderIds, true)
-                )->values();
-            }
-        }
+        $notifications = $this->allowedForBranch($this->visibleNotifications()
+            ->latest()
+            ->limit($branchLocked ? self::BRANCH_WINDOW : self::VISIBLE_LIMIT)
+            ->get())
+            ->take(self::VISIBLE_LIMIT);
 
         $unreadCount = $notifications->whereNull('read_at')->count();
 

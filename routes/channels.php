@@ -36,7 +36,9 @@ Broadcast::channel('orders.{companyId}', function ($user, $companyId) {
         && $user->companies()->where('companies.id', $company->id)->exists()
         && ($user->hasPermission('orders.view', $company)
             || $user->hasPermission('pdv.operate', $company)
-            || $user->hasPermission('pdv.sell', $company));
+            || $user->hasPermission('pdv.sell', $company)
+            // Garçom: a tela de mesas/comandas assina o canal para a impressão automática.
+            || ($company->waiter_module_enabled && $user->hasPermission('pdv.waiter_operate', $company)));
 });
 
 // Painel admin (Orders\Show, impressão automática de nota fiscal no PDV) —
