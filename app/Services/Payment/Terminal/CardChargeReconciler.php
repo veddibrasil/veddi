@@ -58,7 +58,7 @@ class CardChargeReconciler
                 'acquirer_transaction_id' => $nsu,
                 'card_auth_code' => filled($authorization) ? trim($authorization) : null,
                 'terminal_status' => 'needs_review',
-                'terminal_message' => 'Conciliada manualmente',
+                'terminal_message' => Payment::TERMINAL_RECONCILED_MANUALLY,
                 'terminal_resolved_at' => now(),
             ]);
 

@@ -64,7 +64,7 @@ class CardChargeReconciliation extends Component
             ->where('payment_gateway', 'connecttef')
             ->where('status', 'paid')
             ->where('terminal_status', 'needs_review')
-            ->where(fn ($q) => $q->whereNull('terminal_message')->orWhere('terminal_message', '!=', 'Conciliada manualmente'))
+            ->where(fn ($q) => $q->whereNull('terminal_message')->orWhere('terminal_message', '!=', Payment::TERMINAL_RECONCILED_MANUALLY))
             ->whereHas('order', fn ($order) => $order->withoutGlobalScopes()
                 ->where('company_id', $company->id)
                 ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))

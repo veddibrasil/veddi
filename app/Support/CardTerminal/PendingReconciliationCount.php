@@ -43,7 +43,7 @@ class PendingReconciliationCount
             ->where('payment_gateway', 'connecttef')
             ->where('status', 'paid')
             ->where('terminal_status', 'needs_review')
-            ->where(fn ($q) => $q->whereNull('terminal_message')->orWhere('terminal_message', '!=', 'Conciliada manualmente'))
+            ->where(fn ($q) => $q->whereNull('terminal_message')->orWhere('terminal_message', '!=', Payment::TERMINAL_RECONCILED_MANUALLY))
             ->whereHas('order', fn ($order) => $orderScope($order)->whereIn('status', ['cancelled', 'refunded']))
             ->count();
 

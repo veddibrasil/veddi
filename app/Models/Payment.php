@@ -17,8 +17,8 @@ class Payment extends Model
     /** terminal_status: a Smart POS avisou (RECEBIDA_POS) que a cobrança chegou na tela dela. */
     public const TERMINAL_RECEIVED = 'received_by_terminal';
 
-    /** terminal_status: timeout ou 5xx no envio no PDV — a máquina pode ter recebido; exigir conferência. */
-    public const TERMINAL_SEND_UNCONFIRMED = 'send_unconfirmed';
+    /** `terminal_message` da cobrança que o gerente conciliou à mão (sai da lista de aprovadas após cancelamento). */
+    public const TERMINAL_RECONCILED_MANUALLY = 'Conciliada manualmente';
 
     /** Resposta do pedido de remoção da fila (`terminal_message` enquanto a cobrança está em `cancel_requested`). */
     public const TERMINAL_REMOVAL_REQUESTED = 'Remoção pedida. Isso não garante que a maquininha parou: confira nela.';

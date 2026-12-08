@@ -63,7 +63,7 @@ class KioskOrderStatus
             return match ($payment->terminal_status) {
                 'needs_review', Payment::TERMINAL_AMOUNT_MISMATCH => ['state' => self::REVIEW] + $base,
                 // Texto do terminal é para o operador (cita Configurações/ConnectTEF): ao cliente vai mensagem própria.
-                'send_failed', Payment::TERMINAL_SEND_UNCONFIRMED => ['state' => self::DECLINED, 'message' => 'A maquininha está indisponível. Tente de novo ou pague no caixa.'] + $base,
+                'send_failed' => ['state' => self::DECLINED, 'message' => 'A maquininha está indisponível. Tente de novo ou pague no caixa.'] + $base,
                 'declined', 'cancelled' => ['state' => self::DECLINED, 'message' => $this->friendlyDeclineMessage($payment->terminal_message)] + $base,
                 default => $payment->status === 'failed'
                     ? ['state' => self::DECLINED, 'message' => 'Pagamento não aprovado.'] + $base
