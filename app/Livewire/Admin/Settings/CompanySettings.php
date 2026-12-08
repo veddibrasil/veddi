@@ -69,6 +69,8 @@ class CompanySettings extends Component
 
     public function mount(): void
     {
+        $this->authorizeSettings();
+
         $company = app('current.company');
         $this->fill($company->only(
             'name', 'slug', 'tagline', 'footer_text', 'email',
@@ -124,8 +126,21 @@ class CompanySettings extends Component
         ];
     }
 
+    private function authorizeSettings(): void
+    {
+        $user = auth()->user();
+        $company = app()->bound('current.company') ? app('current.company') : null;
+
+        abort_unless(
+            $user && $company && ($user->isSuperAdmin() || ($user->isCompanyAdmin($company) && $user->hasPermission('company.settings', $company))),
+            403
+        );
+    }
+
     public function save(): void
     {
+        $this->authorizeSettings();
+
         $this->facebook_pixel_id = trim((string) $this->facebook_pixel_id) ?: null;
         $this->google_analytics_id = trim((string) $this->google_analytics_id) ?: null;
         $this->google_ads_id = trim((string) $this->google_ads_id) ?: null;
@@ -174,6 +189,8 @@ class CompanySettings extends Component
 
     public function addHighlight(): void
     {
+        $this->authorizeSettings();
+
         if (count($this->chat_highlights) < 6) {
             $this->chat_highlights[] = ['icon' => '✨', 'title' => '', 'description' => ''];
         }
@@ -181,6 +198,8 @@ class CompanySettings extends Component
 
     public function removeHighlight(int $index): void
     {
+        $this->authorizeSettings();
+
         array_splice($this->chat_highlights, $index, 1);
         $this->chat_highlights = array_values($this->chat_highlights);
     }

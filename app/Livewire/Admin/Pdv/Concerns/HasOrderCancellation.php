@@ -28,8 +28,13 @@ trait HasOrderCancellation
         $this->cancelModalOrderId = $orderId;
         // Mesmo filtro do cancelPdvOrder(): o id vem do cliente, só por id expunha o número de
         // pedido de qualquer empresa.
+        $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+
         $order = Order::withoutGlobalScopes()
-            ->where('company_id', app('current.company')->id)
+            ->where('company_id', $company->id)
+            ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
+            ->when($this->selectedBranchId, fn ($q) => $q->where('branch_id', $this->selectedBranchId))
             ->where('order_type', 'pdv')
             ->find($orderId);
         $this->cancelModalOrderNumber = $order?->order_number ?? '';

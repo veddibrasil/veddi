@@ -90,6 +90,7 @@ class Index extends Component
 
     public string $cancelReason = '';
 
+    #[Locked]
     public bool $cancelAsksProduction = false;
 
     public bool $cancelProductionKept = true;
@@ -498,7 +499,7 @@ class Index extends Component
 
     public function openCancelModal(int $orderId): void
     {
-        abort_unless($this->canUpdate, 403);
+        abort_unless($this->canUpdate && ! $this->userStation, 403);
 
         $order = $this->findActionableOrder($orderId);
         $this->cancelOrderId = $orderId;
@@ -523,7 +524,7 @@ class Index extends Component
      */
     public function confirmCancel(): void
     {
-        abort_unless($this->canUpdate, 403);
+        abort_unless($this->canUpdate && ! $this->userStation, 403);
 
         $this->validate([
             'cancelReason' => ['required', 'string', 'min:5', 'max:500'],
@@ -570,7 +571,7 @@ class Index extends Component
      */
     public function openConfirmPaymentModal(int $orderId): void
     {
-        abort_unless($this->canUpdate, 403);
+        abort_unless($this->canUpdate && ! $this->userStation, 403);
 
         $this->confirmingPaymentOrderId = $orderId;
     }
@@ -582,7 +583,7 @@ class Index extends Component
 
     public function confirmPayment(int $orderId): void
     {
-        abort_unless($this->canUpdate, 403);
+        abort_unless($this->canUpdate && ! $this->userStation, 403);
 
         $this->confirmingPaymentOrderId = null;
 
@@ -644,7 +645,7 @@ class Index extends Component
 
     public function openIfoodCancelModal(int $orderId): void
     {
-        abort_unless($this->canUpdate, 403);
+        abort_unless($this->canUpdate && ! $this->userStation, 403);
 
         $order = $this->findActionableOrder($orderId);
         try {
@@ -673,7 +674,7 @@ class Index extends Component
      */
     public function confirmIfoodCancel(): void
     {
-        abort_unless($this->canUpdate, 403);
+        abort_unless($this->canUpdate && ! $this->userStation, 403);
 
         if (! $this->ifoodCancelOrderId || $this->ifoodCancelReason === '') {
             return;
@@ -980,6 +981,7 @@ class Index extends Component
         return ($this->isSuperAdmin ? Order::withoutGlobalScope(CompanyScope::class) : Order::query())
             ->when($this->userBranchId, fn ($q) => $q->where('branch_id', $this->userBranchId))
             ->when(in_array($this->userStation, ['cozinha', 'bar'], true), fn ($q) => $q->forStation($this->userStation))
+            ->when($this->userStation === 'entrega', fn ($q) => $q->deliveryOnly())
             ->findOrFail($orderId);
     }
 
@@ -1009,7 +1011,7 @@ class Index extends Component
     /** Some o aviso de um pedido do iFood que não entrou no painel (já resolvido no Gestor de Pedidos). */
     public function dismissIfoodNotImported(int $eventId): void
     {
-        abort_unless($this->canUpdate && $this->companyId, 403);
+        abort_unless($this->canUpdate && ! $this->userStation && $this->companyId, 403);
 
         IfoodOrderEvent::whereKey($eventId)
             ->where('status', 'failed')

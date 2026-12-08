@@ -378,6 +378,12 @@ class Form extends Component
         $this->returnTo = \App\Support\Fiscal\FiscalCorrectionLinks::safeReturnPath(request()->query('voltar'));
 
         if ($product?->exists) {
+            if ($this->branchManagerBranchId !== null
+                && $product->branches()->exists()
+                && ! $product->branches()->where('branches.id', $this->branchManagerBranchId)->exists()) {
+                abort(403, 'Acesso não autorizado.');
+            }
+
             $this->product = $product;
             $this->fiscalData = $product->fiscal_data ?? [];
             $this->fiscalTaxes = empty($this->fiscalData['taxes']) ? '' : json_encode($this->fiscalData['taxes'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
@@ -519,6 +525,9 @@ class Form extends Component
 
     public function saveCategory(): void
     {
+        abort_unless($this->canSave, 403);
+        $this->authorize('create', ProductCategory::class);
+
         $this->validate(['newCategoryName' => ['required', 'string', 'max:100']], [
             'newCategoryName.required' => 'Informe o nome da categoria.',
             'newCategoryName.max' => 'O nome deve ter no máximo 100 caracteres.',
@@ -877,7 +886,12 @@ class Form extends Component
 
     public function save(): void
     {
-        abort_unless($this->canSave, 403);
+        $user = auth()->user();
+        if (! $user?->isSuperAdmin()) {
+            $company = app()->bound('current.company') ? app('current.company') : null;
+            $requiredPerm = $this->isEditing ? 'products.update' : 'products.create';
+            abort_unless($this->canSave && $company && $user?->hasPermission($requiredPerm, $company), 403);
+        }
 
         $validated = $this->validate($this->rules(), $this->messages());
 
@@ -967,7 +981,7 @@ class Form extends Component
         $normalizedBarcode = \App\Services\Supply\BarcodeResolver::normalize((string) ($validated['barcode'] ?? ''));
 
         if ($normalizedBarcode !== '') {
-            $companyIdForBarcode = $this->product?->company_id ?? $this->company_id ?? (app()->bound('current.company') ? app('current.company')->id : null);
+            $companyIdForBarcode = $this->targetCompanyId();
             if ($companyIdForBarcode && app(\App\Services\Supply\BarcodeResolver::class)->isProductBarcodeTakenInCompany((int) $companyIdForBarcode, $normalizedBarcode, $this->product?->id)) {
                 $this->addError('barcode', 'Este código de barras já está em uso em outro produto ou insumo desta empresa.');
 

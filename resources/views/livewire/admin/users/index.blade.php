@@ -56,7 +56,7 @@
                         @endforeach
                     </flux:select>
                 </div>
-                @if(in_array($newRole, ['branch_manager', 'cozinha', 'caixa', 'garcom']))
+                @if(in_array($newRole, ['branch_manager', 'cozinha', 'caixa', 'bar', 'entrega', 'garcom']))
                     <div>
                         <flux:select wire:model="newBranchId" label="Filial">
                             <flux:select.option value="0">Todas as filiais</flux:select.option>
@@ -106,7 +106,7 @@
                         @endforeach
                     </flux:select>
                 </div>
-                @if(in_array($linkRole, ['branch_manager', 'cozinha', 'caixa', 'garcom']))
+                @if(in_array($linkRole, ['branch_manager', 'cozinha', 'caixa', 'bar', 'entrega', 'garcom']))
                     <div>
                         <flux:select wire:model="linkBranchId" label="Filial">
                             <flux:select.option value="0">Todas as filiais</flux:select.option>
@@ -167,7 +167,7 @@
                                         @endforeach
                                     </flux:select>
                                     @error('editRole') <p class="text-red-500 text-xs">{{ $message }}</p> @enderror
-                                    @if(in_array($editRole, ['branch_manager', 'cozinha', 'caixa', 'garcom']))
+                                    @if(in_array($editRole, ['branch_manager', 'cozinha', 'caixa', 'bar', 'entrega', 'garcom']))
                                         <flux:select wire:model="editBranchId">
                                             <flux:select.option value="0">Todas</flux:select.option>
                                             @foreach($branches as $branch)

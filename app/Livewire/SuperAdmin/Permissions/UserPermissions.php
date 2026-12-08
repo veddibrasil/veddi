@@ -63,6 +63,8 @@ class UserPermissions extends Component
             return;
         }
 
+        abort_unless($this->user->companies()->whereKey($this->companyId)->exists(), 404);
+
         foreach ($this->overrides as $permKey => $value) {
             $permName = str_replace('__', '.', $permKey);
             $permission = Permission::where('name', $permName)->first();

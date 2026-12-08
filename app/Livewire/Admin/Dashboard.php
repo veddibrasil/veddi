@@ -21,7 +21,7 @@ class Dashboard extends Component
         // A rota deixa passar o tipo criado pela empresa; papel operacional nunca entra.
         abort_unless($user?->isSuperAdmin() || ($company && $user?->canAccessDashboard($company)), 403);
 
-        if ($company && ! $user?->isSuperAdmin() && $user?->hasPermission('company.settings', $company)) {
+        if ($company && ! $user?->isSuperAdmin() && $user?->isCompanyAdmin($company) && $user?->hasPermission('company.settings', $company)) {
             $this->companyId = $company->id;
             $this->availableBalance = app(BalanceService::class)->calculateBalance($company)['available_balance'];
 
@@ -38,7 +38,7 @@ class Dashboard extends Component
         $company = app()->bound('current.company') ? app('current.company') : null;
         $user = auth()->user();
 
-        if ($company && ! $user?->isSuperAdmin() && $user?->hasPermission('company.settings', $company)) {
+        if ($company && ! $user?->isSuperAdmin() && $user?->isCompanyAdmin($company) && $user?->hasPermission('company.settings', $company)) {
             $this->availableBalance = app(BalanceService::class)->calculateBalance($company)['available_balance'];
         }
     }
@@ -99,10 +99,10 @@ class Dashboard extends Component
             );
         }
 
-        // FREE plan: monthly order usage for limit indicator
+        // FREE plan: monthly order usage for limit indicator (somente company_admin com acesso a configurações/assinatura)
         $monthlyOrderCount = null;
         $monthlyOrderLimit = null;
-        if ($company && ! $isSuperAdmin && $company->isFree()) {
+        if ($company && ! $isSuperAdmin && $canSettings && $company->isFree()) {
             $monthlyOrderLimit = $company->plan?->maxOrdersPerMonth();
             $monthlyOrderCount = Cache::remember(
                 "dashboard:company:{$company->id}:monthly-order-count:".now()->format('Y-m'),
@@ -147,11 +147,14 @@ class Dashboard extends Component
             });
         }
 
+        $canViewStockShopping = $canViewStock && ($isSuperAdmin || $user?->hasPermission('supplies.view', $company));
+        $canViewStockCounts = $canViewStock && ($isSuperAdmin || $user?->hasPermission('supplies.view', $company) || $user?->hasPermission('supplies.count', $company));
+
         return view('livewire.admin.dashboard', compact(
             'todayOrders', 'todayRevenue', 'pendingOrders', 'totalOrders', 'isCaixa',
             'canViewOrders', 'canViewBranches', 'canViewProducts', 'canSettings',
             'monthlyOrderCount', 'monthlyOrderLimit',
-            'canViewStock', 'canViewCostReports', 'stockAlerts'
+            'canViewStock', 'canViewStockShopping', 'canViewStockCounts', 'canViewCostReports', 'stockAlerts'
         ) + ['currentCompany' => $company])->layout('layouts.app', ['title' => 'Dashboard']);
     }
 }

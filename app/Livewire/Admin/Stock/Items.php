@@ -157,8 +157,12 @@ class Items extends Component
         $user = auth()->user();
         if (! $user->isSuperAdmin()) {
             $company = app()->bound('current.company') ? app('current.company') : null;
-            $canView = $user->hasPermission('supplies.view', $company) || $user->hasPermission('stock.view', $company);
-            abort_unless($company && $canView, 403);
+            $canView = $company && (
+                $user->hasPermission('supplies.manage', $company)
+                || $user->hasPermission('supplies.view', $company)
+                || $user->hasPermission('stock.view', $company)
+            );
+            abort_unless($canView, 403);
             $this->canManage = $user->hasPermission('supplies.manage', $company);
             $this->canReceive = $user->hasPermission('supplies.receive', $company);
             $this->canManageSuppliers = $user->hasPermission('suppliers.manage', $company);
@@ -167,6 +171,25 @@ class Items extends Component
             $this->canReceive = true;
             $this->canManageSuppliers = true;
         }
+    }
+
+    private function resolveScopedBranchId(\App\Models\Company $company, ?int $requestedBranchId = null): ?int
+    {
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+        if ($lockedBranchId !== null) {
+            return $lockedBranchId;
+        }
+
+        if ($requestedBranchId === null) {
+            return null;
+        }
+
+        $exists = Branch::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->whereKey($requestedBranchId)
+            ->exists();
+
+        return $exists ? $requestedBranchId : null;
     }
 
     public function updatingSearch(): void
@@ -385,15 +408,15 @@ class Items extends Component
 
     public function installSelectedKit(): void
     {
-        abort_unless($this->canManage, 403);
         $company = $this->currentCompany();
-        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+        abort_unless(auth()->user()?->isSuperAdmin() || auth()->user()?->hasPermission('supplies.manage', $company), 403);
+        $targetBranchId = $this->resolveScopedBranchId($company, $this->branchFilter);
 
         $result = DefaultStockTemplates::install(
             company: $company,
             selectedKeys: $this->selectedKitItems,
             createPackagingRules: $this->createKitPackagingRules,
-            branchId: $lockedBranchId ?? $this->branchFilter,
+            branchId: $targetBranchId,
         );
 
         Flux::modal('starter-kits')->close();
@@ -981,8 +1004,7 @@ class Items extends Component
             $csvPar = trim((string) ($r['estoque_ideal'] ?? ''));
             $csvLoc = trim((string) ($r['local'] ?? ''));
             if ($csvMin !== '' || $csvPar !== '' || $csvLoc !== '') {
-                $targetBranchId = $this->branchFilter
-                    ?? auth()->user()?->lockedBranchId($company)
+                $targetBranchId = $this->resolveScopedBranchId($company, $this->branchFilter)
                     ?? Branch::withoutGlobalScopes()->where('company_id', $company->id)->where('active', true)->orderBy('id')->value('id');
                 if ($targetBranchId) {
                     $pivotUpdate = [];
@@ -1018,11 +1040,15 @@ class Items extends Component
         $user = auth()->user();
         $company = $this->currentCompany();
         if (! $user->isSuperAdmin()) {
-            abort_unless($user->hasPermission('supplies.view', $company) || $user->hasPermission('stock.view', $company), 403);
+            abort_unless(
+                $user->hasPermission('supplies.manage', $company)
+                || $user->hasPermission('supplies.view', $company)
+                || $user->hasPermission('stock.view', $company),
+                403
+            );
         }
 
-        $lockedBranchId = $user->lockedBranchId($company);
-        $effectiveBranchId = $lockedBranchId ?? $this->branchFilter;
+        $effectiveBranchId = $this->resolveScopedBranchId($company, $this->branchFilter);
         $items = StockItem::withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->with(['defaultSupplier', 'branchPivots' => function ($q) use ($effectiveBranchId) {

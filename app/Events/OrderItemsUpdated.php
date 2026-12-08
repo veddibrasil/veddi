@@ -31,6 +31,7 @@ class OrderItemsUpdated implements ShouldBroadcast
         return [
             'order_id' => $this->order->id,
             'order_number' => $this->order->order_number,
+            'branch_id' => $this->order->branch_id,
             'total' => $this->order->total,
             'summary' => $this->summary,
             'is_delivery' => $this->order->isDeliveryOrder(),

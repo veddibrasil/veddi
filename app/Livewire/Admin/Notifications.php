@@ -16,14 +16,24 @@ class Notifications extends Component
     #[Locked]
     public ?string $userStation = null;
 
+    #[Locked]
+    public ?int $lockedBranchId = null;
+
     public function mount(): void
     {
         if (app()->bound('current.company')) {
             $company = app('current.company');
+            $user = auth()->user();
+
+            if (! $user || (! $user->isSuperAdmin() && ! $user->hasPermission('orders.view', $company))) {
+                return;
+            }
+
             $this->companyId = $company->id;
 
-            $roleSlug = auth()->user()?->roleForCompany($company);
+            $roleSlug = $user->roleForCompany($company);
             $this->userStation = in_array($roleSlug, ['cozinha', 'bar', 'entrega']) ? $roleSlug : null;
+            $this->lockedBranchId = $user->lockedBranchId($company);
         }
     }
 
@@ -41,7 +51,7 @@ class Notifications extends Component
 
     public function onNewOrder(array $data): void
     {
-        if ($this->stationFilteredOut($data)) {
+        if ($this->branchFilteredOut($data) || $this->stationFilteredOut($data)) {
             return;
         }
 
@@ -58,7 +68,7 @@ class Notifications extends Component
 
     public function onOrderItemsUpdated(array $data): void
     {
-        if (empty($data['summary']) || $this->stationFilteredOut($data)) {
+        if (empty($data['summary']) || $this->branchFilteredOut($data) || $this->stationFilteredOut($data)) {
             return;
         }
 
@@ -80,6 +90,13 @@ class Notifications extends Component
         if (count($this->notifications) > 5) {
             array_shift($this->notifications);
         }
+    }
+
+    private function branchFilteredOut(array $data): bool
+    {
+        return $this->lockedBranchId !== null
+            && isset($data['branch_id'])
+            && (int) $data['branch_id'] !== $this->lockedBranchId;
     }
 
     /** Estações restritas (cozinha/bar/entrega) só veem notificações de pedidos que envolvem sua estação. */

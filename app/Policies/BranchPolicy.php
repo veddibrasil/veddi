@@ -20,7 +20,7 @@ class BranchPolicy
 
     }
 
-    public function create(User $user, Branch $branch): bool
+    public function create(User $user): bool
     {
         return $user->hasPermission('branches.create', $this->company());
     }
@@ -34,7 +34,7 @@ class BranchPolicy
     public function delete(User $user, Branch $branch): bool
     {
         return $user->hasPermission('branches.delete', $this->company())
-            && ($user->isSuperAdmin() || $branch->company_id === $this->company()->id);
+            && ($user->isSuperAdmin() || ($branch->company_id === $this->company()->id && $user->canAccessBranch($this->company(), $branch->id)));
     }
 
     private function company(): Company

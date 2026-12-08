@@ -1495,7 +1495,9 @@ test('caixa fecha o próprio caixa, vê só o próprio resumo e o "voltar" não 
     $component = Livewire::test(Terminal::class);
     $session = \App\Models\PdvCashSession::withoutGlobalScopes()->find($component->get('cashSessionId'));
 
-    $component->set('closingAmountInput', (string) $component->instance()->cashSessionExpected($session))
+    $expected = app(\App\Services\Pdv\CashClosingReportService::class)->breakdown($session)['expected'];
+
+    $component->set('closingAmountInput', (string) $expected)
         ->call('closeCashSession')
         ->assertSet('showClosingReports', true)
         ->assertSet('viewingClosedSessionId', $session->id)

@@ -470,6 +470,8 @@ class Entries extends Component
 
     public function addLine(int $stockItemId): void
     {
+        $this->authorize('supplies.receive');
+
         $company = app('current.company');
         $item = StockItem::where('company_id', $company->id)
             ->where('active', true)
@@ -480,7 +482,7 @@ class Entries extends Component
         }
 
         $factor = (float) ($item->purchase_unit_factor ?: 1);
-        $branchId = $this->form_branch_id !== '' ? (int) $this->form_branch_id : null;
+        $branchId = auth()->user()?->lockedBranchId($company) ?? ($this->form_branch_id !== '' ? (int) $this->form_branch_id : null);
         $lastCost = $this->resolveLastUnitCost($company->id, $branchId, $item->id, null, $factor);
 
         $this->lines[] = [
@@ -513,7 +515,7 @@ class Entries extends Component
             return;
         }
 
-        $branchId = $this->form_branch_id !== '' ? (int) $this->form_branch_id : null;
+        $branchId = auth()->user()?->lockedBranchId($company) ?? ($this->form_branch_id !== '' ? (int) $this->form_branch_id : null);
         $lastCost = $this->resolveLastUnitCost($company->id, $branchId, null, $product->id, 1.0);
 
         $this->lines[] = [
@@ -654,6 +656,8 @@ class Entries extends Component
 
     public function linkLine(int $index, string $target): void
     {
+        $this->authorize('supplies.receive');
+
         if (! isset($this->lines[$index])) {
             return;
         }
@@ -710,6 +714,8 @@ class Entries extends Component
 
     public function removeLine(int $index): void
     {
+        $this->authorize('supplies.receive');
+
         array_splice($this->lines, $index, 1);
         $this->lines = array_values($this->lines);
     }
@@ -1358,9 +1364,12 @@ class Entries extends Component
     public function trackableProducts()
     {
         $company = app('current.company');
-        $branchIds = $this->form_branch_id !== ''
-            ? [(int) $this->form_branch_id]
-            : $this->branches()->pluck('id')->all();
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+        $branchIds = $lockedBranchId !== null
+            ? [$lockedBranchId]
+            : ($this->form_branch_id !== ''
+                ? [(int) $this->form_branch_id]
+                : $this->branches()->pluck('id')->all());
 
         if ($branchIds === []) {
             return collect();

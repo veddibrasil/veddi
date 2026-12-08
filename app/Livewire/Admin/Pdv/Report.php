@@ -49,16 +49,16 @@ class Report extends Component
         abort_unless($user?->hasPermission('pdv.operate', $company), 403);
 
         $this->isCaixa = $user->roleForCompany($company) === 'caixa';
-        $this->ownBranchId = $this->isCaixa ? $user->branchIdForCompany($company) : null;
+        $this->ownBranchId = $user->lockedBranchId($company);
 
         $this->dateStart = now()->startOfMonth()->format('Y-m-d');
         $this->dateEnd = now()->endOfMonth()->format('Y-m-d');
-        $this->branchFilter = $this->isCaixa ? (string) $this->ownBranchId : '';
+        $this->branchFilter = $this->ownBranchId !== null ? (string) $this->ownBranchId : '';
     }
 
     public function updatedBranchFilter(): void
     {
-        if ($this->isCaixa) {
+        if ($this->ownBranchId !== null) {
             $this->branchFilter = (string) $this->ownBranchId;
         }
     }
@@ -67,7 +67,14 @@ class Report extends Component
     {
         abort_if($this->isCaixa, 403);
 
-        $this->liveSessionId = $sessionId;
+        $session = PdvCashSession::query()
+            ->whereNull('closed_at')
+            ->when($this->ownBranchId !== null, fn ($q) => $q->where('branch_id', $this->ownBranchId))
+            ->find($sessionId);
+
+        abort_unless($session, 403);
+
+        $this->liveSessionId = $session->id;
         $this->showLiveSession = true;
         unset($this->liveSessionReport);
     }
@@ -92,6 +99,7 @@ class Report extends Component
 
         $session = PdvCashSession::with(['branch', 'user'])
             ->whereNull('closed_at')
+            ->when($this->ownBranchId !== null, fn ($q) => $q->where('branch_id', $this->ownBranchId))
             ->find($this->liveSessionId);
 
         return $session ? app(CashClosingReportService::class)->build($session) : null;
@@ -152,7 +160,7 @@ class Report extends Component
 
     private function effectiveBranchFilter(): string
     {
-        return $this->isCaixa ? (string) $this->ownBranchId : $this->branchFilter;
+        return $this->ownBranchId !== null ? (string) $this->ownBranchId : $this->branchFilter;
     }
 
     /**
@@ -267,7 +275,7 @@ class Report extends Component
         $company = app('current.company');
         $branches = Branch::where('company_id', $company->id)
             ->where('active', true)
-            ->when($this->isCaixa, fn ($q) => $q->where('id', $this->ownBranchId))
+            ->when($this->ownBranchId !== null, fn ($q) => $q->where('id', $this->ownBranchId))
             ->orderBy('name')
             ->get(['id', 'name']);
 

@@ -43,11 +43,25 @@ class Index extends Component
         } elseif (app()->bound('current.company')) {
             $this->canManage = $user->hasPermission('roles.manage', app('current.company'));
         }
+
+        abort_unless($this->canManage, 403);
+    }
+
+    private function authorizeManage(): void
+    {
+        $user = auth()->user();
+
+        if ($user?->isSuperAdmin()) {
+            return;
+        }
+
+        $company = app()->bound('current.company') ? app('current.company') : null;
+        abort_unless($user && $company && $user->hasPermission('roles.manage', $company), 403);
     }
 
     public function save(): void
     {
-        abort_unless($this->canManage, 403);
+        $this->authorizeManage();
 
         $this->validate([
             'name' => 'required|string|max:100',
@@ -88,9 +102,15 @@ class Index extends Component
             ]);
         }
 
-        // A tela desabilita, mas a requisição pode trazer: permissão de tela só do admin não entra.
+        // A tela desabilita, mas a requisição pode trazer: permissão de tela só do admin não entra,
+        // e pdv.waiter_operate exige o módulo Garçom ativo.
+        $excludedPermissions = Role::ADMIN_ONLY_PERMISSIONS;
+        if (! $company->waiter_module_enabled) {
+            $excludedPermissions[] = 'pdv.waiter_operate';
+        }
+
         $permissionIds = Permission::whereIn('name', $this->selectedPermissions)
-            ->whereNotIn('name', Role::ADMIN_ONLY_PERMISSIONS)
+            ->whereNotIn('name', $excludedPermissions)
             ->pluck('id')
             ->all();
 
@@ -104,7 +124,7 @@ class Index extends Component
 
     public function edit(int $id): void
     {
-        abort_unless($this->canManage, 403);
+        $this->authorizeManage();
 
         $company = app('current.company');
         $role = Role::where('id', $id)->where('company_id', $company->id)->firstOrFail();
@@ -124,6 +144,7 @@ class Index extends Component
 
     public function confirmDelete(int $id): void
     {
+        $this->authorizeManage();
         $this->deletingId = $id;
     }
 
@@ -134,7 +155,7 @@ class Index extends Component
 
     public function delete(): void
     {
-        abort_unless($this->canManage, 403);
+        $this->authorizeManage();
 
         if (! $this->deletingId) {
             return;
@@ -161,13 +182,18 @@ class Index extends Component
 
     public function openAssign(int $roleId): void
     {
+        $this->authorizeManage();
         $this->assignRoleId = $roleId;
         $this->assignUserEmail = '';
     }
 
     public function assignUser(): void
     {
-        abort_unless($this->canManage, 403);
+        $this->authorizeManage();
+
+        $company = app('current.company');
+        $actor = auth()->user();
+        abort_unless($actor->isSuperAdmin() || $actor->hasPermission('users.manage', $company), 403);
 
         $this->validate([
             'assignUserEmail' => 'required|email',
@@ -175,10 +201,16 @@ class Index extends Component
             'assignUserEmail.required' => 'Informe o e-mail do usuário.',
         ]);
 
-        $company = app('current.company');
         $role = Role::where('id', $this->assignRoleId)
             ->where(fn ($q) => $q->whereNull('company_id')->orWhere('company_id', $company->id))
+            ->with('permissions')
             ->firstOrFail();
+
+        if (! $company->waiter_module_enabled && $role->permissions->pluck('name')->contains('pdv.waiter_operate')) {
+            $this->addError('assignUserEmail', 'Módulo Garçom não habilitado para esta empresa.');
+
+            return;
+        }
 
         // Mesma regra de Users/Index::linkUser: sem seletor de empresa, puxar alguém de outra
         // empresa (ou o super admin) trocava o painel dele; mensagem única evita enumerar e-mails.
@@ -194,11 +226,13 @@ class Index extends Component
         }
 
         $pivot = $user->companies()->where('companies.id', $company->id)->first();
+        $branchScoped = in_array($role->slug, ['branch_manager', 'cozinha', 'caixa', 'bar', 'entrega', 'garcom'], true);
+        $branchId = $branchScoped ? ($pivot?->pivot?->branch_id ?: null) : null;
 
         if (! $pivot) {
-            $user->companies()->attach($company->id, ['role' => $role->slug]);
+            $user->companies()->attach($company->id, ['role' => $role->slug, 'branch_id' => $branchId]);
         } else {
-            $user->companies()->updateExistingPivot($company->id, ['role' => $role->slug]);
+            $user->companies()->updateExistingPivot($company->id, ['role' => $role->slug, 'branch_id' => $branchId]);
         }
 
         UserPermission::where('user_id', $user->id)

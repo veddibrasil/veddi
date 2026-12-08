@@ -26,6 +26,14 @@ class ReceiptPdfController extends Controller
 
         abort_unless($canView, 403);
 
+        if (! $user->isSuperAdmin() && app()->bound('current.company')) {
+            $roleSlug = $user->roleForCompany(app('current.company'));
+            if (in_array($roleSlug, ['cozinha', 'bar', 'entrega'], true)) {
+                abort_if($station !== null && $station !== $roleSlug, 403);
+                $station = $roleSlug;
+            }
+        }
+
         if ($station !== null) {
             abort_unless(in_array($station, ['cozinha', 'bar', 'entrega']), 404);
         }

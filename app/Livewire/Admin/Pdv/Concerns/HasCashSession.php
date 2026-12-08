@@ -172,7 +172,7 @@ trait HasCashSession
         }
 
         if ($this->cashMovementType === 'withdrawal') {
-            $available = $this->cashSessionExpected($session);
+            $available = $this->computeCashSessionBreakdown($session)['expected'];
 
             if ($amount > $available + 0.001) {
                 // Caixa fecha às cegas: a mensagem não revela quanto há na gaveta.
@@ -232,7 +232,7 @@ trait HasCashSession
         // Fechamento cego: o operador não vê o esperado, então a diferença não bloqueia o
         // fechamento (exigir justificativa acima de R$ 5 revelaria que há sobra/falta). O
         // administrador confere esperado x contado nos relatórios de fechamento.
-        $expected = $this->cashSessionExpected($session);
+        $expected = $this->computeCashSessionBreakdown($session)['expected'];
         $diff = round($closing - $expected, 2);
 
         $session->update([
@@ -368,6 +368,8 @@ trait HasCashSession
     /** Delega pro CashClosingReportService — mesma query usada no relatório de fechamento, sem duplicar aqui. */
     public function cashSessionBreakdown(?PdvCashSession $session = null): array
     {
+        abort_if($this->isWaiter, 403);
+
         $session ??= $this->cashSession;
 
         if (! $session) {
@@ -380,6 +382,26 @@ trait HasCashSession
             ];
         }
 
+        $company = app()->bound('current.company') ? app('current.company') : null;
+        $user = auth()->user();
+
+        abort_if(
+            ! $company
+            || (int) $session->company_id !== (int) $company->id
+            || ($user && ! $user->canAccessBranch($company, $session->branch_id)),
+            403
+        );
+
+        // Caixa / venda direta (fechamento cego) nunca pode ler o esperado de caixa aberto nem de outro operador.
+        if ($this->hidesCashFigures()) {
+            abort_if($session->closed_at === null || $session->user_id !== $user?->id, 403);
+        }
+
+        return $this->computeCashSessionBreakdown($session);
+    }
+
+    protected function computeCashSessionBreakdown(PdvCashSession $session): array
+    {
         return app(CashClosingReportService::class)->breakdown($session);
     }
 }

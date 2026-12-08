@@ -23,7 +23,7 @@ class Index extends Component
 {
     use WithPagination;
 
-    private const BRANCH_SCOPED_ROLES = ['branch_manager', 'cozinha', 'caixa', 'garcom'];
+    private const BRANCH_SCOPED_ROLES = ['branch_manager', 'cozinha', 'caixa', 'bar', 'entrega', 'garcom'];
 
     private const WAITER_MODULE_MESSAGE = 'Módulo Garçom não habilitado. Adicione essa funcionalidade ao módulo PDV em Configurações > Faturamento antes de atribuir esse tipo de usuário.';
 
@@ -78,6 +78,20 @@ class Index extends Component
             $this->canView = $user->hasPermission('users.view', $company);
             $this->canManage = $user->hasPermission('users.manage', $company);
         }
+
+        abort_unless($this->canView || $this->canManage, 403);
+    }
+
+    private function authorizeManage(): void
+    {
+        $user = auth()->user();
+
+        if ($user?->isSuperAdmin()) {
+            return;
+        }
+
+        $company = app()->bound('current.company') ? app('current.company') : null;
+        abort_unless($user && $company && $user->hasPermission('users.manage', $company), 403);
     }
 
     public function updatingSearch(): void
@@ -102,7 +116,7 @@ class Index extends Component
 
     public function createUser(): void
     {
-        abort_unless($this->canManage, 403);
+        $this->authorizeManage();
 
         $company = app('current.company');
 
@@ -130,7 +144,7 @@ class Index extends Component
 
     public function linkUser(): void
     {
-        abort_unless($this->canManage, 403);
+        $this->authorizeManage();
 
         $company = app('current.company');
 
@@ -175,8 +189,11 @@ class Index extends Component
 
     public function openEditRole(int $userId): void
     {
+        $this->authorizeManage();
+
         $company = app('current.company');
         $user = User::whereHas('companies', fn ($q) => $q->where('companies.id', $company->id))
+            ->when(! auth()->user()->isSuperAdmin(), fn ($q) => $q->where('is_super_admin', false))
             ->findOrFail($userId);
         $pivot = $user->companies()->where('companies.id', $company->id)->first()?->pivot;
 
@@ -193,7 +210,7 @@ class Index extends Component
 
     public function saveEditRole(): void
     {
-        abort_unless($this->canManage, 403);
+        $this->authorizeManage();
 
         $company = app('current.company');
 
@@ -206,6 +223,7 @@ class Index extends Component
         ]);
 
         $user = User::whereHas('companies', fn ($q) => $q->where('companies.id', $company->id))
+            ->when(! auth()->user()->isSuperAdmin(), fn ($q) => $q->where('is_super_admin', false))
             ->findOrFail($this->editUserId);
 
         $user->companies()->updateExistingPivot($company->id, [
@@ -234,6 +252,7 @@ class Index extends Component
 
     public function confirmRemove(int $userId): void
     {
+        $this->authorizeManage();
         $this->removingUserId = $userId;
     }
 
@@ -244,7 +263,7 @@ class Index extends Component
 
     public function removeUser(): void
     {
-        abort_unless($this->canManage, 403);
+        $this->authorizeManage();
         abort_if($this->removingUserId === auth()->id(), 403);
 
         if (auth()->user()->isSuperAdmin()) {
@@ -254,6 +273,7 @@ class Index extends Component
         } else {
             $company = app('current.company');
             $user = User::whereHas('companies', fn ($q) => $q->where('companies.id', $company->id))
+                ->where('is_super_admin', false)
                 ->findOrFail($this->removingUserId);
 
             UserDeletionService::removeFromCompany($user, $company);

@@ -14,7 +14,8 @@ class FiscalDocumentController extends Controller
 {
     public function __invoke(Request $request, int $note, string $type, FiscalDocumentService $documents)
     {
-        $company = app('current.company');
+        $company = app()->bound('current.company') ? app('current.company') : null;
+        abort_unless($company && $company->canUseFiscalNotes(), 403);
         abort_unless(auth()->user()->hasPermission('fiscal.view', $company) || auth()->user()->hasPermission('fiscal.issue', $company), 403);
         $note = FiscalNote::where('company_id', $company->id)->findOrFail($note);
         abort_unless(auth()->user()->canAccessBranch($company, $note->branch_id ?: $note->order?->branch_id), 403);

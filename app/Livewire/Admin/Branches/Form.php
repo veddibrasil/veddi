@@ -93,13 +93,17 @@ class Form extends Component
             ? ['required', 'integer', 'exists:companies,id']
             : ['nullable'];
 
+        $effectiveCompanyId = $this->needsCompanySelect
+            ? $this->company_id
+            : (app()->bound('current.company') ? app('current.company')->id : $this->branch?->company_id);
+
         return [
             'company_id' => $companyRule,
             'name' => ['required', 'string', 'max:100'],
             'order_prefix' => [
                 'nullable', 'string', 'max:10', 'regex:/^[A-Z0-9]+$/',
                 Rule::unique('branches', 'order_prefix')
-                    ->where('company_id', $this->company_id)
+                    ->where('company_id', $effectiveCompanyId)
                     ->ignore($this->branch?->id),
             ],
             'address' => ['required', 'string', 'max:255'],
@@ -253,9 +257,12 @@ class Form extends Component
         $copySources = $this->copySourceBranches();
         $copySourceProductCounts = $this->productCountsByBranch($copySources);
 
-        // Prefixo da empresa, mostrado como fallback no campo da filial.
-        $companyOrderPrefix = $this->company_id
-            ? Company::withoutGlobalScope(CompanyScope::class)->whereKey($this->company_id)->value('order_prefix')
+        // Prefixo da empresa, mostrado como fallback no campo da filial (não confiar em $this->company_id fora do super admin).
+        $effectiveCompanyId = $this->needsCompanySelect
+            ? $this->company_id
+            : ($company?->id ?? $this->branch?->company_id);
+        $companyOrderPrefix = $effectiveCompanyId
+            ? Company::withoutGlobalScope(CompanyScope::class)->whereKey($effectiveCompanyId)->value('order_prefix')
             : null;
 
         return view('livewire.admin.branches.form', compact('companies', 'schedulingEnabled', 'canCompanySettings', 'copySources', 'copySourceProductCounts', 'companyOrderPrefix'))

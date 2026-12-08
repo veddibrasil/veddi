@@ -16,7 +16,13 @@ class SetupChecklist extends Component
 
     public function mount(SetupProgress $progress): void
     {
-        $company = app('current.company');
+        $user = auth()->user();
+        $company = app()->bound('current.company') ? app('current.company') : null;
+
+        if (! $company || ! $user || (! $user->isSuperAdmin() && (! $user->isCompanyAdmin($company) || ! $user->hasPermission('company.settings', $company)))) {
+            return;
+        }
+
         $branch = $progress->referenceBranch($company);
         $steps = $progress->steps($company, $branch);
 

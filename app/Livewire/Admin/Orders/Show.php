@@ -102,6 +102,7 @@ class Show extends Component
 
     public bool $showManualRefundModal = false;
 
+    #[Locked]
     public bool $manualRefundAsksProduction = false;
 
     public bool $manualRefundProductionKept = true;
@@ -591,6 +592,9 @@ class Show extends Component
     public function confirmCancelWithProductionKept(): void
     {
         abort_unless($this->canUpdate && ! $this->userStation, 403);
+        $this->validate([
+            'cancelReason' => ['required', 'string', 'min:5', 'max:500'],
+        ]);
         $this->showProductionKeptModal = false;
         $this->doCancelOrder(supplyKeptOnCancel: true);
     }
@@ -598,8 +602,12 @@ class Show extends Component
     public function confirmCancelWithoutProductionKept(): void
     {
         abort_unless($this->canUpdate && ! $this->userStation, 403);
+        $this->validate([
+            'cancelReason' => ['required', 'string', 'min:5', 'max:500'],
+        ]);
         $this->showProductionKeptModal = false;
-        $this->doCancelOrder(supplyKeptOnCancel: false);
+        $forceKeep = in_array($this->order->status, \App\Support\Stock\OrderSupplyCancelPolicy::ALWAYS_KEEP_STATUSES, true);
+        $this->doCancelOrder(supplyKeptOnCancel: $forceKeep);
     }
 
     private function doCancelOrder(bool $supplyKeptOnCancel): void

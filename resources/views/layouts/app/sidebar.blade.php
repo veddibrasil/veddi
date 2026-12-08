@@ -108,11 +108,13 @@
                     </flux:sidebar.group>
                 @else
                     @if($isWaiterOnly)
-                        <flux:sidebar.group heading="PDV" class="grid">
-                            <flux:sidebar.item icon="table-cells" :href="route('admin.pdv.tabs')" :current="request()->routeIs('admin.pdv.tabs')" wire:navigate>
-                                Mesas / Comandas
-                            </flux:sidebar.item>
-                        </flux:sidebar.group>
+                        @if($company?->pdv_module_enabled && $company?->waiter_module_enabled)
+                            <flux:sidebar.group heading="PDV" class="grid">
+                                <flux:sidebar.item icon="table-cells" :href="route('admin.pdv.tabs')" :current="request()->routeIs('admin.pdv.tabs')" wire:navigate>
+                                    Mesas / Comandas
+                                </flux:sidebar.item>
+                            </flux:sidebar.group>
+                        @endif
                     @elseif($isDeliveryOnly)
                         <flux:sidebar.group heading="Entregas" class="grid">
                             <flux:sidebar.item icon="truck" :href="route('admin.orders.index')" :current="request()->routeIs('admin.orders.*')" wire:navigate>
@@ -202,14 +204,15 @@
                         // Gerente (papel travado numa filial) vê só a própria: "Minha filial" em vez de "Filiais".
                         $isBranchManager = $company && $user?->isBranchManager($company);
                         $isBranchScoped = $company && $user?->isBranchScoped($company);
-                        // A rota /branches só aceita admin, gerente e papéis customizados; caixa/cozinha/bar levariam 403.
-                        $showBranches   = $can('branches.view') && (!$isBranchScoped || $isBranchManager);
-                        $showCategories = $can('categories.view');
-                        $showProducts   = $can('products.view');
+                        // As rotas de filiais/cardápio/cupons só aceitam admin, gerente e papéis customizados; caixa/cozinha/bar levariam 403.
+                        $canAdminOrManagerRoutes = ! $isBranchScoped || $isBranchManager;
+                        $showBranches   = $can('branches.view') && $canAdminOrManagerRoutes;
+                        $showCategories = $can('categories.view') && $canAdminOrManagerRoutes;
+                        $showProducts   = $can('products.view') && $canAdminOrManagerRoutes;
                         $stockPrimaryRoute = \App\Support\Stock\StockNavigation::primaryRoute($user, $company);
                         $showCostReports = \App\Support\Stock\StockNavigation::canViewCostReports($user, $company);
                         $showStock      = $stockPrimaryRoute !== null || $showCostReports;
-                        $showCoupons    = $can('coupons.view');
+                        $showCoupons    = $can('coupons.view') && $canAdminOrManagerRoutes;
                         $showPauses     = $canPauseProducts;
                         $showCardapio   = $showCategories || $showProducts || $showCoupons || $showPauses;
                     @endphp

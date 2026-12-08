@@ -32,8 +32,8 @@ class CounterQueue extends Component
     public function orders(): Collection
     {
         $user = auth()->user();
-        $company = app('current.company');
-        $branchId = $user?->branchIdForCompany($company);
+        $company = app()->bound('current.company') ? app('current.company') : null;
+        $branchId = $company ? $user?->lockedBranchId($company) : null;
 
         return Order::query()
             ->where('channel', OrderChannel::Totem->value)

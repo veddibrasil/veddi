@@ -551,6 +551,7 @@ class Losses extends Component
         $recentCustomReasons = StockItemMovement::withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->where('type', StockItemMovement::TYPE_LOSS)
+            ->when($effectiveBranchId, fn ($q) => $q->where('branch_id', $effectiveBranchId))
             ->whereNotNull('reason')
             ->where('reason', '!=', '')
             ->whereNotIn('reason', $defaultReasons)
@@ -564,20 +565,22 @@ class Losses extends Component
 
         $reasonChips = array_values(array_unique(array_merge($defaultReasons, $recentCustomReasons)));
 
-        $branchBalances = $this->form_branch_id !== ''
+        $effectiveFormBranchId = $lockedBranchId ?? ($this->form_branch_id !== '' ? (int) $this->form_branch_id : null);
+
+        $branchBalances = $effectiveFormBranchId !== null
             ? BranchStockItem::withoutGlobalScopes()
                 ->where('company_id', $company->id)
-                ->where('branch_id', (int) $this->form_branch_id)
+                ->where('branch_id', $effectiveFormBranchId)
                 ->pluck('quantity', 'stock_item_id')
                 ->all()
             : [];
 
-        $resaleProducts = $this->form_branch_id !== ''
+        $resaleProducts = $effectiveFormBranchId !== null
             ? DB::table('branch_product')
                 ->join('products', 'products.id', '=', 'branch_product.product_id')
                 ->where('products.company_id', $company->id)
                 ->where('products.active', true)
-                ->where('branch_product.branch_id', (int) $this->form_branch_id)
+                ->where('branch_product.branch_id', $effectiveFormBranchId)
                 ->where('branch_product.track_stock', true)
                 ->orderBy('products.name')
                 ->get(['products.id', 'products.name', 'branch_product.quantity'])

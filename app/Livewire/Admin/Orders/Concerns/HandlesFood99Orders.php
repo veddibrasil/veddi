@@ -74,10 +74,12 @@ trait HandlesFood99Orders
 
     public function finishFood99Order(int $orderId, string $code = ''): void
     {
-        abort_unless($this->canOperateFood99(), 403);
-
         $order = $this->food99ActionableOrder($orderId);
         $details = $order->food99Details();
+        $canDeliveryFinish = $this->canUpdate && $this->userStation === 'entrega' && ! $details?->isPickup();
+
+        abort_unless($this->canOperateFood99() || $canDeliveryFinish, 403);
+
         $service = app(Food99OrderActionService::class);
 
         $this->runFood99Action(

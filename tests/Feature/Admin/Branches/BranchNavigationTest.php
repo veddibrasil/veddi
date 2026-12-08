@@ -364,6 +364,16 @@ test('checklist de primeiros passos leva direto ao cadastro de filial', function
         ->assertSeeHtml('href="'.route('admin.branches.create').'"');
 });
 
+test('checklist oculto continua renderizando uma tag raiz', function () {
+    $company = bnCompany();
+    $branch = bnBranch($company);
+
+    Livewire::actingAs(bnManager($company, $branch))
+        ->test(SetupChecklist::class)
+        ->assertOk()
+        ->assertDontSee('Configure sua conta');
+});
+
 test('filial não salva sem CEP e UF, usados na cobrança de pedido de retirada', function () {
     $company = bnCompany();
     $admin = bnAdmin($company);

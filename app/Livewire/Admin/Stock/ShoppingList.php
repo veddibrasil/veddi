@@ -245,6 +245,7 @@ class ShoppingList extends Component
             ->join('branches', 'branches.id', '=', 'branch_stock_item.branch_id')
             ->leftJoin('suppliers', 'suppliers.id', '=', 'stock_items.default_supplier_id')
             ->where('branch_stock_item.company_id', $company->id)
+            ->where('branches.company_id', $company->id)
             ->whereNull('stock_items.deleted_at')
             ->where('stock_items.active', true)
             ->where(function ($q) {

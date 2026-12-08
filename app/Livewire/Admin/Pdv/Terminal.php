@@ -198,6 +198,7 @@ class Terminal extends Component
     // ── Fechamento de comanda (sempre null aqui — Terminal não abre mesa/comanda,
     //    só TabTerminal. Fica declarado porque HasOrderTotals bifurca nele pra
     //    reaproveitar os mesmos cálculos de total/taxa do wizard de pagamento) ──
+    #[Locked]
     public ?int $closingTabOrderId = null;
 
     // ── Relatórios de fechamento ──────────────────────────────────────────────

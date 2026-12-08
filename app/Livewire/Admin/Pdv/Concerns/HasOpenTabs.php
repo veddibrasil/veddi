@@ -127,6 +127,21 @@ trait HasOpenTabs
             return;
         }
 
+        $this->assertSelectedBranchBelongsToCurrentCompany();
+
+        $availableInBranch = $product->active
+            && $product->available_in_pdv
+            && $product->branches()
+                ->where('branches.id', $this->selectedBranchId)
+                ->where('branch_product.available', true)
+                ->exists();
+
+        if (! $availableInBranch) {
+            $this->addError('order', 'Produto indisponível no PDV desta filial.');
+
+            return;
+        }
+
         try {
             if ($this->openTabOrderId) {
                 $order = $this->findOpenTab($this->openTabOrderId);

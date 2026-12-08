@@ -139,7 +139,11 @@ class DefaultStockTemplates
         }
 
         $branchIds = $branchId !== null
-            ? [$branchId]
+            ? Branch::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->whereKey($branchId)
+                ->pluck('id')
+                ->all()
             : Branch::withoutGlobalScopes()
                 ->where('company_id', $company->id)
                 ->where('active', true)

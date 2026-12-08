@@ -102,10 +102,10 @@
                 </div>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                @if (($stockAlerts['low'] ?? 0) > 0)
+                @if (($stockAlerts['low'] ?? 0) > 0 && $canViewStockShopping)
                     <flux:button size="sm" variant="filled" :href="route('admin.stock.shopping')" wire:navigate>Ver lista de compras</flux:button>
                 @endif
-                @if (($stockAlerts['negative'] ?? 0) > 0)
+                @if (($stockAlerts['negative'] ?? 0) > 0 && $canViewStockCounts)
                     <flux:button size="sm" variant="ghost" :href="route('admin.stock.counts')" wire:navigate>Fazer contagem</flux:button>
                 @endif
             </div>

@@ -31,12 +31,17 @@ class NotificationBell extends Component
     {
         if (app()->bound('current.company')) {
             $company = app('current.company');
+            $user = auth()->user();
+
+            if (! $user || (! $user->isSuperAdmin() && ! $user->hasPermission('orders.view', $company))) {
+                return;
+            }
+
             $this->companyId = $company->id;
 
-            $user = auth()->user();
-            $roleSlug = $user?->roleForCompany($company);
+            $roleSlug = $user->roleForCompany($company);
             $this->userStation = in_array($roleSlug, ['cozinha', 'bar', 'entrega']) ? $roleSlug : null;
-            $this->canOpenIntegrationSettings = (bool) ($user?->isSuperAdmin() || $user?->isCompanyAdmin($company));
+            $this->canOpenIntegrationSettings = (bool) ($user->isSuperAdmin() || $user->isCompanyAdmin($company));
         }
     }
 
@@ -71,6 +76,8 @@ class NotificationBell extends Component
 
     public function markRead(int $id): void
     {
+        abort_unless($this->canViewNotifications(), 403);
+
         $this->visibleNotifications()
             ->where('id', $id)
             ->whereNull('read_at')
@@ -79,6 +86,8 @@ class NotificationBell extends Component
 
     public function markAllRead(): void
     {
+        abort_unless($this->canViewNotifications(), 403);
+
         $this->visibleNotifications()
             ->whereNull('read_at')
             ->update(['read_at' => now()]);
@@ -86,13 +95,19 @@ class NotificationBell extends Component
 
     public function delete(int $id): void
     {
-        $this->visibleNotifications()
-            ->where('id', $id)
-            ->delete();
+        abort_unless($this->canDeleteNotifications(), 403);
+
+        $notification = $this->visibleNotifications()->where('id', $id)->first();
+        if (! $notification || ! $this->notificationAllowedForBranch($notification)) {
+            return;
+        }
+
+        $notification->delete();
     }
 
     public function confirmClearAll(): void
     {
+        abort_unless($this->canDeleteNotifications(), 403);
         $this->confirmingClearAll = true;
     }
 
@@ -103,8 +118,82 @@ class NotificationBell extends Component
 
     public function clearAll(): void
     {
+        abort_unless($this->canDeleteNotifications(), 403);
         $this->confirmingClearAll = false;
-        $this->visibleNotifications()->delete();
+
+        $company = $this->resolvedCompany();
+        $lockedBranchId = $company ? auth()->user()?->lockedBranchId($company) : null;
+
+        if ($lockedBranchId === null) {
+            $this->visibleNotifications()->delete();
+
+            return;
+        }
+
+        $notifications = $this->visibleNotifications()->get();
+        $deletableIds = $notifications
+            ->filter(fn (CompanyNotification $n) => $this->notificationAllowedForBranch($n))
+            ->pluck('id')
+            ->all();
+
+        if ($deletableIds !== []) {
+            CompanyNotification::whereIn('id', $deletableIds)->delete();
+        }
+    }
+
+    private function notificationAllowedForBranch(CompanyNotification $notification): bool
+    {
+        $company = $this->resolvedCompany();
+        $lockedBranchId = $company ? auth()->user()?->lockedBranchId($company) : null;
+
+        if ($lockedBranchId === null) {
+            return true;
+        }
+
+        if (is_string($notification->link) && preg_match('#/admin/orders/(\d+)#', $notification->link, $m)) {
+            return \App\Models\Order::withoutGlobalScopes()
+                ->where('company_id', $this->companyId)
+                ->where('branch_id', $lockedBranchId)
+                ->whereKey((int) $m[1])
+                ->exists();
+        }
+
+        return true;
+    }
+
+    private function canViewNotifications(): bool
+    {
+        $user = auth()->user();
+        if (! $user || ! $this->companyId) {
+            return false;
+        }
+        if ($user->isSuperAdmin()) {
+            return true;
+        }
+        $company = $this->resolvedCompany();
+
+        return (bool) ($company && $user->hasPermission('orders.view', $company));
+    }
+
+    private function canDeleteNotifications(): bool
+    {
+        $user = auth()->user();
+        if (! $user || ! $this->companyId) {
+            return false;
+        }
+        if ($user->isSuperAdmin()) {
+            return true;
+        }
+        $company = $this->resolvedCompany();
+
+        return (bool) ($company && ($user->isCompanyAdmin($company) || $user->hasPermission('orders.update', $company)));
+    }
+
+    private function resolvedCompany(): ?Company
+    {
+        return app()->bound('current.company') && app('current.company')->id === $this->companyId
+            ? app('current.company')
+            : Company::find($this->companyId);
     }
 
     /**
@@ -154,10 +243,42 @@ class NotificationBell extends Component
             ->limit(30)
             ->get();
 
+        $company = $this->resolvedCompany();
+        $lockedBranchId = $company ? auth()->user()?->lockedBranchId($company) : null;
+
+        if ($lockedBranchId !== null && $notifications->isNotEmpty()) {
+            $orderIdsByNotif = [];
+            foreach ($notifications as $notif) {
+                if (is_string($notif->link) && preg_match('#/admin/orders/(\d+)#', $notif->link, $m)) {
+                    $orderIdsByNotif[$notif->id] = (int) $m[1];
+                }
+            }
+            if ($orderIdsByNotif !== []) {
+                $allowedOrderIds = \App\Models\Order::withoutGlobalScopes()
+                    ->where('company_id', $this->companyId)
+                    ->where('branch_id', $lockedBranchId)
+                    ->whereIn('id', array_values($orderIdsByNotif))
+                    ->pluck('id')
+                    ->all();
+
+                $notifications = $notifications->reject(
+                    fn ($n) => isset($orderIdsByNotif[$n->id]) && ! in_array($orderIdsByNotif[$n->id], $allowedOrderIds, true)
+                )->values();
+            }
+        }
+
         $unreadCount = $notifications->whereNull('read_at')->count();
 
         // Sem acesso à tela da integração, o alerta continua no sino mas sem levar a um 403.
-        $adminOnlyPaths = $this->canOpenIntegrationSettings ? [] : [route('admin.settings.ifood', absolute: false), route('admin.settings.99food', absolute: false), route('admin.settings.whatsapp', absolute: false)];
+        $adminOnlyPaths = $this->canOpenIntegrationSettings ? [] : [
+            route('admin.settings.ifood', absolute: false),
+            route('admin.settings.99food', absolute: false),
+            route('admin.settings.keeta', absolute: false),
+            route('admin.settings.whatsapp', absolute: false),
+            route('admin.pdv.card-reconcile', absolute: false),
+            route('admin.fiscal.config', absolute: false),
+            route('admin.fiscal.control', absolute: false),
+        ];
 
         return view('livewire.admin.notification-bell', [
             'notifications' => $notifications,

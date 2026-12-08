@@ -54,12 +54,20 @@ class Index extends Component
         $user = User::findOrFail($this->editUserId);
         $company = Company::withoutGlobalScope(CompanyScope::class)->findOrFail($this->assignCompanyId);
 
+        $branchId = null;
+        if ($this->assignRole === 'branch_manager' && $this->assignBranchId) {
+            $branchExists = \App\Models\Branch::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->whereKey($this->assignBranchId)
+                ->exists();
+            abort_unless($branchExists, 422);
+            $branchId = $this->assignBranchId;
+        }
+
         $user->companies()->syncWithoutDetaching([
             $this->assignCompanyId => [
                 'role' => $this->assignRole,
-                'branch_id' => $this->assignRole === 'branch_manager' && $this->assignBranchId
-                    ? $this->assignBranchId
-                    : null,
+                'branch_id' => $branchId,
             ],
         ]);
 

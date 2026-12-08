@@ -36,10 +36,15 @@ class CardChargeReconciliation extends Component
     #[Computed]
     public function charges(): Collection
     {
+        $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+
         return Payment::query()
             ->where('payment_gateway', 'connecttef')
             ->where('status', 'pending')
-            ->whereHas('order', fn ($order) => $order->withoutGlobalScopes()->where('company_id', app('current.company')->id))
+            ->whereHas('order', fn ($order) => $order->withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId)))
             ->with(['order:id,order_number,total,branch_id', 'terminal:id,name'])
             ->orderBy('terminal_requested_at')
             ->get();
@@ -52,12 +57,16 @@ class CardChargeReconciliation extends Component
     #[Computed]
     public function approvedAfterCancel(): Collection
     {
+        $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+
         return Payment::query()
             ->where('payment_gateway', 'connecttef')
             ->where('status', 'paid')
             ->where('terminal_status', 'needs_review')
             ->whereHas('order', fn ($order) => $order->withoutGlobalScopes()
-                ->where('company_id', app('current.company')->id)
+                ->where('company_id', $company->id)
+                ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
                 ->whereIn('status', ['cancelled', 'refunded']))
             ->with(['order:id,order_number,status,branch_id,cancellation_reason', 'terminal:id,name'])
             ->orderByDesc('paid_at')
@@ -68,11 +77,16 @@ class CardChargeReconciliation extends Component
     #[Computed]
     public function amountMismatches(): Collection
     {
+        $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+
         return Payment::query()
             ->where('payment_gateway', 'connecttef')
             ->where('status', 'paid')
             ->where('terminal_status', Payment::TERMINAL_AMOUNT_MISMATCH)
-            ->whereHas('order', fn ($order) => $order->withoutGlobalScopes()->where('company_id', app('current.company')->id))
+            ->whereHas('order', fn ($order) => $order->withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId)))
             ->with(['order:id,order_number,status,total,branch_id', 'terminal:id,name'])
             ->orderBy('paid_at')
             ->get();
@@ -82,8 +96,12 @@ class CardChargeReconciliation extends Component
     #[Computed]
     public function incompleteSplits(): Collection
     {
+        $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+
         return Order::withoutGlobalScopes()
-            ->where('company_id', app('current.company')->id)
+            ->where('company_id', $company->id)
+            ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
             ->where('order_type', 'pdv')
             ->where('status', 'awaiting_payment')
             ->where('payment_method', 'split')
@@ -234,17 +252,28 @@ class CardChargeReconciliation extends Component
     /** Cobrança da empresa atual (a lista já vem filtrada; isto garante o mesmo para a ação). */
     private function chargeFor(int $paymentId): Payment
     {
+        $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+
         return Payment::query()
             ->whereKey($paymentId)
-            ->whereHas('order', fn ($order) => $order->withoutGlobalScopes()->where('company_id', app('current.company')->id))
+            ->whereHas('order', fn ($order) => $order->withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId)))
             ->firstOrFail();
     }
 
     private function canReconcile(): bool
     {
         $user = auth()->user();
-        $company = app('current.company');
+        $company = app()->bound('current.company') ? app('current.company') : null;
 
-        return (bool) $user && ($user->isCompanyAdmin($company) || $user->hasPermission('pdv.card_terminal_reconcile', $company));
+        if (! $user || ! $company || ! $company->pdv_module_enabled) {
+            return false;
+        }
+
+        return $user->isSuperAdmin()
+            || $user->isCompanyAdmin($company)
+            || $user->hasPermission('pdv.card_terminal_reconcile', $company);
     }
 }

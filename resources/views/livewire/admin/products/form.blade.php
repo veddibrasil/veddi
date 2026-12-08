@@ -124,6 +124,7 @@
                                     <flux:select.option value="{{ $cat->id }}">{{ $cat->name }}</flux:select.option>
                                 @endforeach
                             </flux:select>
+                            @if ($canSave && (auth()->user()?->isSuperAdmin() || (app()->bound('current.company') && auth()->user()?->hasPermission('categories.create', app('current.company')))))
                             <button type="button" wire:click="openCategoryModal"
                                 title="Nova categoria"
                                 class="absolute inset-y-0 right-10 flex items-center justify-center w-8 border-l border-neutral-200 dark:border-zinc-600 text-neutral-400 hover:text-neutral-600 dark:text-neutral-500 dark:hover:text-neutral-300 transition-colors bg-transparent">
@@ -131,6 +132,7 @@
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
                                 </svg>
                             </button>
+                            @endif
                         </div>
                         @error('product_category_id') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
 
@@ -876,6 +878,7 @@
     @endif
 
     <div class="flex gap-3 pb-8">
+        @if ($canSave)
         <flux:button wire:click="save" class="!bg-amber-500 !text-white hover:!bg-amber-600"
             wire:loading.attr="disabled">
             <span wire:loading.remove wire:target="save">
@@ -883,9 +886,10 @@
             </span>
             <span wire:loading wire:target="save">Salvando...</span>
         </flux:button>
+        @endif
         <a data-setup-hide href="{{ $returnTo ?: route('admin.products.index') }}"
             class="inline-flex items-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-500 dark:border-zinc-600 dark:bg-zinc-700 dark:text-neutral-100 dark:hover:bg-zinc-600">
-            {{ $returnTo ? 'Voltar sem salvar' : 'Cancelar' }}
+            {{ $canSave ? ($returnTo ? 'Voltar sem salvar' : 'Cancelar') : 'Voltar' }}
         </a>
     </div>
 </div>

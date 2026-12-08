@@ -20,6 +20,13 @@ class PrintPayloadController extends Controller
     {
         $this->authorizeAccess();
 
+        $company = app()->bound('current.company') ? app('current.company') : null;
+        $user = auth()->user();
+
+        if (! $user->isSuperAdmin()) {
+            abort_unless($company && $user->canAccessBranch($company, $order->branch_id), 403);
+        }
+
         $station = $station ?? 'geral';
 
         abort_unless(in_array($station, BranchPrinter::STATIONS, true), 404);

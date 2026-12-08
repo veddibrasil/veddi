@@ -154,9 +154,13 @@
             <span class="text-xs font-medium text-neutral-400 uppercase tracking-wide text-right">Total</span>
         </div>
 
+        @php
+            $reportCompany = app()->bound('current.company') ? app('current.company') : null;
+            $canViewOrderDetail = auth()->user()?->isSuperAdmin() || ($reportCompany && auth()->user()?->hasPermission('orders.view', $reportCompany));
+        @endphp
         <div class="divide-y dark:divide-zinc-700">
             @forelse ($orders as $order)
-                <a href="{{ route('admin.orders.show', $order) }}"
+                <{{ $canViewOrderDetail ? 'a' : 'div' }} @if($canViewOrderDetail) href="{{ route('admin.orders.show', $order) }}" @endif
                     class="flex flex-col lg:grid lg:grid-cols-[1.5fr_1.5fr_1fr_1fr_0.8fr_0.8fr_1fr_0.8fr]
                            items-start lg:items-center px-4 py-3 gap-2 lg:gap-4
                            hover:bg-neutral-50 transition-colors dark:hover:bg-zinc-700/50">
@@ -182,7 +186,7 @@
                     <p class="font-bold text-sm text-neutral-800 dark:text-neutral-100 lg:text-right">
                         R$ {{ number_format($order->total, 2, ',', '.') }}
                     </p>
-                </a>
+                </{{ $canViewOrderDetail ? 'a' : 'div' }}>
             @empty
                 <div class="px-4 py-12 text-center">
                     <p class="text-sm text-neutral-500 dark:text-neutral-400">Nenhum pedido encontrado para o período selecionado.</p>

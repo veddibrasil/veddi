@@ -119,6 +119,7 @@ test('vínculo removido sem outra empresa não dá acesso ao painel', function (
 test('troca redireciona para a tela inicial do papel na empresa escolhida', function () {
     $admin = switchCompany('a', 'Restaurante Alfa');
     $cashier = switchCompany('b', 'Restaurante Beta');
+    $cashier->update(['pdv_module_enabled' => true]);
 
     $user = User::factory()->create();
     $user->companies()->attach($admin->id, ['role' => 'company_admin']);

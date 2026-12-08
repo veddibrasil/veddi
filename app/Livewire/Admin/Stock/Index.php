@@ -383,10 +383,11 @@ class Index extends Component
             ->count();
 
         $historyMovements = collect();
-        if ($this->showHistoryModal && $this->historyProductId && $this->historyBranchId) {
+        $effectiveHistoryBranchId = $fixedBranchId ?? $this->historyBranchId;
+        if ($this->showHistoryModal && $this->historyProductId && $effectiveHistoryBranchId) {
             $historyMovements = StockMovement::withoutGlobalScopes()
                 ->with(['user', 'order'])
-                ->where('branch_id', $this->historyBranchId)
+                ->where('branch_id', $effectiveHistoryBranchId)
                 ->where('product_id', $this->historyProductId)
                 ->when(! $this->isSuperAdmin && $this->currentCompanyId(), fn ($q) => $q->where('company_id', $this->currentCompanyId()))
                 ->latest('id')

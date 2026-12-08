@@ -105,6 +105,13 @@ class Recipe extends Component
             abort_unless($company && $company->canUseSupplyStock() && $company->stock_module_enabled, 403);
             abort_unless($user->hasPermission('supplies.manage', $company), 403);
             abort_unless($product->company_id === $company->id, 404);
+
+            $lockedBranchId = $user->lockedBranchId($company);
+            if ($lockedBranchId !== null
+                && $product->branches()->exists()
+                && ! $product->branches()->where('branches.id', $lockedBranchId)->exists()) {
+                abort(403, 'Acesso não autorizado.');
+            }
         }
 
         return $company ?? $product->company()->firstOrFail();
@@ -342,9 +349,15 @@ class Recipe extends Component
             return;
         }
 
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+
         $targets = Product::withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->whereIn('id', $targetIds)
+            ->when($lockedBranchId !== null, fn ($q) => $q->where(fn ($bq) => $bq
+                ->whereDoesntHave('branches')
+                ->orWhereHas('branches', fn ($b) => $b->where('branches.id', $lockedBranchId))
+            ))
             ->get();
 
         $applied = 0;
@@ -544,6 +557,10 @@ class Recipe extends Component
             ? Product::withoutGlobalScopes()
                 ->where('company_id', $company->id)
                 ->where('id', '!=', $this->productId)
+                ->when($lockedBranchId !== null, fn ($q) => $q->where(fn ($bq) => $bq
+                    ->whereDoesntHave('branches')
+                    ->orWhereHas('branches', fn ($b) => $b->where('branches.id', $lockedBranchId))
+                ))
                 ->where('name', 'like', '%'.$this->copySearch.'%')
                 ->limit(10)
                 ->get()
@@ -553,6 +570,10 @@ class Recipe extends Component
             ->where('company_id', $company->id)
             ->where('id', '!=', $this->productId)
             ->where('active', true)
+            ->when($lockedBranchId !== null, fn ($q) => $q->where(fn ($bq) => $bq
+                ->whereDoesntHave('branches')
+                ->orWhereHas('branches', fn ($b) => $b->where('branches.id', $lockedBranchId))
+            ))
             ->when($this->batchSearch !== '', fn ($q) => $q->where('name', 'like', '%'.$this->batchSearch.'%'))
             ->orderBy('name')
             ->limit(30)

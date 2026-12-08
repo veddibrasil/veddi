@@ -1228,6 +1228,7 @@
         {{-- fim 3 colunas --}}
 
     {{-- Modal: Adicionar Garçom (só quando o módulo Garçom está ativo) --}}
+    @if ($canManageUsers && $waiterModuleEnabled)
     <flux:modal name="quick-waiter-form" class="max-w-2xl">
         <div class="space-y-6">
             <div>
@@ -1290,5 +1291,6 @@
             </div>
         </div>
     </flux:modal>
+    @endif
 
 </div>
