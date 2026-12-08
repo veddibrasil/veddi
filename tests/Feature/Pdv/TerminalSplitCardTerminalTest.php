@@ -256,7 +256,7 @@ test('abre dividido ao meio, o que for digitado completa os outros e adicionar r
         ->assertSet('splitPayments.2.amount', '3.50');
 });
 
-test('maquininha dedicada a um totem não aparece no PDV', function () {
+test('maquininha usada em totem também aparece no PDV da mesma filial', function () {
     \App\Models\Kiosk::withoutGlobalScopes()->create([
         'company_id' => $this->ctx['company']->id,
         'branch_id' => $this->ctx['branch']->id,
@@ -267,7 +267,8 @@ test('maquininha dedicada a um totem não aparece no PDV', function () {
 
     $component = splitSale(['method' => 'cash', 'amount' => '3'], ['method' => 'credit_card', 'amount' => '5']);
 
-    expect($component->instance()->integratedTerminals)->toHaveCount(0);
+    // Terminal continua visível no PDV; conflito simultâneo resulta em TERMINAL OCUPADO no hardware.
+    expect($component->instance()->integratedTerminals)->toHaveCount(1);
 });
 
 test('pedido estornado em outra tela não é refeito nem cobrado de novo sozinho', function () {

@@ -3,7 +3,6 @@
 namespace App\Livewire\Admin\Pdv\Concerns;
 
 use App\DTOs\CardPaymentDetails;
-use App\Models\Kiosk;
 use App\Models\Payment;
 use App\Models\PaymentTerminal;
 use Livewire\Attributes\Computed;
@@ -74,12 +73,6 @@ trait HasCardDetails
             ->licensed()
             ->where('status', PaymentTerminal::STATUS_ACTIVE)
             ->whereNotNull('external_terminal_id')
-            // Maquininha dedicada a um totem fica fora do PDV.
-            ->whereNotIn('id', Kiosk::withoutGlobalScopes()
-                ->where('company_id', $company->id)
-                ->whereNull('deleted_at')
-                ->whereNotNull('payment_terminal_id')
-                ->select('payment_terminal_id'))
             ->where(fn ($query) => $query->whereNull('branch_id')->orWhere('branch_id', $this->selectedBranchId))
             ->orderBy('name')
             ->get();
