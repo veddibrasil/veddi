@@ -154,7 +154,10 @@
                                     </flux:button>
                                     <flux:button size="sm" variant="ghost" class="!text-red-600 dark:!text-red-400"
                                         wire:click="removeLine({{ $line->id }})"
-                                        wire:confirm="Remover esta linha da ficha?">
+                                        wire:confirm="Este insumo será removido da ficha técnica do produto."
+                                        data-confirm-title="Remover linha da ficha?"
+                                        data-confirm-action="Remover"
+                                        data-confirm-variant="danger">
                                         Remover
                                     </flux:button>
                                 </div>
@@ -245,7 +248,10 @@
                             <span class="text-sm text-neutral-800 dark:text-neutral-100">{{ $p->name }}</span>
                             <flux:button size="sm" variant="ghost"
                                 wire:click="$set('copyFromProductId', {{ $p->id }}); copyFromProduct()"
-                                wire:confirm="Substituir todas as linhas atuais desta ficha técnica pelas de '{{ addslashes($p->name) }}'?">
+                                wire:confirm="Substituir todas as linhas atuais desta ficha técnica pelas de “{{ $p->name }}”?"
+                                data-confirm-title="Substituir ficha técnica?"
+                                data-confirm-action="Substituir"
+                                data-confirm-variant="warning">
                                 Copiar
                             </flux:button>
                         </li>
@@ -279,7 +285,7 @@
             <div class="max-h-64 overflow-y-auto border rounded-xl divide-y dark:border-zinc-700 dark:divide-zinc-700">
                 @forelse ($batchProducts as $bp)
                     <label class="flex items-center gap-2.5 px-3 py-2 text-sm text-neutral-800 dark:text-neutral-100 hover:bg-neutral-50 dark:hover:bg-zinc-700/40 cursor-pointer">
-                        <input type="checkbox" wire:model="batchTargetProductIds" value="{{ $bp->id }}" class="rounded border-neutral-300 text-amber-600 focus:ring-amber-500" />
+                        <input type="checkbox" wire:model.live="batchTargetProductIds" value="{{ $bp->id }}" class="rounded border-neutral-300 text-amber-600 focus:ring-amber-500" />
                         <span>{{ $bp->name }}</span>
                     </label>
                 @empty
@@ -293,6 +299,9 @@
                 </flux:modal.close>
                 <flux:button variant="primary" wire:click="applyBatchCopy"
                     wire:confirm="Substituir a ficha técnica de {{ count($batchTargetProductIds) }} produto(s) selecionado(s)?"
+                    data-confirm-title="Aplicar ficha em lote?"
+                    data-confirm-action="Aplicar ficha"
+                    data-confirm-variant="warning"
                     wire:loading.attr="disabled" wire:target="applyBatchCopy">
                     <span wire:loading.remove wire:target="applyBatchCopy">
                         {{ count($batchTargetProductIds) > 0 ? 'Aplicar em '.count($batchTargetProductIds).' produto(s)' : 'Aplicar ficha' }}

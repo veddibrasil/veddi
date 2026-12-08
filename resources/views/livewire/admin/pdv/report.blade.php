@@ -99,7 +99,11 @@
                                     <td data-label="Acertado" class="px-4 py-3 text-right text-neutral-600 dark:text-neutral-300">R$ {{ number_format($row['settled'], 2, ',', '.') }}</td>
                                     <td class="px-4 py-3 text-center">
                                         @if ($row['pending'] > 0 && auth()->user()->canManageClosing(app('current.company')))
-                                            <flux:button size="xs" wire:click="settleStaffConsumption({{ $row['user_id'] }})" wire:confirm="Marcar R$ {{ number_format($row['pending'], 2, ',', '.') }} de {{ $row['name'] }} como acertado (descontado/pago)?">Marcar como acertado</flux:button>
+                                            <flux:button size="xs" wire:click="settleStaffConsumption({{ $row['user_id'] }})"
+                                                wire:confirm="Marcar R$ {{ number_format($row['pending'], 2, ',', '.') }} de {{ $row['name'] }} como acertado (descontado/pago)?"
+                                                data-confirm-title="Marcar consumo como acertado?"
+                                                data-confirm-action="Marcar como acertado"
+                                                data-confirm-variant="primary">Marcar como acertado</flux:button>
                                         @endif
                                     </td>
                                 </tr>

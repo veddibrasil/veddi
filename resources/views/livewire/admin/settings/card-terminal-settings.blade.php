@@ -102,7 +102,12 @@
                     @foreach ($this->unassignedTerminals as $terminal)
                         <li class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" wire:key="unassigned-terminal-{{ $terminal->id }}">
                             <span class="min-w-0 break-words text-sm font-medium text-neutral-800 dark:text-neutral-100">{{ $terminal->name }}</span>
-                            <flux:button size="sm" wire:click="assignToBranch({{ $terminal->id }})" wire:confirm="Usar esta maquininha somente em {{ $branch->name }}?" wire:loading.attr="disabled">Usar nesta filial</flux:button>
+                            <flux:button size="sm" wire:click="assignToBranch({{ $terminal->id }})"
+                                wire:confirm="Usar esta maquininha somente em {{ $branch->name }}?"
+                                data-confirm-title="Vincular maquininha à filial?"
+                                data-confirm-action="Usar nesta filial"
+                                data-confirm-variant="primary"
+                                wire:loading.attr="disabled">Usar nesta filial</flux:button>
                         </li>
                     @endforeach
                 </ul>
@@ -130,7 +135,11 @@
                                 @if ($terminal->status === 'pending_identification' && ! $pendingTerminalId && app('current.company')->pdv_module_enabled && ! $this->needsBranchDocument)
                                     <flux:button size="sm" wire:click="restartLinking({{ $terminal->id }})" wire:loading.attr="disabled">Gerar novo QR</flux:button>
                                 @endif
-                                <flux:button size="sm" wire:click="deactivate({{ $terminal->id }})" wire:loading.attr="disabled" wire:confirm="Inativar esta maquininha? Ela sairá do PDV desta filial.">Inativar</flux:button>
+                                <flux:button size="sm" wire:click="deactivate({{ $terminal->id }})" wire:loading.attr="disabled"
+                                    wire:confirm="Ela sairá do PDV desta filial."
+                                    data-confirm-title="Inativar maquininha?"
+                                    data-confirm-action="Inativar"
+                                    data-confirm-variant="danger">Inativar</flux:button>
                             </div>
                         </li>
                     @endforeach

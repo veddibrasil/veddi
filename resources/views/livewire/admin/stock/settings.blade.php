@@ -27,12 +27,25 @@
             </div>
             <div class="shrink-0">
                 @if ($stockIncludedByBundle || auth()->user()?->isSuperAdmin())
-                    <flux:switch
-                        wire:click="toggleStockModule"
-                        :checked="$stockEnabled"
-                        aria-label="Ligar ou desligar estoque de insumos"
-                        wire:confirm="{{ $stockEnabled ? 'Desligar o Estoque Geral? Novos pedidos deixarão de baixar insumos e produtos pausados por falta de insumo serão desbloqueados.' : '' }}"
-                    />
+                    @if ($stockEnabled)
+                        <flux:switch
+                            wire:key="stock-module-switch-on"
+                            wire:click="toggleStockModule"
+                            :checked="true"
+                            aria-label="Ligar ou desligar estoque de insumos"
+                            wire:confirm="Novos pedidos deixarão de baixar insumos e produtos pausados por falta de insumo serão desbloqueados."
+                            data-confirm-title="Desligar o Estoque Geral?"
+                            data-confirm-action="Desligar estoque"
+                            data-confirm-variant="danger"
+                        />
+                    @else
+                        <flux:switch
+                            wire:key="stock-module-switch-off"
+                            wire:click="toggleStockModule"
+                            :checked="false"
+                            aria-label="Ligar ou desligar estoque de insumos"
+                        />
+                    @endif
                 @elseif ($stockEnabled)
                     <a href="{{ route('admin.billing') }}#modulo-stock" wire:navigate
                        class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-medium bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-zinc-700 dark:text-neutral-200 dark:hover:bg-zinc-600">
@@ -115,7 +128,10 @@
                                     </flux:button>
                                     <flux:button size="sm" variant="ghost" class="!text-red-600 dark:!text-red-400"
                                         wire:click="deleteRule({{ $rule->id }})"
-                                        wire:confirm="Remover esta regra?">
+                                        wire:confirm="A regra de alerta será removida."
+                                        data-confirm-title="Remover esta regra?"
+                                        data-confirm-action="Remover"
+                                        data-confirm-variant="danger">
                                         Remover
                                     </flux:button>
                                 </div>

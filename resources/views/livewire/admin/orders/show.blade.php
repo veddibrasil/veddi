@@ -808,7 +808,12 @@
                                 && ! ($status === 'paid' && $order->needsPdvPaymentConfirmation());
                         @endphp
                         <button wire:key="status-{{ $status }}-{{ $order->status }}" wire:click="updateStatus('{{ $status }}')"
-                            @if ($stepBack) wire:confirm="Este pedido já passou dessa etapa. Voltar para &quot;{{ $meta['label'] }}&quot;? Ele volta para a fila e o cliente pode ser avisado de novo." @endif
+                            @if ($stepBack)
+                                wire:confirm="Este pedido já passou dessa etapa. Voltar para &quot;{{ $meta['label'] }}&quot;? Ele volta para a fila e o cliente pode ser avisado de novo."
+                                data-confirm-title="Voltar para &quot;{{ $meta['label'] }}&quot;?"
+                                data-confirm-action="Voltar etapa"
+                                data-confirm-variant="warning"
+                            @endif
                             class="px-4 py-2 rounded-lg text-sm font-medium transition-colors {{ $order->status === $status ? $meta['active'] : $meta['inactive'] }}">
                             {{ $meta['label'] }}
                         </button>
@@ -943,12 +948,18 @@
                             <div class="mt-3 flex flex-col gap-2">
                                 <button type="button" wire:click="resolveTerminalRefund({{ $overdueRefund->id }}, true)"
                                         wire:confirm="Você conferiu que o valor FOI devolvido ao cliente? O pedido passa para estornado."
+                                        data-confirm-title="Confirmar valor devolvido?"
+                                        data-confirm-action="Confirmar estorno"
+                                        data-confirm-variant="primary"
                                         wire:loading.attr="disabled"
                                         class="w-full text-sm bg-green-100 text-green-700 hover:bg-green-200 dark:bg-green-900/30 dark:text-green-400 dark:hover:bg-green-900/50 px-4 py-2 rounded-lg transition-colors">
                                     O valor foi devolvido
                                 </button>
                                 <button type="button" wire:click="resolveTerminalRefund({{ $overdueRefund->id }}, false)"
                                         wire:confirm="Você conferiu que o valor NÃO foi devolvido? Cancele a operação na máquina antes de tentar de novo: se o primeiro estorno ainda sair, o cliente recebe em dobro."
+                                        data-confirm-title="Confirmar que não foi devolvido?"
+                                        data-confirm-action="Confirmar"
+                                        data-confirm-variant="danger"
                                         wire:loading.attr="disabled"
                                         class="w-full text-sm bg-red-100 text-red-700 hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400 dark:hover:bg-red-900/50 px-4 py-2 rounded-lg transition-colors">
                                     Não foi devolvido

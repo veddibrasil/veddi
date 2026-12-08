@@ -255,7 +255,10 @@
                                     @if ($canLoss && $mov->type === 'loss' && ! isset($reversedReasons["Estorno da perda #{$mov->id}"]))
                                         <flux:button size="xs" variant="ghost" class="!text-red-600 dark:!text-red-400"
                                                      wire:click="reverseLoss({{ $mov->id }})"
-                                                     wire:confirm="Estornar esta perda? O saldo será devolvido.">
+                                                     wire:confirm="O saldo do item será devolvido ao estoque."
+                                                     data-confirm-title="Estornar esta perda?"
+                                                     data-confirm-action="Estornar"
+                                                     data-confirm-variant="danger">
                                             Estornar
                                         </flux:button>
                                     @endif

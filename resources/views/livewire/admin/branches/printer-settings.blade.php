@@ -91,7 +91,11 @@
                         @if ($canSave)
                             <div class="flex items-center gap-2">
                                 <flux:button wire:click="edit({{ $printer->id }})" variant="outline" size="sm">Editar</flux:button>
-                                <flux:button wire:click="delete({{ $printer->id }})" wire:confirm="Remover esta impressora?"
+                                <flux:button wire:click="delete({{ $printer->id }})"
+                                    wire:confirm="Esta impressora será removida das configurações da filial."
+                                    data-confirm-title="Remover impressora?"
+                                    data-confirm-action="Remover"
+                                    data-confirm-variant="danger"
                                     variant="outline" size="sm" class="!text-red-600">Remover</flux:button>
                             </div>
                         @endif

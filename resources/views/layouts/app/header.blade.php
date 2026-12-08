@@ -73,6 +73,8 @@
 
         {{ $slot }}
 
+        <x-admin.confirm-modal />
+
         @fluxScripts
     </body>
 </html>

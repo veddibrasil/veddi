@@ -60,7 +60,11 @@
                             </flux:button>
                         @unless($lockedBranchId)
                                 <flux:button size="sm" variant="ghost" wire:click="editTemplate({{ $template->id }})">Editar</flux:button>
-                                <flux:button size="sm" variant="ghost" wire:click="deleteTemplate({{ $template->id }})" wire:confirm="Excluir o modelo {{ $template->name }}? Produtos já alterados continuam como estão.">Excluir</flux:button>
+                                <flux:button size="sm" variant="ghost" wire:click="deleteTemplate({{ $template->id }})"
+                                    wire:confirm="Produtos já alterados continuam como estão."
+                                    data-confirm-title="Excluir modelo “{{ $template->name }}”?"
+                                    data-confirm-action="Excluir"
+                                    data-confirm-variant="danger">Excluir</flux:button>
                         @endunless
                         </div>
                     </li>
@@ -348,7 +352,11 @@
                             </p>
                         </div>
                         @unless($application->reverted_at)
-                            <flux:button size="sm" variant="ghost" wire:click="revert({{ $application->id }})" wire:confirm="Desfazer esta aplicação? Produtos alterados depois dela ficam como estão.">Desfazer</flux:button>
+                            <flux:button size="sm" variant="ghost" wire:click="revert({{ $application->id }})"
+                                wire:confirm="Produtos alterados depois dela ficam como estão."
+                                data-confirm-title="Desfazer esta aplicação?"
+                                data-confirm-action="Desfazer"
+                                data-confirm-variant="warning">Desfazer</flux:button>
                         @endunless
                     </li>
                 @endforeach

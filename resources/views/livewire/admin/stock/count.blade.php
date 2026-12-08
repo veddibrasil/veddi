@@ -43,7 +43,10 @@
                                      wire:click="closeCount"
                                      wire:loading.attr="disabled"
                                      wire:target="closeCount"
-                                     wire:confirm="Fechar a contagem? Os saldos serão ajustados pela diferença contada.">
+                                     wire:confirm="Os saldos serão ajustados pela diferença contada."
+                                     data-confirm-title="Fechar a contagem?"
+                                     data-confirm-action="Fechar contagem"
+                                     data-confirm-variant="primary">
                             <span wire:loading.remove wire:target="closeCount">Fechar contagem</span>
                             <span wire:loading wire:target="closeCount">Fechando...</span>
                         </flux:button>
@@ -336,7 +339,10 @@
                                             @if ($canCount)
                                                 <flux:button size="xs" variant="ghost" class="!text-red-600 dark:!text-red-400"
                                                              wire:click="discardCount({{ $count->id }})"
-                                                             wire:confirm="Descartar esta contagem em andamento?">
+                                                             wire:confirm="Esta contagem em andamento será descartada sem alterar os saldos."
+                                                             data-confirm-title="Descartar contagem?"
+                                                             data-confirm-action="Descartar"
+                                                             data-confirm-variant="danger">
                                                     Descartar
                                                 </flux:button>
                                             @endif

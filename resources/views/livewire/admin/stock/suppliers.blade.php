@@ -90,7 +90,10 @@
                                         </flux:button>
                                         <flux:button size="sm" variant="ghost" class="!text-red-600 dark:!text-red-400"
                                             wire:click="archive({{ $sup->id }})"
-                                            wire:confirm="Arquivar fornecedor '{{ addslashes($sup->name) }}'?">
+                                            wire:confirm="Arquivar o fornecedor “{{ $sup->name }}”?"
+                                            data-confirm-title="Arquivar fornecedor?"
+                                            data-confirm-action="Arquivar"
+                                            data-confirm-variant="danger">
                                             Arquivar
                                         </flux:button>
                                     @endif

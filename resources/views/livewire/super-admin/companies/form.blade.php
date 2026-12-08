@@ -234,6 +234,9 @@
                     <flux:button
                         wire:click="provisionVindiAccount"
                         wire:confirm="Isso vai despachar o job de criação de conta parceira Vindi para esta empresa. Continuar?"
+                        data-confirm-title="Criar conta parceira Vindi?"
+                        data-confirm-action="Continuar"
+                        data-confirm-variant="primary"
                         size="sm"
                         variant="ghost"
                         title="Criar conta parceira Vindi Recorrência"

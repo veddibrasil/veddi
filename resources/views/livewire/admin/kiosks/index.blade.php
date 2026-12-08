@@ -122,9 +122,17 @@
                 <div class="mt-4 flex flex-wrap gap-2">
                     <flux:button size="sm" variant="primary" wire:click="issueCode({{ $kiosk->id }})">Gerar código de pareamento</flux:button>
                     <flux:button size="sm" wire:click="edit({{ $kiosk->id }})">Configurar</flux:button>
-                    <flux:button size="sm" wire:click="revoke({{ $kiosk->id }})" wire:confirm="Desconectar o aparelho deste totem? Ele volta à tela de pareamento.">Desconectar aparelho</flux:button>
+                    <flux:button size="sm" wire:click="revoke({{ $kiosk->id }})"
+                        wire:confirm="Ele volta à tela de pareamento."
+                        data-confirm-title="Desconectar aparelho deste totem?"
+                        data-confirm-action="Desconectar"
+                        data-confirm-variant="warning">Desconectar aparelho</flux:button>
                     <flux:button size="sm" wire:click="toggle({{ $kiosk->id }})">{{ $kiosk->isActive() ? 'Desativar' : 'Ativar' }}</flux:button>
-                    <flux:button size="sm" variant="danger" wire:click="remove({{ $kiosk->id }})" wire:confirm="Excluir este totem?">Excluir</flux:button>
+                    <flux:button size="sm" variant="danger" wire:click="remove({{ $kiosk->id }})"
+                        wire:confirm="Esta ação não pode ser desfeita."
+                        data-confirm-title="Excluir este totem?"
+                        data-confirm-action="Excluir"
+                        data-confirm-variant="danger">Excluir</flux:button>
                 </div>
             </div>
         @empty
@@ -152,8 +160,16 @@
                                 <flux:button type="button" size="sm" href="{{ $branch->board_url }}" target="_blank" rel="noopener" class="shrink-0">Abrir</flux:button>
                             </x-admin.copy-field>
                             <div class="mt-3 flex flex-wrap gap-2">
-                                <flux:button size="sm" wire:click="generateBoardLink({{ $branch->id }})" wire:confirm="Gerar um novo link? O link atual para de funcionar e a TV precisa abrir o novo.">Trocar link</flux:button>
-                                <flux:button size="sm" wire:click="revokeBoardLink({{ $branch->id }})" wire:confirm="Desativar o painel de senhas desta filial? A TV deixa de mostrar as senhas.">Desativar</flux:button>
+                                <flux:button size="sm" wire:click="generateBoardLink({{ $branch->id }})"
+                                    wire:confirm="O link atual para de funcionar e a TV precisa abrir o novo."
+                                    data-confirm-title="Gerar um novo link?"
+                                    data-confirm-action="Trocar link"
+                                    data-confirm-variant="warning">Trocar link</flux:button>
+                                <flux:button size="sm" wire:click="revokeBoardLink({{ $branch->id }})"
+                                    wire:confirm="A TV desta filial deixa de mostrar as senhas."
+                                    data-confirm-title="Desativar painel de senhas?"
+                                    data-confirm-action="Desativar"
+                                    data-confirm-variant="danger">Desativar</flux:button>
                             </div>
                         @else
                             <p class="mt-1 text-sm text-neutral-500">Ainda sem painel nesta filial.</p>

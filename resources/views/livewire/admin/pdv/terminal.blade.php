@@ -370,6 +370,9 @@
                                                     <button
                                                         wire:click="confirmSessionOrderPayment({{ $sessionOrder->id }})"
                                                         wire:confirm="Confirmar que o pagamento deste pedido foi recebido?"
+                                                        data-confirm-title="Confirmar pagamento recebido?"
+                                                        data-confirm-action="Confirmar pagamento"
+                                                        data-confirm-variant="primary"
                                                         class="block text-xs text-emerald-600 hover:text-emerald-700 mt-1 font-medium"
                                                     >
                                                         Confirmar pagamento
@@ -851,9 +854,19 @@
                                     <flux:button id="pdv-proceed-payment-btn" wire:click="proceedToPayment" variant="primary" size="base" class="flex-1 [@media(max-height:700px)]:!py-1.5">
                                         Ir para pagamento <x-pdv.kbd>F2</x-pdv.kbd>
                                     </flux:button>
-                                    <flux:button wire:click="clearCart" wire:confirm="Limpar todos os itens do carrinho?" aria-label="Limpar carrinho" variant="ghost" size="sm" class="hidden [@media(max-height:700px)]:inline-flex shrink-0" icon="trash" title="Limpar carrinho" />
+                                    <flux:button wire:click="clearCart"
+                                        wire:confirm="Todos os itens adicionados ao carrinho serão removidos."
+                                        data-confirm-title="Limpar carrinho?"
+                                        data-confirm-action="Limpar carrinho"
+                                        data-confirm-variant="danger"
+                                        aria-label="Limpar carrinho" variant="ghost" size="sm" class="hidden [@media(max-height:700px)]:inline-flex shrink-0" icon="trash" title="Limpar carrinho" />
                                 </div>
-                                <flux:button wire:click="clearCart" wire:confirm="Limpar todos os itens do carrinho?" variant="ghost" size="sm" class="w-full text-red-500 hover:text-red-700 [@media(max-height:700px)]:hidden">
+                                <flux:button wire:click="clearCart"
+                                    wire:confirm="Todos os itens adicionados ao carrinho serão removidos."
+                                    data-confirm-title="Limpar carrinho?"
+                                    data-confirm-action="Limpar carrinho"
+                                    data-confirm-variant="danger"
+                                    variant="ghost" size="sm" class="w-full text-red-500 hover:text-red-700 [@media(max-height:700px)]:hidden">
                                     Limpar carrinho
                                 </flux:button>
                             </div>

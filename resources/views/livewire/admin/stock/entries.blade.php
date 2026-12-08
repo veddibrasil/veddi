@@ -457,12 +457,18 @@
                                                     Editar
                                                 </flux:button>
                                                 <flux:button size="xs" variant="primary" wire:click="post({{ $entry->id }})"
-                                                             wire:confirm="Lançar esta entrada? Isso ajustará o saldo dos itens.">
+                                                             wire:confirm="Isso ajustará o saldo dos itens no estoque."
+                                                             data-confirm-title="Lançar esta entrada?"
+                                                             data-confirm-action="Lançar entrada"
+                                                             data-confirm-variant="primary">
                                                     Lançar
                                                 </flux:button>
                                                 <flux:button size="xs" variant="ghost" class="!text-red-600 dark:!text-red-400"
                                                              wire:click="deleteDraft({{ $entry->id }})"
-                                                             wire:confirm="Excluir este rascunho?">
+                                                             wire:confirm="Este rascunho de entrada será removido permanentemente."
+                                                             data-confirm-title="Excluir rascunho?"
+                                                             data-confirm-action="Excluir"
+                                                             data-confirm-variant="danger">
                                                     Excluir
                                                 </flux:button>
                                             @elseif ($entry->status === 'posted')
@@ -472,12 +478,18 @@
                                                 </flux:button>
                                                 <flux:button size="xs" variant="ghost"
                                                              wire:click="correct({{ $entry->id }})"
-                                                             wire:confirm="Abrir rascunho de correção? Isso estornará a entrada atual.">
+                                                             wire:confirm="Isso estornará a entrada atual para criar uma nova versão editável."
+                                                             data-confirm-title="Abrir rascunho de correção?"
+                                                             data-confirm-action="Abrir correção"
+                                                             data-confirm-variant="warning">
                                                     Corrigir
                                                 </flux:button>
                                                 <flux:button size="xs" variant="ghost" class="!text-red-600 dark:!text-red-400"
                                                              wire:click="reverse({{ $entry->id }})"
-                                                             wire:confirm="Estornar esta entrada? O saldo dos itens será revertido.">
+                                                             wire:confirm="O saldo dos itens será revertido."
+                                                             data-confirm-title="Estornar esta entrada?"
+                                                             data-confirm-action="Estornar"
+                                                             data-confirm-variant="danger">
                                                     Estornar
                                                 </flux:button>
                                             @endif

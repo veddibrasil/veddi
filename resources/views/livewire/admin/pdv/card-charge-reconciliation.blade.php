@@ -40,9 +40,15 @@
                         <div class="flex flex-wrap items-center gap-2">
                             @if ($held->order->status === 'awaiting_payment')
                                 <flux:button size="sm" variant="primary" wire:click="releaseHeld({{ $held->id }})"
-                                             wire:confirm="Liberar o pedido para a produção? Confirme que a diferença foi acertada com o cliente.">Liberar pedido</flux:button>
+                                             wire:confirm="Confirme que a diferença foi acertada com o cliente."
+                                             data-confirm-title="Liberar pedido para a produção?"
+                                             data-confirm-action="Liberar pedido"
+                                             data-confirm-variant="primary">Liberar pedido</flux:button>
                                 <flux:button size="sm" variant="danger" wire:click="cancelHeld({{ $held->id }})"
-                                             wire:confirm="Você JÁ devolveu o valor ao cliente? O pedido será cancelado e o sistema não estorna nada na máquina.">Já devolvi: cancelar</flux:button>
+                                             wire:confirm="Você JÁ devolveu o valor ao cliente? O pedido será cancelado e o sistema não estorna nada na máquina."
+                                             data-confirm-title="Cancelar pedido?"
+                                             data-confirm-action="Já devolvi: cancelar"
+                                             data-confirm-variant="danger">Já devolvi: cancelar</flux:button>
                             @else
                                 <span class="text-xs text-amber-800 dark:text-amber-300">Pedido {{ $held->order->status === 'cancelled' ? 'cancelado' : 'encerrado' }}: devolva o valor.</span>
                                 <flux:button size="sm" wire:click="markReviewed({{ $held->id }})">Marcar como resolvida</flux:button>
@@ -86,7 +92,10 @@
                                 <flux:select.option value="credit_card">Cartão (manual)</flux:select.option>
                             </flux:select>
                             <flux:button size="sm" variant="primary" wire:click="receiveRemainder({{ $partial->id }})"
-                                         wire:confirm="Confirma que o restante JÁ foi recebido do cliente?">Registrar restante</flux:button>
+                                         wire:confirm="Confirma que o restante JÁ foi recebido do cliente?"
+                                         data-confirm-title="Registrar pagamento do restante?"
+                                         data-confirm-action="Registrar restante"
+                                         data-confirm-variant="primary">Registrar restante</flux:button>
                         </div>
                     </li>
                 @endforeach
@@ -170,7 +179,11 @@
                 @else
                     <span></span>
                 @enderror
-                <button wire:click="discard({{ $charge->id }})" wire:confirm="Confirma que a maquininha NÃO cobrou esta venda? O pedido será cancelado e o estoque devolvido."
+                <button wire:click="discard({{ $charge->id }})"
+                        wire:confirm="Confirma que a maquininha NÃO cobrou esta venda? O pedido será cancelado e o estoque devolvido."
+                        data-confirm-title="Descartar cobrança?"
+                        data-confirm-action="Descartar cobrança"
+                        data-confirm-variant="danger"
                         type="button" class="text-sm text-neutral-600 hover:text-red-600 dark:text-neutral-400">
                     A máquina não cobrou: descartar cobrança
                 </button>

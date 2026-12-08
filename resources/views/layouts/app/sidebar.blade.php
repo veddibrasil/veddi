@@ -463,6 +463,8 @@
             @endif
         @endauth
 
+        <x-admin.confirm-modal />
+
         @fluxScripts
     </body>
 </html>

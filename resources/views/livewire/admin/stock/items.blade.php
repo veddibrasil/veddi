@@ -258,7 +258,10 @@
                                                 </flux:button>
                                                 <flux:button size="sm" variant="ghost" class="!text-red-600 dark:!text-red-400"
                                                     wire:click="archive({{ $item->id }})"
-                                                    wire:confirm="Arquivar ou remover '{{ addslashes($item->name) }}'?">
+                                                    wire:confirm="Arquivar ou remover “{{ $item->name }}”?"
+                                                    data-confirm-title="Remover insumo?"
+                                                    data-confirm-action="Remover"
+                                                    data-confirm-variant="danger">
                                                     Remover
                                                 </flux:button>
                                             @endif

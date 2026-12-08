@@ -66,7 +66,11 @@
                             @endif
                         </td>
                         <td class="px-4 py-3 text-right">
-                            <flux:button size="sm" variant="ghost" wire:click="removeContact({{ $contact->id }})" wire:confirm="Remover este contato da lista e dos envios associados?">Remover</flux:button>
+                            <flux:button size="sm" variant="ghost" wire:click="removeContact({{ $contact->id }})"
+                                wire:confirm="Remover este contato da lista e dos envios associados?"
+                                data-confirm-title="Remover contato?"
+                                data-confirm-action="Remover"
+                                data-confirm-variant="danger">Remover</flux:button>
                         </td>
                     </tr>
                 @empty

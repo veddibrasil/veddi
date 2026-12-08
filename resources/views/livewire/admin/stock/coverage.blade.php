@@ -152,7 +152,10 @@
                                     @if ($link)
                                         <flux:button size="xs" variant="ghost" class="!text-red-600 dark:!text-red-400"
                                             wire:click="removeLink('{{ $av->channel }}', '{{ addslashes($av->external_name) }}')"
-                                            wire:confirm="Remover vínculo?">
+                                            wire:confirm="O vínculo entre este item externo e o produto será removido."
+                                            data-confirm-title="Remover vínculo?"
+                                            data-confirm-action="Remover"
+                                            data-confirm-variant="danger">
                                             Remover
                                         </flux:button>
                                     @else

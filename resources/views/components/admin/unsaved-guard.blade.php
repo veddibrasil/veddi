@@ -26,7 +26,33 @@
                     if (! e.target.closest('[data-unsaved-ignore]')) this.dirty = true;
                 },
                 navigate: (e) => {
-                    if (this.dirty && ! window.confirm(message)) e.preventDefault();
+                    if (! this.dirty) return;
+                    e.preventDefault();
+
+                    const destination = e.detail?.url?.href || (typeof e.detail?.url === 'string' ? e.detail.url : null);
+                    const confirmFn = window.veddiConfirm;
+
+                    if (typeof confirmFn !== 'function') {
+                        return;
+                    }
+
+                    confirmFn({
+                        title: 'Descartar alterações não salvas?',
+                        message,
+                        confirmLabel: 'Sair sem salvar',
+                        cancelLabel: 'Continuar editando',
+                        variant: 'warning',
+                    }).then((confirmed) => {
+                        if (! confirmed) return;
+                        this.dirty = false;
+                        if (destination) {
+                            if (window.Livewire && typeof window.Livewire.navigate === 'function') {
+                                window.Livewire.navigate(destination);
+                            } else {
+                                window.location.assign(destination);
+                            }
+                        }
+                    });
                 },
                 unload: (e) => {
                     if (! this.dirty) return;
