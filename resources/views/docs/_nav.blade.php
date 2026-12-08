@@ -47,7 +47,7 @@
 @endphp
 
 @foreach ($docsNav as $group => $items)
-    <p class="col-span-2 text-xs font-bold text-zinc-400 uppercase tracking-widest px-3 mb-2 mt-4 first:mt-0">{{ $group }}</p>
+    <p class="col-span-2 text-xs font-bold text-zinc-500 uppercase tracking-widest px-3 mb-2 mt-4 first:mt-0">{{ $group }}</p>
     @foreach ($items as $anchor => $label)
         <a href="#{{ $anchor }}" class="nav-link">{{ $label }}</a>
     @endforeach

@@ -51,10 +51,10 @@
         ],
         [
             'title' => 'Estoque (se você controla)',
-            'where' => 'Cardápio › Estoque',
+            'where' => 'Estoque › Estoque',
             'link' => 'estoque',
             'required' => ['Ligar o controle por produto e filial (revenda) ou ativar o Estoque Geral para insumos'],
-            'optional' => ['Quantidade mínima para alerta', 'Fichas técnicas, XML de NF-e, lista de compras e CMV (Estoque Geral)'],
+            'optional' => ['Quantidade mínima para alerta', 'Fichas técnicas, leitor de código de barras (GTIN), XML/MD-e de NF-e, lista de compras e CMV (Estoque Geral)'],
             'warning' => null,
         ],
         [
@@ -95,7 +95,7 @@
 <x-docs.section id="primeiros-passos" title="Primeiros passos" icon="rocket-launch"
     subtitle="O que cadastrar, em que ordem, para deixar a loja pronta para vender">
     <div class="info-box-blue">
-        <p class="text-sm text-blue-800">O painel tem um guia passo a passo com estes itens em <strong>/admin/primeiros-passos</strong> (só para o administrador). Ele abre no primeiro acesso, mostra o que falta e também pode ser aberto a qualquer momento pelo item <strong>Primeiros passos</strong> do menu ou pelo cartão <strong>Configure sua conta</strong> do Dashboard. No computador o menu lateral fica recolhido no guia (botão <strong>Mostrar menu</strong>). Os itens que não impedem de vender ficam juntos em <strong>Ajustes opcionais</strong>. O item <strong>Módulos extras</strong> explica PDV, Garçom, Nota fiscal e Totem, com preço e exemplo; nada é cobrado sem confirmar em Assinatura. Com os obrigatórios prontos, o guia termina na tela <strong>Sua loja está pronta</strong>, com o link da loja e o que dá para acrescentar.</p>
+        <p class="text-sm text-blue-800">O painel tem um guia passo a passo com estes itens em <strong>/admin/primeiros-passos</strong> (só para o administrador). Ele abre no primeiro acesso, mostra o que falta e aparece no menu (<strong>Primeiros passos</strong>) e no cartão <strong>Configure sua conta</strong> do Dashboard enquanto houver passos obrigatórios pendentes — depois que tudo obrigatório é concluído, o atalho some sozinho para deixar o painel limpo. No computador o menu lateral fica recolhido no guia (botão <strong>Mostrar menu</strong>). Os itens que não impedem de vender ficam juntos em <strong>Ajustes opcionais</strong>. O item <strong>Módulos extras</strong> explica PDV, Garçom, Nota fiscal, Totem e Estoque Geral, com preço e exemplo; nada é cobrado sem confirmar em Assinatura. Com os obrigatórios prontos, o guia termina na tela <strong>Sua loja está pronta</strong>, com o link da loja e o que dá para acrescentar.</p>
     </div>
 
     <ol class="space-y-3">
@@ -119,7 +119,7 @@
                             </div>
                             @if ($step['optional'])
                                 <div>
-                                    <p class="text-xs font-bold text-zinc-400 uppercase tracking-wide mb-1">Opcional</p>
+                                    <p class="text-xs font-bold text-zinc-500 uppercase tracking-wide mb-1">Opcional</p>
                                     <ul class="list">
                                         @foreach ($step['optional'] as $field)
                                             <li>{{ $field }}</li>
@@ -156,16 +156,17 @@
                     ['Pedidos', 'Relatório', 'filtrar vendas e exportar CSV ou PDF', 'relatorios'],
                     ['Pedidos', 'Itens vendidos', 'saber o que mais e o que menos vende', 'relatorios'],
                     ['PDV', 'Terminal PDV e Relatório PDV', 'vender no balcão, mesa ou comanda e conferir caixa', 'pdv'],
-                    ['Loja', 'Filiais', 'endereço, horário, entrega, pagamentos, impressoras, mesas e pausas', 'filiais'],
-                    ['Cardápio', 'Categorias, Produtos', 'montar o cardápio', 'cardapio'],
+                    ['Loja', 'Filiais (ou Minha filial para gerente)', 'endereço, horário, entrega, pagamentos, impressoras, maquininhas, mesas e pausas', 'filiais'],
+                    ['Cardápio', 'Categorias, Produtos', 'montar o cardápio e fichas técnicas', 'cardapio'],
                     ['Cardápio', 'Pausar produtos (só caixa, cozinha e bar)', 'tirar um item de venda na filial sem excluir', 'pausar-produtos'],
-                    ['Cardápio', 'Estoque', 'controlar produtos de revenda ou gerir insumos, fichas técnicas, NF-e, compras e CMV (Estoque Geral)', 'estoque-insumos'],
                     ['Cardápio', 'Cupons', 'criar promoções', 'cupons'],
-                    ['Fiscal', 'Controle de notas, Notas Fiscais, Tributação em lote, Dados fiscais', 'emitir, consultar e configurar notas', 'fiscal'],
+                    ['Estoque', 'Estoque', 'controlar produtos de revenda ou gerir insumos, fornecedores, entradas, NF-e, compras, contagem, perdas e extrato (Estoque Geral)', 'estoque-insumos'],
+                    ['Estoque', 'Relatórios de custo', 'acompanhar consumo, perdas, margem por produto e CMV (Estoque Geral)', 'relatorios'],
+                    ['Fiscal', 'Controle de notas, Notas Fiscais, Tributação em lote, Dados fiscais', 'emitir, consultar, exportar e configurar notas', 'fiscal'],
                     ['Equipe', 'Usuários, Tipos de Usuário', 'dar e retirar acesso', 'usuarios'],
                     ['Financeiro', 'Assinatura', 'trocar de plano e ligar módulos', 'faturamento'],
                     ['Financeiro', 'Carteira', 'conferir o que você tem a receber', 'carteira'],
-                    ['Financeiro', 'Conciliar maquininha', 'resolver cobrança sem confirmação', 'maquininha'],
+                    ['Financeiro', 'Conciliar maquininha', 'resolver cobranças sem retorno, divergentes ou incompletas (mostra contador de pendências)', 'maquininha'],
                     ['Configurações', 'Empresa', 'identidade, e-mail de repasse, aceite e agendamento', 'configuracoes'],
                     ['Configurações', 'Integrações', 'ligar marketplaces', 'integracoes'],
                     ['Configurações', 'Totens', 'cadastrar autoatendimento', 'totem'],
@@ -185,10 +186,11 @@
     <div class="info-box">
         <p class="sub-title">No topo e no rodapé do menu</p>
         <ul class="list">
-            <li><strong>Sino:</strong> avisos de pedidos novos, estoque, sugestões de venda e problemas de integração</li>
+            <li><strong>Seletor de empresa:</strong> aparece no topo do menu quando seu usuário tem acesso a mais de uma empresa, permitindo trocar sem sair da conta</li>
+            <li><strong>Sino:</strong> avisos de pedidos novos, estoque baixo ou negativo, sugestões de venda e problemas de integração</li>
+            <li><strong>Suporte via WhatsApp:</strong> atalho no rodapé do menu lateral para administradores e gerentes falarem com a equipe Veddi</li>
             <li><strong>Tema:</strong> claro, escuro ou o do aparelho</li>
             <li><strong>Seu nome:</strong> Minha conta (dados, senha e verificação em duas etapas) e Sair</li>
-            <li><strong>Botão de suporte:</strong> administradores e gerentes falam com a equipe Veddi pelo WhatsApp</li>
         </ul>
     </div>
 </x-docs.section>

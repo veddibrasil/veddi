@@ -12,7 +12,7 @@
                 'Em Produtos, marque "Disponível no Totem" em cada item (vem desligado) e, se quiser, "Sugerir no Totem antes de finalizar"',
                 'Em Totens, cadastre nome, filial e formas de pagamento: pagar no caixa, Pix ou cartão na maquininha do totem',
                 'Defina o PIN do menu administrativo, as mensagens e a aparência',
-                'No aparelho, abra o endereço do totem, instale o app e abra o app instalado',
+                'No aparelho, abra o endereço do totem (/totem/app), instale o app (PWA) e abra o app instalado em tela cheia',
                 'Gere o código de pareamento e digite no aparelho (vale 15 minutos, uso único)',
                 'Faça um pedido de teste e confira a impressão na cozinha',
             ] as $step)
@@ -36,8 +36,9 @@
             <p class="sub-title">No dia a dia</p>
             <ul class="list">
                 <li><strong>Pagar no caixa:</strong> o cliente leva a senha e o pagamento é recebido no PDV, em Comandas</li>
-                <li><strong>Impressão:</strong> na maquininha ou numa térmica ligada ao totem, sai sozinho um cupom com a senha e o recibo; a nota fiscal sai separada, quando o cliente pedir ou automaticamente, conforme a configuração do totem</li>
-                <li><strong>Painel de senhas:</strong> abra o link do painel na TV da loja</li>
+                <li><strong>Cancelar pagamento na máquina:</strong> enquanto aguarda aprovação no cartão ou Pix na maquininha, o cancelamento é feito na própria máquina (ou o cliente escolhe outra forma)</li>
+                <li><strong>Impressão:</strong> na maquininha ou numa térmica ligada ao totem, sai sozinho um cupom com a senha, os opcionais e o recibo (também exibidos na cozinha); a nota fiscal sai separada, quando o cliente pedir ou automaticamente, conforme a configuração do totem</li>
+                <li><strong>Painel de senhas (TV):</strong> abra o link exclusivo da filial (<code class="font-mono text-purple-700 text-xs">/painel-senhas/{token}</code>) na TV e instale como app (PWA) separado do totem</li>
                 <li><strong>Sair do totem:</strong> toque longo no logo e digite o PIN</li>
                 <li>O painel mostra se cada aparelho está ligado e em tela cheia</li>
             </ul>

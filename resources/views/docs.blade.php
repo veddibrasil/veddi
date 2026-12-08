@@ -24,24 +24,32 @@
             : '<strong>Zero taxa</strong> da plataforma por pedido';
     @endphp
 
+{{-- Skip link (aponta para a primeira seção real) --}}
+<a href="#primeiros-passos"
+   class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-purple-700 focus:shadow-lg focus:outline-2 focus:outline-purple-600">
+    Pular para o conteúdo
+</a>
+
 {{-- Header --}}
 <header class="sticky top-0 z-40 bg-white border-b border-zinc-200 shadow-sm">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center gap-4">
         <x-app-logo href="{{ route('docs') }}" class="shrink-0" />
-        <span class="text-zinc-300 hidden sm:block">|</span>
-        <span class="text-sm font-semibold text-zinc-500">Documentação</span>
+        <span class="text-zinc-300 hidden sm:block" aria-hidden="true">|</span>
+        <span class="text-sm font-semibold text-zinc-600">Documentação</span>
         <button
+            id="mobile-nav-toggle"
             type="button"
-            class="ml-auto lg:hidden flex items-center gap-2 text-sm text-zinc-600 border border-zinc-200 rounded-lg px-3 py-1.5"
-            onclick="document.getElementById('mobile-nav').classList.toggle('hidden')"
+            aria-expanded="false"
+            aria-controls="mobile-nav"
+            class="ml-auto lg:hidden flex items-center gap-2 text-sm text-zinc-700 border border-zinc-200 rounded-lg px-3 py-1.5 hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-600"
         >
-            <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
             </svg>
             Menu
         </button>
     </div>
-    <nav id="mobile-nav" class="hidden lg:hidden border-t border-zinc-100 bg-white px-4 pb-4 pt-2 grid grid-cols-2 gap-1 max-h-[70vh] overflow-y-auto">
+    <nav id="mobile-nav" aria-label="Menu móvel da documentação" class="hidden lg:hidden border-t border-zinc-100 bg-white px-4 pb-4 pt-2 grid grid-cols-2 gap-1 max-h-[70vh] overflow-y-auto">
         @include('docs._nav')
     </nav>
 </header>
@@ -50,19 +58,45 @@
 
     {{-- Sidebar (desktop) --}}
     <aside class="hidden lg:block shrink-0 w-56">
-        <nav class="sticky top-20 space-y-0.5 max-h-[calc(100vh-6rem)] overflow-y-auto pr-1">
+        <nav aria-label="Menu da documentação" class="sticky top-20 space-y-0.5 max-h-[calc(100vh-6rem)] overflow-y-auto pr-1">
             @include('docs._nav')
         </nav>
     </aside>
 
     {{-- Content --}}
-    <main class="flex-1 space-y-12 min-w-0">
+    <main class="flex-1 space-y-10 min-w-0">
 
-        <div>
-            <label for="docs-search" class="sr-only">Buscar na documentação</label>
-            <input id="docs-search" type="search" autocomplete="off" placeholder="Buscar na documentação (ex.: frete, impressora, nota)"
-                class="w-full rounded-xl border border-zinc-200 bg-white px-4 py-3 text-sm shadow-sm focus:border-purple-500 focus:outline-none">
-            <p id="docs-search-empty" class="hidden mt-2 text-sm text-zinc-500" role="status">Nada encontrado. Tente outra palavra.</p>
+        {{-- Introdução e busca --}}
+        <div class="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 shadow-sm space-y-4">
+            <div>
+                <h1 class="text-2xl sm:text-3xl font-bold text-zinc-900 tracking-tight">Central de Documentação Veddi</h1>
+                <p class="mt-1 text-sm text-zinc-600">Guias práticos para configurar sua loja, operar pedidos, PDV, maquininha, totem, estoque e notas fiscais.</p>
+            </div>
+
+            <div class="relative">
+                <label for="docs-search" class="sr-only">Buscar na documentação</label>
+                <svg class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-zinc-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35m0 0A7.5 7.5 0 1 0 6.05 6.05a7.5 7.5 0 0 0 10.6 10.6Z"/>
+                </svg>
+                <input id="docs-search" type="search" autocomplete="off" placeholder="Buscar na documentação (ex.: frete, maquininha, CMV, impressora, nota) — atalho /"
+                    class="w-full rounded-xl border border-zinc-200 bg-zinc-50 pl-10 pr-20 py-3 text-sm text-zinc-800 placeholder:text-zinc-500 focus:bg-white focus:border-purple-500 focus:outline-2 focus:outline-purple-500/20">
+                <button id="docs-search-clear" type="button" class="hidden absolute right-3 top-1/2 -translate-y-1/2 rounded-md px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-purple-600">
+                    Limpar
+                </button>
+            </div>
+            <p id="docs-search-status" class="hidden text-xs text-zinc-600" role="status" aria-live="polite"></p>
+            <p id="docs-search-empty" class="hidden text-sm text-zinc-600" role="status" aria-live="polite">Nada encontrado. Tente outra palavra ou limpe a busca.</p>
+
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+                <span class="text-xs font-semibold text-zinc-500 mr-1">Atalhos:</span>
+                <a href="#primeiros-passos" class="docs-quick-link">Primeiros passos</a>
+                <a href="#pdv" class="docs-quick-link">PDV</a>
+                <a href="#maquininha" class="docs-quick-link">Maquininha</a>
+                <a href="#estoque-insumos" class="docs-quick-link">Estoque de insumos</a>
+                <a href="#totem" class="docs-quick-link">Totem</a>
+                <a href="#fiscal" class="docs-quick-link">Notas Fiscais</a>
+                <a href="#problemas" class="docs-quick-link">Dúvidas</a>
+            </div>
         </div>
 
         @include('docs.primeiros-passos')
@@ -72,7 +106,7 @@
             <div class="section-card">
                 <div class="section-head">
                     <div class="p-2.5 rounded-xl bg-purple-100 shrink-0">
-                        <svg class="size-6 text-purple-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <svg class="size-6 text-purple-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z"/>
                         </svg>
                     </div>
@@ -89,20 +123,20 @@
                     <div class="info-box">
                         <p class="sub-title">O que você pode fazer</p>
                         <ul class="list">
-                            <li class="text-sm text-zinc-600">Cadastrar sua empresa e começar a receber pedidos</li>
-                            <li class="text-sm text-zinc-600">Gerenciar cardápio, estoque e filiais pelo painel</li>
-                            <li>Acompanhar vendas, relatórios e financeiro</li>
-                            <li class="text-sm text-zinc-600">Receber o dinheiro das vendas com PIX</li>
+                            <li>Cadastrar sua empresa e começar a receber pedidos</li>
+                            <li>Gerenciar cardápio, estoque (revenda e insumos) e filiais pelo painel</li>
+                            <li>Operar balcão, mesas, totem, marketplaces e notas fiscais no mesmo lugar</li>
+                            <li>Acompanhar vendas, relatórios, CMV e repasses financeiros</li>
                         </ul>
                     </div>
                     <div class="info-box sm:col-span-2">
                         <p class="sub-title mb-2">Quem usa o sistema</p>
-                        <div class="grid flex-wrap gap-4 text-sm text-zinc-600 mt-1">
-                            <span class="flex items-center gap-1.5"><span class="size-2 rounded-full bg-green-400 inline-block"></span><strong>Clientes</strong> — fazem pedidos pelo link público da loja</span>
-                            <span class="flex items-center gap-1.5"><span class="size-2 rounded-full bg-purple-500 inline-block"></span><strong>Administradores</strong> — gerenciam todo o negócio pelo painel</span>
-                            <span class="flex items-center gap-1.5"><span class="size-2 rounded-full bg-indigo-400 inline-block"></span><strong>Gerentes de unidade</strong> — acompanham pedidos, cardápio e estoque da sua filial</span>
-                            <span class="flex items-center gap-1.5"><span class="size-2 rounded-full bg-amber-400 inline-block"></span><strong>Equipe da loja</strong> — caixa, cozinha, bar, entregador e garçom, cada um com a própria tela</span>
-                            <span class="flex items-center gap-1.5"><span class="size-2 rounded-full bg-red-400 inline-block"></span><strong>Equipe Veddi</strong> — administra a plataforma como um todo</span>
+                        <div class="grid sm:grid-cols-2 gap-3 text-sm text-zinc-600 mt-1">
+                            <span class="flex items-center gap-1.5"><span class="size-2 shrink-0 rounded-full bg-green-500 inline-block" aria-hidden="true"></span><span><strong>Clientes</strong> — fazem pedidos pelo link público da loja ou no totem</span></span>
+                            <span class="flex items-center gap-1.5"><span class="size-2 shrink-0 rounded-full bg-purple-600 inline-block" aria-hidden="true"></span><span><strong>Administradores</strong> — gerenciam todo o negócio pelo painel (e podem alternar entre empresas vinculadas)</span></span>
+                            <span class="flex items-center gap-1.5"><span class="size-2 shrink-0 rounded-full bg-indigo-500 inline-block" aria-hidden="true"></span><span><strong>Gerentes de unidade</strong> — acompanham pedidos, cardápio e estoque da sua filial</span></span>
+                            <span class="flex items-center gap-1.5"><span class="size-2 shrink-0 rounded-full bg-amber-500 inline-block" aria-hidden="true"></span><span><strong>Equipe da loja</strong> — caixa, cozinha, bar, entregador e garçom, cada um com a própria tela</span></span>
+                            <span class="flex items-center gap-1.5"><span class="size-2 shrink-0 rounded-full bg-red-500 inline-block" aria-hidden="true"></span><span><strong>Equipe Veddi</strong> — administra a plataforma como um todo</span></span>
                         </div>
                     </div>
                     <div class="info-box sm:col-span-2">
@@ -110,13 +144,16 @@
                         <div class="grid sm:grid-cols-3 gap-3 mt-1">
                             <div class="bg-white rounded-lg border border-zinc-200 p-3">
                                 <p class="font-semibold text-xs text-zinc-700 mb-1">Chat público <code class="text-purple-700 font-normal">/{slug}</code></p>
-                                <p class="text-xs text-zinc-500">Onde seus clientes acessam o cardápio e fazem pedidos. Cada empresa tem seu endereço único.</p>
+                                <p class="text-xs text-zinc-600">Onde seus clientes acessam o cardápio, fazem pedidos e acompanham a entrega em tempo real.</p>
                             </div>
                             <div class="bg-white rounded-lg border border-zinc-200 p-3">
                                 <p class="font-semibold text-xs text-zinc-700 mb-1">Painel Admin <code class="text-purple-700 font-normal">/admin</code></p>
-                                <p class="text-xs text-zinc-500">Para administradores e gerentes gerenciarem pedidos, cardápio, estoque, financeiro e configurações.</p>
+                                <p class="text-xs text-zinc-600">Para administradores, gerentes e equipe gerenciarem pedidos, PDV, cardápio, estoque, fiscal e financeiro.</p>
                             </div>
-                          
+                            <div class="bg-white rounded-lg border border-zinc-200 p-3">
+                                <p class="font-semibold text-xs text-zinc-700 mb-1">Totem e Senhas <code class="text-purple-700 font-normal">/totem/app</code></p>
+                                <p class="text-xs text-zinc-600">Apps instaláveis separados para autoatendimento no balcão e painel de senhas na TV da loja.</p>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -128,7 +165,7 @@
             <div class="section-card">
                 <div class="section-head">
                     <div class="p-2.5 rounded-xl bg-green-100 shrink-0">
-                        <svg class="size-6 text-green-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <svg class="size-6 text-green-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-2 10v-5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5m-4 0h4"/>
                         </svg>
                     </div>
@@ -175,13 +212,13 @@
                     @php $media = $docMedia('onboarding.mp4') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                            <video src="{{ $media['url'] }}" controls playsinline muted preload="metadata" class="doc-img"></video>
                         @else
-                            <img src="{{ $media['url'] }}" alt="Cadastro de empresa" class="doc-img">
+                            <img src="{{ $media['url'] }}" alt="Cadastro de empresa" loading="lazy" class="doc-img">
                         @endif
                     @else
                         <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
                             <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/onboarding.mp4</code></p>
                         </div>
                     @endif
@@ -194,7 +231,7 @@
             <div class="section-card">
                 <div class="section-head">
                     <div class="p-2.5 rounded-xl bg-amber-100 shrink-0">
-                        <svg class="size-6 text-amber-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <svg class="size-6 text-amber-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 0 0 2.25-2.25V6.75A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25v10.5A2.25 2.25 0 0 0 4.5 19.5Z"/>
                         </svg>
                     </div>
@@ -258,14 +295,14 @@
                     @php $media = $docMedia('assinatura.png') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                            <video src="{{ $media['url'] }}" controls playsinline muted preload="metadata" class="doc-img"></video>
                         @else
-                            <img src="{{ $media['url'] }}" alt="Comparativo de planos" class="doc-img">
+                            <img src="{{ $media['url'] }}" alt="Comparativo de planos" loading="lazy" class="doc-img">
                         @endif
                     @else
                         <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
-                            <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/planos.png</code></p>
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <p class="text-xs text-zinc-500 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/assinatura.png</code></p>
                         </div>
                     @endif
                     </div>
@@ -277,7 +314,7 @@
             <div class="section-card">
                 <div class="section-head">
                     <div class="p-2.5 rounded-xl bg-zinc-200 shrink-0">
-                        <svg class="size-6 text-zinc-600" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <svg class="size-6 text-zinc-600" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 0 1 0 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.94-1.11.94h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 0 1 0-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28Z"/>
                             <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/>
                         </svg>
@@ -313,32 +350,27 @@
                         </div>
                     </div>
                     <div class="info-box">
-                        <p class="sub-title">Destaques do chat <span class="badge bg-purple-100 text-purple-700 ml-1">Essencial / PRO</span></p>
-                        <p class="text-sm text-zinc-600 mb-2">Adicione até <strong>6 destaques</strong> que aparecem na tela inicial do chat do cliente (antes de começar o pedido). Cada destaque tem:</p>
+                        <p class="sub-title">Diferenciais do chat <span class="badge bg-purple-100 text-purple-700 ml-1">Essencial / PRO</span></p>
+                        <p class="text-sm text-zinc-600 mb-2">Adicione até <strong>6 diferenciais</strong> exibidos no chat pelo computador, no início da conversa (antes de começar o pedido). Cada item tem:</p>
                         <ul class="list">
                             <li><strong>Ícone:</strong> emoji ou símbolo (máx. 10 caracteres)</li>
                             <li><strong>Título:</strong> texto principal (máx. 60 caracteres)</li>
                             <li><strong>Descrição:</strong> texto de apoio (máx. 120 caracteres)</li>
                         </ul>
-                        <p class="text-sm text-zinc-500 mt-2">Exemplo: "🚀 Entrega rápida — Pedidos entregues em até 40 minutos!"</p>
+                        <p class="text-sm text-zinc-500 mt-2">Exemplo: "Entrega rápida — Pedidos entregues em até 40 minutos!"</p>
                     </div>
                     <div class="info-box">
                         <p class="sub-title">Operação</p>
                         <ul class="list">
                             <li><strong>Prazo para aceitar pedidos do chat:</strong> cancela sozinho o que não for aceito (de 1 a 1440 minutos)</li>
                             <li><strong>Agendamento de pedidos:</strong> vem ligado com 60 minutos de antecedência. O cliente marca data e hora, respeitando a antecedência mínima e o horário da filial</li>
-                            <li><strong>PDV:</strong> permitir desconto manual e escolher quanto do cartão o operador preenche (Básico, Com bandeira ou Completo com NSU)</li>
+                            <li><strong>PDV (quando o módulo está ativo):</strong> permitir desconto manual e escolher quanto do cartão o operador preenche no registro manual (Básico, Com bandeira ou Completo com NSU obrigatório)</li>
                             <li><strong>Pixels de rastreamento:</strong> Meta Pixel, Google Analytics (GA4) e Google Ads, opcionais</li>
                         </ul>
                     </div>
                     <div class="info-box">
-                        <p class="sub-title">Absorção de taxas de pagamento</p>
-                        <p class="text-sm text-zinc-600 mb-1">Defina quem paga as taxas dos meios de pagamento:</p>
-                        <ul class="list">
-                            <li><strong>Taxa PIX (R$ 0,50):</strong> se a empresa absorver, o cliente não paga — o custo fica com a empresa</li>
-                            <li><strong>Taxa cartão (1% a 5,33%, conforme a bandeira):</strong> se a empresa absorver, o cliente paga o valor do pedido sem acréscimo</li>
-                            <li>Se não absorver, o acréscimo correspondente é somado ao total antes de confirmar o pagamento</li>
-                        </ul>
+                        <p class="sub-title">Taxas de pagamento online</p>
+                        <p class="text-sm text-zinc-600">As taxas dos pagamentos online (PIX e cartão via Vindi) e do seu plano são descontadas automaticamente no repasse. Confira os percentuais e prazos em <a href="#pagamentos" class="text-purple-700 underline">Taxas e pagamentos</a> e <a href="#carteira" class="text-purple-700 underline">Carteira</a>.</p>
                     </div>
                 </div>
 
@@ -346,13 +378,13 @@
                     @php $media = $docMedia('configuracoes.mp4') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                            <video src="{{ $media['url'] }}" controls playsinline muted preload="metadata" class="doc-img"></video>
                         @else
-                            <img src="{{ $media['url'] }}" alt="Configurações da empresa" class="doc-img">
+                            <img src="{{ $media['url'] }}" alt="Configurações da empresa" loading="lazy" class="doc-img">
                         @endif
                     @else
                         <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
                             <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/configuracoes.mp4</code></p>
                         </div>
                     @endif
@@ -365,14 +397,14 @@
             <div class="section-card">
                 <div class="section-head">
                     <div class="p-2.5 rounded-xl bg-sky-100 shrink-0">
-                        <svg class="size-6 text-sky-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <svg class="size-6 text-sky-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/>
                             <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z"/>
                         </svg>
                     </div>
                     <div>
                         <h2 class="text-xl font-bold text-zinc-900">Filiais e Configurações de Entrega</h2>
-                        <p class="mt-1 text-sm text-zinc-500">Gerencimento de unidades <span class="font-mono text-purple-700 text-xs">/admin/branches</span></p>
+                        <p class="mt-1 text-sm text-zinc-500">Gerenciamento de unidades <span class="font-mono text-purple-700 text-xs">/admin/branches</span> (aparece como <strong>Minha filial</strong> para gerentes)</p>
                     </div>
                 </div>
                 <div class="mt-5 space-y-3">
@@ -432,13 +464,13 @@
                     @php $media = $docMedia('filial.mp4') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                            <video src="{{ $media['url'] }}" controls playsinline muted preload="metadata" class="doc-img"></video>
                         @else
-                            <img src="{{ $media['url'] }}" alt="Gestão de filiais e entrega" class="doc-img">
+                            <img src="{{ $media['url'] }}" alt="Gestão de filiais e entrega" loading="lazy" class="doc-img">
                         @endif
                     @else
                         <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
                             <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/filial.mp4</code></p>
                         </div>
                     @endif
@@ -453,7 +485,7 @@
             <div class="section-card">
                 <div class="section-head">
                     <div class="p-2.5 rounded-xl bg-slate-200 shrink-0">
-                        <svg class="size-6 text-slate-600" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <svg class="size-6 text-slate-600" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0 1 10.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0 .229 2.523a1.125 1.125 0 0 1-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0 0 21 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 0 0-1.913-.247M6.34 18H5.25A2.25 2.25 0 0 1 3 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 0 1 1.913-.247m10.5 0a48.536 48.536 0 0 0-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5Zm-3 0h.008v.008H15V10.5Z"/>
                         </svg>
                     </div>
@@ -469,14 +501,14 @@
                             <ul class="list">
                                 <li><strong>Estação:</strong> geral, cozinha, bar ou entrega</li>
                                 <li><strong>Conexão:</strong> rede (endereço IP e porta, padrão 9100) ou USB (nome da impressora)</li>
-                                <li><strong>Largura do papel:</strong> 58mm ou 80mm</li>
+                                <li><strong>Largura do papel:</strong> 58 mm (32 colunas) ou 80 mm (48 colunas) — o layout do cupom se adapta automaticamente à largura cadastrada</li>
                                 <li><strong>Impressão automática</strong> e <strong>imprimir nota fiscal</strong>, por impressora</li>
                                 <li>Ative ou desative sem remover a configuração</li>
                             </ul>
                         </div>
                         <div class="info-box">
-                            <p class="sub-title">Teste de conexão</p>
-                            <p class="text-sm text-zinc-600">Antes de salvar, use o botão de teste para confirmar que o sistema consegue se conectar à impressora pelo IP e porta informados. Cada filial pode ter várias impressoras, uma por estação. O computador que imprime precisa do programa <strong>QZ Tray</strong> instalado e aberto.</p>
+                            <p class="sub-title">Teste de conexão e layout</p>
+                            <p class="text-sm text-zinc-600">Antes de salvar, use o botão de teste para confirmar que o sistema consegue se conectar à impressora pelo IP e porta informados. Cada filial pode ter várias impressoras, uma por estação. O computador que imprime precisa do programa <strong>QZ Tray</strong> instalado e aberto. As vias da cozinha/bar destacam o tipo de pedido e o número curto grande; o recibo geral alinha os preços na linha do item e avisa quando o pagamento está pendente.</p>
                         </div>
                     </div>
                     <div class="info-box">
@@ -489,13 +521,13 @@
                     @php $media = $docMedia('impressora.png') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                            <video src="{{ $media['url'] }}" controls playsinline muted preload="metadata" class="doc-img"></video>
                         @else
-                            <img src="{{ $media['url'] }}" alt="Configuração de impressora" class="doc-img">
+                            <img src="{{ $media['url'] }}" alt="Configuração de impressora" loading="lazy" class="doc-img">
                         @endif
                     @else
                         <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
                             <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/impressora.png</code></p>
                         </div>
                     @endif
@@ -508,7 +540,7 @@
             <div class="section-card">
                 <div class="section-head">
                     <div class="p-2.5 rounded-xl bg-orange-100 shrink-0">
-                        <svg class="size-6 text-orange-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <svg class="size-6 text-orange-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 0 0 6 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 0 1 6 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 0 1 6-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0 0 18 18a8.967 8.967 0 0 0-6 2.292m0-14.25v14.25"/>
                         </svg>
                     </div>
@@ -573,13 +605,13 @@
                     @php $media = $docMedia('cardapio.png') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                            <video src="{{ $media['url'] }}" controls playsinline muted preload="metadata" class="doc-img"></video>
                         @else
-                            <img src="{{ $media['url'] }}" alt="Gestão de cardápio" class="doc-img">
+                            <img src="{{ $media['url'] }}" alt="Gestão de cardápio" loading="lazy" class="doc-img">
                         @endif
                     @else
                         <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
                             <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/cardapio.png</code></p>
                         </div>
                     @endif
@@ -594,7 +626,7 @@
             <div class="section-card">
                 <div class="section-head">
                     <div class="p-2.5 rounded-xl bg-teal-100 shrink-0">
-                        <svg class="size-6 text-teal-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <svg class="size-6 text-teal-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="m20.25 7.5-.625 10.632a2.25 2.25 0 0 1-2.247 2.118H6.622a2.25 2.25 0 0 1-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z"/>
                         </svg>
                     </div>
@@ -608,12 +640,12 @@
                 </div>
                 <div class="mt-5 space-y-3">
                     <div class="info-box">
-                        <p class="sub-title">Controle de estoque <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock</span></p>
+                        <p class="sub-title">Controle de estoque de revenda <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock · aba Revenda</span></p>
                         <ul class="list">
-                            <li>Controle o estoque produto a produto, filial a filial</li>
-                            <li>O rastreamento de estoque é opcional: você habilita ou desabilita por produto/filial</li>
-                            <li>Busque produtos por nome ou filtre por unidade</li>
-                            <li>Gerentes de unidade veem apenas a filial da qual fazem parte</li>
+                            <li>Fica em <strong>Estoque › Estoque</strong> (quando o Estoque Geral está ativo, aparece na aba <strong>Revenda</strong> em <span class="font-mono text-purple-700 text-xs">/admin/stock/products</span>)</li>
+                            <li>Controle o estoque produto a produto, filial a filial — o rastreamento é opcional por produto/filial</li>
+                            <li>Registre entradas, saídas, inventários e <strong>perdas de revenda</strong>, consulte o <strong>Histórico</strong> de movimentações e exporte em <strong>CSV</strong></li>
+                            <li>Busque produtos por nome ou filtre por unidade; gerentes de unidade veem apenas a própria filial</li>
                         </ul>
                     </div>
                     <div class="info-box">
@@ -651,13 +683,13 @@
                     @php $media = $docMedia('estoque.png') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                            <video src="{{ $media['url'] }}" controls playsinline muted preload="metadata" class="doc-img"></video>
                         @else
-                            <img src="{{ $media['url'] }}" alt="Controle de estoque" class="doc-img">
+                            <img src="{{ $media['url'] }}" alt="Controle de estoque" loading="lazy" class="doc-img">
                         @endif
                     @else
                         <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
                             <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/estoque.png</code></p>
                         </div>
                     @endif
@@ -670,40 +702,41 @@
             <div class="section-card">
                 <div class="section-head">
                     <div class="p-2.5 rounded-xl bg-teal-100 shrink-0">
-                        <svg class="size-6 text-teal-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <svg class="size-6 text-teal-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v17.25m0 0c-1.472 0-2.882.265-4.185.75M12 20.25c1.472 0 2.882.265 4.185.75M18.75 4.97A48.416 48.416 0 0 0 12 4.5c-2.291 0-4.545.16-6.75.47m13.5 0c1.01.143 2.01.317 3 .52m-3-.52 2.62 10.726c.122.499-.106 1.028-.589 1.202a5.988 5.988 0 0 1-2.031.352 5.988 5.988 0 0 1-2.031-.352c-.483-.174-.711-.703-.59-1.202L18.75 4.97Zm-16.5.52c.99-.203 1.99-.377 3-.52m0 0 2.62 10.726c.122.499-.106 1.028-.589 1.202a5.989 5.989 0 0 1-2.031.352 5.989 5.989 0 0 1-2.031-.352c-.483-.174-.711-.703-.59-1.202L5.25 4.97Z"/>
                         </svg>
                     </div>
                     <div>
                         <h2 class="text-xl font-bold text-zinc-900">Estoque de insumos</h2>
-                        <div class="flex gap-2 mt-1">
+                        <div class="flex flex-wrap gap-2 mt-1">
                             <span class="badge bg-purple-100 text-purple-700">company_admin</span>
                             <span class="badge bg-indigo-100 text-indigo-700">branch_manager</span>
-                            <span class="badge bg-zinc-100 text-zinc-600">cozinha / bar</span>
+                            <span class="badge bg-zinc-100 text-zinc-700">cozinha / bar (contagem e perdas)</span>
+                            <span class="badge bg-zinc-100 text-zinc-700">caixa (extrato)</span>
                         </div>
                     </div>
                 </div>
                 <div class="mt-5 space-y-3">
                     <div class="info-box">
                         <p class="sub-title">O que é e como ativar</p>
-                        <p class="text-sm text-zinc-600">O módulo <strong>Estoque Geral</strong> (R$ 49/mês avulso ou <strong>grátis no combo PDV + Nota Fiscal</strong>) controla ingredientes, embalagens, descartáveis e produtos de limpeza separadamente do estoque de revenda. Contrate ou ative em <strong>Financeiro → Assinatura</strong> (ou <strong>Estoque → Ajustes</strong> quando incluso no combo). Depois de ativar, cadastre os insumos (ou use uma <strong>lista pronta</strong>) e faça a primeira entrada ou contagem.</p>
+                        <p class="text-sm text-zinc-600">O módulo <strong>Estoque Geral</strong> ({{ $money(\App\Services\Company\AddonModulePricing::price('stock')) }}/mês avulso ou <strong>grátis no combo PDV + Nota Fiscal</strong>) controla ingredientes, embalagens, descartáveis e produtos de limpeza separadamente do estoque de revenda. Contrate ou ative em <strong>Financeiro › Assinatura</strong> (ou em <strong>Estoque › Ajustes</strong> quando incluso no combo). A navegação fica organizada em abas: <strong>Itens</strong>, <strong>Revenda</strong>, <strong>Fornecedores</strong>, <strong>Entradas</strong>, <strong>Comprar</strong>, <strong>Contagem</strong>, <strong>Perdas</strong>, <strong>Extrato</strong>, <strong>Fichas pendentes</strong>, <strong>Custos</strong> e <strong>Ajustes</strong>. Depois de ativar, cadastre os insumos (ou use uma <strong>lista pronta por tipo de negócio</strong>) e faça a primeira entrada ou contagem.</p>
                     </div>
                     <div class="grid sm:grid-cols-2 gap-3">
                         <div class="info-box">
-                            <p class="sub-title">Itens e transferências <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock</span></p>
-                            <p class="text-sm text-zinc-600">Cadastre insumos com nome, tipo, unidade base (un, g ou ml), unidade de compra (ex.: caixa com 24 un) e códigos de barras (USB, Bluetooth ou câmera). Importe kits prontos ou CSV, restaure itens arquivados e transfira saldo entre filiais mantendo o custo médio. Defina mínimo, ideal e auto-pausa por filial.</p>
+                            <p class="sub-title">Itens, códigos de barras e transferências <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock</span></p>
+                            <p class="text-sm text-zinc-600">Cadastre insumos com nome, tipo, unidade base (un, g ou ml), unidade de compra (ex.: caixa com 24 un) e múltiplos códigos de barras (leitor USB, Bluetooth ou câmera do celular), com <strong>busca automática GTIN/EAN</strong> para preencher nome e fator de embalagem. Importe kits prontos ou CSV, restaure itens arquivados e <strong>transfira saldo entre filiais</strong> preservando o custo médio ponderado. Defina mínimo, ideal e <strong>auto-pausa</strong> por filial.</p>
                         </div>
                         <div class="info-box">
                             <p class="sub-title">Receitas (fichas técnicas) <span class="font-mono text-purple-700 text-xs font-normal">/admin/products/{id}/recipe</span></p>
-                            <p class="text-sm text-zinc-600">Monte a ficha de cada produto com adição rápida inline e cópia em lote. Adicionais, variações e contextos (viagem/salão) têm ficha própria. A tela de <strong>Cobertura</strong> mostra produtos vendidos sem ficha para mapear o que falta.</p>
+                            <p class="text-sm text-zinc-600">Monte a ficha de cada produto com adição rápida inline e cópia em lote. Adicionais, variações e contextos (viagem/salão) têm ficha própria. A aba <strong>Fichas pendentes</strong> (<span class="font-mono text-purple-700 text-xs">/admin/stock/coverage</span>) mostra produtos vendidos sem ficha para mapear o que falta.</p>
                         </div>
                         <div class="info-box">
-                            <p class="sub-title">Entradas e NF-e <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock/entries</span></p>
-                            <p class="text-sm text-zinc-600">Registre compras manualmente, por importação de XML NF-e ou recebimento automático via Focus NFe (MD-e), com conferência por código de barras e fator de conversão editável. O custo médio atualiza automaticamente; entradas lançadas podem ser visualizadas, duplicadas, corrigidas ou estornadas.</p>
+                            <p class="sub-title">Entradas e NF-e (XML e MD-e) <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock/entries</span></p>
+                            <p class="text-sm text-zinc-600">Registre compras manualmente, por importação de XML NF-e ou por <strong>recebimento automático via Focus NFe (MD-e)</strong> — ativado por filial em <strong>Estoque › Ajustes</strong>, trazendo as notas emitidas contra seu CNPJ já como rascunho. Inclui conferência por código de barras e fator de conversão editável. O custo médio atualiza automaticamente; entradas lançadas podem ser visualizadas, duplicadas, corrigidas ou estornadas.</p>
                         </div>
                         <div class="info-box">
                             <p class="sub-title">Contagem <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock/counts</span></p>
-                            <p class="text-sm text-zinc-600">Faça o inventário pelo celular ou imprima a folha de contagem, item a item, por local. Ative a contagem cega para ocultar o esperado. A diferença contada vs. esperado é lançada automaticamente no extrato, e contagens fechadas ficam disponíveis para consulta.</p>
+                            <p class="text-sm text-zinc-600">Faça o inventário pelo celular (com suporte a leitor/câmera) ou imprima a folha de contagem, item a item, por local. Ative a contagem cega para ocultar o esperado. A diferença contada vs. esperado é lançada automaticamente no extrato, e contagens fechadas ficam disponíveis para consulta e cálculo de CMV real.</p>
                         </div>
                         <div class="info-box">
                             <p class="sub-title">Perdas <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock/losses</span></p>
@@ -711,24 +744,24 @@
                         </div>
                         <div class="info-box">
                             <p class="sub-title">Comprar e Custos (CMV) <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock/comprar · /admin/stock/relatorios</span></p>
-                            <p class="text-sm text-zinc-600">A lista <strong>Comprar</strong> agrupa itens abaixo do mínimo por fornecedor e filial, envia por WhatsApp e gera rascunhos de entrada. Em <strong>Custos</strong>, acompanhe consumo, perdas, margem por produto e CMV real × teórico, com exportação CSV.</p>
+                            <p class="text-sm text-zinc-600">A lista <strong>Comprar</strong> agrupa itens abaixo do mínimo ou com saldo negativo por fornecedor e filial, envia por WhatsApp e gera rascunhos de entrada. Em <strong>Custos</strong>, acompanhe consumo, perdas, margem por produto e CMV real × teórico, com exportação CSV.</p>
                         </div>
                     </div>
                     <div class="info-box">
                         <p class="sub-title">Consumo automático por pedido</p>
-                        <p class="text-sm text-zinc-600 mb-2">Quando um pedido é criado, o sistema desconta automaticamente os insumos das fichas técnicas dos produtos vendidos. O desconto é assíncrono (não atrasa o pedido) e idempotente (rodar duas vezes não desconta duas vezes). Se precisar recalcular, rode <code class="bg-zinc-100 px-1 rounded text-xs">php artisan stock:reconcile-orders</code>.</p>
+                        <p class="text-sm text-zinc-600 mb-2">Quando um pedido é criado, o sistema desconta automaticamente os insumos das fichas técnicas dos produtos vendidos em segundo plano, sem atrasar o atendimento e sem risco de desconto duplicado. Quando um insumo com auto-pausa zera, os produtos ligados a ele são pausados na filial até a reposição.</p>
                         <div class="grid sm:grid-cols-3 gap-2">
                             <div class="bg-white rounded-lg border border-zinc-200 p-3">
                                 <p class="font-semibold text-xs text-zinc-700 mb-1">Embalagem por pedido</p>
-                                <p class="text-xs text-zinc-500">Sacola, guardanapo e talher saem uma vez por pedido, independente dos itens. Configure em <strong>Ajustes → Embalagem por pedido</strong>.</p>
+                                <p class="text-xs text-zinc-600">Sacola, guardanapo e talher saem uma vez por pedido, independente dos itens. Configure em <strong>Estoque › Ajustes</strong>.</p>
                             </div>
                             <div class="bg-white rounded-lg border border-zinc-200 p-3">
                                 <p class="font-semibold text-xs text-zinc-700 mb-1">Cancelamento</p>
-                                <p class="text-xs text-zinc-500">Pedido cancelado antes do preparo devolve o insumo. Cancelado em preparo ou depois mantém o consumo — a tela pergunta nos casos dúbios.</p>
+                                <p class="text-xs text-zinc-600">Pedido cancelado antes do preparo devolve o insumo. Cancelado em preparo ou depois mantém o consumo — a tela pergunta "Já foi produzido?" nos casos dúbios em Pedidos, PDV, Comandas, Totem e marketplaces.</p>
                             </div>
                             <div class="bg-white rounded-lg border border-zinc-200 p-3">
                                 <p class="font-semibold text-xs text-zinc-700 mb-1">Produto ≠ insumo</p>
-                                <p class="text-xs text-zinc-500">Produto com ficha técnica não pode usar o controle de estoque por unidade (e vice-versa). O sistema avisa se houver conflito.</p>
+                                <p class="text-xs text-zinc-600">Produto com ficha técnica não pode usar o controle de estoque por unidade (e vice-versa). O sistema avisa se houver conflito.</p>
                             </div>
                         </div>
                     </div>
@@ -745,7 +778,7 @@
             <div class="section-card">
                 <div class="section-head">
                     <div class="p-2.5 rounded-xl bg-pink-100 shrink-0">
-                        <svg class="size-6 text-pink-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <svg class="size-6 text-pink-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 14.25l6-6m4.5-3.493V21.75l-3.75-1.5-3.75 1.5-3.75-1.5-3.75 1.5V4.757c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0 1 11.186 0c1.1.128 1.907 1.077 1.907 2.185ZM9.75 9h.008v.008H9.75V9Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm4.125 4.5h.008v.008h-.008V13.5Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/>
                         </svg>
                     </div>
@@ -822,13 +855,13 @@
                     @php $media = $docMedia('cupons.png') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                            <video src="{{ $media['url'] }}" controls playsinline muted preload="metadata" class="doc-img"></video>
                         @else
-                            <img src="{{ $media['url'] }}" alt="Cupons de desconto" class="doc-img">
+                            <img src="{{ $media['url'] }}" alt="Cupons de desconto" loading="lazy" class="doc-img">
                         @endif
                     @else
                         <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
                             <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/cupons.png</code></p>
                         </div>
                     @endif
@@ -841,7 +874,7 @@
             <div class="section-card">
                 <div class="section-head">
                     <div class="p-2.5 rounded-xl bg-blue-100 shrink-0">
-                        <svg class="size-6 text-blue-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <svg class="size-6 text-blue-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 0 1 .865-.501 48.172 48.172 0 0 0 3.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0 0 12 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018Z"/>
                         </svg>
                     </div>
@@ -869,15 +902,15 @@
                             <ul class="list">
                                 <li>Se houver mais de uma filial aberta, o cliente escolhe qual unidade quer</li>
                                 <li>Se apenas uma estiver aberta, a seleção é automática</li>
-                                <li>O cardápio exibe categorias e produtos da filial escolhida</li>
-                                <li>Cada produto pode ter <strong>opcionais e complementos</strong> para o cliente personalizar</li>
+                                <li>O cardápio exibe categorias e produtos da filial escolhida; itens com opcionais obrigatórios mostram o preço <strong>"a partir de"</strong> já somando as escolhas mínimas</li>
+                                <li>Na personalização de <strong>opcionais e complementos</strong>, o cliente escolhe a quantidade direto na tela e pode repetir a última escolha com um toque no botão "+"</li>
                             </ul>
                         </div>
                         <div class="info-box">
                             <p class="sub-title">3. Carrinho e cupom</p>
                             <ul class="list">
-                                <li>O cliente adiciona itens ao carrinho com suas opções</li>
-                                <li>Pode aplicar um <strong>código de cupom</strong> de desconto</li>
+                                <li>O cliente adiciona itens ao carrinho com suas opções (escolhas idênticas são agrupadas na mesma linha)</li>
+                                <li>Pode aplicar um <strong>código de cupom</strong> de desconto (há limite de tentativas para evitar abuso)</li>
                                 <li>O sistema valida o cupom em tempo real: verifica validade, limite de usos, valor mínimo e escopo</li>
                                 <li>O valor do desconto é exibido antes da confirmação</li>
                             </ul>
@@ -903,7 +936,7 @@
                             <ul class="list">
                                 <li>O status do pedido é atualizado em tempo real na tela do cliente</li>
                                 <li>O cliente pode acompanhar: aguardando pagamento → pago → preparando → pronto → a caminho → entregue</li>
-                                <li>Link de acompanhamento: <span class="font-mono text-xs">/{slug}/acompanhar</span></li>
+                                <li>Link de acompanhamento: <span class="font-mono text-xs">/{slug}/acompanhar</span> (com botão <strong>Abrir acompanhamento</strong> no computador e no celular)</li>
                                 <li>Se o cliente tiver e-mail cadastrado, recebe um e-mail de confirmação do pedido</li>
                             </ul>
                         </div>
@@ -924,13 +957,13 @@
                     @php $media = $docMedia('chat.mp4') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                            <video src="{{ $media['url'] }}" controls playsinline muted preload="metadata" class="doc-img"></video>
                         @else
-                            <img src="{{ $media['url'] }}" alt="Chat público de pedidos" class="doc-img">
+                            <img src="{{ $media['url'] }}" alt="Chat público de pedidos" loading="lazy" class="doc-img">
                         @endif
                     @else
                         <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
                             <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/chat.mp4</code></p>
                         </div>
                     @endif
@@ -943,7 +976,7 @@
             <div class="section-card">
                 <div class="section-head">
                     <div class="p-2.5 rounded-xl bg-purple-100 shrink-0">
-                        <svg class="size-6 text-purple-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <svg class="size-6 text-purple-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 17.25v1.007a3 3 0 0 1-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0 1 15 18.257V17.25m6-12V15a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 15V5.25m18 0A2.25 2.25 0 0 0 18.75 3H5.25A2.25 2.25 0 0 0 3 5.25m18 0H3"/>
                         </svg>
                     </div>
@@ -997,13 +1030,13 @@
                     @php $media = $docMedia('dashboard.png') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                            <video src="{{ $media['url'] }}" controls playsinline muted preload="metadata" class="doc-img"></video>
                         @else
-                            <img src="{{ $media['url'] }}" alt="Dashboard e pedidos" class="doc-img">
+                            <img src="{{ $media['url'] }}" alt="Dashboard e pedidos" loading="lazy" class="doc-img">
                         @endif
                     @else
                         <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
                             <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/dashboard.png</code></p>
                         </div>
                     @endif
@@ -1018,7 +1051,7 @@
             <div class="section-card">
                 <div class="section-head">
                     <div class="p-2.5 rounded-xl bg-lime-100 shrink-0">
-                        <svg class="size-6 text-lime-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <svg class="size-6 text-lime-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125Z"/>
                         </svg>
                     </div>
@@ -1058,13 +1091,13 @@
                     @php $media = $docMedia('kanban.png') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                            <video src="{{ $media['url'] }}" controls playsinline muted preload="metadata" class="doc-img"></video>
                         @else
-                            <img src="{{ $media['url'] }}" alt="Kanban de pedidos" class="doc-img">
+                            <img src="{{ $media['url'] }}" alt="Kanban de pedidos" loading="lazy" class="doc-img">
                         @endif
                     @else
                         <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
                             <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/kanban.png</code></p>
                         </div>
                     @endif
@@ -1077,7 +1110,7 @@
             <div class="section-card">
                 <div class="section-head">
                     <div class="p-2.5 rounded-xl bg-cyan-100 shrink-0">
-                        <svg class="size-6 text-cyan-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <svg class="size-6 text-cyan-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 15.75V18m-7.5-6.75h.008v.008H8.25v-.008Zm0 2.25h.008v.008H8.25V13.5Zm0 2.25h.008v.008H8.25v-.008Zm0 2.25h.008v.008H8.25V18Zm2.25-4.5h.008v.008H10.5v-.008Zm0 2.25h.008v.008H10.5V13.5Zm0 2.25h.008v.008H10.5v-.008Zm0 2.25h.008v.008H10.5V18Zm2.25-4.5h.008v.008H12.75v-.008Zm0 2.25h.008v.008H12.75V13.5Zm0 2.25h.008v.008H12.75v-.008Zm0 2.25h.008v.008H12.75V18Zm2.25-2.25h.008v.008H15v-.008Zm0-4.5h.008v.008H15v-.008Zm0 2.25h.008v.008H15V13.5ZM6.75 8.25h10.5M6 21h12a1.5 1.5 0 0 0 1.5-1.5V4.5A1.5 1.5 0 0 0 18 3H6a1.5 1.5 0 0 0-1.5 1.5v15A1.5 1.5 0 0 0 6 21Z"/>
                         </svg>
                     </div>
@@ -1126,26 +1159,37 @@
                             </ul>
                         </div>
                         <div class="info-box">
-                            <p class="sub-title">Pagamento offline</p>
+                            <p class="sub-title">Formas de pagamento e divisão</p>
                             <ul class="list">
                                 <li><strong>Dinheiro:</strong> informe o valor recebido — o troco é calculado automaticamente</li>
-                                <li><strong>Cartão (maquininha):</strong> registrado como pago manualmente, sem cobrança pelo Vindi</li>
-                                <li><strong>PIX manual:</strong> conferido visualmente pelo operador, também sem cobrança pelo Vindi</li>
+                                <li><strong>Maquininha integrada (Cartão e Pix):</strong> envia crédito à vista, débito ou Pix direto para a Smart POS (sem parcelamento). Sem máquina ativa, ou se o Pix já foi recebido fora, use o registro manual (<strong>Já recebi o Pix</strong>)</li>
+                                <li><strong>Pagamento dividido:</strong> divida a conta em partes iguais ou desiguais combinando dinheiro, Pix e cartão — inclusive cobrando partes na maquininha</li>
                                 <li>Desconto manual (fixo ou percentual) só fica disponível se a empresa habilitar essa opção</li>
                                 <li><strong>Consumo de funcionário:</strong> quando ligado na filial, só no balcão; não é venda e não emite nota</li>
                             </ul>
                         </div>
                     </div>
-                    <div class="info-box">
-                        <p class="sub-title">Sessão de caixa</p>
-                        <ul class="list">
-                            <li>Cada operador tem sua própria sessão de caixa por filial (suporte a múltiplos terminais)</li>
-                            <li>Registre suprimentos (entrada de dinheiro) e sangrias (retirada) durante o turno, sempre com motivo</li>
-                            <li><strong>Fechamento cego:</strong> o operador informa só o valor contado, sem ver o valor esperado</li>
-                            <li>Valor esperado, vendas e diferença ficam para o administrador, nos relatórios de fechamento e no Relatório PDV</li>
-                            <li>Feche o caixa no fim do turno: caixa esquecido aberto não entra no relatório como fechado</li>
-                            <li>Histórico de sessões fechadas e pedidos cancelados, com restauração automática de estoque</li>
-                        </ul>
+                    <div class="grid sm:grid-cols-2 gap-3">
+                        <div class="info-box">
+                            <p class="sub-title">Atalhos de teclado no checkout</p>
+                            <p class="text-sm text-zinc-600 mb-2">Opere a venda direta e o fechamento de comanda sem tirar as mãos do teclado (pressione <kbd class="rounded border border-zinc-300 bg-white px-1.5 py-0.5 font-mono text-xs">F1</kbd> para ver todos na tela):</p>
+                            <ul class="list">
+                                <li><kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">F2</kbd> abrir pagamento · <kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">F10</kbd> confirmar</li>
+                                <li><kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">F7</kbd> dinheiro · <kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">F8</kbd> Pix · <kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">F9</kbd> cartão (pressione de novo para alternar crédito/débito)</li>
+                                <li><kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">Alt+C</kbd> cliente · <kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">Alt+X</kbd> desconto · <kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">Alt+V</kbd> dividir · <kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">Alt+N</kbd> nota · <kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">Alt+O</kbd> observação</li>
+                            </ul>
+                        </div>
+                        <div class="info-box">
+                            <p class="sub-title">Sessão de caixa</p>
+                            <ul class="list">
+                                <li>Cada operador tem sua própria sessão de caixa por filial (suporte a múltiplos terminais)</li>
+                                <li>Registre suprimentos (entrada de dinheiro) e sangrias (retirada) durante o turno, sempre com motivo</li>
+                                <li><strong>Fechamento cego:</strong> o operador informa só o valor contado, sem ver o valor esperado; pendências da maquininha são avisadas no fechamento</li>
+                                <li>Valor esperado, vendas e diferença ficam para o administrador, nos relatórios de fechamento e no Relatório PDV</li>
+                                <li>Feche o caixa no fim do turno: caixa esquecido aberto não entra no relatório como fechado</li>
+                                <li>Histórico de sessões fechadas e pedidos cancelados, com restauração automática de estoque</li>
+                            </ul>
+                        </div>
                     </div>
                 </div>
 
@@ -1153,13 +1197,13 @@
                     @php $media = $docMedia('pdv.mp4') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                            <video src="{{ $media['url'] }}" controls playsinline muted preload="metadata" class="doc-img"></video>
                         @else
-                            <img src="{{ $media['url'] }}" alt="PDV — Ponto de Venda" class="doc-img">
+                            <img src="{{ $media['url'] }}" alt="PDV — Ponto de Venda" loading="lazy" class="doc-img">
                         @endif
                     @else
                         <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
                             <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/pdv.mp4</code></p>
                         </div>
                     @endif
@@ -1174,7 +1218,7 @@
             <div class="section-card">
                 <div class="section-head">
                     <div class="p-2.5 rounded-xl bg-green-100 shrink-0">
-                        <svg class="size-6 text-green-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <svg class="size-6 text-green-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M8.625 9.75a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H8.25m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H12m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0h-.375m-13.5 3.01c0 1.6 1.123 2.994 2.707 3.227 1.087.16 2.185.283 3.293.369V21l4.184-4.183a1.14 1.14 0 0 1 .778-.332 48.294 48.294 0 0 0 5.83-.498c1.585-.233 2.708-1.626 2.708-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0 0 12 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018Z"/>
                         </svg>
                     </div>
@@ -1306,13 +1350,13 @@
                     @php $media = $docMedia('whatsapp.png') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                            <video src="{{ $media['url'] }}" controls playsinline muted preload="metadata" class="doc-img"></video>
                         @else
-                            <img src="{{ $media['url'] }}" alt="Notificações por WhatsApp" class="doc-img">
+                            <img src="{{ $media['url'] }}" alt="Notificações por WhatsApp" loading="lazy" class="doc-img">
                         @endif
                     @else
                         <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
                             <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/whatsapp.png</code></p>
                         </div>
                     @endif
@@ -1325,7 +1369,7 @@
             <div class="section-card">
                 <div class="section-head">
                     <div class="p-2.5 rounded-xl bg-violet-100 shrink-0">
-                        <svg class="size-6 text-violet-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <svg class="size-6 text-violet-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z"/>
                         </svg>
                     </div>
@@ -1389,13 +1433,13 @@
                     @php $media = $docMedia('relatorios.png') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                            <video src="{{ $media['url'] }}" controls playsinline muted preload="metadata" class="doc-img"></video>
                         @else
-                            <img src="{{ $media['url'] }}" alt="Relatório de pedidos" class="doc-img">
+                            <img src="{{ $media['url'] }}" alt="Relatório de pedidos" loading="lazy" class="doc-img">
                         @endif
                     @else
                         <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
                             <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/relatorios.png</code></p>
                         </div>
                     @endif
@@ -1408,19 +1452,19 @@
             <div class="section-card">
                 <div class="section-head">
                     <div class="p-2.5 rounded-xl bg-red-100 shrink-0">
-                        <svg class="size-6 text-red-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <svg class="size-6 text-red-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z"/>
                         </svg>
                     </div>
                     <div>
-                        <h2 class="text-xl font-bold text-zinc-900">Notas Fiscais — NFC-e</h2>
+                        <h2 class="text-xl font-bold text-zinc-900">Notas Fiscais — NFC-e e NF-e</h2>
                         <p class="mt-1 text-sm text-zinc-500">Módulo Fiscal (R$ {{ number_format(\App\Services\Company\AddonModulePricing::price('fiscal'), 2, ',', '.') }}/mês) <span class="font-mono text-purple-700 text-xs">/admin/fiscal/notas</span></p>
                     </div>
                 </div>
                 <div class="mt-5 space-y-3">
                     <div class="info-box">
                         <p class="sub-title">O que é</p>
-                        <p class="text-sm text-zinc-600">Emissão de Nota Fiscal de Consumidor Eletrônica (NFC-e) para os pedidos, integrada com a Focus NFe. Quem visualiza precisa da permissão <code class="text-purple-700 font-normal">fiscal.view</code>; quem emite ou cancela precisa de <code class="text-purple-700 font-normal">fiscal.issue</code>; quem configura precisa de <code class="text-purple-700 font-normal">fiscal.settings</code>.</p>
+                        <p class="text-sm text-zinc-600">Emissão de <strong>NFC-e (modelo 65)</strong> para consumidor e <strong>NF-e (modelo 55)</strong> para vendas com CNPJ ou em lote, integrada com a Focus NFe. Quem visualiza precisa da permissão <code class="text-purple-700 font-normal">fiscal.view</code>; quem emite ou cancela precisa de <code class="text-purple-700 font-normal">fiscal.issue</code>; quem configura precisa de <code class="text-purple-700 font-normal">fiscal.settings</code>.</p>
                     </div>
                     <div class="info-box">
                         <p class="sub-title">Quando a nota é emitida</p>
@@ -1444,9 +1488,19 @@
                             <p class="text-sm text-zinc-600">Encontre uma nota pela chave de acesso, pela referência do provedor (Focus NFe) ou pelo número do pedido. Filtre a lista por status.</p>
                         </div>
                     </div>
-                    <div class="info-box">
-                        <p class="sub-title">Cancelamento</p>
-                        <p class="text-sm text-zinc-600">Só é possível cancelar notas ainda ativas. É obrigatório informar uma justificativa com no mínimo 15 caracteres antes de confirmar.</p>
+                    <div class="grid sm:grid-cols-2 gap-3">
+                        <div class="info-box">
+                            <p class="sub-title">Cancelamento, Carta de Correção e Inutilização</p>
+                            <ul class="list">
+                                <li><strong>Cancelamento:</strong> só em notas ativas dentro do prazo da SEFAZ, com justificativa de no mínimo 15 caracteres</li>
+                                <li><strong>Carta de Correção (NF-e):</strong> corrija observações permitidas em NF-e autorizada diretamente pela lista de notas</li>
+                                <li><strong>Inutilização (NF-e):</strong> inutilize faixas de numeração saltadas direto na tela de Notas Fiscais</li>
+                            </ul>
+                        </div>
+                        <div class="info-box">
+                            <p class="sub-title">Exportação mensal para o contador</p>
+                            <p class="text-sm text-zinc-600">Em <strong>Fiscal › Notas Fiscais</strong>, gere o pacote mensal com os arquivos <strong>XML e PDF</strong> das notas emitidas no período para enviar ao seu contador, além de baixar o XML ou DANFE de cada nota individualmente.</p>
+                        </div>
                     </div>
                     <div class="info-box">
                         <p class="sub-title">Dados fiscais <span class="font-mono text-purple-700 text-xs font-normal">/admin/fiscal/configuracoes</span></p>
@@ -1468,13 +1522,13 @@
                     @php $media = $docMedia('fiscal.png') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                            <video src="{{ $media['url'] }}" controls playsinline muted preload="metadata" class="doc-img"></video>
                         @else
-                            <img src="{{ $media['url'] }}" alt="Notas fiscais — NFC-e" class="doc-img">
+                            <img src="{{ $media['url'] }}" alt="Notas fiscais — NFC-e e NF-e" loading="lazy" class="doc-img">
                         @endif
                     @else
                         <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
                             <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/fiscal.png</code></p>
                         </div>
                     @endif
@@ -1487,7 +1541,7 @@
             <div class="section-card">
                 <div class="section-head">
                     <div class="p-2.5 rounded-xl bg-emerald-100 shrink-0">
-                        <svg class="size-6 text-emerald-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <svg class="size-6 text-emerald-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a2.25 2.25 0 0 0-2.25-2.25H15a3 3 0 1 1-6 0H5.25A2.25 2.25 0 0 0 3 12m18 0v6a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 18v-6m18 0V9M3 12V9m18 0a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 9m18 0V6a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 6v3"/>
                         </svg>
                     </div>
@@ -1524,13 +1578,13 @@
                     @php $media = $docMedia('carteira.png') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                            <video src="{{ $media['url'] }}" controls playsinline muted preload="metadata" class="doc-img"></video>
                         @else
-                            <img src="{{ $media['url'] }}" alt="Carteira financeira" class="doc-img">
+                            <img src="{{ $media['url'] }}" alt="Carteira financeira" loading="lazy" class="doc-img">
                         @endif
                     @else
                         <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
                             <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/carteira.png</code></p>
                         </div>
                     @endif
@@ -1543,7 +1597,7 @@
             <div class="section-card">
                 <div class="section-head">
                     <div class="p-2.5 rounded-xl bg-amber-100 shrink-0">
-                        <svg class="size-6 text-amber-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <svg class="size-6 text-amber-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 14.25l6-6m4.5-3.493V21.75l-3.75-1.5-3.75 1.5-3.75-1.5-3.75 1.5V4.757c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0 1 11.186 0c1.1.128 1.907 1.077 1.907 2.185Z"/>
                         </svg>
                     </div>
@@ -1611,13 +1665,13 @@
                     @php $media = $docMedia('assinatura.png') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                            <video src="{{ $media['url'] }}" controls playsinline muted preload="metadata" class="doc-img"></video>
                         @else
-                            <img src="{{ $media['url'] }}" alt="Faturamento e plano" class="doc-img">
+                            <img src="{{ $media['url'] }}" alt="Faturamento e plano" loading="lazy" class="doc-img">
                         @endif
                     @else
                         <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
                             <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/assinatura.png</code></p>
                         </div>
                     @endif
@@ -1630,7 +1684,7 @@
             <div class="section-card">
                 <div class="section-head">
                     <div class="p-2.5 rounded-xl bg-yellow-100 shrink-0">
-                        <svg class="size-6 text-yellow-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <svg class="size-6 text-yellow-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v12m-3-2.818.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/>
                         </svg>
                     </div>
@@ -1697,7 +1751,7 @@
                         <ul class="list">
                             <li><strong>Taxa do gateway (Vindi):</strong> no PIX, 0,99% do valor cobrado (0,85% repasse Vindi + 0,14% margem da plataforma); no cartão, varia por bandeira — Visa 1%, Mastercard/Diners 2,8%, Amex 1,88%, Elo 4,48%, Hipercard 5,33%</li>
                             <li><strong>Taxa da plataforma:</strong> percentual do plano, aplicado sobre o valor líquido já descontada a taxa do gateway — sem contar a taxa de entrega, que fica inteira com a empresa</li>
-                            <li><strong>Acréscimo do cartão:</strong> se a empresa não absorver a taxa da bandeira, o valor correspondente é somado automaticamente ao total cobrado do cliente</li>
+                            <li><strong>Repasse líquido:</strong> cada lançamento em <a href="#carteira" class="text-purple-700 underline">Carteira</a> discrimina o valor bruto, as taxas descontadas e o valor líquido creditado</li>
                         </ul>
                     </div>
                 </div>
@@ -1706,13 +1760,13 @@
                     @php $media = $docMedia('pagamentos.png') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                            <video src="{{ $media['url'] }}" controls playsinline muted preload="metadata" class="doc-img"></video>
                         @else
-                            <img src="{{ $media['url'] }}" alt="Pagamentos e integrações" class="doc-img">
+                            <img src="{{ $media['url'] }}" alt="Pagamentos e integrações" loading="lazy" class="doc-img">
                         @endif
                     @else
                         <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
                             <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/pagamentos.png</code></p>
                         </div>
                     @endif
@@ -1725,7 +1779,7 @@
             <div class="section-card">
                 <div class="section-head">
                     <div class="p-2.5 rounded-xl bg-rose-100 shrink-0">
-                        <svg class="size-6 text-rose-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                        <svg class="size-6 text-rose-700" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z"/>
                         </svg>
                     </div>
@@ -1741,13 +1795,13 @@
                         <div class="info-box">
                             <p class="sub-title">Tipos de acesso padrão</p>
                             <ul class="list">
-                                <li><strong>Administrador:</strong> acesso completo, inclusive financeiro, configurações e equipe</li>
-                                <li><strong>Gerente de filial:</strong> pedidos, relatório, cardápio e estoque da filial; consulta a filial e as notas</li>
-                                <li><strong>Caixa:</strong> PDV, pedidos e pausa de produtos; entra direto no PDV</li>
-                                <li><strong>Cozinha:</strong> fila de pedidos (preparando, pronto, saiu para entrega), venda direta e pausa de produtos</li>
-                                <li><strong>Bar:</strong> fila de pedidos (preparando, pronto) e pausa de produtos</li>
-                                <li><strong>Entrega:</strong> só as entregas (a caminho e entregue)</li>
-                                <li><strong>Garçom:</strong> só mesas e comandas (módulo Garçom)</li>
+                                <li><strong>Administrador:</strong> acesso completo (abre no Dashboard); pode alternar entre empresas vinculadas pelo seletor no topo do menu</li>
+                                <li><strong>Gerente de filial:</strong> pedidos, relatório, cardápio e estoque da própria filial (abre no Dashboard); vê apenas <strong>Minha filial</strong></li>
+                                <li><strong>Caixa:</strong> PDV, pedidos, pausa de produtos e extrato do Estoque Geral; entra direto no PDV</li>
+                                <li><strong>Cozinha:</strong> fila de pedidos (preparando, pronto, saiu para entrega), venda direta, pausa de produtos e contagem/perdas no Estoque Geral; entra direto em Pedidos</li>
+                                <li><strong>Bar:</strong> fila de pedidos (preparando, pronto), pausa de produtos e contagem/perdas no Estoque Geral; entra direto em Pedidos</li>
+                                <li><strong>Entrega:</strong> só a fila de entregas (a caminho e entregue); entra direto em Minhas entregas</li>
+                                <li><strong>Garçom:</strong> só mesas e comandas (módulo Garçom); entra direto em Mesas/Comandas</li>
                             </ul>
                         </div>
                         <div class="info-box">
@@ -1770,6 +1824,7 @@
                             <li>Atribua um papel personalizado a qualquer usuário informando o e-mail</li>
                             <li>Ao editar as permissões de um papel, todos os usuários com aquele papel são atualizados automaticamente</li>
                             <li>Tipos do sistema não podem ser editados ou excluídos</li>
+                            <li>Ao fazer login, quem tem papel personalizado é direcionado automaticamente para a primeira tela que suas permissões liberam (papéis operacionais nunca abrem o Dashboard)</li>
                             <li>Usuários, Tipos de Usuário, Empresa, Assinatura e Carteira são exclusivos do administrador</li>
                         </ul>
                     </div>
@@ -1779,13 +1834,13 @@
                     @php $media = $docMedia('usuarios.mp4') @endphp
                     @if($media)
                         @if($media['type'] === 'video')
-                            <video src="{{ $media['url'] }}" controls playsinline muted class="doc-img"></video>
+                            <video src="{{ $media['url'] }}" controls playsinline muted preload="metadata" class="doc-img"></video>
                         @else
-                            <img src="{{ $media['url'] }}" alt="Usuários e papéis" class="doc-img">
+                            <img src="{{ $media['url'] }}" alt="Usuários e papéis" loading="lazy" class="doc-img">
                         @endif
                     @else
                         <div class="doc-img-placeholder">
-                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                            <svg class="size-8 text-zinc-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
                             <p class="text-xs text-zinc-400 text-center px-4">Mídia não encontrada — salve em <code class="bg-zinc-100 px-1 rounded">public/images/docs/usuarios.mp4</code></p>
                         </div>
                     @endif
@@ -1796,8 +1851,8 @@
         @include('docs.problemas')
 
         {{-- Footer --}}
-        <footer class="pt-4 pb-8 text-center text-xs text-zinc-400">
-            Veddi &mdash; Documentação &bull; <a href="/" class="hover:text-purple-600 transition-colors">Voltar ao início</a>
+        <footer class="pt-4 pb-8 text-center text-xs text-zinc-500">
+            Veddi &mdash; Documentação &bull; <a href="/" class="hover:text-purple-700 underline decoration-zinc-300 transition-colors">Voltar ao início</a>
         </footer>
 
     </main>
@@ -1814,13 +1869,38 @@
 <script>
     const sections = document.querySelectorAll('section[id]');
     const navLinks = document.querySelectorAll('.nav-link[href^="#"]');
+    const mobileNav = document.getElementById('mobile-nav');
+    const mobileToggle = document.getElementById('mobile-nav-toggle');
+    const searchInput = document.getElementById('docs-search');
+    const searchClear = document.getElementById('docs-search-clear');
+    const searchStatus = document.getElementById('docs-search-status');
+    const searchEmpty = document.getElementById('docs-search-empty');
+
+    const setMobileNav = (open) => {
+        mobileNav.classList.toggle('hidden', !open);
+        mobileToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+
+    mobileToggle.addEventListener('click', () => {
+        setMobileNav(mobileNav.classList.contains('hidden'));
+    });
+
+    const setActiveNav = (id) => {
+        navLinks.forEach(link => {
+            const isActive = link.getAttribute('href') === '#' + id;
+            link.classList.toggle('active', isActive);
+            if (isActive) {
+                link.setAttribute('aria-current', 'location');
+            } else {
+                link.removeAttribute('aria-current');
+            }
+        });
+    };
 
     const observer = new IntersectionObserver((entries) => {
         entries.forEach(entry => {
-            if (entry.isIntersecting) {
-                navLinks.forEach(link => {
-                    link.classList.toggle('active', link.getAttribute('href') === '#' + entry.target.id);
-                });
+            if (entry.isIntersecting && !entry.target.classList.contains('hidden')) {
+                setActiveNav(entry.target.id);
             }
         });
     }, { rootMargin: '-20% 0px -70% 0px' });
@@ -1831,25 +1911,61 @@
     const fold = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const index = Array.from(sections, (section) => [section, fold(section.textContent)]);
 
-    document.getElementById('docs-search').addEventListener('input', (event) => {
-        const term = fold(event.target.value.trim());
+    const applySearch = () => {
+        const raw = searchInput.value.trim();
+        const term = fold(raw);
         let visible = 0;
 
         index.forEach(([section, text]) => {
-            const match = text.includes(term);
+            const match = term === '' || text.includes(term);
             section.classList.toggle('hidden', !match);
             visible += match ? 1 : 0;
         });
 
-        document.getElementById('docs-search-empty').classList.toggle('hidden', visible > 0);
+        searchClear.classList.toggle('hidden', raw === '');
+        searchEmpty.classList.toggle('hidden', visible > 0);
+        if (raw !== '' && visible > 0) {
+            searchStatus.textContent = visible === 1
+                ? '1 seção encontrada.'
+                : `${visible} seções encontradas.`;
+            searchStatus.classList.remove('hidden');
+        } else {
+            searchStatus.textContent = '';
+            searchStatus.classList.add('hidden');
+        }
+    };
+
+    searchInput.addEventListener('input', applySearch);
+
+    searchClear.addEventListener('click', () => {
+        searchInput.value = '';
+        applySearch();
+        searchInput.focus();
     });
 
-    // Link do menu sempre abre a seção, mesmo escondida pela busca.
-    navLinks.forEach(link => link.addEventListener('click', () => {
-        const search = document.getElementById('docs-search');
-        search.value = '';
-        search.dispatchEvent(new Event('input'));
-        document.getElementById('mobile-nav').classList.add('hidden');
+    // Atalho "/" foca a busca; Esc fecha menu móvel ou limpa a busca.
+    document.addEventListener('keydown', (event) => {
+        if (event.key === '/' && document.activeElement !== searchInput && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+            event.preventDefault();
+            searchInput.focus();
+        } else if (event.key === 'Escape') {
+            if (!mobileNav.classList.contains('hidden')) {
+                setMobileNav(false);
+                mobileToggle.focus();
+            } else if (document.activeElement === searchInput && searchInput.value !== '') {
+                searchInput.value = '';
+                applySearch();
+            }
+        }
+    });
+
+    // Links internos (menu e atalhos rápidos) sempre abrem a seção, mesmo escondida pela busca.
+    document.querySelectorAll('a[href^="#"]').forEach(link => link.addEventListener('click', () => {
+        if (searchInput.value !== '') {
+            searchInput.value = '';
+            applySearch();
+        }
+        setMobileNav(false);
     }));
 
     // Clique (ou Enter/espaço) numa foto abre em tamanho grande.
@@ -1859,6 +1975,7 @@
     document.querySelectorAll('img.doc-img').forEach(img => {
         img.tabIndex = 0;
         img.setAttribute('role', 'button');
+        img.setAttribute('aria-label', img.alt ? `Ampliar imagem: ${img.alt}` : 'Ampliar imagem');
         img.title = 'Clique para ampliar';
 
         const open = () => {

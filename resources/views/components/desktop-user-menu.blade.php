@@ -22,7 +22,7 @@
             <flux:menu.item :href="route('profile.edit')" icon="user-circle" wire:navigate>
                 {{ __('Minha conta') }}
             </flux:menu.item>
-            <flux:menu.item :href="route('docs')" icon="book-open-text" wire:navigate>
+            <flux:menu.item :href="route('docs')" icon="book-open-text">
                 {{ __('Documentação') }}
             </flux:menu.item>
             <form method="POST" action="{{ route('logout') }}" class="w-full">
