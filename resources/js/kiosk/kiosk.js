@@ -291,6 +291,12 @@ const registerKiosk = () => {
             if (!ok) this.hint = 'Nenhuma impressora escolhida. Confira o cabo USB e tente de novo.';
         },
 
+        async useAuto() {
+            window.kioskPrinter.useAuto();
+            this.qzPrinters = [];
+            await this.refresh();
+        },
+
         async useSystem() {
             window.kioskPrinter.useSystem();
             await this.refresh();

@@ -3,23 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <title>Cupom {{ strtoupper($station) }} {{ $order->order_number }}</title>
-    @php $marketplace = $order->marketplaceDetails(); @endphp
-    <style>
-        /* Térmica só tem preto e branco: cor e cinza saem fracos ou pontilhados. */
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: DejaVu Sans Mono, monospace; font-size: 10px; color: #000; background: #fff; padding: 10px 6px; }
-        .center { text-align: center; }
-        .bold { font-weight: bold; }
-        .divider { border-top: 1px dashed #000; margin: 5px 0; }
-        .divider-strong { border-top: 2px solid #000; margin: 6px 0; }
-        .type-banner { text-align: center; font-weight: bold; font-size: 15px; letter-spacing: 1px; padding: 4px 0; margin-bottom: 4px; background-color: #000; color: #fff; }
-        .short-number { text-align: center; font-weight: bold; font-size: 24px; line-height: 1.1; }
-        .item-name { font-weight: bold; font-size: 13px; }
-        .option { font-weight: bold; font-size: 12px; padding-left: 10px; }
-        .group { padding-left: 6px; }
-        .handoff { margin-top: 4px; }
-        .handoff-tall { font-size: 13px; padding: 2px 0; }
-    </style>
+    @php
+        $marketplace = $order->marketplaceDetails();
+        $paperWidth = (int) ($paperWidth ?? 80);
+    @endphp
+    @include('print._thermal-styles', ['paperWidth' => $paperWidth])
 </head>
 <body>
 
@@ -34,18 +22,18 @@
 
     {{-- Cozinha/bar não levam cabeçalho da loja: o tipo e o número vêm primeiro. --}}
     @if ($station === 'entrega')
-        <div class="center bold" style="font-size: 12px;">{{ $companyName }}</div>
-        @if (mb_strtolower(trim($order->branch->name)) !== mb_strtolower(trim($companyName)))
+        <div class="center brand">{{ $companyName }}</div>
+        @if (mb_strtolower(trim((string) $order->branch->name)) !== mb_strtolower(trim($companyName)))
             <div class="center">{{ $order->branch->name }}</div>
         @endif
         <div class="divider"></div>
     @endif
 
-    <div class="type-banner">{{ $fulfillment->isHandoff() ? '*** '.$fulfillment->banner().' ***' : $fulfillment->banner() }}</div>
+    <div class="station-banner">{{ $fulfillment->isHandoff() ? '*** '.$fulfillment->banner().' ***' : $fulfillment->banner() }}</div>
     <div class="center bold">== {{ ['cozinha' => 'COZINHA', 'bar' => 'BAR', 'entrega' => 'ENTREGA'][$station] }} ==</div>
 
     @if ($order->scheduled_at && ! $marketplace)
-        <div class="type-banner" style="font-size: 11px;">
+        <div class="type-banner type-banner-sub" style="margin-top: 3px;">
             AGENDADO: {{ $order->scheduled_at->setTimezone(config('app.timezone'))->format('d/m/Y H:i') }}
         </div>
     @endif

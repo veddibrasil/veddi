@@ -264,7 +264,10 @@ class EscPosPrinterService implements PrinterServiceInterface
             $printer->qrCode($raw['qrcode_url'] ?? $accessKey, Printer::QR_ECLEVEL_L, 6);
             $printer->feed();
             // Endereço sem quebra por palavra: partido no meio ele fica ilegível para quem digita.
-            $printer->text("Consulte pela Chave de Acesso em\n".($raw['url_consulta_nf'] ?? 'www.nfce.fazenda.gov.br')."\n");
+            $paper->line('Consulte pela Chave de Acesso em', center: true);
+            $printer->setJustification(Printer::JUSTIFY_CENTER);
+            $printer->text(($raw['url_consulta_nf'] ?? 'www.nfce.fazenda.gov.br')."\n");
+            $printer->setJustification(Printer::JUSTIFY_LEFT);
         }
 
         $printer->feed(2);
@@ -298,6 +301,9 @@ class EscPosPrinterService implements PrinterServiceInterface
 
             $paper->row('Pedidos', (string) $channel['count']);
             $paper->row('Cancelados/reembolsados', (string) $channel['cancelled_count']);
+            if (($channel['pending_count'] ?? 0) > 0) {
+                $paper->row('Aguardando pagamento', (string) $channel['pending_count']);
+            }
             $paper->row('Descontos', $this->money($channel['discounts']));
             $paper->row('Dinheiro', $this->money($channel['payments']['cash']));
             $paper->row('PIX', $this->money($channel['payments']['pix']));

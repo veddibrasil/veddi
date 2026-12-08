@@ -39,9 +39,10 @@ class FiscalNoteReceiptController extends Controller
 
         $qrCode = $note->qrCodeDataUri();
 
-        $printer = $order->branch->printers->firstWhere('print_fiscal_note', true) ?? $order->branch->printerForStation('geral');
+        $printer = $order->branch->printers->firstWhere('print_fiscal_note', true);
+        $paperWidth = (int) ($printer?->paper_width ?: $order->branch->receiptPaperWidth('geral'));
 
-        $pdf = ThermalReceiptPaper::pdf('livewire.admin.orders.receipt-fiscal-note', compact('order', 'note', 'company', 'qrCode'), $printer?->paper_width ?? 80);
+        $pdf = ThermalReceiptPaper::pdf('livewire.admin.orders.receipt-fiscal-note', compact('order', 'note', 'company', 'qrCode'), $paperWidth);
 
         return $pdf->stream('nfce-'.$order->order_number.'.pdf');
     }

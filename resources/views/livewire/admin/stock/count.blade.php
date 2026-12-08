@@ -1,22 +1,24 @@
 <div class="space-y-4">
 
-    <x-admin.page-header title="Contagens" description="Conte o estoque físico e acerte o saldo do sistema.">
-        <x-slot:actions>
-            @if ($canCount)
-                <flux:button variant="primary" icon="plus" wire:click="openCreate" data-stock-new-btn>
-                    Nova contagem
-                </flux:button>
-            @endif
-        </x-slot:actions>
-    </x-admin.page-header>
+    <div class="print:hidden space-y-4">
+        <x-admin.page-header title="Contagens" description="Conte o estoque físico e acerte o saldo do sistema.">
+            <x-slot:actions>
+                @if ($canCount)
+                    <flux:button variant="primary" icon="plus" wire:click="openCreate" data-stock-new-btn>
+                        Nova contagem
+                    </flux:button>
+                @endif
+            </x-slot:actions>
+        </x-admin.page-header>
 
-    <x-admin.stock-nav current="counts" />
+        <x-admin.stock-nav current="counts" />
 
-    @if (session('status'))
-        <div role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
-            {{ session('status') }}
-        </div>
-    @endif
+        @if (session('status'))
+            <div role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
+                {{ session('status') }}
+            </div>
+        @endif
+    </div>
 
     {{-- Painel da contagem ativa --}}
     @if ($countOpen && $activeCount)
@@ -57,7 +59,7 @@
             </div>
 
             @if ($canCount)
-                <div class="space-y-2">
+                <div class="space-y-2 print:hidden">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <span class="text-xs font-medium text-neutral-600 dark:text-neutral-300">Modo do leitor:</span>
                         <div class="inline-flex rounded-lg border border-neutral-200 dark:border-zinc-700 p-0.5 bg-neutral-50 dark:bg-zinc-900">
@@ -90,7 +92,7 @@
             {{-- Progresso e filtros rápidos da contagem ativa --}}
             @if ($totalActiveLines > 0)
                 @php $progressPct = (int) round(($countedActiveLines / max(1, $totalActiveLines)) * 100); @endphp
-                <div class="space-y-2.5">
+                <div class="space-y-2.5 print:hidden">
                     <div class="flex items-center justify-between text-xs text-neutral-600 dark:text-neutral-300">
                         <span class="font-medium">Progresso: {{ $countedActiveLines }} / {{ $totalActiveLines }} contados ({{ $progressPct }}%)</span>
                         <span class="text-neutral-500 dark:text-neutral-400">Salva automaticamente ao sair do campo</span>
@@ -148,7 +150,7 @@
                                 @if (!$activeCount->blind)
                                     <th class="text-right px-3 py-2.5 w-28">Diferença</th>
                                 @endif
-                                <th class="w-20"><span class="sr-only">Ações</span></th>
+                                <th class="w-20 print:hidden"><span class="sr-only">Ações</span></th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
@@ -173,7 +175,14 @@
                                             $si = $line->stockItem;
                                             $hasPurchaseUnit = $si && $si->purchase_unit_name && (float) $si->purchase_unit_factor > 1;
                                         @endphp
-                                        <div class="flex items-center gap-1">
+                                        <div class="hidden print:block text-right font-mono text-xs text-neutral-900">
+                                            @if (isset($counted[$line->id]) && $counted[$line->id] !== '')
+                                                {{ number_format((float) $counted[$line->id], 3, ',', '.') }}
+                                            @else
+                                                __________
+                                            @endif
+                                        </div>
+                                        <div class="flex items-center gap-1 print:hidden">
                                             @if ($canCount)
                                                 <button type="button" wire:click="adjustLineBy({{ $line->id }}, -1)"
                                                     aria-label="Subtrair 1 de {{ $si?->name }}"
@@ -196,7 +205,7 @@
                                             @endif
                                         </div>
                                         @if ($canCount && $hasPurchaseUnit)
-                                            <div class="mt-1 flex justify-end">
+                                            <div class="mt-1 flex justify-end print:hidden">
                                                 <button type="button"
                                                     wire:click="adjustLineBy({{ $line->id }}, {{ (float) $si->purchase_unit_factor }})"
                                                     class="px-2 py-0.5 rounded text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-800">
@@ -217,7 +226,7 @@
                                             {{ $diff !== null ? ($diff > 0 ? '+' : '').number_format($diff, 3, ',', '.') : '—' }}
                                         </td>
                                     @endif
-                                    <td class="px-3 py-2 text-right whitespace-nowrap">
+                                    <td class="px-3 py-2 text-right whitespace-nowrap print:hidden">
                                         @if ($canCount)
                                             <div class="inline-flex items-center gap-1.5">
                                                 @if (! $activeCount->blind)
@@ -256,7 +265,7 @@
     @endif
 
     {{-- Filtros --}}
-    <section class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700" aria-labelledby="counts-filters-title">
+    <section class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700 print:hidden" aria-labelledby="counts-filters-title">
         <div class="flex items-center justify-between gap-3">
             <div>
                 <h2 id="counts-filters-title" class="text-sm font-semibold text-neutral-800 dark:text-neutral-100">Filtrar contagens</h2>
@@ -282,7 +291,7 @@
     </section>
 
     {{-- Lista de contagens --}}
-    <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
+    <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700 {{ $countOpen ? 'print:hidden' : '' }}">
         @if ($counts->isEmpty())
             <div class="text-center text-neutral-500 dark:text-neutral-400 py-12 px-4 space-y-3">
                 <p class="text-sm">Nenhuma contagem registrada.</p>
@@ -475,7 +484,7 @@
                     </flux:button>
                 </div>
 
-                <div class="border rounded-xl overflow-x-auto dark:border-zinc-700 max-h-[60vh]">
+                <div class="border rounded-xl overflow-x-auto dark:border-zinc-700 max-h-[60vh] print:max-h-none print:overflow-visible">
                     <table class="table-stack w-full text-sm">
                         <thead class="bg-neutral-50 dark:bg-zinc-700/50 text-xs uppercase tracking-wide text-neutral-600 dark:text-neutral-300">
                             <tr>

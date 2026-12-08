@@ -106,6 +106,33 @@ test('limite de pedidos abertos no caixa por totem', function () {
         ->toThrow(KioskOrderException::class, 'Muitos pedidos');
 });
 
+test('pico: dezenas de pedidos em aberto não travam o totem, nem no caixa nem no cartão', function () {
+    $ctx = kioskWithCard();
+    $service = app(KioskOrderService::class);
+
+    expect($ctx['kiosk']->fresh()->max_open_counter_orders)->toBe(0);
+
+    foreach (range(1, 30) as $i) {
+        $service->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'counter');
+    }
+
+    // Cartões em sequência, com os 30 do caixa ainda em aberto: cada aprovado libera o seguinte.
+    foreach (range(1, 10) as $i) {
+        $result = $service->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'card', 'credit');
+        $result['payment']->update(['status' => 'paid', 'terminal_status' => 'approved']);
+        $result['order']->update(['status' => 'paid']);
+    }
+
+    // Cobrança sem retorno segura só a maquininha: o caixa continua vendendo.
+    $stuck = $service->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'card', 'credit');
+    $service->markCardNoResponse($stuck['order']);
+
+    expect(fn () => $service->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'card', 'debit'))
+        ->toThrow(KioskOrderException::class, 'cobrança aberta')
+        ->and($service->place($ctx['kiosk']->fresh(), kioskCart($ctx), 'counter')['order']->status)->toBe('awaiting_payment')
+        ->and($service->openCounterOrders($ctx['kiosk']))->toBe(31);
+});
+
 // ─── Regras de venda ──────────────────────────────────────────────────────────
 
 test('fechado, carrinho vazio, forma desligada e limite de valor são recusados sem criar pedido', function () {

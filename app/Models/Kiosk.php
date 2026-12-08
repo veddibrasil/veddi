@@ -48,6 +48,7 @@ class Kiosk extends Model
     protected $attributes = [
         'status' => self::STATUS_ACTIVE,
         'fiscal_print' => 'ask',
+        'max_open_counter_orders' => 0,
     ];
 
     protected function casts(): array

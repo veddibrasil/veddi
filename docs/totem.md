@@ -122,6 +122,7 @@ A maquininha do totem só pode estar em **um** totem, precisa ser da **mesma fil
 - uma cobrança de cartão aberta por totem, exceto a que o cliente cancelou e teve a remoção aceita (decisão de 04/12/2026): o totem pede para cancelar na máquina e oferece outra forma (crédito, débito ou Pix no mesmo pedido; caixa em pedido novo), sem gastar o limite de tentativas; a antiga segue pendente em Conciliar maquininha e, se for aprovada depois, o pedido vai ao preparo com aviso no sino (lock no `kiosks`); parcelamento desligado (forma fixa, `parcelas=1`);
 - Pix exige CPF válido; QR vencido = pedido cancelado (estoque volta) + **pedido novo com a mesma senha**; Pix pago depois do cancelamento cai no estorno automático existente (`ProcessVindiWebhook`, `$closed`);
 - "pagar no caixa" é `payment_on_delivery=true`: o operador recebe em `PDV › Comandas` (fluxo normal de pagamento) ou em `Pedidos › Confirmar pagamento`, escolhe a forma e **precisa de caixa aberto**;
+- não há limite de pedidos "pagar no caixa" em aberto (`kiosks.max_open_counter_orders` = 0; a loja pode pôr um em `/admin/kiosks`). Sem pagamento, o pedido expira em 20 min e devolve o estoque;
 - token do aparelho (sha256 no banco), PIN, código de pareamento, CPF e telefone nunca vão para log;
 - consultas fora de request usam `withoutGlobalScopes()` com `company_id` explícito.
 
@@ -142,13 +143,13 @@ São **duas impressões**: um **cupom único com senha e recibo**, que sai na ho
 - O cupom leva `NAO E DOCUMENTO FISCAL` (§ 4º) e não tem nome, CPF ou telefone. O DANFE leva o CPF que o cliente pôs na nota.
 - Nota na tela: "saindo" enquanto a NFC-e automática processa; "peça no balcão" quando a filial não emite sozinha, a nota foi rejeitada ou o pedido está fora da automática; nada quando o totem tem a nota desligada ou a empresa não usa o módulo fiscal.
 - **Maquininha:** `PrintKioskTicketJob` desenha o texto em PNG (`KioskTicketImage`, GD com FreeType; `CONNECTTEF_PRINT_WIDTH` 32 colunas, `CONNECTTEF_PRINT_PIXELS` 384) e envia ao `/v1/print-jobs`. Exige maquininha no totem, mesmo em totem só de "pagar no caixa" (o painel valida). Referências `kt-` (cupom, acompanhada pelo webhook `impressao.*`) e `kn-` (DANFE, sem acompanhamento). Se a maquininha avisar falha do cupom, a tela de sucesso mostra (poll de 3 s).
-- **Impressora do aparelho:** `KioskPrintDocuments` manda ESC/POS e HTML; `resources/js/kiosk/printer.js` escolhe o caminho, guardado no próprio aparelho. Configurar em: menu administrativo › "Impressora deste aparelho" › "Imprimir teste". `KIOSK_PRINT_COLUMNS`: 48 (80 mm) ou 32 (58 mm).
+- **Impressora do aparelho:** `KioskPrintDocuments` manda ESC/POS e HTML; `resources/js/kiosk/printer.js` escolhe o caminho, guardado no próprio aparelho. Sem escolha, usa o QZ Tray na impressora da filial (nota na marcada para nota fiscal; filial sem impressora: a padrão do computador) e nunca abre o diálogo do navegador. Configurar em: menu administrativo › "Impressora deste aparelho" › "Imprimir teste". `KIOSK_PRINT_COLUMNS`: 48 (80 mm) ou 32 (58 mm).
 
 | Aparelho | Caminho | O que precisa |
 |---|---|---|
 | Android, ChromeOS, Linux | "Conectar impressora USB" (WebUSB) | térmica ESC/POS no cabo USB; sem diálogo. O Chrome só lembra a permissão de aparelho USB com número de série; sem ele, parear de novo depois de religar |
-| Windows, Linux, macOS | "Usar QZ Tray" e escolher a impressora | QZ Tray aberto na máquina do totem (mesmo preparo do PDV, `docs/qz-tray-setup.md`); sem diálogo. **Preferido** |
-| Windows | "Usar impressora do sistema" | térmica como impressora padrão e Chrome/Edge iniciado com `--kiosk-printing`; sem a flag aparece o diálogo na frente do cliente. O navegador não informa se saiu papel |
+| Windows, Linux, macOS | **Automática** (padrão): impressora da filial, como no PDV; ou "Escolher no QZ Tray" | QZ Tray aberto na máquina do totem (mesmo preparo do PDV, `docs/qz-tray-setup.md`); sem diálogo. **Preferido** |
+| Windows (sem QZ Tray) | "Usar impressora do sistema" | térmica como impressora padrão e Chrome/Edge iniciado com `--kiosk-printing`; sem a flag aparece o diálogo na frente do cliente. O navegador não informa se saiu papel |
 | iPad | não suportado | o Safari não tem WebUSB e sempre abre o diálogo: usar a maquininha |
 | Totem com impressora embutida (SK210, MK15) | a confirmar | se a impressora não aparecer como USB, só com app nativo e SDK do fabricante (K7) |
 

@@ -285,6 +285,19 @@ class KioskTicketText
 
     private function pad(string $left, string $right, int $width): string
     {
-        return $left.str_repeat(' ', max(1, $width - mb_strlen($left) - mb_strlen($right))).$right;
+        $left = rtrim($this->ascii($left));
+        $right = trim($this->ascii($right));
+
+        if (strlen($left) + 1 + strlen($right) <= $width) {
+            return $left.str_repeat(' ', $width - strlen($left) - strlen($right)).$right;
+        }
+
+        $leftLines = $this->wrap($left, $width);
+        $rightLines = array_map(
+            fn (string $part) => str_pad($part, $width, ' ', STR_PAD_LEFT),
+            $this->wrap($right, $width),
+        );
+
+        return implode("\n", [...$leftLines, ...$rightLines]);
     }
 }

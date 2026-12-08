@@ -1,10 +1,11 @@
 /**
- * Impressora do próprio totem (printer_mode=device). O servidor manda o documento nos dois formatos e o
- * aparelho escolhe o caminho, guardado nele (menu administrativo):
- *   - "qz": QZ Tray na máquina do totem, como no PDV: ESC/POS na impressora escolhida, sem diálogo;
- *   - "usb": ESC/POS direto pela WebUSB (Chrome/Edge no Android, ChromeOS, Linux), sem diálogo;
- *   - "system": impressão do navegador. Só é silenciosa com o Chrome/Edge iniciado com --kiosk-printing e a
- *     térmica como impressora padrão (Windows).
+ * Impressora do próprio totem (printer_mode=device). O servidor manda o documento nos dois formatos e a
+ * impressora da filial; o aparelho escolhe o caminho, que pode ser trocado no menu administrativo:
+ *   - "auto" (padrão): QZ Tray na impressora da filial, como no PDV (sem cadastro, a padrão do computador);
+ *   - "qz": QZ Tray na impressora escolhida neste aparelho;
+ *   - "usb": ESC/POS direto pela WebUSB (Chrome/Edge no Android, ChromeOS, Linux);
+ *   - "system": impressão do navegador, só por escolha explícita: sem --kiosk-printing abre o diálogo.
+ * Fora do "system" nada pergunta ao cliente: se não der para imprimir, a tela avisa para anotar a senha.
  */
 const KEY = 'veddi.kiosk.printer';
 const QZ_NAME_KEY = 'veddi.kiosk.printer.qz';
@@ -12,14 +13,17 @@ const PRINTER_CLASS = 7;
 const CHUNK = 4096;
 
 const usbSupported = () => !!navigator.usb;
+// "system" é o valor antigo do padrão: quem escolhe a impressão do navegador grava "browser".
 const mode = () => {
     const saved = localStorage.getItem(KEY);
     if (saved === 'qz' && localStorage.getItem(QZ_NAME_KEY)) return 'qz';
+    if (saved === 'usb' && usbSupported()) return 'usb';
 
-    return saved === 'usb' && usbSupported() ? 'usb' : 'system';
+    return saved === 'browser' ? 'system' : 'auto';
 };
 
 let qzLoading = null;
+let qzConnecting = null;
 
 const csrfToken = () => document.querySelector('meta[name=csrf-token]')?.content ?? '';
 
@@ -54,23 +58,48 @@ const connectQz = async () => {
     });
 
     const qz = await qzLoading;
-    if (!qz.websocket.isActive()) await qz.websocket.connect();
+    // A conexão em andamento já conta como "ativa" no QZ: quem chega depois espera a mesma.
+    if (!qzConnecting && !qz.websocket.isActive()) {
+        qzConnecting = qz.websocket.connect().finally(() => { qzConnecting = null; });
+    }
+    await qzConnecting;
 
     return qz;
 };
 
-const sendQz = async (base64) => {
-    const qz = await connectQz();
+const printRaw = (qz, name, base64) =>
     // forceRaw: o driver não pode tratar os bytes ESC/POS como documento (mesmo caso do PDV).
-    const config = qz.configs.create(localStorage.getItem(QZ_NAME_KEY), { forceRaw: true });
-    await qz.print(config, [{ type: 'raw', format: 'command', flavor: 'base64', data: base64 }]);
+    qz.print(qz.configs.create(name, { forceRaw: true }), [{ type: 'raw', format: 'command', flavor: 'base64', data: base64 }]);
+
+const sendQz = async (base64) => printRaw(await connectQz(), localStorage.getItem(QZ_NAME_KEY), base64);
+
+// Mesmo destino do PDV: impressora de rede por IP, USB pelo nome. Filial sem impressora: a padrão do computador.
+const sendAuto = async (base64, printer) => {
+    const qz = await connectQz();
+
+    if (printer?.connection_type === 'network' && printer.ip) {
+        await qz.socket.open(printer.ip, printer.port);
+        try {
+            await qz.socket.sendData(printer.ip, printer.port, { data: base64, type: 'BASE64' });
+        } finally {
+            await qz.socket.close(printer.ip, printer.port);
+        }
+
+        return;
+    }
+
+    const name = printer?.name || await qz.printers.getDefault();
+    if (!name) throw new Error('Nenhuma impressora na filial nem no computador');
+    await printRaw(qz, name, base64);
 };
 
-const send = ({ escpos, html }) => {
-    const current = mode();
-    if (current === 'qz') return sendQz(escpos);
-
-    return current === 'usb' ? sendUsb(escpos) : sendSystem(html);
+const send = ({ escpos, html, printer }) => {
+    switch (mode()) {
+        case 'qz': return sendQz(escpos);
+        case 'usb': return sendUsb(escpos);
+        case 'system': return sendSystem(html);
+        default: return sendAuto(escpos, printer);
+    }
 };
 
 const pairedDevice = async () => (usbSupported() ? (await navigator.usb.getDevices())[0] ?? null : null);
@@ -144,8 +173,8 @@ window.kioskPrinter = {
     usbSupported,
     mode,
 
-    print(document) {
-        const job = queue.then(() => withTimeout(send(document), 15000))
+    print(data) {
+        const job = queue.then(() => withTimeout(send(data), 15000))
             .then(() => true)
             .catch((e) => {
                 console.warn('[kiosk-print] falha', e);
@@ -174,7 +203,9 @@ window.kioskPrinter = {
         }
     },
 
-    useSystem() { localStorage.setItem(KEY, 'system'); },
+    useSystem() { localStorage.setItem(KEY, 'browser'); },
+
+    useAuto() { localStorage.setItem(KEY, 'auto'); },
 
     // Impressoras instaladas na máquina do totem, vistas pelo QZ Tray.
     async qzPrinters() {
@@ -201,6 +232,10 @@ window.kioskPrinter = {
                 : { label: 'USB: desconectada', hint: 'Ligue a impressora e toque em "Conectar impressora USB".' };
         }
 
-        return { label: 'impressora do sistema', hint: 'O navegador pergunta antes de imprimir. Para sair direto, toque em "Usar QZ Tray" (ou abra o Chrome/Edge com --kiosk-printing).' };
+        if (mode() === 'system') {
+            return { label: 'impressora do sistema', hint: 'O navegador pergunta antes de imprimir, a não ser que o Chrome/Edge abra com --kiosk-printing.' };
+        }
+
+        return { label: 'automática (QZ Tray)', hint: 'Imprime sem perguntar na impressora da filial, como no PDV, com o QZ Tray aberto neste computador. Toque em "Imprimir teste" para conferir.' };
     },
 };

@@ -67,7 +67,51 @@ class ReportPdfController extends Controller
 
         $company = app()->bound('current.company') ? app('current.company') : null;
 
-        $pdf = Pdf::loadView('livewire.admin.orders.report-pdf', compact('orders', 'company'))
+        $statusLabels = [
+            'awaiting_payment' => 'Aguardando Pagamento',
+            'scheduled' => 'Agendado',
+            'paid' => 'Pago',
+            'preparing' => 'Preparando',
+            'ready' => 'Pronto',
+            'out_for_delivery' => 'Saiu para Entrega',
+            'delivered' => 'Entregue',
+            'cancelled' => 'Cancelado',
+            'refunded' => 'Reembolsado',
+        ];
+        $typeLabels = [
+            'delivery' => 'Entrega',
+            'pickup' => 'Retirada',
+            'pdv' => 'Balcão / PDV',
+            'balcao' => 'Balcão',
+            'table' => 'Mesa / Comanda',
+            'totem' => 'Totem',
+        ];
+
+        $filterBadges = [];
+        if ($request->status) {
+            $filterBadges[] = 'Status: '.($statusLabels[$request->status] ?? $request->status);
+        }
+        if ($request->payment_method) {
+            $filterBadges[] = 'Pagamento: '.\App\Support\Orders\OrderFulfillment::methodName((string) $request->payment_method);
+        }
+        if ($request->order_type) {
+            $filterBadges[] = 'Tipo: '.($typeLabels[$request->order_type] ?? $request->order_type);
+        }
+        if ($lockedBranchId || $request->branch_id) {
+            $branchId = $lockedBranchId ?: $request->integer('branch_id');
+            $branchName = $orders->first()?->branch?->name
+                ?? \App\Models\Branch::withoutGlobalScopes()->whereKey($branchId)->value('name');
+            if ($branchName) {
+                $filterBadges[] = 'Filial: '.$branchName;
+            }
+        }
+
+        $filters = [
+            'period' => $start->format('d/m/Y').' a '.$end->format('d/m/Y'),
+            'badges' => $filterBadges,
+        ];
+
+        $pdf = Pdf::loadView('livewire.admin.orders.report-pdf', compact('orders', 'company', 'filters'))
             ->setPaper('a4', 'landscape');
 
         return $pdf->download('relatorio-pedidos-'.now()->format('Y-m-d').'.pdf');

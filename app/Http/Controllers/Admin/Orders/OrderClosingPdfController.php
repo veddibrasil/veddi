@@ -37,12 +37,34 @@ class OrderClosingPdfController extends Controller
         }
 
         $report = $service->build($date, $isSuperAdmin, $companyId);
+        $paperWidth = $this->resolvePaperWidth($company);
 
         $pdf = ThermalReceiptPaper::pdf('livewire.admin.orders.closing-receipt', [
             'report' => $report,
             'company' => $company,
-        ], 80);
+        ], $paperWidth);
 
         return $pdf->stream('fechamento-pedidos-'.$date->format('Y-m-d').'.pdf');
+    }
+
+    /**
+     * Respeita a bobina configurada quando todas as filiais ativas da empresa usam a mesma largura
+     * (caso típico de 1 filial com bobina 58 mm); com larguras mistas ou sem empresa, mantém 80 mm.
+     */
+    private function resolvePaperWidth(?Company $company): int
+    {
+        if (! $company) {
+            return 80;
+        }
+
+        $widths = $company->branches()
+            ->where('active', true)
+            ->with('printers')
+            ->get()
+            ->map(fn ($branch) => $branch->receiptPaperWidth('geral'))
+            ->unique()
+            ->values();
+
+        return $widths->count() === 1 ? (int) $widths->first() : 80;
     }
 }

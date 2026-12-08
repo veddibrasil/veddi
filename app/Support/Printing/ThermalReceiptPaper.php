@@ -39,7 +39,8 @@ class ThermalReceiptPaper
      */
     public static function pdf(string $view, array $data, int $widthMm): DomPdfWrapper
     {
-        $html = view($view, $data)->render();
+        $widthMm = $widthMm > 0 ? $widthMm : 80;
+        $html = view($view, ['paperWidth' => $widthMm] + $data)->render();
 
         $height = self::measureContentHeightPt($html, $widthMm);
 

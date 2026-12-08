@@ -120,7 +120,8 @@
                             <div class="row"><span>Impressora deste aparelho</span><span x-text="label"></span></div>
                             <div class="k-row" style="margin-top:14px;justify-content:flex-start">
                                 <button type="button" class="k-btn sm" x-show="usbSupported" @click="connectUsb()">Conectar impressora USB</button>
-                                <button type="button" class="k-btn sm" @click="useQz()">Usar QZ Tray</button>
+                                <button type="button" class="k-btn sm" @click="useAuto()">Automática</button>
+                                <button type="button" class="k-btn sm" @click="useQz()">Escolher no QZ Tray</button>
                                 <button type="button" class="k-btn sm" @click="useSystem()">Usar impressora do sistema</button>
                                 <button type="button" class="k-btn sm pri" @click="$wire.adminPrintTest()">Imprimir teste</button>
                             </div>

@@ -152,11 +152,16 @@ Route::prefix('totem')->name('kiosk.')->group(function () {
     // Endereço antigo do painel de senhas (TVs já configuradas).
     Route::get('/painel/{token}', fn (string $token) => redirect()->route('kiosk.board', ['token' => $token]))->where('token', '[A-Za-z0-9]{40}')->name('board.legacy');
 
+    // Fora do throttle por IP abaixo: totens da mesma rede somariam impressões e levariam 429 no pico. O
+    // controller limita a assinatura por totem.
+    Route::middleware('kiosk.device')->group(function () {
+        Route::get('/api/qz-certificate', [\App\Http\Controllers\Kiosk\QzSignatureController::class, 'certificate'])->name('qz-certificate');
+        Route::post('/api/qz-sign', [\App\Http\Controllers\Kiosk\QzSignatureController::class, 'sign'])->name('qz-sign');
+    });
+
     Route::middleware(['kiosk.device', 'throttle:60,1'])->group(function () {
         Route::get('/app', \App\Livewire\Kiosk\KioskApp::class)->name('app');
         Route::post('/api/heartbeat', \App\Http\Controllers\Kiosk\HeartbeatController::class)->name('heartbeat');
-        Route::get('/api/qz-certificate', [\App\Http\Controllers\Kiosk\QzSignatureController::class, 'certificate'])->name('qz-certificate');
-        Route::post('/api/qz-sign', [\App\Http\Controllers\Kiosk\QzSignatureController::class, 'sign'])->name('qz-sign');
     });
 });
 

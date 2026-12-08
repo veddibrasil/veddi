@@ -360,7 +360,7 @@ class KioskApp extends Component
             }
 
             $this->printNotice = null;
-            $this->dispatch('kiosk-print', document: $document, escpos: $payload['escpos'], html: $payload['html']);
+            $this->dispatch('kiosk-print', document: $document, escpos: $payload['escpos'], html: $payload['html'], printer: $payload['printer']);
         }
 
         $this->printed[$document] = ($this->printed[$document] ?? 0) + 1;
@@ -433,7 +433,7 @@ class KioskApp extends Component
 
         $payload = $documents->test($this->kiosk());
         $this->notice = null;
-        $this->dispatch('kiosk-print', document: KioskPrintDocuments::TEST, escpos: $payload['escpos'], html: $payload['html']);
+        $this->dispatch('kiosk-print', document: KioskPrintDocuments::TEST, escpos: $payload['escpos'], html: $payload['html'], printer: $payload['printer']);
     }
 
     /** O que a tela de sucesso pode oferecer agora. */

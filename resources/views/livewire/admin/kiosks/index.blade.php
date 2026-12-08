@@ -244,7 +244,7 @@
                     <flux:input wire:model="idleResetSeconds" type="number" min="30" max="600" label="Reiniciar após (s) sem toque" />
                     <flux:input wire:model="paymentWaitSeconds" type="number" min="60" max="600" label="Espera do cartão (s)" />
                     <flux:input wire:model="pixWaitSeconds" type="number" min="60" max="900" label="Validade do QR na tela (s)" />
-                    <flux:input wire:model="maxOpenCounterOrders" type="number" min="1" max="20" label="Pedidos abertos no caixa (máx.)" />
+                    <flux:input wire:model="maxOpenCounterOrders" type="number" min="0" max="200" label="Pedidos abertos no caixa (0 = sem limite)" />
                     <flux:input wire:model="maxOrderTotal" label="Valor máximo por pedido (opcional)" placeholder="250,00" />
                 </div>
                 <p class="text-xs text-neutral-500">

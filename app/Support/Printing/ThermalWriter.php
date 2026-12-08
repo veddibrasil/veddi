@@ -34,8 +34,24 @@ class ThermalWriter
     /** Descrição à esquerda (quebra se precisar) e valor alinhado à direita na primeira linha. */
     public function row(string $left, string $right, bool $bold = false, bool $tall = false): void
     {
-        $right = Str::ascii($right);
-        $rows = $this->wrap($left, max(8, $this->columns - strlen($right) - 1));
+        $right = trim(Str::ascii($right));
+        $availableLeft = $this->columns - strlen($right) - 1;
+
+        // Quando o valor à direita é grande demais para dividir a linha sem estourar a bobina
+        // (ex.: 32 colunas em 58 mm), imprime a descrição e o valor em linhas separadas.
+        if ($availableLeft < 8) {
+            $leftRows = $this->wrap($left, $this->columns);
+            $rightRows = array_map(
+                fn (string $part) => str_pad($part, $this->columns, ' ', STR_PAD_LEFT),
+                $this->wrap($right, $this->columns),
+            );
+
+            $this->emit([...$leftRows, ...$rightRows], $bold, false, 1, $tall ? 2 : 1);
+
+            return;
+        }
+
+        $rows = $this->wrap($left, $availableLeft);
         $rows[0] = $rows[0].str_repeat(' ', max(1, $this->columns - strlen($rows[0]) - strlen($right))).$right;
 
         $this->emit($rows, $bold, false, 1, $tall ? 2 : 1);
@@ -66,11 +82,27 @@ class ThermalWriter
     /** Total em fonte dupla, com o valor na mesma linha quando couber. */
     public function total(string $label, string $value): void
     {
-        $label = Str::ascii($label);
+        $label = trim(Str::ascii($label));
+        $value = trim(Str::ascii($value));
         $width = $this->fittingSize($label.' '.$value, 2);
-        $gap = max(1, intdiv($this->columns, $width) - strlen($label) - strlen($value));
+        $effectiveColumns = intdiv($this->columns, $width);
 
-        $this->emit([$label.str_repeat(' ', $gap).$value], true, false, $width, 2);
+        if (strlen($label) + 1 + strlen($value) <= $effectiveColumns) {
+            $gap = $effectiveColumns - strlen($label) - strlen($value);
+            $this->emit([$label.str_repeat(' ', $gap).$value], true, false, $width, 2);
+
+            return;
+        }
+
+        $rows = [
+            ...$this->wrap($label, $this->columns),
+            ...array_map(
+                fn (string $part) => str_pad($part, $this->columns, ' ', STR_PAD_LEFT),
+                $this->wrap($value, $this->columns),
+            ),
+        ];
+
+        $this->emit($rows, true, false, 1, 2);
     }
 
     public function divider(string $character = '-'): void

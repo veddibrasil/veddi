@@ -383,3 +383,17 @@ test('NFC-e do totem sai da fila lenta, a tela espera por ela e não diz "peça 
     authorizeNote($order);
     $screen->call('refreshDone')->assertSet('printed.fiscal', 1)->assertSeeHtml('data-hold="0"');
 });
+
+test('impressora do aparelho leva a impressora da filial, como no PDV, e a nota vai para a marcada', function () {
+    $ctx = kioskWithCard();
+    \App\Models\BranchPrinter::create(['company_id' => $ctx['company']->id, 'branch_id' => $ctx['branch']->id, 'station' => 'geral', 'connection_type' => 'usb', 'printer_name' => 'BALCAO', 'paper_width' => 58, 'active' => true]);
+    $documents = app(KioskPrintDocuments::class);
+
+    printScreen($ctx, 'device')->call('pay', 'counter')
+        ->assertDispatched('kiosk-print', fn (string $event, array $params) => $params['printer'] === ['connection_type' => 'usb', 'name' => 'BALCAO', 'ip' => null, 'port' => $params['printer']['port']]);
+
+    \App\Models\BranchPrinter::create(['company_id' => $ctx['company']->id, 'branch_id' => $ctx['branch']->id, 'station' => 'cozinha', 'connection_type' => 'network', 'ip_address' => '10.0.0.9', 'port' => 9100, 'paper_width' => 80, 'active' => true, 'print_fiscal_note' => true]);
+
+    expect($documents->branchPrinter($ctx['kiosk'], KioskPrintDocuments::FISCAL)->ip_address)->toBe('10.0.0.9')
+        ->and($documents->branchPrinter($ctx['kiosk'], KioskPrintDocuments::TICKET)->printer_name)->toBe('BALCAO');
+});

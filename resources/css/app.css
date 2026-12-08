@@ -860,8 +860,9 @@ body.pdv-fullscreen [data-flux-header] { display: none !important; }
 .notif-toast::after { content: ''; position: absolute; inset: 100% 0 auto 0; height: 8px; }
 .notif-stack:hover .notif-count { opacity: 0; }
 
-/* Listagens em tabela: no celular cada linha vira um cartão, sem rolar de lado para achar as ações. */
-@media (max-width: 639px) {
+/* Listagens em tabela: no celular cada linha vira um cartão, sem rolar de lado para achar as ações.
+   Restrito a screen: na impressão A4 retrato a largura útil pode ficar perto de 639px e nunca deve empilhar colunas. */
+@media screen and (max-width: 639px) {
     .table-stack,
     .table-stack tbody,
     .table-stack tr,
@@ -927,9 +928,106 @@ body.pdv-fullscreen [data-flux-header] { display: none !important; }
 }
 
 @media print {
+    @page {
+        margin: 12mm;
+    }
+
+    html,
+    body,
+    .dark body,
+    body.dark,
+    [data-flux-main],
+    flux-main,
+    .dark [data-flux-main],
+    .dark flux-main {
+        display: block !important;
+        width: 100% !important;
+        max-width: none !important;
+        background: #ffffff !important;
+        color: #111827 !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        min-height: auto !important;
+    }
+
     [data-flux-sidebar],
     [data-flux-header],
-    .no-print {
+    [data-flux-toast],
+    .notif-stack,
+    .no-print,
+    .print\:hidden {
+        display: none !important;
+    }
+
+    /* Desativa cores de modo escuro na impressão para manter contraste nítido em papel */
+    .dark .bg-white.border.rounded-xl,
+    .dark .bg-white.border.rounded-2xl,
+    .dark [class*="dark:bg-zinc-"] {
+        background-color: #ffffff !important;
+        border-color: #d1d5db !important;
+        color: #111827 !important;
+        box-shadow: none !important;
+    }
+
+    .dark .bg-neutral-50,
+    .bg-neutral-50 {
+        background-color: #f3f4f6 !important;
+        color: #111827 !important;
+    }
+
+    .dark * {
+        color: #111827 !important;
+        border-color: #d1d5db !important;
+    }
+
+    .shadow-sm,
+    .shadow,
+    .shadow-md,
+    .shadow-lg {
+        box-shadow: none !important;
+    }
+
+    /* Tabelas e seções sem cortes horizontais nem linhas partidas entre páginas */
+    .overflow-x-auto,
+    .overflow-hidden {
+        overflow: visible !important;
+        max-height: none !important;
+    }
+
+    table {
+        width: 100% !important;
+        border-collapse: collapse !important;
+    }
+
+    thead {
+        display: table-header-group !important;
+    }
+
+    tr,
+    .print-avoid-break {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+    }
+
+    /* Modal de visualização aberto (ex.: contagem fechada): imprime só o conteúdo completo sem corte de altura */
+    body:has(dialog[open]) > *:not(dialog[open]) {
+        visibility: hidden !important;
+    }
+
+    dialog[open] {
+        position: static !important;
+        width: 100% !important;
+        max-width: none !important;
+        max-height: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        box-shadow: none !important;
+        background: #ffffff !important;
+        overflow: visible !important;
+    }
+
+    dialog[open]::backdrop {
         display: none !important;
     }
 }

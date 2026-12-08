@@ -47,7 +47,7 @@ class Index extends Component
 
     public int $pixWaitSeconds = 300;
 
-    public int $maxOpenCounterOrders = 3;
+    public int $maxOpenCounterOrders = 0;
 
     public ?string $maxOrderTotal = null;
 
@@ -280,7 +280,7 @@ class Index extends Component
             'idleResetSeconds' => ['required', 'integer', 'min:30', 'max:600'],
             'paymentWaitSeconds' => ['required', 'integer', 'min:60', 'max:600'],
             'pixWaitSeconds' => ['required', 'integer', 'min:60', 'max:900'],
-            'maxOpenCounterOrders' => ['required', 'integer', 'min:1', 'max:20'],
+            'maxOpenCounterOrders' => ['required', 'integer', 'min:0', 'max:200'],
             'maxOrderTotal' => ['nullable', 'regex:/^\d{1,6}([.,]\d{1,2})?$/'],
             'welcomeMessage' => ['nullable', 'string', 'max:120'],
             'successMessage' => ['nullable', 'string', 'max:120'],
@@ -553,7 +553,7 @@ class Index extends Component
         $this->idleResetSeconds = 60;
         $this->paymentWaitSeconds = 180;
         $this->pixWaitSeconds = 300;
-        $this->maxOpenCounterOrders = 3;
+        $this->maxOpenCounterOrders = 0;
         $this->askConsumption = $this->askName = $this->askCpf = $this->showSuggestions = true;
         $this->issueFiscalNote = true;
         $this->lockScreen = true;

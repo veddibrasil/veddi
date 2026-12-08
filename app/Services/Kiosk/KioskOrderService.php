@@ -93,7 +93,7 @@ class KioskOrderService
                 }
             }
 
-            if ($method === Kiosk::METHOD_COUNTER && $this->openCounterOrders($locked) >= (int) $locked->max_open_counter_orders) {
+            if ($method === Kiosk::METHOD_COUNTER && $this->counterLimitReached($locked)) {
                 throw new KioskOrderException('Muitos pedidos aguardando pagamento no caixa. Faça o pagamento de um deles ou use outra forma.');
             }
 
@@ -327,7 +327,7 @@ class KioskOrderService
                 throw new KioskOrderException('Há uma cobrança em andamento na maquininha. Procure um atendente.');
             }
 
-            if ($this->openCounterOrders($locked) >= (int) $locked->max_open_counter_orders) {
+            if ($this->counterLimitReached($locked)) {
                 throw new KioskOrderException('Muitos pedidos aguardando pagamento no caixa.');
             }
 
@@ -363,6 +363,14 @@ class KioskOrderService
         } catch (\Throwable $e) {
             Log::channel('orders')->warning('Totem: falha ao enfileirar o cupom do caixa', ['order_id' => $order->id, 'exception' => $e::class]);
         }
+    }
+
+    /** Limite opcional por totem; 0 = sem limite (o pedido não pago expira sozinho e devolve o estoque). */
+    private function counterLimitReached(Kiosk $kiosk): bool
+    {
+        $limit = (int) $kiosk->max_open_counter_orders;
+
+        return $limit > 0 && $this->openCounterOrders($kiosk) >= $limit;
     }
 
     /** Pedidos aguardando pagamento no caixa, com cobrança de cartão aberta ou não. */
