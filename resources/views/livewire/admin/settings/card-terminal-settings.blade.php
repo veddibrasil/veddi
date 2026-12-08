@@ -115,32 +115,89 @@
         @endif
 
         <x-admin.form-card title="Maquininhas desta filial">
+            @error('testPrint')
+                <div class="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-400" role="alert">{{ $message }}</div>
+            @enderror
             @if ($this->terminals->isEmpty())
                 <p class="text-sm text-neutral-600 dark:text-neutral-400">Nenhuma maquininha vinculada a esta filial ainda.</p>
             @else
                 <ul class="divide-y divide-neutral-100 dark:divide-zinc-700">
                     @foreach ($this->terminals as $terminal)
-                        <li class="flex min-w-0 flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between" wire:key="terminal-{{ $terminal->id }}">
-                            <div class="min-w-0 space-y-1">
-                                <p class="break-words font-medium text-neutral-800 dark:text-neutral-100">{{ $terminal->name }}</p>
-                                <p class="break-all text-sm text-neutral-600 dark:text-neutral-400">
-                                    {{ $terminal->acquirer_name ?? 'Credenciadora não identificada' }}
-                                    @if ($terminal->serial_number) · série {{ $terminal->serial_number }} @endif
-                                </p>
+                        @php
+                            $failures24h = $this->recentSendFailures[$terminal->id] ?? 0;
+                            $kioskName = $this->terminalKioskUsage[$terminal->id] ?? null;
+                        @endphp
+                        <li class="flex min-w-0 flex-col gap-3 py-4" wire:key="terminal-{{ $terminal->id }}">
+                            <div class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                <div class="min-w-0 space-y-1">
+                                    <p class="break-words font-medium text-neutral-800 dark:text-neutral-100">{{ $terminal->name }}</p>
+                                    <p class="break-all text-sm text-neutral-600 dark:text-neutral-400">
+                                        {{ $terminal->acquirer_name ?? 'Credenciadora não identificada' }}
+                                        @if ($terminal->serial_number) · série {{ $terminal->serial_number }} @endif
+                                    </p>
+                                    @if ($kioskName)
+                                        <p class="text-xs font-medium text-blue-600 dark:text-blue-400">Totem: {{ $kioskName }}</p>
+                                    @endif
+                                    @if ($terminal->status === 'active')
+                                        <p class="text-xs text-neutral-500 dark:text-neutral-400">
+                                            {{ $terminal->last_operation_at ? 'Última operação: '.$terminal->last_operation_at->format('d/m H:i') : 'Nenhuma operação registrada ainda' }}
+                                            @if ($failures24h > 0)
+                                                · <span class="font-semibold text-amber-700 dark:text-amber-300">{{ $failures24h }} {{ $failures24h === 1 ? 'falha de envio' : 'falhas de envio' }} nas últimas 24h</span>
+                                            @endif
+                                        </p>
+                                    @endif
+                                </div>
+                                <div class="flex shrink-0 flex-wrap items-center gap-2">
+                                    <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $terminal->status === 'active' ? 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-400' : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300' }}">
+                                        {{ $terminal->status === 'active' ? 'Ativa' : 'Aguardando vínculo' }}
+                                    </span>
+                                    @if ($terminal->status === 'active' && $terminal->external_terminal_id)
+                                        <flux:button size="sm" wire:click="testPrint({{ $terminal->id }})" wire:loading.attr="disabled" wire:target="testPrint({{ $terminal->id }})">Testar impressão</flux:button>
+                                    @endif
+                                    @if ($kioskName)
+                                        <flux:button size="sm" wire:click="releaseFromKiosk({{ $terminal->id }})" wire:loading.attr="disabled"
+                                            wire:confirm="Liberar maquininha {{ $terminal->name }} do totem {{ $kioskName }}? Ela continuará disponível no PDV desta filial."
+                                            data-confirm-title="Liberar do totem?"
+                                            data-confirm-action="Liberar"
+                                            data-confirm-variant="primary">Liberar do totem</flux:button>
+                                    @endif
+                                    @if ($terminal->status === 'active' && $this->allBranches->count() > 1 && $terminalToMove !== $terminal->id)
+                                        <flux:button size="sm" wire:click="openMove({{ $terminal->id }})" wire:loading.attr="disabled">Mover para filial</flux:button>
+                                    @endif
+                                    @if ($terminal->status === 'pending_identification' && ! $pendingTerminalId && app('current.company')->pdv_module_enabled && ! $this->needsBranchDocument)
+                                        <flux:button size="sm" wire:click="restartLinking({{ $terminal->id }})" wire:loading.attr="disabled">Gerar novo QR</flux:button>
+                                    @endif
+                                    <flux:button size="sm" wire:click="deactivate({{ $terminal->id }})" wire:loading.attr="disabled"
+                                        wire:confirm="Ela sairá do PDV desta filial."
+                                        data-confirm-title="Inativar maquininha?"
+                                        data-confirm-action="Inativar"
+                                        data-confirm-variant="danger">Inativar</flux:button>
+                                </div>
                             </div>
-                            <div class="flex shrink-0 flex-wrap items-center gap-2">
-                                <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $terminal->status === 'active' ? 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-400' : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300' }}">
-                                    {{ $terminal->status === 'active' ? 'Ativa' : 'Aguardando vínculo' }}
-                                </span>
-                                @if ($terminal->status === 'pending_identification' && ! $pendingTerminalId && app('current.company')->pdv_module_enabled && ! $this->needsBranchDocument)
-                                    <flux:button size="sm" wire:click="restartLinking({{ $terminal->id }})" wire:loading.attr="disabled">Gerar novo QR</flux:button>
-                                @endif
-                                <flux:button size="sm" wire:click="deactivate({{ $terminal->id }})" wire:loading.attr="disabled"
-                                    wire:confirm="Ela sairá do PDV desta filial."
-                                    data-confirm-title="Inativar maquininha?"
-                                    data-confirm-action="Inativar"
-                                    data-confirm-variant="danger">Inativar</flux:button>
-                            </div>
+                            {{-- Painel inline de mover para outra filial --}}
+                            @if ($terminalToMove === $terminal->id)
+                                <div class="rounded-lg border border-neutral-200 bg-neutral-50 p-4 dark:border-zinc-600 dark:bg-zinc-900/50">
+                                    <p class="mb-3 text-sm font-medium text-neutral-700 dark:text-neutral-300">Mover <strong>{{ $terminal->name }}</strong> para outra filial</p>
+                                    <p class="mb-3 text-xs text-neutral-500 dark:text-neutral-400">A maquininha será liberada de qualquer totem e ficará disponível no PDV da filial de destino.</p>
+                                    @error('targetBranchId')
+                                        <p class="mb-2 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                                    @enderror
+                                    <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
+                                        <div class="min-w-0 flex-1">
+                                            <flux:select wire:model="targetBranchId" label="Filial de destino" size="sm">
+                                                <flux:select.option value="">Escolha a filial...</flux:select.option>
+                                                @foreach ($this->allBranches as $b)
+                                                    @if ($b->id !== $branch->id)
+                                                        <flux:select.option :value="$b->id">{{ $b->name }}</flux:select.option>
+                                                    @endif
+                                                @endforeach
+                                            </flux:select>
+                                        </div>
+                                        <flux:button size="sm" variant="primary" wire:click="moveToBranch" wire:loading.attr="disabled" wire:target="moveToBranch">Mover</flux:button>
+                                        <flux:button size="sm" wire:click="cancelMove">Cancelar</flux:button>
+                                    </div>
+                                </div>
+                            @endif
                         </li>
                     @endforeach
                 </ul>

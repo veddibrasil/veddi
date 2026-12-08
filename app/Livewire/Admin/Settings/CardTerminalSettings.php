@@ -2,14 +2,21 @@
 
 namespace App\Livewire\Admin\Settings;
 
+use App\Contracts\CardTerminalGatewayInterface;
+use App\Exceptions\ConnectTefException;
 use App\Exceptions\PdvPaymentException;
 use App\Jobs\ProvisionCardTerminalCustomer;
 use App\Models\Branch;
 use App\Models\CardTerminalCustomer;
+use App\Models\Kiosk;
+use App\Models\Payment;
 use App\Models\PaymentTerminal;
 use App\Services\Fiscal\FiscalRecipient;
+use App\Services\Kiosk\KioskTicketImage;
 use App\Services\Payment\Terminal\CardTerminalLinkService;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Validate;
@@ -45,6 +52,13 @@ class CardTerminalSettings extends Component
 
     #[Locked]
     public bool $editingDocument = false;
+
+    /** ID da maquininha sendo movida para outra filial; null = painel fechado. */
+    #[Locked]
+    public ?int $terminalToMove = null;
+
+    /** Filial de destino selecionada no painel de mover. */
+    public ?int $targetBranchId = null;
 
     public function mount(Branch $branch): void
     {
@@ -282,6 +296,199 @@ class CardTerminalSettings extends Component
         $this->pendingTerminalId = $terminal->id;
         $this->name = $terminal->name;
         $this->startLinking($links);
+    }
+
+    /** Todas as filiais ativas da empresa, para o seletor de destino ao mover. */
+    #[Computed]
+    public function allBranches(): Collection
+    {
+        return Branch::query()
+            ->where('company_id', $this->branch->company_id)
+            ->where('active', true)
+            ->orderBy('name')
+            ->get();
+    }
+
+    /** Mapeia terminal_id → nome do totem que o está usando, apenas para terminais desta filial. */
+    #[Computed]
+    public function terminalKioskUsage(): array
+    {
+        $terminalIds = $this->terminals->pluck('id')->all();
+
+        if ($terminalIds === []) {
+            return [];
+        }
+
+        return Kiosk::withoutGlobalScopes()
+            ->where('company_id', $this->branch->company_id)
+            ->whereIn('payment_terminal_id', $terminalIds)
+            ->pluck('name', 'payment_terminal_id')
+            ->map(fn ($name) => (string) $name)
+            ->all();
+    }
+
+    /** Remove a maquininha do totem sem inativar (a maquininha segue disponível no PDV da filial). */
+    public function releaseFromKiosk(int $terminalId): void
+    {
+        $this->authorizeCompanyAdmin();
+
+        $terminal = $this->terminalQuery()->findOrFail($terminalId);
+
+        $released = Kiosk::withoutGlobalScopes()
+            ->where('company_id', $terminal->company_id)
+            ->where('payment_terminal_id', $terminal->id)
+            ->update(['payment_terminal_id' => null]);
+
+        if ($released === 0) {
+            $this->flash = 'Esta maquininha já não estava vinculada a nenhum totem.';
+        } else {
+            $this->flash = "Maquininha {$terminal->name} liberada do totem e disponível para o PDV.";
+        }
+
+        unset($this->terminalKioskUsage);
+    }
+
+    /** Abre o painel inline de mover-para-filial. */
+    public function openMove(int $terminalId): void
+    {
+        $this->authorizeCompanyAdmin();
+        $this->terminalQuery()->findOrFail($terminalId);
+
+        $this->terminalToMove = $terminalId;
+        $this->targetBranchId = null;
+        $this->resetErrorBag('targetBranchId');
+    }
+
+    public function cancelMove(): void
+    {
+        $this->terminalToMove = null;
+        $this->targetBranchId = null;
+        $this->resetErrorBag('targetBranchId');
+    }
+
+    /**
+     * Move a maquininha para outra filial: libera do totem atual (se houver) e atualiza branch_id.
+     * Bloqueia se houver cobrança em andamento (status received/sent) para evitar orphan de pagamento.
+     */
+    public function moveToBranch(): void
+    {
+        $this->authorizeCompanyAdmin();
+
+        $terminal = $this->terminalQuery()->findOrFail($this->terminalToMove);
+
+        $targetBranch = Branch::query()
+            ->where('company_id', $this->branch->company_id)
+            ->where('active', true)
+            ->find($this->targetBranchId);
+
+        if (! $targetBranch) {
+            $this->addError('targetBranchId', 'Escolha uma filial válida.');
+
+            return;
+        }
+
+        if ((int) $targetBranch->id === (int) $this->branch->id) {
+            $this->addError('targetBranchId', 'A maquininha já pertence a esta filial.');
+
+            return;
+        }
+
+        $hasOpenCharge = Payment::query()
+            ->withoutGlobalScopes()
+            ->where('payment_terminal_id', $terminal->id)
+            ->whereIn('terminal_status', ['sent', 'received'])
+            ->exists();
+
+        if ($hasOpenCharge) {
+            $this->addError('targetBranchId', 'Há uma cobrança em andamento nesta maquininha. Aguarde a confirmação antes de mover.');
+
+            return;
+        }
+
+        // Libera de qualquer totem que esteja usando esta maquininha.
+        Kiosk::withoutGlobalScopes()
+            ->where('company_id', $terminal->company_id)
+            ->where('payment_terminal_id', $terminal->id)
+            ->update(['payment_terminal_id' => null]);
+
+        $terminal->update(['branch_id' => $targetBranch->id]);
+
+        Log::channel('payments')->info('Maquininha movida para outra filial', [
+            'company_id' => $terminal->company_id,
+            'terminal_id' => $terminal->id,
+            'from_branch_id' => $this->branch->id,
+            'to_branch_id' => $targetBranch->id,
+        ]);
+
+        $this->flash = "Maquininha {$terminal->name} movida para {$targetBranch->name}.";
+        $this->terminalToMove = null;
+        $this->targetBranchId = null;
+        unset($this->terminals, $this->terminalKioskUsage, $this->linkedTerminalsCount);
+    }
+
+    /** Falhas de envio nas últimas 24h por maquininha da filial (indicador de saúde). */
+    #[Computed]
+    public function recentSendFailures(): array
+    {
+        $terminalIds = $this->terminals->pluck('id')->all();
+
+        if ($terminalIds === []) {
+            return [];
+        }
+
+        return Payment::query()
+            ->where('payment_gateway', 'connecttef')
+            ->whereIn('payment_terminal_id', $terminalIds)
+            ->where('terminal_status', 'send_failed')
+            ->where('created_at', '>=', now()->subDay())
+            ->selectRaw('payment_terminal_id, COUNT(*) as total')
+            ->groupBy('payment_terminal_id')
+            ->pluck('total', 'payment_terminal_id')
+            ->map(fn ($count) => (int) $count)
+            ->all();
+    }
+
+    /** Envia um cupom de teste de conexão para a Smart POS ativa (sem valor financeiro). */
+    public function testPrint(int $terminalId, CardTerminalGatewayInterface $gateway, KioskTicketImage $image): void
+    {
+        $this->authorizeCompanyAdmin();
+        $this->resetErrorBag('testPrint');
+
+        $terminal = $this->terminalQuery()
+            ->with('customer')
+            ->where('status', PaymentTerminal::STATUS_ACTIVE)
+            ->whereNotNull('external_terminal_id')
+            ->findOrFail($terminalId);
+
+        $lines = implode("\n", [
+            'TESTE DE CONEXAO',
+            str_repeat('-', 24),
+            $terminal->name,
+            $this->branch->name,
+            now()->format('d/m/Y H:i:s'),
+            str_repeat('-', 24),
+            'Maquininha conectada.',
+        ]);
+
+        try {
+            $gateway->requestPrint([
+                'referencia' => 'tp-'.$terminal->id.'-'.Str::uuid(),
+                'documentoCliente' => $terminal->customer?->document,
+                'smartposId' => $terminal->external_terminal_id,
+                'conteudo' => ['tipo' => 'base64', 'base64' => base64_encode($image->render($lines))],
+            ]);
+        } catch (ConnectTefException $e) {
+            Log::channel('payments')->warning('Falha ao enviar impressão de teste para a maquininha', [
+                'company_id' => $this->branch->company_id,
+                'terminal_id' => $terminal->id,
+                'code' => $e->codigo,
+            ]);
+            $this->addError('testPrint', 'Não foi possível falar com a maquininha ('.$e->codigo.'). Verifique se ela está ligada e conectada.');
+
+            return;
+        }
+
+        $this->flash = "Teste enviado para {$terminal->name}. Confira se o papel saiu na maquininha.";
     }
 
     /** Inativa a maquininha e a remove do PDV. O vínculo no ConnectTEF não é apagado aqui. */

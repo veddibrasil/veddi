@@ -564,3 +564,177 @@ test('job de cadastro sem documento termina sem erro e sem chamar o provedor', f
     Http::assertNothingSent();
     expect(CardTerminalCustomer::withoutGlobalScopes()->count())->toBe(0);
 });
+
+// ---------------------------------------------------------------------------
+// Mover maquininha entre filiais e liberar do totem
+// ---------------------------------------------------------------------------
+
+test('admin move maquininha ativa para outra filial', function () {
+    $company = settingsTerminalCompany();
+    app()->instance('current.company', $company);
+    $admin = settingsTerminalAdmin($company);
+
+    $branchA = settingsTerminalBranch($company, 'Filial A');
+    $branchB = settingsTerminalBranch($company, 'Filial B');
+
+    $customer = \App\Models\CardTerminalCustomer::withoutGlobalScopes()
+        ->where('company_id', $company->id)->first();
+
+    $terminal = PaymentTerminal::withoutGlobalScopes()->create([
+        'company_id' => $company->id, 'branch_id' => $branchA->id,
+        'card_terminal_customer_id' => $customer->id,
+        'name' => 'Caixa 1', 'mode' => PaymentTerminal::MODE_CONNECTTEF,
+        'status' => PaymentTerminal::STATUS_ACTIVE,
+        'identification_reference' => (string) \Illuminate\Support\Str::uuid(),
+    ]);
+
+    Livewire::actingAs($admin)
+        ->test(CardTerminalSettings::class, ['branch' => $branchA])
+        ->call('openMove', $terminal->id)
+        ->set('targetBranchId', $branchB->id)
+        ->call('moveToBranch')
+        ->assertHasNoErrors();
+
+    expect($terminal->fresh()->branch_id)->toBe($branchB->id);
+});
+
+test('mover bloqueia quando há cobrança em andamento', function () {
+    $company = settingsTerminalCompany();
+    app()->instance('current.company', $company);
+    $admin = settingsTerminalAdmin($company);
+
+    $branchA = settingsTerminalBranch($company, 'Filial A');
+    $branchB = settingsTerminalBranch($company, 'Filial B');
+
+    $customer = \App\Models\CardTerminalCustomer::withoutGlobalScopes()
+        ->where('company_id', $company->id)->first();
+
+    $terminal = PaymentTerminal::withoutGlobalScopes()->create([
+        'company_id' => $company->id, 'branch_id' => $branchA->id,
+        'card_terminal_customer_id' => $customer->id,
+        'name' => 'Caixa 2', 'mode' => PaymentTerminal::MODE_CONNECTTEF,
+        'status' => PaymentTerminal::STATUS_ACTIVE,
+        'identification_reference' => (string) \Illuminate\Support\Str::uuid(),
+    ]);
+
+    $order = \App\Models\Order::withoutGlobalScopes()->create([
+        'company_id' => $company->id, 'branch_id' => $branchA->id,
+        'subtotal' => 10.00, 'total' => 10.00, 'delivery_fee' => 0,
+        'discount' => 0, 'fee' => 0, 'net_value' => 0,
+        'status' => 'pending', 'payment_method' => 'card',
+        'order_type' => 'pickup', 'order_number' => 'TST-'.uniqid(),
+    ]);
+    \App\Models\Payment::withoutGlobalScopes()->create([
+        'order_id' => $order->id, 'company_id' => $company->id,
+        'payment_terminal_id' => $terminal->id,
+        'payment_gateway' => 'connecttef', 'method' => 'card',
+        'amount' => '10.00', 'status' => 'pending',
+        'terminal_status' => 'received',
+    ]);
+
+    Livewire::actingAs($admin)
+        ->test(CardTerminalSettings::class, ['branch' => $branchA])
+        ->call('openMove', $terminal->id)
+        ->set('targetBranchId', $branchB->id)
+        ->call('moveToBranch')
+        ->assertHasErrors('targetBranchId');
+
+    expect($terminal->fresh()->branch_id)->toBe($branchA->id);
+});
+
+test('mover libera maquininha do totem automaticamente', function () {
+    $company = settingsTerminalCompany();
+    app()->instance('current.company', $company);
+    $admin = settingsTerminalAdmin($company);
+
+    $branchA = settingsTerminalBranch($company, 'Filial A');
+    $branchB = settingsTerminalBranch($company, 'Filial B');
+
+    $customer = \App\Models\CardTerminalCustomer::withoutGlobalScopes()
+        ->where('company_id', $company->id)->first();
+
+    $terminal = PaymentTerminal::withoutGlobalScopes()->create([
+        'company_id' => $company->id, 'branch_id' => $branchA->id,
+        'card_terminal_customer_id' => $customer->id,
+        'name' => 'Caixa 3', 'mode' => PaymentTerminal::MODE_CONNECTTEF,
+        'status' => PaymentTerminal::STATUS_ACTIVE,
+        'identification_reference' => (string) \Illuminate\Support\Str::uuid(),
+    ]);
+
+    $kiosk = \App\Models\Kiosk::withoutGlobalScopes()->create([
+        'company_id' => $company->id, 'branch_id' => $branchA->id,
+        'payment_terminal_id' => $terminal->id,
+        'name' => 'Totem A', 'status' => \App\Models\Kiosk::STATUS_ACTIVE,
+        'payment_methods' => ['card'],
+    ]);
+
+    Livewire::actingAs($admin)
+        ->test(CardTerminalSettings::class, ['branch' => $branchA])
+        ->call('openMove', $terminal->id)
+        ->set('targetBranchId', $branchB->id)
+        ->call('moveToBranch')
+        ->assertHasNoErrors();
+
+    expect($terminal->fresh()->branch_id)->toBe($branchB->id);
+    expect($kiosk->fresh()->payment_terminal_id)->toBeNull();
+});
+
+test('admin libera maquininha do totem sem mover de filial', function () {
+    $company = settingsTerminalCompany();
+    app()->instance('current.company', $company);
+    $admin = settingsTerminalAdmin($company);
+
+    $branch = settingsTerminalBranch($company);
+
+    $customer = \App\Models\CardTerminalCustomer::withoutGlobalScopes()
+        ->where('company_id', $company->id)->first();
+
+    $terminal = PaymentTerminal::withoutGlobalScopes()->create([
+        'company_id' => $company->id, 'branch_id' => $branch->id,
+        'card_terminal_customer_id' => $customer->id,
+        'name' => 'Caixa 4', 'mode' => PaymentTerminal::MODE_CONNECTTEF,
+        'status' => PaymentTerminal::STATUS_ACTIVE,
+        'identification_reference' => (string) \Illuminate\Support\Str::uuid(),
+    ]);
+
+    $kiosk = \App\Models\Kiosk::withoutGlobalScopes()->create([
+        'company_id' => $company->id, 'branch_id' => $branch->id,
+        'payment_terminal_id' => $terminal->id,
+        'name' => 'Totem B', 'status' => \App\Models\Kiosk::STATUS_ACTIVE,
+        'payment_methods' => ['card'],
+    ]);
+
+    Livewire::actingAs($admin)
+        ->test(CardTerminalSettings::class, ['branch' => $branch])
+        ->call('releaseFromKiosk', $terminal->id)
+        ->assertHasNoErrors();
+
+    expect($kiosk->fresh()->payment_terminal_id)->toBeNull();
+    expect($terminal->fresh()->branch_id)->toBe($branch->id);
+});
+
+test('mover para mesma filial retorna erro', function () {
+    $company = settingsTerminalCompany();
+    app()->instance('current.company', $company);
+    $admin = settingsTerminalAdmin($company);
+
+    $branch = settingsTerminalBranch($company);
+
+    $customer = \App\Models\CardTerminalCustomer::withoutGlobalScopes()
+        ->where('company_id', $company->id)->first();
+
+    $terminal = PaymentTerminal::withoutGlobalScopes()->create([
+        'company_id' => $company->id, 'branch_id' => $branch->id,
+        'card_terminal_customer_id' => $customer->id,
+        'name' => 'Caixa 5', 'mode' => PaymentTerminal::MODE_CONNECTTEF,
+        'status' => PaymentTerminal::STATUS_ACTIVE,
+        'identification_reference' => (string) \Illuminate\Support\Str::uuid(),
+    ]);
+
+    Livewire::actingAs($admin)
+        ->test(CardTerminalSettings::class, ['branch' => $branch])
+        ->call('openMove', $terminal->id)
+        ->set('targetBranchId', $branch->id)
+        ->call('moveToBranch')
+        ->assertHasErrors('targetBranchId');
+});
