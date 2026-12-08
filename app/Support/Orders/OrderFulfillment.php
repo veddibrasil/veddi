@@ -4,6 +4,7 @@ namespace App\Support\Orders;
 
 use App\Models\Order;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Str;
 
 /**
  * Como o pedido sai da loja (entrega, retirada, mesa, balcão), para quando ele é e como
@@ -66,6 +67,12 @@ final class OrderFulfillment
             self::TABLE => $this->order->table_label ?: ($this->order->restaurant_table_id ? 'Mesa' : 'Comanda'),
             default => 'Balcão',
         };
+    }
+
+    /** Faixa do topo do cupom: "ENTREGA", "RETIRADA", "MESA 7", "BALCAO". */
+    public function banner(): string
+    {
+        return mb_strtoupper(Str::ascii($this->label()));
     }
 
     /** Horário combinado com o cliente (agendamento); null quando é para já. */

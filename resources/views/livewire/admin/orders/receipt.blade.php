@@ -6,32 +6,34 @@
     @php $marketplace = $order->marketplaceDetails(); @endphp
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: DejaVu Sans Mono, monospace; font-size: 9px; color: #1a0025; background: #fff; padding: 10px 10px; }
+        body { font-family: DejaVu Sans Mono, monospace; font-size: 10px; color: #000; background: #fff; padding: 10px 6px; }
         .center { text-align: center; }
         .right { text-align: right; }
         .bold { font-weight: bold; }
-        .sm { font-size: 8px; }
-        .muted { color: #8b5a9e; }
-        .brand { color: #7A00A3; }
-        .divider { border-top: 1px dashed #c06eec; margin: 5px 0; }
+        .sm { font-size: 9px; }
+        .muted { color: #000; }
+        .brand { color: #000; }
+        .divider { border-top: 1px dashed #000; margin: 5px 0; }
         .row { width: 100%; border-collapse: collapse; margin: 1px 0; }
         .row td { padding: 1px 0; vertical-align: top; }
-        .item-qty { font-size: 8px; color: #8b5a9e; padding-bottom: 2px; }
-        .total-label { font-weight: bold; font-size: 11px; padding-top: 3px; color: #7A00A3; }
-        .total-value { font-weight: bold; font-size: 11px; text-align: right; padding-top: 3px; color: #7A00A3; }
-        .type-banner { text-align: center; font-weight: bold; font-size: 11px; letter-spacing: 2px; padding: 5px 0; margin-bottom: 5px; background-color: #7A00A3; color: #ffffff; }
-        .order-number { color: #7A00A3; font-weight: bold; }
-        .troco { color: #7A00A3; font-weight: bold; }
-        .footer { text-align: center; font-size: 8px; color: #9B10C8; }
-        .option-price { color: #7A00A3; }
-        .address-bar { margin-top: 4px; border-left: 3px solid #7A00A3; padding-left: 5px; }
+        .item-qty { font-size: 9px; color: #000; padding-bottom: 2px; }
+        .total-label { font-weight: bold; font-size: 13px; padding-top: 3px; color: #000; }
+        .total-value { font-weight: bold; font-size: 13px; text-align: right; padding-top: 3px; color: #000; }
+        .type-banner { text-align: center; font-weight: bold; font-size: 11px; letter-spacing: 2px; padding: 5px 0; margin-bottom: 5px; background-color: #000; color: #ffffff; }
+        .order-number { color: #000; font-weight: bold; }
+        .troco { color: #000; font-weight: bold; }
+        .footer { text-align: center; font-size: 9px; color: #000; }
+        .option-price { color: #000; }
+        .address-bar { margin-top: 4px; border-left: 3px solid #000; padding-left: 5px; }
     </style>
 </head>
 <body>
 
     {{-- Cabeçalho --}}
     <div class="center bold brand" style="font-size: 13px;">{{ $company?->name ?? config('app.name') }}</div>
-    <div class="center muted" style="margin-top: 2px;">{{ $order->branch->name }}</div>
+    @if (mb_strtolower(trim($order->branch->name)) !== mb_strtolower(trim((string) ($company?->name ?? config('app.name')))))
+        <div class="center muted" style="margin-top: 2px;">{{ $order->branch->name }}</div>
+    @endif
     @if ($order->branch->address)
         <div class="center sm muted">{{ $order->branch->displayAddress() }}</div>
     @endif
@@ -50,7 +52,7 @@
     @endif
 
     @if ($order->scheduled_at && ! $marketplace)
-        <div class="type-banner" style="background-color: #b45309;">
+        <div class="type-banner" style="background-color: #000;">
             AGENDADO: {{ $order->scheduled_at->setTimezone(config('app.timezone'))->format('d/m/Y H:i') }}
         </div>
     @endif
@@ -71,6 +73,12 @@
             <tr>
                 <td class="sm muted">Sistema</td>
                 <td class="right sm muted">{{ $order->order_number }}</td>
+            </tr>
+        @endif
+        @if ($order->table_label)
+            <tr>
+                <td>Mesa/Comanda</td>
+                <td class="right bold">{{ $order->table_label }}</td>
             </tr>
         @endif
         <tr>
@@ -98,23 +106,28 @@
     @foreach ($order->items as $item)
         <table class="row">
             <tr>
-                <td style="width: 65%; font-weight: bold; font-size: 10px;">
+                <td style="width: 65%; font-weight: bold; font-size: 11px;">
                     {{ $item->quantity }}x {{ $item->product_name }}
                 </td>
-                <td class="right bold" style="font-size: 10px;">R$ {{ number_format($item->subtotal, 2, ',', '.') }}</td>
+                <td class="right bold" style="font-size: 11px;">R$ {{ number_format($item->subtotal, 2, ',', '.') }}</td>
             </tr>
-            <tr>
-                <td colspan="2" class="item-qty" style="padding-left: 8px; color: #555;">
-                    R$ {{ number_format($item->unit_price, 2, ',', '.') }} / un.
-                </td>
-            </tr>
+            @if ($item->quantity > 1)
+                <tr>
+                    <td colspan="2" class="item-qty" style="padding-left: 8px; color: #000;">
+                        R$ {{ number_format($item->unit_price, 2, ',', '.') }} / un.
+                    </td>
+                </tr>
+            @endif
             @foreach ($item->options ?? [] as $group)
                 @if (!empty($group['selections']))
                     <tr>
-                        <td colspan="2" style="padding-left: 8px; padding-top: 1px; font-size: 8px; color: #444;">
-                            <span style="font-weight: bold;">{{ $group['group_name'] ?? 'Opcoes' }}:</span>
+                        <td colspan="2" style="padding-left: 8px; padding-top: 1px; font-size: 10px; color: #000;">
+                            @php $hasTitle = (bool) preg_match('/[\p{L}\p{N}]/u', (string) ($group['group_name'] ?? 'Opcoes')); @endphp
+                            @if ($hasTitle)
+                                <span style="font-weight: bold;">{{ $group['group_name'] ?? 'Opcoes' }}:</span>
+                            @endif
                             @foreach ($group['selections'] as $sel)
-                                <br>&nbsp;&nbsp;&bull; {{ $sel['qty'] }}x {{ $sel['name'] }}@if ((float) ($sel['additional_price'] ?? 0) > 0) <span class="option-price">(+R$ {{ number_format((float) $sel['additional_price'], 2, ',', '.') }})</span>@endif
+                                @if ($hasTitle || ! $loop->first)<br>@endif&nbsp;&nbsp;&bull; {{ $sel['qty'] }}x {{ $sel['name'] }}@if ((float) ($sel['additional_price'] ?? 0) > 0) <span class="option-price">(+R$ {{ number_format((float) $sel['additional_price'], 2, ',', '.') }})</span>@endif
                             @endforeach
                         </td>
                     </tr>
@@ -126,7 +139,9 @@
                 </tr>
             @endif
         </table>
-        <div style="border-top: 1px dotted #dca8f5; margin: 3px 0;"></div>
+        @unless ($loop->last)
+            <div style="border-top: 1px dashed #000; margin: 3px 0;"></div>
+        @endunless
     @endforeach
 
     <div class="divider"></div>
@@ -172,7 +187,7 @@
                 <td class="right">- R$ {{ number_format($order->manual_discount, 2, ',', '.') }}</td>
             </tr>
         @endif
-        <tr style="border-top: 1px solid #dca8f5;">
+        <tr style="border-top: 1px solid #000;">
             <td class="total-label">TOTAL</td>
             <td class="total-value">R$ {{ number_format($order->total, 2, ',', '.') }}</td>
         </tr>

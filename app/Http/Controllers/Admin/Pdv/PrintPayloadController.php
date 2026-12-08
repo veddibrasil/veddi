@@ -9,6 +9,7 @@ use App\Models\Company;
 use App\Models\Order;
 use App\Models\Scopes\CompanyScope;
 use App\Services\Order\OrderClosingReportService;
+use App\Support\Printing\ThermalWriter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -23,7 +24,7 @@ class PrintPayloadController extends Controller
 
         abort_unless(in_array($station, BranchPrinter::STATIONS, true), 404);
 
-        $order->load(['items.product.category', 'customer', 'branch', 'payment', 'coupon']);
+        $order->load(['items.product.category', 'customer', 'branch.printers', 'payment', 'coupon', 'attendant', 'activeFiscalNote']);
 
         $printer = $order->branch->printerForStation($station);
 
@@ -83,7 +84,7 @@ class PrintPayloadController extends Controller
         $date = $request->date ? Carbon::parse($request->date) : now();
         $report = $service->build($date, true, $company->id);
 
-        $payload = app(PrinterServiceInterface::class)->buildClosingReceipt($report, $company);
+        $payload = app(PrinterServiceInterface::class)->buildClosingReceipt($report, $company, ThermalWriter::columnsFor($printer->paper_width));
 
         return response()->json([
             'printer' => $this->printerPayload($printer),
@@ -114,7 +115,7 @@ class PrintPayloadController extends Controller
 
         $company = app()->bound('current.company') ? app('current.company') : null;
 
-        $payload = app(PrinterServiceInterface::class)->buildFiscalNoteReceipt($note, $order, $company);
+        $payload = app(PrinterServiceInterface::class)->buildFiscalNoteReceipt($note, $order, $company, ThermalWriter::columnsFor($printer->paper_width));
 
         return response()->json([
             'printer' => $this->printerPayload($printer),

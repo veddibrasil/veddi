@@ -117,7 +117,7 @@ class KioskPrintDocuments
             ])->render();
 
             return [
-                'escpos' => base64_encode($this->escpos->buildFiscalNoteReceipt($note, $order, $order->company)),
+                'escpos' => base64_encode($this->escpos->buildFiscalNoteReceipt($note, $order, $order->company, $columns)),
                 'html' => str_replace('</head>', '<style>@page{margin:0}body{width:72mm}</style></head>', $html),
             ];
         }
