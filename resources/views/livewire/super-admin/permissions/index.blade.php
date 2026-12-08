@@ -1,11 +1,6 @@
-<div class="max-w-5xl space-y-6">
+<div class="space-y-6">
 
-    <div class="flex items-center justify-between">
-        <div>
-            <h1 class="text-xl font-semibold text-neutral-900 dark:text-neutral-100">Permissões por Tipo de Usuário</h1>
-            <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Gerencie quais permissões cada tipo de usuário possui por padrão.</p>
-        </div>
-    </div>
+    <x-admin.page-header title="Permissões" description="Quais permissões cada tipo de usuário tem por padrão, em todas as empresas." />
 
     @if(session('status'))
         <div class="bg-green-50 border border-green-200 text-green-700 text-sm px-4 py-3 rounded-lg dark:bg-green-900/20 dark:border-green-800 dark:text-green-400">
@@ -29,7 +24,7 @@
                 @foreach($permissions as $group => $groupPermissions)
                     <tr class="bg-neutral-50/60 dark:bg-zinc-700/20">
                         <td colspan="{{ $systemRoles->count() + 1 }}" class="px-6 py-2">
-                            <span class="text-xs font-semibold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">
+                            <span class="text-xs font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
                                 {{ \App\Models\Permission::groupLabel($group) }}
                             </span>
                         </td>
@@ -49,7 +44,7 @@
                                         aria-label="{{ $permission->label }}: {{ $role->name }}"
                                         aria-pressed="{{ $hasPermission ? 'true' : 'false' }}"
                                         wire:loading.attr="disabled"
-                                        class="w-6 h-6 rounded flex items-center justify-center mx-auto transition-colors
+                                        class="w-6 h-6 max-sm:size-11 rounded flex items-center justify-center mx-auto transition-colors
                                             {{ $hasPermission
                                                 ? 'bg-amber-500 text-white hover:bg-amber-600'
                                                 : 'bg-neutral-200 text-neutral-400 hover:bg-neutral-300 dark:bg-zinc-600 dark:hover:bg-zinc-500' }}"

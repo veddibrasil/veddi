@@ -865,6 +865,7 @@ body.pdv-fullscreen [data-flux-header] { display: none !important; }
     .table-stack,
     .table-stack tbody,
     .table-stack tr,
+    .table-stack tbody th,
     .table-stack td {
         display: block;
         width: 100%;
@@ -1183,4 +1184,58 @@ body.pdv-fullscreen [data-flux-header] { display: none !important; }
 
     .mc-intro-greeting { margin-top: 12px; font-size: 15px; line-height: 1.5; color: #111b21; text-wrap: pretty; }
     .mc-intro-time { font-size: 11px; color: #5b6770; white-space: nowrap; }
+}
+
+/* Alvo de toque no celular sem mudar o desenho no computador. */
+@media (max-width: 639px) {
+    .tap {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.75rem;
+    }
+
+    .tap-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 2.75rem;
+        min-height: 2.75rem;
+    }
+}
+
+/* ─── Contraste (WCAG AA) ─────────────────────────────────────────────────── */
+/* Texto secundário legível também sobre o fundo da página no claro. */
+@theme {
+    --color-neutral-500: #6b6b6b;
+    --color-zinc-500: #6b6b6b;
+    /* Erro e ação destrutiva: o vermelho padrão dá 3,8:1 com branco. */
+    --color-red-500: #d90009;
+}
+
+/* No escuro o roxo e o cinza do claro ficam abaixo de 4,5:1 sobre os cartões. */
+@layer theme {
+    .dark {
+        --color-accent-content: var(--color-amber-300);
+    }
+}
+
+.dark :is(.text-amber-600, .text-amber-700, .dark\:text-amber-400, .dark\:text-orange-400) {
+    color: var(--color-amber-300);
+}
+
+.dark :is(.text-neutral-500:not([class*="dark:text-"]), .dark\:text-neutral-500) {
+    color: #a1a1a1;
+}
+
+.dark .text-red-500:not([class*="dark:text-"]) {
+    color: #ff6467;
+}
+
+.dark .dark\:bg-zinc-700.dark\:text-neutral-400 {
+    color: #d4d4d4;
+}
+
+/* O menu lateral pinta o texto de branco: o avatar precisa de fundo escuro junto. */
+.veddi-sidebar [data-flux-sidebar-profile] [data-flux-avatar] {
+    background-color: rgba(255, 255, 255, 0.18) !important;
 }

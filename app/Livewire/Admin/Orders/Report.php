@@ -2,28 +2,37 @@
 
 namespace App\Livewire\Admin\Orders;
 
+use App\Livewire\Concerns\ReadsUrlDates;
 use App\Models\Branch;
 use App\Models\Order;
 use App\Models\Scopes\CompanyScope;
 use App\Support\Orders\OrderFulfillment;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
 class Report extends Component
 {
+    use ReadsUrlDates;
     use WithPagination;
 
+    #[Url]
     public string $dateStart = '';
 
+    #[Url]
     public string $dateEnd = '';
 
+    #[Url]
     public string $statusFilter = '';
 
+    #[Url]
     public string $branchFilter = '';
 
+    #[Url]
     public string $paymentMethod = '';
 
+    #[Url]
     public string $orderType = '';
 
     // Travados: com isSuperAdmin=true o relatório listava pedidos de todas as empresas.
@@ -52,8 +61,8 @@ class Report extends Component
 
         abort_unless($this->canView, 403);
 
-        $this->dateStart = now()->startOfMonth()->format('Y-m-d');
-        $this->dateEnd = now()->endOfMonth()->format('Y-m-d');
+        $this->dateStart = $this->urlDate($this->dateStart, now()->startOfMonth());
+        $this->dateEnd = $this->urlDate($this->dateEnd, now()->endOfMonth());
     }
 
     public function updatingDateStart(): void
@@ -169,6 +178,6 @@ class Report extends Component
         return view('livewire.admin.orders.report', compact(
             'orders', 'branches',
             'totalCount', 'totalRevenue', 'averageTicket', 'topPaymentLabel', 'staffCount', 'staffTotal'
-        ))->layout('layouts.app', ['title' => 'Relatório de Pedidos']);
+        ))->layout('layouts.app', ['title' => 'Relatório de pedidos']);
     }
 }

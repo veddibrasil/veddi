@@ -15,9 +15,9 @@
             <div class="flex items-center justify-between gap-2">
                 <span class="text-xs font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">{{ $blockTypes[$block['type']] ?? $block['type'] }}</span>
                 <div class="flex items-center gap-1">
-                    <flux:button size="xs" variant="ghost" icon="chevron-up" wire:click="moveBlock({{ $i }}, -1)" :disabled="$loop->first" aria-label="Mover para cima" />
-                    <flux:button size="xs" variant="ghost" icon="chevron-down" wire:click="moveBlock({{ $i }}, 1)" :disabled="$loop->last" aria-label="Mover para baixo" />
-                    <flux:button size="xs" variant="ghost" icon="trash" wire:click="removeBlock({{ $i }})" aria-label="Remover bloco" />
+                    <flux:button class="max-sm:size-11!" size="xs" variant="ghost" icon="chevron-up" wire:click="moveBlock({{ $i }}, -1)" :disabled="$loop->first" aria-label="Mover para cima" />
+                    <flux:button class="max-sm:size-11!" size="xs" variant="ghost" icon="chevron-down" wire:click="moveBlock({{ $i }}, 1)" :disabled="$loop->last" aria-label="Mover para baixo" />
+                    <flux:button class="max-sm:size-11!" size="xs" variant="ghost" icon="trash" wire:click="removeBlock({{ $i }})" aria-label="Remover bloco" />
                 </div>
             </div>
 
@@ -29,7 +29,7 @@
                 @case('text')
                     <flux:textarea wire:model.live.debounce.600ms="blocks.{{ $i }}.html" label="Texto" rows="5"
                         placeholder="Texto simples ou HTML com strong, em, a href, ul, h2." />
-                    <p class="text-xs text-neutral-400 dark:text-neutral-500">Tags fora da lista e atributos (onclick, style...) são removidos ao salvar. Links precisam começar com https://.</p>
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400">Tags fora da lista e atributos (onclick, style...) são removidos ao salvar. Links precisam começar com https://.</p>
                     @break
                 @case('image')
                     <flux:input wire:model.live.debounce.600ms="blocks.{{ $i }}.url" label="Imagem (URL https)" placeholder="https://..." />
@@ -49,12 +49,12 @@
                     </div>
                     @break
                 @case('divider')
-                    <p class="text-xs text-neutral-400 dark:text-neutral-500">Linha separadora.</p>
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400">Linha separadora.</p>
                     @break
                 @case('footer')
                     <flux:textarea wire:model.live.debounce.600ms="blocks.{{ $i }}.text" label="Texto do rodapé" rows="2"
                         placeholder="Dúvidas? Responda este e-mail." />
-                    <p class="text-xs text-neutral-400 dark:text-neutral-500">Descadastro e dados da empresa entram sempre no fim do e-mail.</p>
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400">Descadastro e dados da empresa entram sempre no fim do e-mail.</p>
                     @break
             @endswitch
         </div>

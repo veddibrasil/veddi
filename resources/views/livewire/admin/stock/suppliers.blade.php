@@ -1,14 +1,16 @@
 <div class="space-y-4">
-    <x-admin.stock-nav current="suppliers" />
 
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Fornecedores</h1>
-        @if ($canManage)
-            <flux:button size="sm" variant="primary" icon="plus" wire:click="openCreate" data-stock-new-btn>
-                Novo fornecedor
-            </flux:button>
-        @endif
-    </div>
+    <x-admin.page-header title="Fornecedores" description="De quem você compra os insumos.">
+        <x-slot:actions>
+            @if ($canManage)
+                <flux:button variant="primary" icon="plus" wire:click="openCreate" data-stock-new-btn>
+                    Novo fornecedor
+                </flux:button>
+            @endif
+        </x-slot:actions>
+    </x-admin.page-header>
+
+    <x-admin.stock-nav current="suppliers" />
 
     @if (session('status'))
         <div role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
@@ -76,26 +78,28 @@
                             <td data-label="E-mail" class="px-4 py-3 text-sm text-neutral-500 dark:text-neutral-400">{{ $sup->email ?? '—' }}</td>
                             <td class="px-4 py-3 text-right whitespace-nowrap">
                                 <div class="flex items-center justify-end gap-1 flex-wrap">
-                                    <flux:button size="sm" variant="ghost" :href="route('admin.stock.index', ['supplier' => $sup->id])" wire:navigate>
-                                        Itens
-                                    </flux:button>
-                                    @if (auth()->user()?->isSuperAdmin() || auth()->user()?->hasPermission('supplies.receive', app('current.company')))
-                                        <flux:button size="sm" variant="ghost" :href="route('admin.stock.entries', ['supplier' => $sup->id, 'new' => 1])" wire:navigate>
-                                            Nova entrada
-                                        </flux:button>
-                                    @endif
+                                    @php
+                                        $canReceive = auth()->user()?->isSuperAdmin() || auth()->user()?->hasPermission('supplies.receive', app('current.company'));
+                                    @endphp
                                     @if ($canManage)
-                                        <flux:button size="sm" variant="ghost" wire:click="edit({{ $sup->id }})">
-                                            Editar
-                                        </flux:button>
-                                        <flux:button size="sm" variant="ghost" class="!text-red-600 dark:!text-red-400"
-                                            wire:click="archive({{ $sup->id }})"
-                                            wire:confirm="Arquivar o fornecedor “{{ $sup->name }}”?"
-                                            data-confirm-title="Arquivar fornecedor?"
-                                            data-confirm-action="Arquivar"
-                                            data-confirm-variant="danger">
-                                            Arquivar
-                                        </flux:button>
+                                        <x-admin.row-action icon="pencil-square" tip="Editar" aria-label="Editar {{ $sup->name }}" wire:click="edit({{ $sup->id }})" />
+                                        <x-admin.row-menu label="Mais ações de {{ $sup->name }}">
+                                            <flux:menu.item icon="cube" :href="route('admin.stock.index', ['supplier' => $sup->id])" wire:navigate>Itens</flux:menu.item>
+                                            @if ($canReceive)
+                                                <flux:menu.item icon="arrow-down-tray" :href="route('admin.stock.entries', ['supplier' => $sup->id, 'new' => 1])" wire:navigate>Nova entrada</flux:menu.item>
+                                            @endif
+                                            <flux:menu.item icon="archive-box" variant="danger"
+                                                wire:click="archive({{ $sup->id }})"
+                                                wire:confirm="Arquivar o fornecedor “{{ $sup->name }}”?"
+                                                data-confirm-title="Arquivar fornecedor?"
+                                                data-confirm-action="Arquivar"
+                                                data-confirm-variant="danger">Arquivar</flux:menu.item>
+                                        </x-admin.row-menu>
+                                    @else
+                                        <x-admin.row-action icon="cube" tip="Itens" aria-label="Itens de {{ $sup->name }}" :href="route('admin.stock.index', ['supplier' => $sup->id])" wire:navigate />
+                                        @if ($canReceive)
+                                            <x-admin.row-action icon="arrow-down-tray" tip="Nova entrada" aria-label="Nova entrada de {{ $sup->name }}" :href="route('admin.stock.entries', ['supplier' => $sup->id, 'new' => 1])" wire:navigate />
+                                        @endif
                                     @endif
                                 </div>
                             </td>
@@ -122,7 +126,7 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div class="sm:col-span-2">
                         <label for="supplier-form-document" class="block text-sm font-medium text-neutral-800 dark:text-neutral-200 mb-1.5">
-                            CNPJ / CPF <span class="text-xs font-normal text-neutral-400">(opcional — busca dados automáticos)</span>
+                            CNPJ / CPF <span class="text-xs font-normal text-neutral-500 dark:text-neutral-400">(opcional — busca dados automáticos)</span>
                         </label>
                         <div class="flex items-center gap-2">
                             <div class="flex-1">
@@ -164,7 +168,7 @@
                         <flux:button variant="ghost">Cancelar</flux:button>
                     </flux:modal.close>
                     <flux:button variant="primary" wire:click="save" wire:loading.attr="disabled" wire:target="save">
-                        <span wire:loading.remove wire:target="save">Salvar</span>
+                        <span wire:loading.remove wire:target="save">Salvar fornecedor</span>
                         <span wire:loading wire:target="save">Salvando...</span>
                     </flux:button>
                 </div>

@@ -1,13 +1,8 @@
 <div class="w-full space-y-6">
     <x-admin.unsaved-guard />
-    <x-admin.page-header :title="'Pagamentos — ' . $branch->name" />
+    <x-admin.page-header :title="'Pagamentos — '.$branch->name" description="Formas de pagamento aceitas em cada modalidade, com ao menos uma por modalidade. Vale para pedidos novos e para o fechamento de comandas." />
     <x-admin.branch-nav :branch="$branch" current="payments" />
     <x-admin.flash-status />
-
-    <p class="text-sm text-neutral-500 dark:text-neutral-400">
-        Escolha as formas de pagamento aceitas em cada modalidade desta filial. Mantenha ao menos uma opção por modalidade.
-        As alterações valem para novos pedidos e para comandas no momento do fechamento.
-    </p>
 
     @if ($branch->company?->pdv_module_enabled && auth()->user()?->isCompanyAdmin($branch->company))
         <p class="text-sm text-neutral-600 dark:text-neutral-400">
@@ -24,7 +19,7 @@
             @endif
             <x-admin.form-card :title="$channel === 'chat' ? 'Chat / cardápio público' : 'PDV'">
                 @if ($channel === 'chat')
-                    <p class="text-sm text-neutral-500 dark:text-neutral-400">Pagamentos online são feitos pelo chat. Ao receber, o cliente paga diretamente para a loja na entrega ou na retirada.</p>
+                    <p class="text-sm text-neutral-500 dark:text-neutral-400">Pagamentos online são feitos pelo chat. Ao receber, o cliente paga diretamente para a loja na entrega ou na retirada. No pagamento online, o pedido só entra na fila depois da confirmação.</p>
                 @endif
                 <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
                     @foreach ($types as $type => $label)

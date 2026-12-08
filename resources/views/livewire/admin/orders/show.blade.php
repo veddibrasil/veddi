@@ -1,5 +1,5 @@
 <div class="space-y-4 {{ $userStation === 'entrega' ? 'pb-24 lg:pb-4' : '' }}" x-data="stationPrintListener()">
-    <x-admin.page-header :back-route="route('admin.orders.index')" :title="$order->displayNumber()" title-class="font-mono whitespace-nowrap">
+    <x-admin.page-header :back-route="route('admin.orders.index')" :title="$order->displayNumber()" title-class="font-mono whitespace-nowrap" description="Itens, pagamento e andamento do pedido.">
         <x-slot:actions>
             <div class="flex flex-wrap items-center gap-1.5">
             @if (! $userStation)
@@ -93,7 +93,7 @@
 
     @if ($order->scheduled_at && ! $order->isMarketplaceOrder())
         <div class="flex items-center gap-3 bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 dark:bg-amber-900/20 dark:border-amber-700">
-            <span class="text-2xl shrink-0">🕐</span>
+            <flux:icon.clock class="size-6 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
             <div>
                 <p class="font-bold text-amber-800 dark:text-amber-300">Pedido Agendado</p>
                 <p class="text-sm text-amber-700 dark:text-amber-400">
@@ -113,7 +113,7 @@
             {{-- Customer + Branch --}}
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <x-admin.form-card padding="p-4">
-                    <p class="text-xs text-neutral-400 uppercase tracking-wide mb-2 dark:text-neutral-500">Cliente</p>
+                    <p class="text-xs text-neutral-500 uppercase tracking-wide mb-2 dark:text-neutral-400">Cliente</p>
                     <p class="font-semibold text-neutral-800 dark:text-neutral-100">{{ $order->customer?->name ?? 'Consumidor não identificado' }}</p>
                     @if ($marketplace = $order->marketplaceDetails())
                         {{-- O telefone do cadastro de marketplace é interno; o contato é o 0800/número virtual + localizador do pedido. --}}
@@ -129,15 +129,15 @@
                         @endif
                         @php $customerAddress = implode(', ', array_filter([$order->customer->address, $order->customer->neighborhood])); @endphp
                         @if ($customerAddress !== '')
-                            <p class="text-sm text-neutral-400 mt-1 dark:text-neutral-500">{{ $customerAddress }}</p>
+                            <p class="text-sm text-neutral-500 mt-1 dark:text-neutral-400">{{ $customerAddress }}</p>
                         @endif
                     @endif
                 </x-admin.form-card>
                 <x-admin.form-card padding="p-4">
-                    <p class="text-xs text-neutral-400 uppercase tracking-wide mb-2 dark:text-neutral-500">Filial</p>
+                    <p class="text-xs text-neutral-500 uppercase tracking-wide mb-2 dark:text-neutral-400">Filial</p>
                     <p class="font-semibold text-neutral-800 dark:text-neutral-100">{{ $order->branch->name }}</p>
                     <p class="text-sm text-neutral-500 dark:text-neutral-400">{{ $order->branch->displayAddress() }}</p>
-                    <p class="text-xs text-neutral-400 mt-2 dark:text-neutral-500">Pedido em {{ $order->created_at->format('d/m/Y \à\s H:i') }}</p>
+                    <p class="text-xs text-neutral-500 mt-2 dark:text-neutral-400">Pedido em {{ $order->created_at->format('d/m/Y \à\s H:i') }}</p>
                 </x-admin.form-card>
             </div>
 
@@ -173,7 +173,7 @@
                 <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
                     <div class="flex items-center justify-between px-4 py-3 border-b dark:border-zinc-700">
                         <div class="flex items-center gap-2">
-                            <span class="text-lg">🛵</span>
+                            <flux:icon.truck class="size-5 text-neutral-500 dark:text-neutral-400" aria-hidden="true" />
                             <div>
                                 <p class="font-semibold text-sm text-neutral-800 dark:text-neutral-100">Entrega</p>
                                 @if ($addrFull)
@@ -184,7 +184,7 @@
                         <div class="flex items-center gap-3 shrink-0">
                             @if ($userStation === 'entrega')
                                 <div class="text-right">
-                                    <p class="text-[10px] uppercase tracking-wide text-neutral-400 dark:text-neutral-500">Taxa de frete</p>
+                                    <p class="text-[10px] uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Taxa de frete</p>
                                     <p class="text-sm font-bold text-neutral-800 dark:text-neutral-100">
                                         @if ($order->delivery_fee > 0)
                                             R$ {{ number_format($order->delivery_fee, 2, ',', '.') }}
@@ -196,7 +196,7 @@
                             @endif
                             @if ($canUpdate && $order->isEditable() && !$editingAddress)
                                 <button type="button" wire:click="startEditAddress"
-                                        class="text-xs font-medium text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300 transition-colors">
+                                        class="tap text-xs font-medium text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300 transition-colors">
                                     Editar endereço
                                 </button>
                             @endif
@@ -230,7 +230,7 @@
                                         <flux:input wire:model="editDeliveryCep" type="text" maxlength="9"
                                                     x-on:input.debounce.500ms="fetchCep($event.target.value)" />
                                         <span x-show="cepLoading"
-                                              class="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-neutral-400">
+                                              class="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-neutral-500 dark:text-neutral-400">
                                             Buscando...
                                         </span>
                                     </div>
@@ -270,7 +270,7 @@
                                 <button wire:click="saveAddress"
                                         wire:loading.attr="disabled"
                                         class="px-4 py-2 text-sm font-medium bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white rounded-lg transition-colors">
-                                    <span wire:loading.remove wire:target="saveAddress">Salvar</span>
+                                    <span wire:loading.remove wire:target="saveAddress">Salvar endereço</span>
                                     <span wire:loading wire:target="saveAddress">Salvando...</span>
                                 </button>
                             </div>
@@ -289,7 +289,7 @@
                                  data-address="{{ $addrFull }}"
                                  class="w-full h-full"></div>
                             <div id="customer-map-loader-{{ $order->id }}"
-                                 class="absolute inset-0 flex items-center justify-center text-sm text-neutral-400 dark:text-neutral-500 bg-neutral-100 dark:bg-zinc-700 pointer-events-none">
+                                 class="absolute inset-0 flex items-center justify-center text-sm text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-zinc-700 pointer-events-none">
                                 Carregando mapa...
                             </div>
                         </div>
@@ -337,7 +337,7 @@
             @else
                 <x-admin.form-card padding="p-4">
                     <div class="flex items-center gap-3">
-                        <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 text-lg">🏪</span>
+                        <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400"><flux:icon.building-storefront class="size-5" aria-hidden="true" /></span>
                         <div>
                             <p class="font-semibold text-neutral-800 dark:text-neutral-100">Retirada no local</p>
                             <p class="text-sm text-neutral-500 dark:text-neutral-400">{{ $order->branch->name }} — {{ $order->branch->displayAddress() }}</p>
@@ -362,7 +362,7 @@
                     <div class="flex items-center gap-3">
                         @if ($canUpdate && $order->isEditable() && !$editingItems && !$userStation)
                             <button wire:click="startEditItems"
-                                    class="text-xs font-medium text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300 transition-colors">
+                                    class="tap text-xs font-medium text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300 transition-colors">
                                 Editar itens
                             </button>
                         @endif
@@ -379,7 +379,7 @@
                                         @if (!empty($group['selections']))
                                             <p class="text-xs font-medium text-neutral-500 mt-0.5 dark:text-neutral-400">{{ $group['group_name'] ?? 'Opções' }}:</p>
                                             @foreach ($group['selections'] as $sel)
-                                                <p class="text-xs text-neutral-400 leading-tight dark:text-neutral-500">{{ $sel['qty'] ?? 0 }}× {{ $sel['name'] ?? '-' }}</p>
+                                                <p class="text-xs text-neutral-500 leading-tight dark:text-neutral-400">{{ $sel['qty'] ?? 0 }}× {{ $sel['name'] ?? '-' }}</p>
                                             @endforeach
                                         @endif
                                     @endforeach
@@ -389,7 +389,7 @@
                                 </div>
                             </div>
                         @empty
-                            <div class="px-4 py-6 text-center text-sm text-neutral-400 dark:text-neutral-500">
+                            <div class="px-4 py-6 text-center text-sm text-neutral-500 dark:text-neutral-400">
                                 Nenhum item desta estação neste pedido.
                             </div>
                         @endforelse
@@ -405,13 +405,13 @@
                                         @foreach (($item['options'] ?? []) as $group)
                                             <p class="text-xs font-medium text-neutral-500 mt-0.5 dark:text-neutral-400">{{ $group['group_name'] ?? 'Opções' }}:</p>
                                             @foreach (($group['selections'] ?? []) as $sel)
-                                                <p class="text-xs text-neutral-400 leading-tight dark:text-neutral-500">
+                                                <p class="text-xs text-neutral-500 leading-tight dark:text-neutral-400">
                                                     {{ $sel['qty'] ?? 0 }}× {{ $sel['name'] ?? '-' }}@if ((float) ($sel['additional_price'] ?? 0) > 0) <span class="text-amber-600 dark:text-amber-400">(+R$ {{ number_format((float) ($sel['additional_price'] ?? 0), 2, ',', '.') }})</span>@endif
                                                 </p>
                                             @endforeach
                                         @endforeach
                                     @else
-                                        <p class="text-xs text-neutral-400 dark:text-neutral-500">R$ {{ number_format($item['unit_price'], 2, ',', '.') }} cada</p>
+                                        <p class="text-xs text-neutral-500 dark:text-neutral-400">R$ {{ number_format($item['unit_price'], 2, ',', '.') }} cada</p>
                                     @endif
                                 </div>
                                 <div class="flex items-center gap-2 shrink-0">
@@ -491,13 +491,13 @@
                                 </div>
                             @endif
                             @if ($order->discount > 0)
-                                <div class="flex items-center justify-between text-sm text-green-600 dark:text-green-400">
+                                <div class="flex items-center justify-between text-sm text-green-700 dark:text-green-400">
                                     <span>Desconto</span>
                                     <span>− R$ {{ number_format($order->discount, 2, ',', '.') }}</span>
                                 </div>
                             @endif
                             @if ($order->manual_discount > 0)
-                                <div class="flex items-center justify-between text-sm text-green-600 dark:text-green-400">
+                                <div class="flex items-center justify-between text-sm text-green-700 dark:text-green-400">
                                     <span>{{ $order->isMarketplaceOrder() ? 'Cupom/desconto '.$order->marketplaceDetails()->channelLabel() : 'Desconto manual' }}</span>
                                     <span>− R$ {{ number_format($order->manual_discount, 2, ',', '.') }}</span>
                                 </div>
@@ -532,13 +532,13 @@
                                         @foreach (($item->options ?? []) as $group)
                                             <p class="text-xs font-medium text-neutral-500 mt-0.5 dark:text-neutral-400">{{ $group['group_name'] ?? 'Opções' }}:</p>
                                             @foreach (($group['selections'] ?? []) as $sel)
-                                                <p class="text-xs text-neutral-400 leading-tight dark:text-neutral-500">
+                                                <p class="text-xs text-neutral-500 leading-tight dark:text-neutral-400">
                                                     {{ $sel['qty'] ?? 0 }}× {{ $sel['name'] ?? '-' }}@if ((float) ($sel['additional_price'] ?? 0) > 0) <span class="text-amber-600 dark:text-amber-400">(+R$ {{ number_format((float) ($sel['additional_price'] ?? 0), 2, ',', '.') }})</span>@endif
                                                 </p>
                                             @endforeach
                                         @endforeach
                                     @else
-                                        <p class="text-xs text-neutral-400 dark:text-neutral-500">{{ $item->quantity }}x R$ {{ number_format($item->unit_price, 2, ',', '.') }}</p>
+                                        <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $item->quantity }}x R$ {{ number_format($item->unit_price, 2, ',', '.') }}</p>
                                     @endif
                                     @if ($item->notes)
                                         <p class="mt-1 text-xs font-semibold text-amber-700 dark:text-amber-400">Obs: {{ $item->notes }}</p>
@@ -578,13 +578,13 @@
                                 </div>
                             @endif
                             @if ($order->discount > 0)
-                                <div class="flex items-center justify-between text-sm text-green-600 dark:text-green-400">
+                                <div class="flex items-center justify-between text-sm text-green-700 dark:text-green-400">
                                     <span>Desconto</span>
                                     <span>− R$ {{ number_format($order->discount, 2, ',', '.') }}</span>
                                 </div>
                             @endif
                             @if ($order->manual_discount > 0)
-                                <div class="flex items-center justify-between text-sm text-green-600 dark:text-green-400">
+                                <div class="flex items-center justify-between text-sm text-green-700 dark:text-green-400">
                                     <span>{{ $order->isMarketplaceOrder() ? 'Cupom/desconto '.$order->marketplaceDetails()->channelLabel() : 'Desconto manual' }}</span>
                                     <span>− R$ {{ number_format($order->manual_discount, 2, ',', '.') }}</span>
                                 </div>
@@ -751,7 +751,7 @@
                             </button>
                             <button wire:click="applySwapItem"
                                     @if (! $samePrice) disabled @endif
-                                    class="px-4 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-colors">
+                                    class="px-4 py-2 text-sm font-medium bg-amber-500 hover:bg-amber-600 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-colors">
                                 Aplicar troca
                             </button>
                         </div>
@@ -787,7 +787,7 @@
             <x-admin.form-card padding="p-4 space-y-3">
                 <div class="flex items-center justify-between">
                     <p class="font-semibold text-neutral-700 dark:text-neutral-200">Atualizar status</p>
-                    <p class="text-xs text-neutral-400 dark:text-neutral-500">
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400">
                         Atual: <span class="font-semibold text-neutral-700 dark:text-neutral-300">{{ $order->status_label }}</span>
                     </p>
                 </div>
@@ -796,7 +796,7 @@
                         {{ $order->awaitingChatAcceptance() ? 'Aceite o pedido para liberar o preparo.' : 'Aguardando pagamento online para liberar o aceite.' }}
                     </p>
                     @if ($canUpdate && ! $userStation && ! $order->awaitingAcceptance())
-                        <button wire:click="openCancelModal" class="text-sm font-medium text-red-600 hover:text-red-700 dark:text-red-400">Recusar pedido</button>
+                        <button wire:click="openCancelModal" class="tap text-sm font-medium text-red-600 hover:text-red-700 dark:text-red-400">Recusar pedido</button>
                     @endif
                 @else
                 <div class="flex flex-wrap gap-2">
@@ -1049,10 +1049,10 @@
             @if ($canViewHistory)
                 <x-admin.form-card padding="p-4">
                     <p class="font-semibold text-neutral-700 mb-1 dark:text-neutral-200">Histórico do Pedido</p>
-                    <p class="text-xs text-neutral-400 dark:text-neutral-500 mb-3">Auditoria completa das mudanças — visível apenas para administradores.</p>
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400 mb-3">Auditoria completa das mudanças — visível apenas para administradores.</p>
 
                     @if ($order->statusHistories->isEmpty())
-                        <p class="text-sm text-neutral-400 dark:text-neutral-500">Nenhum registro de auditoria ainda.</p>
+                        <p class="text-sm text-neutral-500 dark:text-neutral-400">Nenhum registro de auditoria ainda.</p>
                     @else
                         <div class="space-y-3 max-h-96 overflow-y-auto">
                             @foreach ($order->statusHistories as $history)
@@ -1065,7 +1065,7 @@
                                             @endif
                                             {{ \App\Models\Order::statusLabel($history->to_status) }}
                                         </span>
-                                        <span class="text-xs text-neutral-400 dark:text-neutral-500 shrink-0">{{ $history->created_at->format('d/m/Y H:i') }}</span>
+                                        <span class="text-xs text-neutral-500 dark:text-neutral-400 shrink-0">{{ $history->created_at->format('d/m/Y H:i') }}</span>
                                     </div>
                                     <p class="text-xs text-neutral-500 dark:text-neutral-400">
                                         Por {{ $history->user->name ?? (match ($history->metadata['source'] ?? '') { 'ifood_event' => 'iFood', 'food99_event' => '99Food', 'keeta_event', 'keeta_reconcile' => 'Keeta', default => 'Cliente' }) }}
@@ -1084,7 +1084,7 @@
             @if ($this->whatsappMessages->isNotEmpty())
                 <x-admin.form-card padding="p-4">
                     <p class="font-semibold text-neutral-700 mb-1 dark:text-neutral-200">Notificações WhatsApp</p>
-                    <p class="text-xs text-neutral-400 dark:text-neutral-500 mb-3">Avisos enviados ao cliente sobre este pedido.</p>
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400 mb-3">Avisos enviados ao cliente sobre este pedido.</p>
 
                     <div class="space-y-2">
                         @foreach ($this->whatsappMessages as $message)
@@ -1105,7 +1105,7 @@
                                         {{ $message->statusLabel() }}
                                     </span>
                                 </div>
-                                <p class="text-xs text-neutral-400 dark:text-neutral-500 mt-1">{{ $messageAt->format('d/m/Y H:i') }}</p>
+                                <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">{{ $messageAt->format('d/m/Y H:i') }}</p>
                                 @if ($message->friendlyError())
                                     <p class="text-xs text-red-600 dark:text-red-400 mt-1">{{ $message->friendlyError() }}</p>
                                 @endif
@@ -1170,17 +1170,17 @@
                         @include('livewire.admin.fiscal._print-button', [
                             'note' => $activeFiscalNote,
                             'label' => 'Imprimir nota',
-                            'class' => 'inline-flex items-center text-xs font-medium bg-purple-100 text-purple-700 hover:bg-purple-200 dark:bg-purple-900/30 dark:text-purple-300 dark:hover:bg-purple-900/50 px-3 py-1.5 rounded-lg transition-colors',
+                            'class' => 'tap inline-flex items-center text-xs font-medium bg-purple-100 text-purple-700 hover:bg-purple-200 dark:bg-purple-900/30 dark:text-purple-300 dark:hover:bg-purple-900/50 px-3 py-1.5 rounded-lg transition-colors',
                         ])
                         @if($activeFiscalNote->danfe_url)
                             <a href="{{ route('admin.fiscal.document', ['note' => $activeFiscalNote->id, 'type' => 'danfe']) }}" target="_blank"
-                                class="text-xs text-blue-600 dark:text-blue-400 hover:underline font-medium">
+                                class="tap text-xs text-blue-600 dark:text-blue-400 hover:underline font-medium">
                                 {{ $activeFiscalNote->model === '55' ? 'Baixar DANFE' : 'Ver DANFE' }}
                             </a>
                         @endif
                         @if($activeFiscalNote->xml_url)
                             <a href="{{ route('admin.fiscal.document', ['note' => $activeFiscalNote->id, 'type' => 'xml']) }}" target="_blank"
-                                class="text-xs text-blue-600 dark:text-blue-400 hover:underline font-medium">
+                                class="tap text-xs text-blue-600 dark:text-blue-400 hover:underline font-medium">
                                 Baixar XML
                             </a>
                         @endif
@@ -1193,7 +1193,7 @@
                 @elseif($canShowFiscal && $canIssueFiscal)
                     @include('livewire.admin.orders._fiscal-card')
                 @elseif($canShowFiscal)
-                    <p class="text-sm text-neutral-400 dark:text-neutral-500">Nenhuma nota emitida.</p>
+                    <p class="text-sm text-neutral-500 dark:text-neutral-400">Nenhuma nota emitida.</p>
                 @endif
             </x-admin.form-card>
         </div>
@@ -1232,13 +1232,12 @@
 
             <div class="flex justify-end gap-3 pt-1">
                 <flux:button variant="ghost" wire:click="closeConfirmPaymentModal">Cancelar</flux:button>
-                <flux:button wire:click="confirmPayment"
+                <x-admin.button wire:click="confirmPayment"
                              wire:loading.attr="disabled"
-                             wire:target="confirmPayment"
-                             class="!bg-green-600 hover:!bg-green-700 !text-white">
+                             wire:target="confirmPayment">
                     <span wire:loading.remove wire:target="confirmPayment">Confirmar pagamento</span>
                     <span wire:loading wire:target="confirmPayment">Confirmando...</span>
-                </flux:button>
+                </x-admin.button>
             </div>
         </div>
     </flux:modal>

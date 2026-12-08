@@ -1,12 +1,8 @@
 <div class="w-full min-w-0 space-y-6" @if($pendingTerminalId) wire:poll.4s="checkLinking" @endif>
-    <x-admin.page-header :title="'Maquininhas — ' . $branch->name" />
+    <x-admin.page-header :title="'Maquininhas — ' . $branch->name" :description="'O PDV envia o valor do cartão para a máquina de '.$branch->name.' e recebe a confirmação do pagamento.'" />
     <x-admin.branch-nav :branch="$branch" current="card-terminals" />
 
     <div class="max-w-4xl space-y-6">
-        <p class="text-sm text-neutral-600 dark:text-neutral-400">
-            Vincule as maquininhas usadas em {{ $branch->name }}. Ao cobrar no cartão, o PDV envia o valor para a máquina e recebe a confirmação do pagamento.
-        </p>
-
         @if ($flash)
             <div class="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800 dark:border-green-700/50 dark:bg-green-900/20 dark:text-green-400" role="status">{{ $flash }}</div>
         @endif

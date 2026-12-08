@@ -1,12 +1,8 @@
 <div class="space-y-4">
-    <x-admin.stock-nav current="coverage" />
 
-    <div>
-        <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Cobertura de ficha técnica</h1>
-        <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
-            Produtos vendidos no período sem ficha técnica cadastrada. Adicione as fichas para calcular o consumo de insumos.
-        </p>
-    </div>
+    <x-admin.page-header title="Fichas pendentes" description="Produtos vendidos no período sem ficha técnica cadastrada. Adicione as fichas para calcular o consumo de insumos." />
+
+    <x-admin.stock-nav current="coverage" />
 
     @if (session('status'))
         <div role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
@@ -88,11 +84,11 @@
                             <td class="px-4 py-3 text-right">
                                 @if ($canOpenRecipe)
                                     <a href="{{ route('admin.products.recipe', $row['id']) }}" wire:navigate
-                                        class="text-xs font-medium text-amber-600 hover:underline dark:text-amber-400">
+                                        class="tap text-xs font-medium text-amber-600 hover:underline dark:text-amber-400">
                                         Cadastrar ficha →
                                     </a>
                                 @else
-                                    <span class="text-xs text-neutral-400">Ative o estoque nos Ajustes</span>
+                                    <span class="text-xs text-neutral-500 dark:text-neutral-400">Ative o estoque nos Ajustes</span>
                                 @endif
                             </td>
                         </tr>
@@ -144,7 +140,7 @@
                                         <span class="text-neutral-400 font-normal">(× {{ number_format((float) $link->quantity_per_unit, 3) }})</span>
                                     </span>
                                 @else
-                                    <span class="text-neutral-400 text-xs">sem vínculo</span>
+                                    <span class="text-neutral-500 dark:text-neutral-400 text-xs">sem vínculo</span>
                                 @endif
                             </td>
                             <td class="px-4 py-3 text-right">
@@ -242,7 +238,7 @@
             <div class="flex justify-end gap-3 pt-2 border-t dark:border-zinc-700">
                 <flux:button variant="ghost" wire:click="$set('showLinkModal', false)">Cancelar</flux:button>
                 <flux:button variant="primary" wire:click="saveLink" wire:loading.attr="disabled" wire:target="saveLink">
-                    <span wire:loading.remove wire:target="saveLink">Salvar</span>
+                    <span wire:loading.remove wire:target="saveLink">Salvar vínculo</span>
                     <span wire:loading wire:target="saveLink">Salvando...</span>
                 </flux:button>
             </div>

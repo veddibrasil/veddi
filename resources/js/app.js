@@ -2,6 +2,7 @@ import QRCode from 'qrcode';
 window.QRCode = QRCode;
 
 import './admin/confirm-modal.js';
+import './admin/flux-label-click.js';
 import './admin/order-show.js';
 import './admin/report-tooltip.js';
 import './admin/pdv-app.js';

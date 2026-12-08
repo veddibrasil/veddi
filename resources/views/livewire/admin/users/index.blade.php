@@ -1,26 +1,12 @@
-<div class="max-w-5xl space-y-6"
+<div class="space-y-6"
     x-init="$watch(() => $wire.removingUserId, val => val ? $flux.modal('confirm-remove-user').show() : $flux.modal('confirm-remove-user').close())">
 
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-            <h1 class="text-xl font-semibold text-neutral-900 dark:text-neutral-100">Usuários</h1>
-            <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Gerencie os usuários da sua empresa.</p>
-        </div>
-        <div class="flex items-center gap-2">
-            <button
-                wire:click="$set('showLinkForm', true)"
-                class="text-sm text-neutral-600 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200 border border-neutral-300 dark:border-zinc-600 px-3 py-2 rounded-lg"
-            >
-                Vincular existente
-            </button>
-            <button
-                wire:click="$set('showCreateForm', true)"
-                class="inline-flex items-center gap-1 bg-amber-500 text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-amber-600"
-            >
-                + Novo usuário
-            </button>
-        </div>
-    </div>
+    <x-admin.page-header title="Usuários" description="Quem acessa o painel da sua empresa e o que cada um pode fazer.">
+        <x-slot:actions>
+            <flux:button variant="outline" wire:click="$set('showLinkForm', true)">Vincular existente</flux:button>
+            <x-admin.button icon="plus" wire:click="$set('showCreateForm', true)">Novo usuário</x-admin.button>
+        </x-slot:actions>
+    </x-admin.page-header>
 
     @if(session('status'))
         <div class="bg-green-50 border border-green-200 text-green-700 text-sm px-4 py-3 rounded-lg dark:bg-green-900/20 dark:border-green-800 dark:text-green-400">
@@ -69,14 +55,12 @@
             </div>
 
             <div class="flex items-center gap-3 pt-1">
-                <button
+                <x-admin.button
                     wire:click="createUser"
-                    wire:loading.attr="disabled"
-                    class="inline-flex items-center gap-2 bg-amber-500 text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-amber-600 disabled:opacity-50"
-                >
-                    <span wire:loading.remove wire:target="createUser">Criar Usuário</span>
+                    wire:loading.attr="disabled">
+                    <span wire:loading.remove wire:target="createUser">Criar usuário</span>
                     <span wire:loading wire:target="createUser">Criando...</span>
-                </button>
+                </x-admin.button>
                 <button wire:click="$set('showCreateForm', false)" class="text-sm text-neutral-500 hover:text-neutral-700 dark:text-neutral-400">
                     Cancelar
                 </button>
@@ -119,14 +103,12 @@
             </div>
 
             <div class="flex items-center gap-3">
-                <button
+                <x-admin.button
                     wire:click="linkUser"
-                    wire:loading.attr="disabled"
-                    class="inline-flex items-center gap-2 bg-amber-500 text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-amber-600 disabled:opacity-50"
-                >
+                    wire:loading.attr="disabled">
                     <span wire:loading.remove wire:target="linkUser">Vincular</span>
                     <span wire:loading wire:target="linkUser">Vinculando...</span>
-                </button>
+                </x-admin.button>
                 <button wire:click="$set('showLinkForm', false)" class="text-sm text-neutral-500 hover:text-neutral-700 dark:text-neutral-400">
                     Cancelar
                 </button>
@@ -134,8 +116,9 @@
         </div>
     @endif
 
-    {{-- Busca --}}
-    <flux:input aria-label="Buscar usuário" wire:model.live="search" placeholder="Buscar por nome ou e-mail..." class="max-w-sm" />
+    <x-admin.filter-card :count="$users->total()" cols="sm:grid-cols-2">
+        <flux:input wire:model.live.debounce.300ms="search" label="Buscar usuário" placeholder="Nome ou e-mail" />
+    </x-admin.filter-card>
 
     {{-- Lista de usuários --}}
     <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
@@ -152,7 +135,7 @@
                     <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/50">
                         <td data-label="Usuário" class="px-4 py-3">
                             <div class="font-medium text-neutral-800 dark:text-neutral-100">{{ $user->name }}</div>
-                            <div class="text-neutral-400 text-xs dark:text-neutral-500">{{ $user->email }}</div>
+                            <div class="text-neutral-500 text-xs dark:text-neutral-400">{{ $user->email }}</div>
                         </td>
                         <td data-label="Tipo" class="px-4 py-3">
                             @if($editUserId === $user->id)
@@ -175,8 +158,8 @@
                                             @endforeach
                                         </flux:select>
                                     @endif
-                                    <button wire:click="saveEditRole" class="text-xs text-amber-600 font-medium hover:text-amber-700">Salvar</button>
-                                    <button wire:click="cancelEdit" class="text-xs text-neutral-400 hover:text-neutral-600">✕</button>
+                                    <button wire:click="saveEditRole" class="min-h-8 text-xs text-amber-600 font-medium hover:text-amber-700">Salvar papel</button>
+                                    <button wire:click="cancelEdit" class="text-xs text-neutral-500 dark:text-neutral-400 hover:text-neutral-600">✕</button>
                                 </div>
                             @else
                                 @php $pivot = $user->companies->first()?->pivot @endphp
@@ -187,45 +170,17 @@
                         </td>
                         <td class="px-4 py-3 text-right">
                             <div class="flex items-center justify-end gap-1">
-                                {{-- Permissões --}}
-                                <div class="relative group">
-                                    <a aria-label="Permissões" href="{{ route('admin.users.permissions', $user) }}"
-                                        class="inline-flex items-center justify-center p-1.5 rounded text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-900/20 transition-colors"
-                                        wire:navigate>
-                                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                                        </svg>
-                                    </a>
-                                    <span class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 rounded bg-neutral-800 text-white text-xs whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity z-10 dark:bg-zinc-600">Permissões</span>
-                                </div>
-
-                                {{-- Tipo --}}
-                                <div class="relative group">
-                                    <button aria-label="Alterar tipo" wire:click="openEditRole({{ $user->id }})"
-                                        class="inline-flex items-center justify-center p-1.5 rounded text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/20 transition-colors">
-                                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                            <path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-5 5a2 2 0 01-2.828 0l-7-7A2 2 0 013 8V5a2 2 0 012-2z" />
-                                        </svg>
-                                    </button>
-                                    <span class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 rounded bg-neutral-800 text-white text-xs whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity z-10 dark:bg-zinc-600">Alterar tipo</span>
-                                </div>
-
-                                {{-- Remover --}}
-                                <div class="relative group">
-                                    <button aria-label="Excluir" wire:click="confirmRemove({{ $user->id }})"
-                                        class="inline-flex items-center justify-center p-1.5 rounded text-neutral-400 hover:text-red-600 hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-900/20 transition-colors">
-                                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                            <path stroke-linecap="round" stroke-linejoin="round" d="M13 7a4 4 0 11-8 0 4 4 0 018 0zM9 14a6 6 0 00-6 6v1h12v-1a6 6 0 00-6-6zm7-4h6" />
-                                        </svg>
-                                    </button>
-                                    <span class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 rounded bg-neutral-800 text-white text-xs whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity z-10 dark:bg-zinc-600">Excluir</span>
-                                </div>
+                                <x-admin.row-action icon="shield-check" tip="Permissões" aria-label="Permissões de {{ $user->name }}" :href="route('admin.users.permissions', $user)" wire:navigate />
+                                <x-admin.row-menu label="Mais ações de {{ $user->name }}">
+                                    <flux:menu.item icon="tag" wire:click="openEditRole({{ $user->id }})">Alterar tipo</flux:menu.item>
+                                    <flux:menu.item icon="user-minus" variant="danger" wire:click="confirmRemove({{ $user->id }})">Remover</flux:menu.item>
+                                </x-admin.row-menu>
                             </div>
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="3" class="px-4 py-8 text-center text-neutral-400 dark:text-neutral-500">
+                        <td colspan="3" class="px-4 py-8 text-center text-neutral-500 dark:text-neutral-400">
                             Nenhum usuário encontrado.
                         </td>
                     </tr>

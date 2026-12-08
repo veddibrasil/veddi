@@ -168,7 +168,7 @@
             </div>
             <div class="min-w-0">
                 <div class="flex items-center gap-2">
-                    <h1 class="text-base font-bold text-neutral-900 dark:text-neutral-100">Terminal PDV</h1>
+                    <h1 class="text-base font-bold text-neutral-900 dark:text-neutral-100">PDV</h1>
                     @if ($cashSessionId)
                         <span class="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
                             <span class="size-1.5 rounded-full bg-green-500"></span>
@@ -400,7 +400,7 @@
                                                     @endif
                                                 </p>
                                                 @if (($sessionOrder->discount > 0 || $sessionOrder->manual_discount > 0) && !$isCancelled)
-                                                    <p class="text-xs text-green-600 dark:text-green-400 mt-0.5">
+                                                    <p class="text-xs text-green-700 dark:text-green-400 mt-0.5">
                                                         Desconto: R$ {{ number_format($sessionOrder->discount + $sessionOrder->manual_discount, 2, ',', '.') }}
                                                     </p>
                                                 @endif
@@ -654,7 +654,7 @@
                                                 </template>
                                                 <div>
                                                     <p class="font-bold text-sm text-neutral-800 dark:text-neutral-100" x-text="group.name"></p>
-                                                    <p class="text-xs text-neutral-400 mt-0.5">
+                                                    <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
                                                         <template x-if="group.min_qty > 0">
                                                             <span>Mín. <span class="font-semibold" x-text="group.min_qty"></span> ·</span>
                                                         </template>
@@ -817,7 +817,7 @@
                                         @foreach ($item['options'] as $group)
                                             <p class="text-xs font-medium text-neutral-500 mt-0.5">{{ $group['group_name'] }}:</p>
                                             @foreach ($group['selections'] as $sel)
-                                                <p class="text-xs text-neutral-400 leading-tight">
+                                                <p class="text-xs text-neutral-500 dark:text-neutral-400 leading-tight">
                                                     {{ $sel['qty'] }}× {{ $sel['name'] }}@if (($sel['additional_price'] ?? 0) > 0) <span class="text-amber-500">(+R$ {{ number_format($sel['additional_price'], 2, ',', '.') }})</span>@endif
                                                 </p>
                                             @endforeach

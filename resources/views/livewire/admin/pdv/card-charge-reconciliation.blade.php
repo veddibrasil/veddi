@@ -1,11 +1,5 @@
 <div class="w-full max-w-5xl space-y-6">
-    <div>
-        <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Conciliar cobranças da maquininha</h1>
-        <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-            Cobranças sem retorno da maquininha. Confira o comprovante ou a tela da máquina: informe o NSU para conciliar,
-            ou descarte quando a máquina não cobrou nada. Nada é recobrado automaticamente.
-        </p>
-    </div>
+    <x-admin.page-header title="Conciliar maquininha" description="Cobranças sem retorno da maquininha. Confira o comprovante ou a tela da máquina: informe o NSU para conciliar, ou descarte quando a máquina não cobrou nada. Nada é recobrado automaticamente." />
 
     @if ($flash)
         <div class="rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800 dark:border-green-700/50 dark:bg-green-900/20 dark:text-green-400" role="status">{{ $flash }}</div>

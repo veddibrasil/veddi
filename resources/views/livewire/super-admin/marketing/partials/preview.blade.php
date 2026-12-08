@@ -5,7 +5,7 @@
             @foreach(['desktop' => 'Desktop', 'mobile' => 'Celular'] as $device => $label)
                 <button type="button" wire:click="setPreviewDevice('{{ $device }}')"
                     @class([
-                        'px-3 py-1 text-xs font-medium rounded-md transition',
+                        'tap px-3 py-1 text-xs font-medium rounded-md transition',
                         'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900' => $previewDevice === $device,
                         'text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-zinc-700' => $previewDevice !== $device,
                     ])
@@ -13,7 +13,7 @@
             @endforeach
         </div>
         <div class="w-full sm:w-64">
-            <flux:select wire:model.live="previewCompanyId" size="sm" aria-label="Dados do preview">
+            <flux:select wire:model.live="previewCompanyId" size="sm" aria-label="Dados do preview" data-unsaved-ignore>
                 <flux:select.option value="">Dados de exemplo</flux:select.option>
                 @foreach($previewCompanies as $company)
                     <flux:select.option value="{{ $company->id }}">{{ $company->name }}</flux:select.option>

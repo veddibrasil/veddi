@@ -39,7 +39,7 @@
     <flux:input wire:model.live.debounce.300ms="search" label="Buscar contato" placeholder="E-mail, nome ou empresa" class="max-w-md" />
 
     <div class="overflow-x-auto rounded-xl border bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-800">
-        <table class="w-full text-left text-sm">
+        <table class="table-stack w-full text-left text-sm">
             <thead class="bg-neutral-50 text-xs uppercase tracking-wide text-neutral-500 dark:bg-zinc-700/50 dark:text-neutral-400">
                 <tr>
                     <th class="px-4 py-3">E-mail</th>
@@ -51,12 +51,12 @@
             <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                 @forelse($contacts as $contact)
                     <tr wire:key="contact-{{ $contact->id }}">
-                        <td class="px-4 py-3 text-neutral-800 dark:text-neutral-100">{{ $contact->email }}</td>
-                        <td class="px-4 py-3">
+                        <td data-label="E-mail" class="px-4 py-3 text-neutral-800 dark:text-neutral-100">{{ $contact->email }}</td>
+                        <td data-label="Nome / empresa" class="px-4 py-3">
                             <p class="text-neutral-700 dark:text-neutral-200">{{ $contact->name ?? '—' }}</p>
                             <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $contact->company_name }}</p>
                         </td>
-                        <td class="px-4 py-3 text-xs">
+                        <td data-label="Situação para envio externo" class="px-4 py-3 text-xs">
                             @if(isset($suppressed[$contact->email]))
                                 <span class="text-red-600 dark:text-red-400">Descadastrado ou bloqueado</span>
                             @elseif(isset($registered[$contact->email]))

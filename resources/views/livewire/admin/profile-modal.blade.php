@@ -30,7 +30,7 @@
 
                 <div class="flex items-center gap-4">
                     <flux:button variant="primary" type="submit">
-                        {{ __('Salvar') }}
+                        {{ __('Salvar perfil') }}
                     </flux:button>
 
                     <x-action-message on="profile-updated">

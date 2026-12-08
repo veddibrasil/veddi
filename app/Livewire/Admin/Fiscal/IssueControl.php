@@ -370,7 +370,7 @@ class IssueControl extends Component
             'issueOneOrder' => $issueOneOrder,
             'issueOneModel' => $issueOneOrder ? ($this->issueOneConfirmedModel ?? $this->predictedModel($issueOneOrder, $policy)) : null,
             'issueOneChannel' => $issueOneOrder ? $this->channelLabel($issueOneOrder) : null,
-        ])->layout('layouts.app', ['title' => 'Controle de notas fiscais']);
+        ])->layout('layouts.app', ['title' => 'Controle de notas']);
     }
 
     private function isSelectable(Order $order): bool

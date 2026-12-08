@@ -1,13 +1,11 @@
 <div class="space-y-6">
-    <div class="flex flex-wrap items-start justify-between gap-3">
-        <div>
-            <flux:heading size="xl">Tributação em lote</flux:heading>
-            <flux:text class="mt-1 max-w-3xl">Cadastre modelos com os valores aprovados pela contabilidade e aplique nos produtos com prévia. A aplicação copia os valores para o produto; editar o modelo depois não muda produto nenhum. Nada aqui emite nota.</flux:text>
-        </div>
+    <x-admin.page-header title="Tributação em lote" description="Cadastre modelos com os valores aprovados pela contabilidade e aplique nos produtos com prévia. A aplicação copia os valores para o produto; editar o modelo depois não muda produto nenhum. Nada aqui emite nota.">
         @unless($lockedBranchId)
-            <flux:button wire:click="newTemplate" variant="primary" icon="plus">Novo modelo</flux:button>
+            <x-slot:actions>
+                <x-admin.button wire:click="newTemplate" icon="plus">Novo modelo</x-admin.button>
+            </x-slot:actions>
         @endunless
-    </div>
+    </x-admin.page-header>
 
     @if($returnTo)
         @php
@@ -273,7 +271,7 @@
                     <p class="text-xs text-amber-700 dark:text-amber-400">{{ $warning }}</p>
                 @endforeach
                 <div class="overflow-x-auto">
-                    <table class="min-w-full text-sm">
+                    <table class="table-stack min-w-full text-sm">
                         <thead>
                             <tr class="text-left text-xs uppercase text-neutral-500">
                                 <th class="px-2 py-2">Produto</th>
@@ -284,11 +282,11 @@
                         <tbody class="divide-y dark:divide-zinc-700">
                             @foreach($preview['rows'] as $row)
                                 <tr wire:key="preview-{{ $row['product_id'] }}" class="align-top">
-                                    <td class="px-2 py-2">
+                                    <td data-label="Produto" class="px-2 py-2">
                                         <p class="font-medium">{{ $row['name'] }}</p>
                                         <p class="text-xs text-neutral-500">#{{ $row['product_id'] }}</p>
                                     </td>
-                                    <td class="px-2 py-2">
+                                    <td data-label="Alterações (atual → proposto)" class="px-2 py-2">
                                         @if($row['skipped'])
                                             <span class="text-xs text-neutral-500">{{ $row['skipped'] }}</span>
                                         @elseif($row['changed'] === [])
@@ -308,7 +306,7 @@
                                             <p class="mt-1 text-xs text-amber-700 dark:text-amber-400">{{ $warning }}</p>
                                         @endforeach
                                     </td>
-                                    <td class="px-2 py-2 text-xs">
+                                    <td data-label="Pendências NF-e depois" class="px-2 py-2 text-xs">
                                         @if($row['skipped'])
                                             —
                                         @elseif($row['missing_after'] === [])

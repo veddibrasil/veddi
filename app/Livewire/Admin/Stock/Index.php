@@ -316,6 +316,13 @@ class Index extends Component
         }
     }
 
+    private function hasSupplyModule(): bool
+    {
+        $company = app()->bound('current.company') ? app('current.company') : null;
+
+        return (bool) ($company?->canUseSupplyStock() && $company->stock_module_enabled);
+    }
+
     public function render()
     {
         // Filiais da empresa (CompanyScope aplicado automaticamente)
@@ -396,6 +403,7 @@ class Index extends Component
         }
 
         return view('livewire.admin.stock.index', compact('items', 'branches', 'lowStockCount', 'historyMovements'))
-            ->layout('layouts.app', ['title' => 'Controle de Estoque']);
+            // Mesmo nome do título da tela: com o módulo de insumos esta é a aba "Revenda".
+            ->layout('layouts.app', ['title' => $this->hasSupplyModule() ? 'Revenda' : 'Estoque']);
     }
 }

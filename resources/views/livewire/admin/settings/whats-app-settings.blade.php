@@ -24,7 +24,7 @@
 @endphp
 
 <div class="w-full space-y-6">
-    <x-admin.page-header title="Notificações WhatsApp" />
+    <x-admin.page-header title="WhatsApp" description="Avise o cliente a cada etapa do pedido pelo número da sua loja." />
 
     <x-admin.flash-status />
 

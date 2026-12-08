@@ -240,6 +240,6 @@ class PrinterSettings extends Component
     public function render()
     {
         return view('livewire.admin.branches.printer-settings')
-            ->layout('layouts.app', ['title' => 'Configurar Impressoras — '.$this->branch->name]);
+            ->layout('layouts.app', ['title' => 'Impressoras — '.$this->branch->name]);
     }
 }

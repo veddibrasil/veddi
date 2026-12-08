@@ -1,7 +1,7 @@
 <div class="w-full space-y-6">
     <x-admin.unsaved-guard />
 
-    <x-admin.page-header title="Dados fiscais" />
+    <x-admin.page-header title="Dados fiscais" description="CNPJ, certificado e numeração usados para emitir NF-e e NFC-e." />
 
     <x-admin.flash-status />
 
@@ -17,13 +17,13 @@
             <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Cadastro para emissão fiscal</h2>
             <p class="text-xs text-neutral-600 dark:text-neutral-400">
                 Dados exigidos pela Focus NFe para registrar o emissor. Campos já preenchidos em outras telas aparecem bloqueados aqui — edite-os em
-                <a href="{{ route('admin.settings') }}" class="underline">Configurações da Empresa</a> ou
+                <a href="{{ route('admin.settings') }}" class="underline">Empresa</a> ou
                 <a href="{{ route('admin.branches.index') }}" class="underline">Filiais</a>.
             </p>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                    <flux:input wire:model="legalName" label="Razão social do emitente" :disabled="!$canManage" />
+                    <flux:input wire:model="legalName" label="Razão social do emitente" description:trailing="Como está no cartão CNPJ." :disabled="!$canManage" />
                 </div>
                 <div>
                     <flux:input value="{{ $companyEmail ?: '—' }}" label="E-mail" disabled />
@@ -34,10 +34,10 @@
                 <div>
                     @if($hasBranchCnpj)
                         <flux:input value="{{ $branchCnpj }}" label="CNPJ da filial" disabled />
-                        <p class="text-xs text-green-600 dark:text-green-400 mt-1">CNPJ já cadastrado.</p>
+                        <p class="text-xs text-green-700 dark:text-green-400 mt-1">CNPJ já cadastrado.</p>
                     @else
                         <flux:input wire:model="branchCnpj" label="CNPJ da filial" placeholder="Só números" :disabled="!$canManage" />
-                        <p class="text-xs text-yellow-600 dark:text-yellow-400 mt-1">Campo obrigatório e ainda não cadastrado — necessário para habilitar a emissão fiscal desta filial.</p>
+                        <p class="text-xs text-yellow-700 dark:text-yellow-400 mt-1">Campo obrigatório e ainda não cadastrado — necessário para habilitar a emissão fiscal desta filial.</p>
                     @endif
                 </div>
                 <div>
@@ -61,7 +61,7 @@
             @endif
 
             @if(!$hasBranch)
-                <p class="text-xs text-yellow-600 dark:text-yellow-400">
+                <p class="text-xs text-yellow-700 dark:text-yellow-400">
                     Nenhuma filial cadastrada — cadastre uma em <a href="{{ route('admin.branches.index') }}" class="underline">Filiais</a> antes de habilitar a emissão fiscal.
                 </p>
             @else
@@ -138,11 +138,11 @@
             <p class="text-xs text-neutral-500">Use homologação para validar esta filial antes de emitir notas com valor fiscal. Fora do servidor de produção, as emissões permanecem em homologação.</p>
 
             @if($focusNfeCompanyId)
-                <p class="text-xs text-green-600 dark:text-green-400">
+                <p class="text-xs text-green-700 dark:text-green-400">
                     Empresa registrada na Focus NFe (ID: {{ $focusNfeCompanyId }}).
                 </p>
             @elseif($enabled)
-                <p class="text-xs text-yellow-600 dark:text-yellow-400">
+                <p class="text-xs text-yellow-700 dark:text-yellow-400">
                     Empresa ainda não registrada na Focus NFe — salve com o CNPJ e o certificado preenchidos para ativar a emissão real.
                 </p>
             @endif
@@ -154,21 +154,25 @@
                         <option value="2">2 - Simples Nacional — Excesso de Sublimite</option>
                         <option value="3">3 - Regime Normal</option>
                     </flux:select>
+                    <p class="text-xs text-neutral-500 mt-1">Confirme com a contabilidade: define como o imposto sai na nota.</p>
                 </div>
                 <div>
-                    <flux:input wire:model="inscricaoEstadual" label="Inscrição Estadual" placeholder="Deixe em branco se isento" :disabled="!$canManage" />
+                    <flux:input wire:model="inscricaoEstadual" label="Inscrição Estadual" placeholder="Deixe em branco se isento" description:trailing="Cadastro da filial na Secretaria da Fazenda do estado." :disabled="!$canManage" />
                 </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <flux:input wire:model="nfeSerie" label="Série NF-e" type="number" min="1" max="999" :disabled="!$canManage" />
-                    <p class="text-xs text-neutral-500">CPF pode receber NFC-e ou NF-e, conforme a operação e a escolha do comprador. CNPJ recebe NF-e, salvo quando a opção abaixo permitir NFC-e.</p>
+                    <p class="text-xs text-neutral-500">Numeração das NF-e. Se a filial já emitia por outro sistema, peça a série à contabilidade.</p>
                 </div>
                 <div>
                     <flux:input wire:model="nfceSerie" label="Série NFC-e" type="number" min="1" :disabled="!$canManage" />
+                    <p class="text-xs text-neutral-500">Numeração das NFC-e, separada da NF-e.</p>
                 </div>
             </div>
+
+            <p class="text-xs text-neutral-500">CPF pode receber NFC-e ou NF-e, conforme a operação e a escolha do comprador. CNPJ recebe NF-e, salvo quando a opção abaixo permitir NFC-e.</p>
 
             <div class="rounded-lg border border-neutral-200 p-3 space-y-1 dark:border-zinc-700">
                 <flux:switch wire:model="nfceCnpjEnabled" label="Permitir NFC-e com CNPJ nesta filial" :disabled="!$canManage" />

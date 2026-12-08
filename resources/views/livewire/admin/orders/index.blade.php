@@ -36,10 +36,11 @@
 
 @if ($userStation === 'entrega')
     {{-- ── ENTREGA: fila mobile em cards, sem kanban ──────────────────────── --}}
-    <div class="flex items-center justify-between">
-        <h1 class="text-xl font-bold text-neutral-800 dark:text-neutral-100">Minhas entregas</h1>
-        <span class="text-xs font-medium px-2 py-1 rounded-full bg-neutral-100 text-neutral-500 dark:bg-zinc-700 dark:text-neutral-400">{{ $orders->total() }}</span>
-    </div>
+    <x-admin.page-header title="Minhas entregas" description="Pedidos para levar. Marque cada um ao sair e ao entregar.">
+        <x-slot:badge>
+            <span class="text-xs font-medium px-2 py-1 rounded-full bg-neutral-100 text-neutral-500 dark:bg-zinc-700 dark:text-neutral-400">{{ $orders->total() }}</span>
+        </x-slot:badge>
+    </x-admin.page-header>
 
     <flux:input aria-label="Buscar pedido" wire:model.live.debounce.400ms="search" placeholder="Buscar por número ou cliente..." />
 
@@ -53,7 +54,7 @@
             A caminho
         </button>
         <button wire:click="$set('statusFilter', 'delivered')"
-                class="flex-1 py-2.5 rounded-lg text-sm font-medium transition-colors {{ $statusFilter === 'delivered' ? 'bg-emerald-600 text-white' : 'bg-neutral-100 text-neutral-600 dark:bg-zinc-700 dark:text-neutral-300' }}">
+                class="flex-1 py-2.5 rounded-lg text-sm font-medium transition-colors {{ $statusFilter === 'delivered' ? 'bg-emerald-700 text-white' : 'bg-neutral-100 text-neutral-600 dark:bg-zinc-700 dark:text-neutral-300' }}">
             Entregues
         </button>
     </div>
@@ -70,7 +71,7 @@
                 <a href="{{ route('admin.orders.show', $order) }}" wire:navigate class="block px-4 pt-4 pb-3">
                     <div class="flex items-start justify-between gap-2">
                         <div class="min-w-0">
-                            <p class="font-mono font-semibold text-xs text-neutral-400 dark:text-neutral-500">{{ $order->displayNumber() }}</p>
+                            <p class="font-mono font-semibold text-xs text-neutral-500 dark:text-neutral-400">{{ $order->displayNumber() }}</p>
                             <p class="text-base font-semibold text-neutral-800 dark:text-neutral-100 truncate">{{ $order->customer->name ?? '—' }}</p>
                             @if ($order->marketplaceDetails()?->phoneLocalizer())
                                 <p class="text-xs text-neutral-500 dark:text-neutral-400">Localizador {{ $order->marketplaceDetails()->phoneLocalizer() }}</p>
@@ -79,17 +80,11 @@
                                 <p class="text-sm text-neutral-500 dark:text-neutral-400 truncate">{{ $addrFull }}</p>
                             @endif
                         </div>
-                        <span class="shrink-0 text-xs px-2 py-1 rounded-full font-medium
-                            @if($order->status === 'delivered') bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-400
-                            @elseif($order->status === 'out_for_delivery') bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-400
-                            @elseif($order->status === 'cancelled') bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-400
-                            @else bg-neutral-100 text-neutral-600 dark:bg-zinc-700 dark:text-neutral-300 @endif">
-                            {{ $order->status_label }}
-                        </span>
+                        <x-admin.order-status :order="$order" class="shrink-0" />
                     </div>
                     <div class="flex items-baseline justify-between mt-2">
                         <p class="text-lg font-bold text-neutral-800 dark:text-neutral-100">R$ {{ number_format($order->total, 2, ',', '.') }}</p>
-                        <p class="text-xs text-neutral-400 dark:text-neutral-500">
+                        <p class="text-xs text-neutral-500 dark:text-neutral-400">
                             Frete:
                             @if ($order->delivery_fee > 0)
                                 R$ {{ number_format($order->delivery_fee, 2, ',', '.') }}
@@ -139,7 +134,7 @@
                 @elseif ($canUpdate && $order->status === 'out_for_delivery')
                     <button wire:click="updateOrderStatus({{ $order->id }}, 'delivered')"
                             wire:loading.attr="disabled"
-                            class="w-full py-3.5 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-50 transition-colors border-t dark:border-zinc-700">
+                            class="w-full py-3.5 text-sm font-bold text-white bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 disabled:opacity-50 transition-colors border-t dark:border-zinc-700">
                         Marcar como entregue
                     </button>
                 @endif
@@ -156,17 +151,17 @@
 @elseif (in_array($userStation, ['cozinha', 'bar']))
     @include('livewire.admin.orders.partials.station-queue')
 @else
-    <div class="flex items-center justify-between gap-2">
-        <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Pedidos</h1>
+    <x-admin.page-header title="Pedidos" description="Acompanhe, aceite e avance os pedidos de todos os canais.">
         @if ($canManageClosing)
-            <a href="{{ route('admin.orders.closing.pdf', $isSuperAdmin && $companyFilter ? ['company_id' => $companyFilter] : []) }}"
-               target="_blank"
-               @click.prevent="printClosing('{{ $isSuperAdmin && $companyFilter ? '?company_id='.$companyFilter : '' }}', $el.href)"
-               class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg bg-amber-500 text-white hover:bg-amber-600 transition-colors shrink-0">
-                📄 Fechamento do dia (PDF)
-            </a>
+            <x-slot:actions>
+                <x-admin.button icon="document-text" target="_blank"
+                    :href="route('admin.orders.closing.pdf', $isSuperAdmin && $companyFilter ? ['company_id' => $companyFilter] : [])"
+                    x-on:click.prevent="printClosing('{{ $isSuperAdmin && $companyFilter ? '?company_id='.$companyFilter : '' }}', $el.href)">
+                    Fechamento do dia (PDF)
+                </x-admin.button>
+            </x-slot:actions>
         @endif
-    </div>
+    </x-admin.page-header>
 
     <x-admin.sales-suggestions context="orders" />
 
@@ -174,17 +169,17 @@
         {{-- ── Fechamento do dia ───────────────────────────────────────────────── --}}
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div class="bg-white border rounded-xl shadow-sm px-4 py-3 dark:bg-zinc-800 dark:border-zinc-700">
-                <p class="text-xs font-medium text-neutral-400 uppercase tracking-wide">Delivery hoje</p>
+                <p class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Delivery hoje</p>
                 <p class="text-xl font-bold text-neutral-800 dark:text-neutral-100">R$ {{ number_format($closing['delivery']['total'], 2, ',', '.') }}</p>
                 <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $closing['delivery']['count'] }} pedido(s)</p>
             </div>
             <div class="bg-white border rounded-xl shadow-sm px-4 py-3 dark:bg-zinc-800 dark:border-zinc-700">
-                <p class="text-xs font-medium text-neutral-400 uppercase tracking-wide">PDV hoje</p>
+                <p class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">PDV hoje</p>
                 <p class="text-xl font-bold text-neutral-800 dark:text-neutral-100">R$ {{ number_format($closing['pdv']['total'], 2, ',', '.') }}</p>
                 <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $closing['pdv']['count'] }} pedido(s)</p>
             </div>
             <div class="bg-white border rounded-xl shadow-sm px-4 py-3 dark:bg-zinc-800 dark:border-zinc-700">
-                <p class="text-xs font-medium text-neutral-400 uppercase tracking-wide">Geral hoje</p>
+                <p class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Geral hoje</p>
                 <p class="text-xl font-bold text-neutral-800 dark:text-neutral-100">R$ {{ number_format($closing['geral']['total'], 2, ',', '.') }}</p>
                 <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $closing['geral']['count'] }} pedido(s)</p>
                 @if ($closing['geral']['staff_count'] > 0)
@@ -194,12 +189,13 @@
         </div>
     @endif
 
-    <div class="flex flex-wrap gap-2">
+    <x-admin.filter-card cols="">
+    <div class="flex flex-wrap items-end gap-3">
         <div class="flex-1 min-w-[12rem]">
-            <flux:input aria-label="Buscar pedido" wire:model.live="search" placeholder="Buscar por número ou cliente..." />
+            <flux:input label="Buscar pedido" wire:model.live="search" placeholder="Número ou cliente" />
         </div>
         @if(auth()->user()->isSuperAdmin())
-        <flux:select wire:model.live="companyFilter" placeholder="Todas as empresas" class="w-full sm:w-48 shrink-0">
+        <flux:select label="Empresa" wire:model.live="companyFilter" placeholder="Todas as empresas" class="w-full sm:w-48 shrink-0">
             <flux:select.option value="">Todas as empresas</flux:select.option>
             @foreach ($companies as $company)
                 <flux:select.option value="{{ $company->id }}">{{ $company->name }}</flux:select.option>
@@ -207,7 +203,7 @@
         </flux:select>
         @endif
         {{-- Chat do VEDDI e PDV separados das integrações; opções dentro de optgroup precisam do tema escuro explícito (o Flux só pinta option filho direto). --}}
-        <flux:select aria-label="Filtrar por canal" wire:model.live="channelFilter" placeholder="Todos os canais" class="w-full sm:w-44 shrink-0 dark:[&_optgroup]:bg-zinc-700 dark:[&_optgroup]:text-white dark:[&_option]:bg-zinc-700 dark:[&_option]:text-white">
+        <flux:select label="Canal" wire:model.live="channelFilter" placeholder="Todos os canais" class="w-full sm:w-44 shrink-0 dark:[&_optgroup]:bg-zinc-700 dark:[&_optgroup]:text-white dark:[&_option]:bg-zinc-700 dark:[&_option]:text-white">
             <flux:select.option value="">Todos os canais</flux:select.option>
             <optgroup label="VEDDI">
                 <flux:select.option value="chat">Chat VEDDI</flux:select.option>
@@ -230,7 +226,7 @@
             </optgroup>
         </flux:select>
         @if($viewMode === 'list')
-        <flux:select aria-label="Filtrar por status" wire:model.live="statusFilter" placeholder="Todos os status" class="w-full sm:w-44 shrink-0">
+        <flux:select label="Status" wire:model.live="statusFilter" placeholder="Todos os status" class="w-full sm:w-44 shrink-0">
             <flux:select.option value="">Todos os status</flux:select.option>
             <flux:select.option value="awaiting_acceptance">Aguardando aceite</flux:select.option>
             <flux:select.option value="pending">Pendente</flux:select.option>
@@ -246,30 +242,31 @@
 
         {{-- View mode toggle --}}
         <div class="flex rounded-lg border border-neutral-200 dark:border-zinc-700 overflow-hidden shrink-0">
-            <button wire:click="setViewMode('list')" title="Visualização em lista"
-                class="px-2.5 py-1.5 transition-colors {{ $viewMode === 'list' ? 'bg-amber-500 text-white' : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-zinc-700' }}">
+            <button wire:click="setViewMode('list')" title="Visualização em lista" aria-label="Visualização em lista"
+                class="inline-flex size-10 items-center justify-center max-sm:size-11 transition-colors {{ $viewMode === 'list' ? 'bg-amber-500 text-white' : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-zinc-700' }}">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
                 </svg>
             </button>
-            <button wire:click="setViewMode('kanban')" title="Visualização em board"
-                class="px-2.5 py-1.5 transition-colors {{ $viewMode === 'kanban' ? 'bg-amber-500 text-white' : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-zinc-700' }}">
+            <button wire:click="setViewMode('kanban')" title="Visualização em board" aria-label="Visualização em board"
+                class="inline-flex size-10 items-center justify-center max-sm:size-11 transition-colors {{ $viewMode === 'kanban' ? 'bg-amber-500 text-white' : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-zinc-700' }}">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2" />
                 </svg>
             </button>
         </div>
     </div>
+    </x-admin.filter-card>
 
     {{-- ── LIST VIEW ──────────────────────────────────────────────────────── --}}
     @if($viewMode === 'list')
     <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
         {{-- Cabeçalho de colunas --}}
         <div class="flex items-center justify-between px-4 py-2 border-b bg-neutral-50 dark:bg-zinc-700/50 dark:border-zinc-700">
-            <span class="text-xs font-medium text-neutral-400 uppercase tracking-wide">Pedido / Cliente</span>
+            <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Pedido / Cliente</span>
             <div class="hidden items-center gap-6 sm:flex">
-                <span class="text-xs font-medium text-neutral-400 uppercase tracking-wide">Total</span>
-                <span class="text-xs font-medium text-neutral-400 uppercase tracking-wide">Status</span>
+                <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Total</span>
+                <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Status</span>
             </div>
         </div>
         <div class="divide-y dark:divide-zinc-700">
@@ -281,7 +278,7 @@
                         <div class="min-w-0">
                             <p class="font-mono font-semibold text-sm text-neutral-800 dark:text-neutral-100">
                                 @if ($order->isMarketplaceOrder())
-                                    {{ $order->displayNumber() }} <span class="font-normal text-xs text-neutral-400">{{ $order->order_number }}</span>
+                                    {{ $order->displayNumber() }} <span class="font-normal text-xs text-neutral-500 dark:text-neutral-400">{{ $order->order_number }}</span>
                                 @else
                                     {{ $order->order_number }}
                                 @endif
@@ -290,11 +287,11 @@
                                 <p class="text-xs font-medium text-amber-600 dark:text-amber-400">{{ $order->company->name }}</p>
                             @endif
                             <p class="text-sm text-neutral-600 dark:text-neutral-400">{{ $order->customer->name ?? '—' }}</p>
-                            <p class="text-xs text-neutral-400 dark:text-neutral-500">
+                            <p class="text-xs text-neutral-500 dark:text-neutral-400">
                                 {{ $order->branch->name ?? '—' }} · {{ $order->created_at->format('d/m H:i') }}
                                 <span @class([
                                     'ml-1 px-1.5 py-0.5 rounded',
-                                    'bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-400' => $order->channel === 'ifood',
+                                    'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400' => $order->channel === 'ifood',
                                     'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400' => $order->channel === '99food',
                                     'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300' => $order->channel === 'keeta',
                                     'bg-neutral-100 text-neutral-500 dark:bg-zinc-700 dark:text-neutral-400' => ! $order->isMarketplaceOrder(),
@@ -306,22 +303,13 @@
                         </div>
                         <div class="flex items-center gap-3 shrink-0 sm:gap-4">
                             <p class="font-bold text-sm text-neutral-800 dark:text-neutral-100">R$ {{ number_format($order->total, 2, ',', '.') }}</p>
-                            <span class="text-xs px-2 py-1 rounded-full min-w-20 text-center
-                                @if($order->awaitingAcceptance()) bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-400
-                                @elseif($order->status === 'paid' || $order->status === 'delivered') bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-400
-                                @elseif($order->status === 'preparing' || $order->status === 'ready') bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-400
-                                @elseif($order->status === 'cancelled') bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-400
-                                @elseif($order->status === 'scheduled') bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-400
-                                @elseif($order->status === 'awaiting_payment') bg-yellow-100 text-yellow-700 dark:bg-yellow-900/50 dark:text-yellow-400
-                                @else bg-neutral-100 text-neutral-600 dark:bg-zinc-700 dark:text-neutral-300 @endif">
-                                {{ $order->status_label }}
-                            </span>
+                            <x-admin.order-status :order="$order" class="min-w-20" />
                         </div>
                     </a>
                     <a href="{{ route('admin.orders.receipt', $userStation ? ['order' => $order->id, 'station' => $userStation] : $order) }}" target="_blank"
                        title="{{ $userStation ? 'Imprimir cupom '.$userStation : 'Imprimir cupom' }}"
                        @click.prevent="printStation({{ $order->id }}, '{{ $userStation ?: 'geral' }}', $el.href)"
-                       class="ml-3 shrink-0 p-1.5 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 rounded-lg hover:bg-neutral-100 dark:hover:bg-zinc-700 transition-colors">
+                       class="tap-icon ml-3 shrink-0 p-1.5 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 rounded-lg hover:bg-neutral-100 dark:hover:bg-zinc-700 transition-colors">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
                         </svg>
@@ -406,7 +394,7 @@
                         <a href="{{ route('admin.orders.receipt', $userStation ? ['order' => $order->id, 'station' => $userStation] : $order) }}" target="_blank"
                            title="{{ $userStation ? 'Imprimir cupom '.$userStation : 'Imprimir cupom' }}"
                            @click.prevent="printStation({{ $order->id }}, '{{ $userStation ?: 'geral' }}', $el.href)"
-                           class="shrink-0 p-0.5 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 rounded transition-colors">
+                           class="tap-icon shrink-0 p-0.5 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 rounded transition-colors">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
                             </svg>
@@ -415,7 +403,7 @@
                     <p class="text-sm text-neutral-700 dark:text-neutral-300 truncate">{{ $order->customer->name ?? '—' }}</p>
                     <span @class([
                         'inline-block text-xs px-1.5 py-0.5 rounded',
-                        'bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-400' => $order->channel === 'ifood',
+                        'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400' => $order->channel === 'ifood',
                         'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400' => $order->channel === '99food',
                                     'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300' => $order->channel === 'keeta',
                         'bg-neutral-100 text-neutral-500 dark:bg-zinc-700 dark:text-neutral-400' => ! $order->isMarketplaceOrder(),
@@ -426,7 +414,7 @@
                         </div>
                     @endif
                     <div class="flex items-center justify-between mt-2">
-                        <p class="text-xs text-neutral-400 dark:text-neutral-500">{{ $order->created_at->format('d/m H:i') }}</p>
+                        <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $order->created_at->format('d/m H:i') }}</p>
                         <p class="text-sm font-bold text-neutral-800 dark:text-neutral-100">R$ {{ number_format($order->total, 2, ',', '.') }}</p>
                     </div>
                     @if(auth()->user()->isSuperAdmin() && $order->company)

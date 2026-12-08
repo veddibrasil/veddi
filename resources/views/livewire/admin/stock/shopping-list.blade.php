@@ -1,14 +1,16 @@
 <div class="space-y-4">
-    <x-admin.stock-nav current="shopping" />
 
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Comprar</h1>
-        @if (! $disabled && $canReceive)
-            <flux:button size="sm" variant="ghost" icon="inbox-arrow-down" :href="route('admin.stock.entries')" wire:navigate>
-                Ir para Entradas
-            </flux:button>
-        @endif
-    </div>
+    <x-admin.page-header title="Lista de compras" description="Itens abaixo do mínimo e quanto comprar.">
+        <x-slot:actions>
+            @if (! $disabled && $canReceive)
+                <flux:button variant="ghost" icon="inbox-arrow-down" :href="route('admin.stock.entries')" wire:navigate>
+                    Ir para Entradas
+                </flux:button>
+            @endif
+        </x-slot:actions>
+    </x-admin.page-header>
+
+    <x-admin.stock-nav current="shopping" />
 
     @if (session('status'))
         <div role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">

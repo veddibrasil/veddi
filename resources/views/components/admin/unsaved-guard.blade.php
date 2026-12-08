@@ -1,4 +1,4 @@
-@props(['save' => ['save'], 'dirtyOn' => []])
+@props(['save' => ['save'], 'dirtyOn' => [], 'ignore' => []])
 
 {{--
     Avisa antes de descartar edições não salvas ao sair da tela (link do menu, recarregar, fechar a aba).
@@ -7,6 +7,7 @@
     - dirtyOn: ações que mudam o formulário sem passar por um campo (ex.: adicionar uma linha).
       Campos sincronizados com o servidor (wire:model.live, $wire.set) já contam sozinhos.
     - data-unsaved-ignore: marque o que não faz parte do formulário (busca, filtros).
+    - ignore: propriedades sincronizadas que não são dado do formulário (ex.: empresa do preview).
 --}}
 <div
     hidden
@@ -14,6 +15,7 @@
         dirty: false,
         resets: @js(array_values((array) $save)),
         marks: @js(array_values((array) $dirtyOn)),
+        ignored: @js(array_values((array) $ignore)),
         root: null,
         handlers: null,
         offCommit: null,
@@ -73,7 +75,7 @@
 
                 if (! calls.some((method) => this.resets.includes(method))) {
                     // Campo sincronizado (wire:model.live, $wire.set) ou ação que mexe no formulário.
-                    if (calls.some((method) => this.marks.includes(method)) || Object.keys(commit.updates || {}).length) this.dirty = true;
+                    if (calls.some((method) => this.marks.includes(method)) || Object.keys(commit.updates || {}).some((key) => ! this.ignored.includes(key))) this.dirty = true;
                     return;
                 }
 

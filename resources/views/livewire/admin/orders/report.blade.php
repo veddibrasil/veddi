@@ -1,10 +1,8 @@
 <div class="space-y-5">
 
     {{-- Page Header --}}
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Relatório de Pedidos</h1>
-
-        <div class="flex flex-wrap items-center gap-2">
+    <x-admin.page-header title="Relatório de pedidos" description="Faturamento e pedidos feitos no período (pela data do pedido), com exportação em CSV e PDF.">
+        <x-slot:actions>
             @if (\App\Support\Stock\StockNavigation::canViewCostReports(auth()->user(), app()->bound('current.company') ? app('current.company') : null))
                 <a href="{{ route('admin.stock.cost-reports') }}" wire:navigate
                    class="inline-flex items-center gap-1.5 text-sm font-medium px-3 py-2 rounded-lg border border-neutral-300 text-neutral-700 hover:bg-neutral-50 transition-colors dark:border-zinc-600 dark:text-neutral-300 dark:hover:bg-zinc-700">
@@ -39,76 +37,42 @@
                 </svg>
                 Exportar PDF
             </a>
-        </div>
-    </div>
+        </x-slot:actions>
+    </x-admin.page-header>
 
-    {{-- Filters --}}
-    <div class="bg-white border rounded-xl shadow-sm p-4 dark:bg-zinc-800 dark:border-zinc-700">
-        <div class="flow grid-cols-2 gap-3">
-
-            {{-- Coluna 1 --}}
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-
-                <div>
-                    <label class="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1">Data inicial</label>
-                    <flux:input aria-label="Data inicial" wire:model.live="dateStart" type="date" />
-                </div>
-
-                <div>
-                    <label class="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1">Data final</label>
-                    <flux:input aria-label="Data final" wire:model.live="dateEnd" type="date" />
-                </div>
-
-                <div>
-                    <flux:select wire:model.live="statusFilter" label="Status">
-                        <flux:select.option value="">Todos</flux:select.option>
-                        <flux:select.option value="pending">Pendente</flux:select.option>
-                        <flux:select.option value="awaiting_payment">Ag. Pagamento</flux:select.option>
-                        <flux:select.option value="paid">Pago</flux:select.option>
-                        <flux:select.option value="preparing">Preparando</flux:select.option>
-                        <flux:select.option value="ready">Pronto</flux:select.option>
-                        <flux:select.option value="delivered">Entregue</flux:select.option>
-                        <flux:select.option value="cancelled">Cancelado</flux:select.option>
-                        <flux:select.option value="refunded">Reembolsado</flux:select.option>
-                    </flux:select>
-                </div>
-
-            </div>
-
-            {{-- Coluna 2 --}}
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3">
-
-                <div>
-                    <flux:select wire:model.live="branchFilter" label="Filial">
-                        <flux:select.option value="">Todas</flux:select.option>
-                        @foreach ($branches as $branch)
-                            <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
-                        @endforeach
-                    </flux:select>
-                </div>
-
-                <div>
-                    <flux:select wire:model.live="paymentMethod" label="Pagamento">
-                        <flux:select.option value="">Todos</flux:select.option>
-                        <flux:select.option value="pix">PIX</flux:select.option>
-                        <flux:select.option value="card">Cartão</flux:select.option>
-                        <flux:select.option value="cash">Dinheiro</flux:select.option>
-                    </flux:select>
-                </div>
-
-                <div>
-                    <flux:select wire:model.live="orderType" label="Tipo">
-                        <flux:select.option value="">Todos</flux:select.option>
-                        <flux:select.option value="delivery">Entrega</flux:select.option>
-                        <flux:select.option value="pickup">Retirada</flux:select.option>
-                        <flux:select.option value="on_premises">Balcão / Mesa</flux:select.option>
-                    </flux:select>
-                </div>
-
-            </div>
-
-        </div>
-    </div>
+    <x-admin.filter-card :count="$totalCount">
+        <flux:input label="Data inicial" wire:model.live="dateStart" type="date" />
+        <flux:input label="Data final" wire:model.live="dateEnd" type="date" />
+        <flux:select wire:model.live="statusFilter" label="Status">
+            <flux:select.option value="">Todos</flux:select.option>
+            <flux:select.option value="pending">Pendente</flux:select.option>
+            <flux:select.option value="awaiting_payment">Aguardando pagamento</flux:select.option>
+            <flux:select.option value="paid">Pago</flux:select.option>
+            <flux:select.option value="preparing">Preparando</flux:select.option>
+            <flux:select.option value="ready">Pronto</flux:select.option>
+            <flux:select.option value="delivered">Entregue</flux:select.option>
+            <flux:select.option value="cancelled">Cancelado</flux:select.option>
+            <flux:select.option value="refunded">Reembolsado</flux:select.option>
+        </flux:select>
+        <flux:select wire:model.live="branchFilter" label="Filial">
+            <flux:select.option value="">Todas</flux:select.option>
+            @foreach ($branches as $branch)
+                <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
+            @endforeach
+        </flux:select>
+        <flux:select wire:model.live="paymentMethod" label="Pagamento">
+            <flux:select.option value="">Todos</flux:select.option>
+            <flux:select.option value="pix">PIX</flux:select.option>
+            <flux:select.option value="card">Cartão</flux:select.option>
+            <flux:select.option value="cash">Dinheiro</flux:select.option>
+        </flux:select>
+        <flux:select wire:model.live="orderType" label="Tipo">
+            <flux:select.option value="">Todos</flux:select.option>
+            <flux:select.option value="delivery">Entrega</flux:select.option>
+            <flux:select.option value="pickup">Retirada</flux:select.option>
+            <flux:select.option value="on_premises">Balcão / Mesa</flux:select.option>
+        </flux:select>
+    </x-admin.filter-card>
 
     {{-- Summary Cards --}}
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -144,14 +108,14 @@
         <div class="hidden lg:grid grid-cols-[1.5fr_1.5fr_1fr_1fr_0.8fr_0.8fr_1fr_0.8fr]
                     items-center px-4 py-2 border-b bg-neutral-50 gap-4
                     dark:bg-zinc-700/50 dark:border-zinc-700">
-            <span class="text-xs font-medium text-neutral-400 uppercase tracking-wide">Número</span>
-            <span class="text-xs font-medium text-neutral-400 uppercase tracking-wide">Cliente</span>
-            <span class="text-xs font-medium text-neutral-400 uppercase tracking-wide">Filial</span>
-            <span class="text-xs font-medium text-neutral-400 uppercase tracking-wide">Data</span>
-            <span class="text-xs font-medium text-neutral-400 uppercase tracking-wide">Pagamento</span>
-            <span class="text-xs font-medium text-neutral-400 uppercase tracking-wide">Tipo</span>
-            <span class="text-xs font-medium text-neutral-400 uppercase tracking-wide">Status</span>
-            <span class="text-xs font-medium text-neutral-400 uppercase tracking-wide text-right">Total</span>
+            <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Número</span>
+            <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Cliente</span>
+            <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Filial</span>
+            <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Data</span>
+            <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Pagamento</span>
+            <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Tipo</span>
+            <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Status</span>
+            <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide text-right">Total</span>
         </div>
 
         @php
@@ -168,21 +132,14 @@
                     <p class="font-mono font-semibold text-sm text-neutral-800 dark:text-neutral-100">{{ $order->order_number }}</p>
                     <p class="text-sm text-neutral-700 dark:text-neutral-300">{{ $order->customer->name ?? '—' }}</p>
                     <p class="text-sm text-neutral-600 dark:text-neutral-400">{{ $order->branch->name ?? '—' }}</p>
-                    <p class="text-xs text-neutral-400 dark:text-neutral-500">{{ $order->created_at->format('d/m/Y H:i') }}</p>
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $order->created_at->format('d/m/Y H:i') }}</p>
                     <p class="text-xs text-neutral-600 dark:text-neutral-300">
                         {{ \App\Support\Orders\OrderFulfillment::methodName($order->payment_method) }}
                     </p>
                     <p class="text-xs text-neutral-600 dark:text-neutral-300">
                         {{ \App\Support\Orders\OrderFulfillment::for($order)->label() }}
                     </p>
-                    <span class="text-xs px-2 py-1 rounded-full text-center inline-block
-                        @if(in_array($order->status, ['paid','delivered'])) bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-400
-                        @elseif(in_array($order->status, ['preparing','ready'])) bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-400
-                        @elseif($order->status === 'cancelled') bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-400
-                        @elseif($order->status === 'awaiting_payment') bg-yellow-100 text-yellow-700 dark:bg-yellow-900/50 dark:text-yellow-400
-                        @else bg-neutral-100 text-neutral-600 dark:bg-zinc-700 dark:text-neutral-300 @endif">
-                        {{ $order->status_label }}
-                    </span>
+                    <x-admin.order-status :order="$order" />
                     <p class="font-bold text-sm text-neutral-800 dark:text-neutral-100 lg:text-right">
                         R$ {{ number_format($order->total, 2, ',', '.') }}
                     </p>

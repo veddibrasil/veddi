@@ -11,8 +11,7 @@
     <x-admin.page-header
         :back-route="route('admin.integrations.index')"
         back-label="Voltar para integrações"
-        title="Integração 99Food"
-    >
+        title="Integração 99Food" description="Receba os pedidos da 99Food no painel, uma loja por filial.">
         @if(count($branchOptions) > 1)
             <x-slot:actions>
                 <div class="w-full sm:w-72">

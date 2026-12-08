@@ -1,8 +1,9 @@
 <div class="w-full min-w-0 space-y-6">
-    <x-admin.page-header title="Totens de autoatendimento">
+    <x-admin.page-header title="Totens" description="Autoatendimento: o cliente pede e paga sozinho e recebe a senha de retirada.">
         @if ($this->company->canUseKiosk())
             <x-slot:actions>
-                <flux:button variant="primary" wire:click="create">Novo totem</flux:button>
+                <flux:button variant="outline" icon="banknotes" :href="route('admin.kiosks.counter')" wire:navigate>Fila do caixa</flux:button>
+                <x-admin.button icon="plus" wire:click="create">Novo totem</x-admin.button>
             </x-slot:actions>
         @endif
     </x-admin.page-header>
@@ -31,7 +32,7 @@
 
             <div class="grid gap-4 md:grid-cols-2">
                 <x-admin.copy-field label="Endereço do totem (abrir no aparelho)" :value="$this->totemUrl">
-                    <flux:button type="button" size="sm" href="{{ $this->totemUrl }}" target="_blank" rel="noopener" class="shrink-0">Abrir</flux:button>
+                    <flux:button type="button" href="{{ $this->totemUrl }}" target="_blank" rel="noopener" class="shrink-0">Abrir</flux:button>
                 </x-admin.copy-field>
                 <x-admin.copy-field label="Endereço de pareamento (digitar o código)" :value="$this->pairUrl" />
             </div>
@@ -128,7 +129,7 @@
                         data-confirm-action="Desconectar"
                         data-confirm-variant="warning">Desconectar aparelho</flux:button>
                     <flux:button size="sm" wire:click="toggle({{ $kiosk->id }})">{{ $kiosk->isActive() ? 'Desativar' : 'Ativar' }}</flux:button>
-                    <flux:button size="sm" variant="danger" wire:click="remove({{ $kiosk->id }})"
+                    <flux:button size="sm" variant="ghost" class="!text-red-600 dark:!text-red-400" wire:click="remove({{ $kiosk->id }})"
                         wire:confirm="Esta ação não pode ser desfeita."
                         data-confirm-title="Excluir este totem?"
                         data-confirm-action="Excluir"
@@ -137,7 +138,12 @@
             </div>
         @empty
             @if ($this->company->canUseKiosk())
-                <p class="text-sm text-neutral-600 dark:text-neutral-400">Nenhum totem cadastrado. Cadastre o primeiro e libere os produtos que ele pode vender (em Produtos, "Disponível no totem").</p>
+                <x-admin.empty-state class="col-span-full" icon="computer-desktop" title="Nenhum totem cadastrado">
+                    Cadastre o primeiro e libere, em Produtos, o que ele pode vender.
+                    <x-slot:action>
+                        <x-admin.button icon="plus" wire:click="create">Cadastrar totem</x-admin.button>
+                    </x-slot:action>
+                </x-admin.empty-state>
             @endif
         @endforelse
     </div>
@@ -157,7 +163,7 @@
                         <p class="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{{ $branch->name }}</p>
                         @if ($branch->board_url)
                             <x-admin.copy-field class="mt-2" label="Link do painel (abrir na TV)" :value="$branch->board_url">
-                                <flux:button type="button" size="sm" href="{{ $branch->board_url }}" target="_blank" rel="noopener" class="shrink-0">Abrir</flux:button>
+                                <flux:button type="button" href="{{ $branch->board_url }}" target="_blank" rel="noopener" class="shrink-0">Abrir</flux:button>
                             </x-admin.copy-field>
                             <div class="mt-3 flex flex-wrap gap-2">
                                 <flux:button size="sm" wire:click="generateBoardLink({{ $branch->id }})"
@@ -264,7 +270,7 @@
                     <flux:checkbox wire:model.live="issueFiscalNote" label="Emitir nota fiscal (NFC-e) dos pedidos deste totem" />
                     <p class="text-xs text-neutral-600 dark:text-neutral-400">
                         @if (! $issueFiscalNote)
-                            Desligada: os pedidos do totem ficam "sem nota" no Controle de notas fiscais e podem ser emitidos por lá depois, como no PDV ao desmarcar "Emitir nota".
+                            Desligada: os pedidos do totem ficam "sem nota" no Controle de notas e podem ser emitidos por lá depois, como no PDV ao desmarcar "Emitir nota".
                         @elseif ($this->branchFiscal === 'auto')
                             Ligada: a nota sai pela emissão automática de NFC-e desta filial, depois que o pedido é pago.
                         @elseif ($this->branchFiscal === 'manual')
@@ -335,7 +341,7 @@
                 </div>
 
                 <div class="flex gap-2">
-                    <flux:button type="submit" variant="primary">Salvar</flux:button>
+                    <flux:button type="submit" variant="primary">Salvar totem</flux:button>
                     <flux:button type="button" wire:click="closeForm">Cancelar</flux:button>
                 </div>
             </form>

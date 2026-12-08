@@ -25,8 +25,6 @@
         $canPauseProducts = $company && $user?->canPauseProducts($company);
         // Sino, toasts e alarme abrem o pedido: sem orders.view (ex.: tipo só de garçom) cada clique dava 403.
         $showOrderNotifications = $orderNotifications && !$isWaiterOnly && !$isCashier && ($user?->isSuperAdmin() || $can('orders.view')) && !request()->routeIs('admin.pdv*');
-        // Botão de suporte via WhatsApp só aparece pros papéis administrativos.
-        $isAdmin = in_array($roleSlug, ['company_admin', 'branch_manager'], true);
     @endphp
     <body class="{{ $bodyClass }} bg-[#f8f8fb] dark:bg-[#0d1825]">
         <a href="#main-content"
@@ -166,31 +164,34 @@
                     @endif
 
                     {{-- Pedido do totem "pagar no caixa" é recebido em PDV › Comandas; não há item de menu próprio. --}}
-                    @if($can('orders.view'))
+                    @php
+                        // Itens vendidos é só de company_admin, sem chave de permissão: papel customizado nunca vê nem acessa.
+                        $showSoldItems = $company && $user?->isCompanyAdmin($company);
+                    @endphp
+                    @if($can('orders.view') || $can('orders.report') || $showSoldItems)
                         <flux:sidebar.group heading="Pedidos" class="grid">
-                            <flux:sidebar.item icon="list-bullet" :href="route('admin.orders.index')" :current="request()->routeIs('admin.orders.index') || request()->routeIs('admin.orders.show')" wire:navigate>
-                                Pedidos
-                            </flux:sidebar.item>
+                            @if($can('orders.view'))
+                                <flux:sidebar.item icon="list-bullet" :href="route('admin.orders.index')" :current="request()->routeIs('admin.orders.index') || request()->routeIs('admin.orders.show')" wire:navigate>
+                                    Pedidos
+                                </flux:sidebar.item>
+                            @endif
+                            @if($can('orders.report'))
+                                <flux:sidebar.item icon="chart-bar" :href="route('admin.orders.report')" :current="request()->routeIs('admin.orders.report')" wire:navigate>
+                                    Relatório de pedidos
+                                </flux:sidebar.item>
+                            @endif
+                            @if($showSoldItems)
+                                <flux:sidebar.item icon="presentation-chart-line" :href="route('admin.reports.sold-items')" :current="request()->routeIs('admin.reports.sold-items')" wire:navigate>
+                                    Itens vendidos
+                                </flux:sidebar.item>
+                            @endif
                         </flux:sidebar.group>
-                    @endif
-
-                    @if ($can('orders.report'))
-                        <flux:sidebar.item icon="chart-bar" :href="route('admin.orders.report')" :current="request()->routeIs('admin.orders.report')" wire:navigate>
-                            Relatório
-                        </flux:sidebar.item>
-                    @endif
-
-                    {{-- Rota só de company_admin, sem chave de permissão: papel customizado nunca vê nem acessa. --}}
-                    @if($company && $user?->isCompanyAdmin($company))
-                        <flux:sidebar.item icon="presentation-chart-line" :href="route('admin.reports.sold-items')" :current="request()->routeIs('admin.reports.sold-items')" wire:navigate>
-                            Itens vendidos
-                        </flux:sidebar.item>
                     @endif
 
                     @if(($can('pdv.operate') || $can('pdv.sell') || $canWaiterPdv) && $company?->pdv_module_enabled)
                         <flux:sidebar.group heading="PDV" class="grid">
                                 <flux:sidebar.item icon="computer-desktop" :href="route('admin.pdv')" :current="request()->routeIs('admin.pdv') || request()->routeIs('admin.pdv.checkout') || request()->routeIs('admin.pdv.tabs')" wire:navigate>
-                                    Terminal PDV
+                                    PDV
                                 </flux:sidebar.item>
                                 @if($can('pdv.operate'))
                                     <flux:sidebar.item icon="chart-bar" :href="route('admin.pdv.report')" :current="request()->routeIs('admin.pdv.report')" wire:navigate>
@@ -370,7 +371,7 @@
 
             <flux:spacer />
 
-            {{-- Suporte via WhatsApp sempre acessível na sidebar (evita sobreposição do botão flutuante em tabelas densas). --}}
+            {{-- Suporte fica só no menu: um botão flutuante cobria linhas, campos e chaves. --}}
             @if(in_array($roleSlug, ['company_admin', 'branch_manager'], true) && config('services.support.whatsapp_number'))
                 <flux:sidebar.nav>
                     <flux:sidebar.item icon="chat-bubble-left-right" href="https://wa.me/{{ config('services.support.whatsapp_number') }}" target="_blank" rel="noopener noreferrer">
@@ -462,9 +463,6 @@
                 <livewire:admin.order-acceptance-alarm />
             @endif
             <livewire:admin.profile-modal />
-            @if($isAdmin && ! request()->routeIs('admin.stock.*', 'admin.products.*'))
-                @include('partials.support-whatsapp-button')
-            @endif
         @endauth
 
         <x-admin.confirm-modal />

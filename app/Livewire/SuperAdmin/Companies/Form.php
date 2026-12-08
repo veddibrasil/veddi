@@ -130,6 +130,33 @@ class Form extends Component
         return $rules;
     }
 
+    protected function validationAttributes(): array
+    {
+        return [
+            'name' => 'nome da empresa',
+            'slug' => 'endereço da loja (slug)',
+            'subdomain' => 'subdomínio',
+            'tagline' => 'slogan',
+            'footer_text' => 'texto do rodapé',
+            'primary_color' => 'cor primária',
+            'primary_color_dark' => 'cor primária escura',
+            'primary_color_light' => 'cor primária clara',
+            'secondary_color' => 'cor secundária',
+            'secondary_color_light' => 'cor secundária clara',
+            'accent_color' => 'cor de destaque',
+            'order_prefix' => 'prefixo dos pedidos',
+            'kiosk_max_units' => 'limite de totens',
+            'plan' => 'plano',
+            'status' => 'situação',
+            'logo' => 'logo',
+            'vindi_affiliate_token' => 'token de afiliado Vindi',
+            'email' => 'e-mail da empresa',
+            'manager_name' => 'nome do administrador',
+            'manager_email' => 'e-mail do administrador',
+            'manager_password' => 'senha do administrador',
+        ];
+    }
+
     public function mount(?Company $company = null): void
     {
         if ($company?->exists) {
@@ -293,6 +320,6 @@ class Form extends Component
     public function render()
     {
         return view('livewire.super-admin.companies.form')
-            ->layout('layouts.app', ['title' => $this->isEditing ? 'Editar Empresa' : 'Nova Empresa']);
+            ->layout('layouts.app', ['title' => $this->isEditing ? 'Super Admin — Editar empresa' : 'Super Admin — Nova empresa']);
     }
 }

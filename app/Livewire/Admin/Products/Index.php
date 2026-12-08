@@ -10,6 +10,7 @@ use App\Services\Order\MenuCache;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -17,12 +18,16 @@ class Index extends Component
 {
     use WithPagination;
 
+    #[Url]
     public string $search = '';
 
+    #[Url]
     public string $categoryFilter = '';
 
+    #[Url]
     public string $companyFilter = '';
 
+    #[Url]
     public string $sort = 'menu';
 
     public ?int $deletingId = null;

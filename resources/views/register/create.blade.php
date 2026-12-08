@@ -96,7 +96,7 @@
                 </span>
                 <span class="font-bold text-[#5c0079]" style="font-family: 'Montserrat', sans-serif;">{{ config('app.name') }}</span>
             </a>
-            <a href="{{ route('login') }}" class="text-sm text-zinc-500 hover:text-zinc-800">Entrar</a>
+            <a href="{{ route('login') }}" class="tap text-sm text-zinc-500 hover:text-zinc-800">Entrar</a>
         </div>
 
         {{-- Form area --}}
@@ -108,7 +108,7 @@
 
         {{-- Right panel footer --}}
         <div class="px-6 py-4 border-t border-zinc-100 text-center">
-          <p class="text-center text-xs text-zinc-400">
+          <p class="text-center text-xs text-zinc-500">
                 Ao criar sua conta, você concorda com nossos
                 <a href="{{ route('legal.terms') }}" target="_blank" rel="noopener" class="text-[#7A00A3] hover:underline font-medium">Termos de Uso</a>
                 e

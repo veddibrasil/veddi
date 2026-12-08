@@ -595,6 +595,6 @@ class Losses extends Component
             'reasonChips' => $reasonChips,
             'branchBalances' => $branchBalances,
             'hasFilters' => $this->branchFilter !== null || $this->itemFilter !== null,
-        ])->layout('layouts.app', ['title' => 'Perdas e Uso Interno']);
+        ])->layout('layouts.app', ['title' => 'Perdas e uso interno']);
     }
 }

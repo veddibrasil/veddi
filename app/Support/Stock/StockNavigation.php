@@ -85,7 +85,7 @@ class StockNavigation
 
         if ($allowsAdminOrManager && $can('supplies.view')) {
             $tabs['shopping'] = [
-                'label' => 'Comprar',
+                'label' => 'Lista de compras',
                 'route' => 'admin.stock.shopping',
                 'icon' => 'shopping-cart',
             ];
@@ -125,7 +125,7 @@ class StockNavigation
 
         if (self::canViewCostReports($user, $company)) {
             $tabs['cost-reports'] = [
-                'label' => 'Custos',
+                'label' => 'Relatórios de custo',
                 'route' => 'admin.stock.cost-reports',
                 'icon' => 'chart-bar',
             ];

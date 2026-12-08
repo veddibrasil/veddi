@@ -1,13 +1,10 @@
-<div class="max-w-5xl space-y-6"
+<div class="space-y-6"
     x-init="
         $watch(() => $wire.assignRoleId, val => val ? $flux.modal('assign-user-modal').show() : $flux.modal('assign-user-modal').close());
         $watch(() => $wire.deletingId, val => val ? $flux.modal('confirm-delete-role').show() : $flux.modal('confirm-delete-role').close());
     ">
 
-    <div>
-        <h1 class="text-xl font-semibold text-neutral-900 dark:text-neutral-100">Tipos de Usuário</h1>
-        <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Crie tipos customizados com permissões específicas para sua equipe.</p>
-    </div>
+    <x-admin.page-header title="Tipos de Usuário" description="Crie tipos customizados com permissões específicas para sua equipe." />
 
     @if(session('status'))
         <div class="bg-green-50 border border-green-200 text-green-700 text-sm px-4 py-3 rounded-lg dark:bg-green-900/20 dark:border-green-800 dark:text-green-400">
@@ -36,7 +33,7 @@
                     </div>
                     <div class="relative group">
                         <button aria-label="Atribuir usuário" wire:click="openAssign({{ $role->id }})"
-                            class="inline-flex items-center justify-center p-1.5 rounded text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/20 transition-colors">
+                            class="tap-icon inline-flex items-center justify-center p-1.5 rounded text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/20 transition-colors">
                             <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
                             </svg>
@@ -64,16 +61,16 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-8">
                 @foreach($permissions as $group => $groupPermissions)
                     <div class="space-y-1.5">
-                        <p class="text-xs font-semibold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">{{ \App\Models\Permission::groupLabel($group) }}</p>
+                        <p class="text-xs font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">{{ \App\Models\Permission::groupLabel($group) }}</p>
                         @foreach($groupPermissions as $perm)
                             @if(in_array($perm->name, $adminOnlyPermissions))
-                                <label class="flex items-center gap-2 text-sm text-neutral-400 dark:text-neutral-500 cursor-not-allowed" data-test="admin-only-permission">
+                                <label class="tap flex items-center gap-2 text-sm text-neutral-500 dark:text-neutral-400 cursor-not-allowed" data-test="admin-only-permission">
                                     <input type="checkbox" disabled class="rounded border-neutral-200 dark:border-zinc-700 dark:bg-zinc-800" />
                                     {{ $perm->label }}
                                     <span class="text-[11px] px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-500 dark:bg-zinc-700 dark:text-neutral-400">Somente administrador</span>
                                 </label>
                             @else
-                                <label class="flex items-center gap-2 text-sm cursor-pointer text-neutral-700 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-neutral-100">
+                                <label class="tap flex items-center gap-2 text-sm cursor-pointer text-neutral-700 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-neutral-100">
                                     <input
                                         type="checkbox"
                                         wire:model="selectedPermissions"
@@ -90,14 +87,12 @@
         </div>
 
         <div class="flex items-center gap-3 pt-1">
-            <button
+            <x-admin.button
                 wire:click="save"
-                wire:loading.attr="disabled"
-                class="inline-flex items-center gap-2 bg-amber-500 text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-amber-600 disabled:opacity-50"
-            >
-                <span wire:loading.remove wire:target="save">{{ $editingId ? 'Salvar Alterações' : 'Criar Tipo' }}</span>
+                wire:loading.attr="disabled">
+                <span wire:loading.remove wire:target="save">{{ $editingId ? 'Salvar alterações' : 'Criar tipo' }}</span>
                 <span wire:loading wire:target="save">Salvando...</span>
-            </button>
+            </x-admin.button>
             @if($editingId)
                 <button wire:click="cancelEdit" class="text-sm text-neutral-500 hover:text-neutral-700 dark:text-neutral-400">
                     Cancelar
@@ -127,7 +122,7 @@
                                 {{-- Atribuir usuário --}}
                                 <div class="relative group">
                                     <button aria-label="Atribuir usuário" wire:click="openAssign({{ $role->id }})"
-                                        class="inline-flex items-center justify-center p-1.5 rounded text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/20 transition-colors">
+                                        class="tap-icon inline-flex items-center justify-center p-1.5 rounded text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/20 transition-colors">
                                         <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
                                         </svg>

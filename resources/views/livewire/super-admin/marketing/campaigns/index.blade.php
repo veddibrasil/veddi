@@ -35,10 +35,10 @@
         </div>
     @endforeach
 
-    <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-end justify-between gap-3">
         <div class="flex flex-1 flex-wrap gap-3">
-            <flux:input aria-label="Buscar campanha" wire:model.live.debounce.300ms="search" placeholder="Buscar por nome ou assunto..." class="max-w-sm" icon="magnifying-glass" />
-            <flux:select wire:model.live="status" class="max-w-52" aria-label="Filtrar por status">
+            <flux:input label="Buscar campanha" wire:model.live.debounce.300ms="search" placeholder="Nome ou assunto" class="max-w-sm" icon="magnifying-glass" />
+            <flux:select wire:model.live="status" class="max-w-52" label="Status">
                 <flux:select.option value="">Todos os status</flux:select.option>
                 @foreach($statuses as $value => $label)
                     <flux:select.option value="{{ $value }}">{{ $label }}</flux:select.option>
@@ -69,7 +69,7 @@
                             <a href="{{ $campaign->status->isEditable() ? route('superadmin.marketing.campaigns.edit', $campaign) : route('superadmin.marketing.campaigns.show', $campaign) }}" wire:navigate class="font-medium text-neutral-800 hover:text-amber-600 dark:text-neutral-100 dark:hover:text-amber-400">
                                 {{ $campaign->name }}
                             </a>
-                            <p class="text-xs text-neutral-400 dark:text-neutral-500 truncate max-w-xs">{{ $campaign->subject ?: 'Sem assunto' }}</p>
+                            <p class="text-xs text-neutral-500 dark:text-neutral-400 truncate max-w-xs">{{ $campaign->subject ?: 'Sem assunto' }}</p>
                         </td>
                         <td data-label="Status" class="px-4 py-3 text-center">
                             <flux:badge size="sm" :color="$campaign->status->color()">{{ $campaign->status->label() }}</flux:badge>
@@ -89,7 +89,7 @@
                             @endif
                         </td>
                         <td data-label="Enviados" class="px-4 py-3 text-right tabular-nums text-neutral-700 dark:text-neutral-200">
-                            {{ number_format($campaign->sent_count, 0, ',', '.') }}@if($campaign->recipients_count)<span class="text-neutral-400">/{{ number_format($campaign->recipients_count, 0, ',', '.') }}</span>@endif
+                            {{ number_format($campaign->sent_count, 0, ',', '.') }}@if($campaign->recipients_count)<span class="text-neutral-500 dark:text-neutral-400">/{{ number_format($campaign->recipients_count, 0, ',', '.') }}</span>@endif
                         </td>
                         <td data-label="Abertura" class="px-4 py-3 text-right tabular-nums text-neutral-700 dark:text-neutral-200">{{ $campaign->sent_count ? number_format($campaign->rate('opened_count'), 1, ',', '.').'%' : '—' }}</td>
                         <td data-label="Clique" class="px-4 py-3 text-right tabular-nums text-neutral-700 dark:text-neutral-200">{{ $campaign->sent_count ? number_format($campaign->rate('clicked_count'), 1, ',', '.').'%' : '—' }}</td>
@@ -117,7 +117,11 @@
                                         <flux:menu.item icon="x-circle" variant="danger" wire:click="confirmCancel({{ $campaign->id }})">Cancelar envio</flux:menu.item>
                                     @endif
                                     @if($campaign->status === \App\Enums\EmailCampaignStatus::Draft)
-                                        <flux:menu.item icon="trash" variant="danger" wire:click="delete({{ $campaign->id }})">Excluir rascunho</flux:menu.item>
+                                        <flux:menu.item icon="trash" variant="danger" wire:click="delete({{ $campaign->id }})"
+                                            wire:confirm="Esta ação não pode ser desfeita."
+                                            data-confirm-title="Excluir este rascunho?"
+                                            data-confirm-action="Excluir"
+                                            data-confirm-variant="danger">Excluir rascunho</flux:menu.item>
                                     @endif
                                 </flux:menu>
                             </flux:dropdown>
@@ -125,8 +129,8 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="8" class="px-4 py-10 text-center text-neutral-400 dark:text-neutral-500">
-                            Nenhuma campanha ainda. <button type="button" wire:click="$set('choosingPreset', true)" class="underline">Começar de um modelo</button> ou <a href="{{ route('superadmin.marketing.campaigns.create') }}" wire:navigate class="underline">criar do zero</a>.
+                        <td colspan="8" class="px-4 py-10 text-center text-neutral-500 dark:text-neutral-400">
+                            Nenhuma campanha ainda. <button type="button" wire:click="$set('choosingPreset', true)" class="tap underline">Começar de um modelo</button> ou <a href="{{ route('superadmin.marketing.campaigns.create') }}" wire:navigate class="tap underline">criar do zero</a>.
                         </td>
                     </tr>
                 @endforelse
@@ -148,7 +152,7 @@
                         <div class="space-y-1">
                             <p class="font-semibold text-sm text-neutral-800 dark:text-neutral-100">{{ $preset['name'] }}</p>
                             <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $preset['description'] }}</p>
-                            <p class="text-[11px] text-neutral-400 dark:text-neutral-500 pt-1">Público: {{ $preset['segment'] }}</p>
+                            <p class="text-[11px] text-neutral-500 dark:text-neutral-400 pt-1">Público: {{ $preset['segment'] }}</p>
                         </div>
                         <flux:button size="sm" wire:click="createFromPreset('{{ $key }}')" wire:loading.attr="disabled">Usar este modelo</flux:button>
                     </div>

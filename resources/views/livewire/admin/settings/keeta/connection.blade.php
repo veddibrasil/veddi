@@ -94,7 +94,7 @@
                             <span>
                                 <span class="font-medium text-neutral-800 dark:text-neutral-100">{{ $shop['name'] }}</span>
                                 @if($shop['address'] ?? null)<span class="block text-neutral-500 dark:text-neutral-400">{{ $shop['address'] }}</span>@endif
-                                <span class="block font-mono text-xs text-neutral-400">ID {{ $shop['id'] }}</span>
+                                <span class="block font-mono text-xs text-neutral-500 dark:text-neutral-400">ID {{ $shop['id'] }}</span>
                             </span>
                         </label>
                     @endforeach

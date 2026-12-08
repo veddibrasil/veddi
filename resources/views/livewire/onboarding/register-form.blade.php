@@ -37,7 +37,7 @@
                             {{ $s }}
                         @endif
                     </div>
-                    <span class="text-[10px] font-medium {{ $currentStep === $s ? 'text-[#5c0079]' : 'text-zinc-400' }}">{{ $label }}</span>
+                    <span class="text-[10px] font-medium {{ $currentStep === $s ? 'text-[#5c0079]' : 'text-zinc-500' }}">{{ $label }}</span>
                 </div>
                 @if($s < 4)
                     <div class="flex-1 h-0.5 mx-2 mb-4 rounded-full transition-all duration-300

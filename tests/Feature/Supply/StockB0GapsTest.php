@@ -143,26 +143,26 @@ test('Items filtrado por filial não oculta itens ativos sem movimento prévio n
         ->assertSee('0 g');
 });
 
-test('empresa sem Estoque Geral abre Controle de Estoque de produtos em /admin/stock e empresa com modulo ve abas Itens e Produtos', function () {
+test('empresa sem Estoque Geral abre o Estoque de produtos em /admin/stock e empresa com modulo ve abas Itens e Produtos', function () {
     $wOff = b0World(stockEnabled: false);
     $this->actingAs($wOff['admin'])
         ->get(route('admin.stock.index'))
         ->assertOk()
-        ->assertSee('Controle de Estoque')
+        ->assertSee('Saldo dos produtos vendidos prontos')
         ->assertSee('Coca-Cola Lata 350ml');
 
     $wOn = b0World(stockEnabled: true);
     $this->actingAs($wOn['admin'])
         ->get(route('admin.stock.index'))
         ->assertOk()
-        ->assertSee('Itens de Estoque')
+        ->assertSee('Insumos e embalagens, com saldo')
         ->assertSee(route('admin.stock.products'), false);
 
     $this->actingAs($wOn['admin'])
         ->get(route('admin.stock.products'))
         ->assertOk()
         ->assertHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(self)')
-        ->assertSee('Controle de Estoque')
+        ->assertSee('Saldo dos produtos vendidos prontos')
         ->assertSee('Coca-Cola Lata 350ml');
 
     // Em /admin/* a câmera fica liberada para que a navegação SPA via wire:navigate

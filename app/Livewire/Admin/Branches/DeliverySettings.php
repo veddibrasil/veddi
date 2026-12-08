@@ -390,6 +390,6 @@ class DeliverySettings extends Component
     public function render()
     {
         return view('livewire.admin.branches.delivery-settings')
-            ->layout('layouts.app', ['title' => 'Configurar Entrega — '.$this->branch->name]);
+            ->layout('layouts.app', ['title' => 'Entrega — '.$this->branch->name]);
     }
 }

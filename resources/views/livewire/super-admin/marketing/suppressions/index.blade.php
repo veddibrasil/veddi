@@ -20,10 +20,10 @@
             <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Incluir manualmente</h2>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                    <flux:input wire:model="newEmail" type="email" placeholder="email@empresa.com" aria-label="E-mail" />
+                    <flux:input wire:model="newEmail" type="email" label="E-mail" placeholder="email@empresa.com" />
                     @error('newEmail') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
-                <flux:input wire:model="newNote" placeholder="Observação (opcional)" aria-label="Observação" />
+                <flux:input wire:model="newNote" label="Observação (opcional)" />
             </div>
             <flux:button wire:click="add" icon="no-symbol">Suprimir</flux:button>
         </div>
@@ -36,7 +36,7 @@
                     <input type="file" wire:model="csv" accept=".csv,.txt,text/csv,text/plain" class="block w-full text-sm text-neutral-600 file:mr-3 file:rounded-lg file:border-0 file:bg-neutral-100 file:px-3 file:py-2 file:text-sm file:font-medium hover:file:bg-neutral-200 dark:text-neutral-300 dark:file:bg-zinc-700 dark:file:text-neutral-200" aria-label="Arquivo CSV" />
                     @error('csv') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
-                <flux:input wire:model="importNote" placeholder="Origem (opcional)" aria-label="Origem da lista" />
+                <flux:input wire:model="importNote" label="Origem da lista (opcional)" />
             </div>
             <flux:button wire:click="import" icon="arrow-up-tray" wire:loading.attr="disabled" wire:target="csv,import">Importar</flux:button>
         </div>
@@ -63,7 +63,7 @@
                             </div>
                             <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $rule['description'] }}</p>
                             @if($found)
-                                <p class="text-xs text-neutral-400 dark:text-neutral-500 mt-1 truncate">{{ implode(', ', array_slice($rule['emails'], 0, 5)) }}{{ $found > 5 ? ' e mais '.($found - 5) : '' }}</p>
+                                <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1 truncate">{{ implode(', ', array_slice($rule['emails'], 0, 5)) }}{{ $found > 5 ? ' e mais '.($found - 5) : '' }}</p>
                             @endif
                         </div>
                         @if($found)
@@ -76,8 +76,8 @@
     </div>
 
     <div class="flex flex-wrap gap-3">
-        <flux:input aria-label="Buscar e-mail" wire:model.live.debounce.300ms="search" placeholder="Buscar e-mail..." class="max-w-sm" icon="magnifying-glass" />
-        <flux:select wire:model.live="reason" class="max-w-52" aria-label="Filtrar por motivo">
+        <flux:input label="Buscar na lista" wire:model.live.debounce.300ms="search" placeholder="E-mail" class="max-w-sm" icon="magnifying-glass" />
+        <flux:select wire:model.live="reason" class="max-w-52" label="Motivo">
             <flux:select.option value="">Todos os motivos</flux:select.option>
             @foreach($reasons as $value => $label)
                 <flux:select.option value="{{ $value }}">{{ $label }}</flux:select.option>
@@ -110,7 +110,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="px-4 py-10 text-center text-neutral-400 dark:text-neutral-500">Nenhum e-mail suprimido.</td></tr>
+                    <tr><td colspan="5" class="px-4 py-10 text-center text-neutral-500 dark:text-neutral-400">Nenhum e-mail suprimido.</td></tr>
                 @endforelse
             </tbody>
         </table>

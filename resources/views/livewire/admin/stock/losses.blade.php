@@ -1,19 +1,21 @@
 <div class="space-y-4">
-    <x-admin.stock-nav current="losses" />
 
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Perdas e uso interno</h1>
-        <div class="flex flex-wrap items-center gap-2">
-            <flux:button size="sm" variant="ghost" icon="arrow-down-tray" wire:click="exportCsv">
-                Exportar CSV
-            </flux:button>
-            @if ($canLoss)
-                <flux:button size="sm" variant="primary" icon="plus" wire:click="openForm" data-stock-new-btn>
-                    Lançar perda
+    <x-admin.page-header title="Perdas e uso interno" description="Registre o que saiu sem venda para o saldo e o custo ficarem certos.">
+        <x-slot:actions>
+            <div class="flex flex-wrap items-center gap-2">
+                <flux:button variant="ghost" icon="arrow-down-tray" wire:click="exportCsv">
+                    Exportar CSV
                 </flux:button>
-            @endif
-        </div>
-    </div>
+                @if ($canLoss)
+                    <flux:button variant="primary" icon="plus" wire:click="openForm" data-stock-new-btn>
+                        Lançar perda
+                    </flux:button>
+                @endif
+            </div>
+        </x-slot:actions>
+    </x-admin.page-header>
+
+    <x-admin.stock-nav current="losses" />
 
     @if (session('status'))
         <div role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
@@ -101,9 +103,9 @@
                                 <button
                                     type="button"
                                     wire:click="openQuickItemModal"
-                                    class="text-xs font-medium text-amber-600 hover:text-amber-700 hover:underline dark:text-amber-400"
+                                    class="inline-flex min-h-8 items-center text-xs font-medium text-amber-600 hover:text-amber-700 hover:underline dark:text-amber-400"
                                 >
-                                    + Novo insumo
+                                    Novo insumo
                                 </button>
                             @endif
                         </div>

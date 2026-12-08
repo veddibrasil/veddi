@@ -1,39 +1,41 @@
 <div class="space-y-4">
-    <x-admin.stock-nav current="items" />
 
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Itens de Estoque</h1>
-        @if ($canManage || ($canReceive && $branches->count() >= 2))
-            <div class="flex flex-wrap items-center gap-2">
-                @if (($canManage || $canReceive) && $branches->count() >= 2)
-                    <flux:button size="sm" variant="ghost" icon="arrows-right-left" wire:click="openTransferModal">
-                        Transferir entre filiais
-                    </flux:button>
-                @endif
-                @if ($canManage)
-                    <flux:button size="sm" variant="ghost" icon="sparkles" wire:click="openStarterKits">
-                        Usar lista pronta
-                    </flux:button>
-                    <flux:dropdown position="bottom" align="end">
-                        <flux:button size="sm" variant="ghost" icon="ellipsis-horizontal" aria-label="Mais ações de itens">
-                            Mais ações
+    <x-admin.page-header title="Estoque" description="Insumos e embalagens, com saldo e mínimo por filial.">
+        <x-slot:actions>
+            @if ($canManage || ($canReceive && $branches->count() >= 2))
+                <div class="flex flex-wrap items-center gap-2">
+                    @if (($canManage || $canReceive) && $branches->count() >= 2)
+                        <flux:button variant="ghost" icon="arrows-right-left" wire:click="openTransferModal">
+                            Transferir entre filiais
                         </flux:button>
-                        <flux:menu>
-                            <flux:menu.item icon="arrow-up-tray" x-on:click="$flux.modal('csv-import').show()">
-                                Importar CSV
-                            </flux:menu.item>
-                            <flux:menu.item icon="arrow-down-tray" wire:click="exportCsv">
-                                Exportar CSV
-                            </flux:menu.item>
-                        </flux:menu>
-                    </flux:dropdown>
-                    <flux:button size="sm" variant="primary" icon="plus" wire:click="openCreate" data-stock-new-btn>
-                        Novo item
-                    </flux:button>
-                @endif
-            </div>
-        @endif
-    </div>
+                    @endif
+                    @if ($canManage)
+                        <flux:button variant="ghost" icon="sparkles" wire:click="openStarterKits">
+                            Usar lista pronta
+                        </flux:button>
+                        <flux:dropdown position="bottom" align="end">
+                            <flux:button variant="ghost" icon="ellipsis-horizontal" aria-label="Mais ações de itens">
+                                Mais ações
+                            </flux:button>
+                            <flux:menu>
+                                <flux:menu.item icon="arrow-up-tray" x-on:click="$flux.modal('csv-import').show()">
+                                    Importar CSV
+                                </flux:menu.item>
+                                <flux:menu.item icon="arrow-down-tray" wire:click="exportCsv">
+                                    Exportar CSV
+                                </flux:menu.item>
+                            </flux:menu>
+                        </flux:dropdown>
+                        <flux:button variant="primary" icon="plus" wire:click="openCreate" data-stock-new-btn>
+                            Novo item
+                        </flux:button>
+                    @endif
+                </div>
+            @endif
+        </x-slot:actions>
+    </x-admin.page-header>
+
+    <x-admin.stock-nav current="items" />
 
     <x-admin.sales-suggestions context="stock" />
 
@@ -98,7 +100,7 @@
             <div class="flex flex-wrap items-center gap-3">
                 @if ($canManage && ($archivedCount > 0 || $showArchived))
                     <label class="inline-flex items-center gap-2 text-xs font-medium text-neutral-700 dark:text-neutral-300 cursor-pointer">
-                        <flux:checkbox wire:model.live="showArchived" id="items-show-archived" />
+                        <flux:checkbox wire:model.live="showArchived" id="items-show-archived" aria-label="Mostrar arquivados" />
                         <span>Mostrar arquivados ({{ $archivedCount }})</span>
                     </label>
                 @endif
@@ -185,7 +187,7 @@
                                         <flux:badge size="sm" color="zinc">Inativo</flux:badge>
                                     @endif
                                     @if ($item->barcode)
-                                        <span class="text-xs font-mono text-neutral-400">{{ $item->barcode }}</span>
+                                        <span class="text-xs font-mono text-neutral-500 dark:text-neutral-400">{{ $item->barcode }}</span>
                                     @endif
                                     @php
                                         $locations = $pivots->pluck('location')->filter()->unique();
@@ -244,26 +246,22 @@
                                                 </flux:button>
                                             @endif
                                         @else
-                                            @if ($canViewMovements)
-                                                <flux:button size="sm" variant="ghost" :href="route('admin.stock.movements', ['item' => $item->id])" wire:navigate>
-                                                    Extrato
-                                                </flux:button>
-                                            @endif
                                             @if ($canManage)
-                                                <flux:button size="sm" variant="ghost" wire:click="openBranchConfig({{ $item->id }})">
-                                                    Mínimo e local
-                                                </flux:button>
-                                                <flux:button size="sm" variant="ghost" wire:click="edit({{ $item->id }})">
-                                                    Editar
-                                                </flux:button>
-                                                <flux:button size="sm" variant="ghost" class="!text-red-600 dark:!text-red-400"
-                                                    wire:click="archive({{ $item->id }})"
-                                                    wire:confirm="Arquivar ou remover “{{ $item->name }}”?"
-                                                    data-confirm-title="Remover insumo?"
-                                                    data-confirm-action="Remover"
-                                                    data-confirm-variant="danger">
-                                                    Remover
-                                                </flux:button>
+                                                <x-admin.row-action icon="pencil-square" tip="Editar" aria-label="Editar {{ $item->name }}" wire:click="edit({{ $item->id }})" />
+                                                <x-admin.row-menu label="Mais ações de {{ $item->name }}">
+                                                    @if ($canViewMovements)
+                                                        <flux:menu.item icon="queue-list" :href="route('admin.stock.movements', ['item' => $item->id])" wire:navigate>Extrato</flux:menu.item>
+                                                    @endif
+                                                    <flux:menu.item icon="adjustments-horizontal" wire:click="openBranchConfig({{ $item->id }})">Mínimo e local</flux:menu.item>
+                                                    <flux:menu.item icon="trash" variant="danger"
+                                                        wire:click="archive({{ $item->id }})"
+                                                        wire:confirm="Arquivar ou remover “{{ $item->name }}”?"
+                                                        data-confirm-title="Remover insumo?"
+                                                        data-confirm-action="Remover"
+                                                        data-confirm-variant="danger">Remover</flux:menu.item>
+                                                </x-admin.row-menu>
+                                            @elseif ($canViewMovements)
+                                                <x-admin.row-action icon="queue-list" tip="Extrato" aria-label="Extrato de {{ $item->name }}" :href="route('admin.stock.movements', ['item' => $item->id])" wire:navigate />
                                             @endif
                                         @endif
                                     </div>
@@ -293,7 +291,7 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div class="sm:col-span-2">
                         <label for="item-form-barcode" class="block text-sm font-medium text-neutral-800 dark:text-neutral-200 mb-1.5">
-                            Código de barras <span class="text-xs font-normal text-neutral-400">(opcional — preenche nome e unidade se encontrado)</span>
+                            Código de barras <span class="text-xs font-normal text-neutral-500 dark:text-neutral-400">(opcional — preenche nome e unidade se encontrado)</span>
                         </label>
                         <div class="flex items-center gap-1.5">
                             <div class="flex-1">
@@ -347,7 +345,7 @@
                             <flux:select.option value="ml">ml (mililitros)</flux:select.option>
                         </flux:select>
                         @if ($editingId)
-                            <p class="text-xs text-neutral-400 mt-1">Não pode ser alterada após o primeiro movimento.</p>
+                            <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">Não pode ser alterada após o primeiro movimento.</p>
                         @endif
                     </div>
                     <div class="sm:col-span-2">
@@ -452,7 +450,7 @@
                         </details>
                     </div>
                     <div class="flex items-center gap-2 sm:col-span-2">
-                        <flux:checkbox wire:model="form_active" id="form_active" />
+                        <flux:checkbox wire:model="form_active" id="form_active" aria-label="Ativo" />
                         <label for="form_active" class="text-sm text-neutral-600 dark:text-neutral-300 cursor-pointer">Ativo</label>
                     </div>
                 </div>
@@ -467,7 +465,7 @@
                         </flux:button>
                     @endif
                     <flux:button variant="primary" wire:click="save" wire:loading.attr="disabled" wire:target="save,saveAndCreateAnother">
-                        <span wire:loading.remove wire:target="save">Salvar</span>
+                        <span wire:loading.remove wire:target="save">Salvar item</span>
                         <span wire:loading wire:target="save">Salvando...</span>
                     </flux:button>
                 </div>
@@ -541,7 +539,7 @@
                             </div>
 
                             <div class="flex items-center gap-2 pt-1">
-                                <flux:checkbox wire:model="branchConfigs.{{ $bId }}.pause_products_when_empty" id="pause-{{ $bId }}" />
+                                <flux:checkbox wire:model="branchConfigs.{{ $bId }}.pause_products_when_empty" id="pause-{{ $bId }}" aria-label="Pausar produtos que usam este item quando o saldo zerar" />
                                 <label for="pause-{{ $bId }}" class="text-sm text-neutral-600 dark:text-neutral-300 cursor-pointer">
                                     Pausar produtos que usam este item quando o saldo zerar
                                 </label>
@@ -555,7 +553,7 @@
                         <flux:button variant="ghost">Cancelar</flux:button>
                     </flux:modal.close>
                     <flux:button variant="primary" wire:click="saveBranchConfig" wire:loading.attr="disabled" wire:target="saveBranchConfig">
-                        <span wire:loading.remove wire:target="saveBranchConfig">Salvar configuração</span>
+                        <span wire:loading.remove wire:target="saveBranchConfig">Salvar configurações</span>
                         <span wire:loading wire:target="saveBranchConfig">Salvando...</span>
                     </flux:button>
                 </div>
@@ -603,7 +601,7 @@
                                     />
                                     <div>
                                         <span class="font-medium text-neutral-800 dark:text-neutral-100">{{ $kitItem['name'] }}</span>
-                                        <span class="text-xs text-neutral-400 ml-1">· {{ $kitItem['location'] }}</span>
+                                        <span class="text-xs text-neutral-500 dark:text-neutral-400 ml-1">· {{ $kitItem['location'] }}</span>
                                     </div>
                                 </div>
                                 <span class="text-xs text-neutral-500 dark:text-neutral-400 whitespace-nowrap">
@@ -615,7 +613,7 @@
 
                     @if ($selectedKit === 'delivery_packaging')
                         <div class="flex items-center gap-2">
-                            <flux:checkbox wire:model="createKitPackagingRules" id="kit-packaging-rules" />
+                            <flux:checkbox wire:model="createKitPackagingRules" id="kit-packaging-rules" aria-label="Criar regras automáticas de embalagem por pedido delivery" />
                             <label for="kit-packaging-rules" class="text-sm text-neutral-700 dark:text-neutral-300 cursor-pointer">
                                 Criar regras automáticas de embalagem por pedido delivery (1 sacola + 2 guardanapos)
                             </label>

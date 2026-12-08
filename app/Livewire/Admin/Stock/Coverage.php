@@ -283,6 +283,6 @@ class Coverage extends Component
         return view('livewire.admin.stock.coverage', compact(
             'branches', 'productsWithoutRecipe', 'avulsos', 'existingLinks', 'stockItems',
             'totalSold', 'noRecipe', 'canOpenRecipe', 'canManageLinks', 'stockModuleEnabled', 'isCompanyAdmin', 'hasFilters'
-        ))->layout('layouts.app', ['title' => 'Cobertura de ficha técnica']);
+        ))->layout('layouts.app', ['title' => 'Fichas pendentes']);
     }
 }

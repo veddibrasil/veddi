@@ -79,6 +79,10 @@ class Form extends Component
     #[Locked]
     public bool $canSave = false;
 
+    /** Criação barrada pelo limite do plano (o motivo do bloqueio não é permissão). */
+    #[Locked]
+    public bool $planLimitReached = false;
+
     // Sem #[Locked]: o select de empresa do super admin grava aqui. Para os demais papéis o
     // valor é ignorado ao gravar (a filial fica sempre no tenant atual).
     public ?int $company_id = null;
@@ -266,7 +270,7 @@ class Form extends Component
             : null;
 
         return view('livewire.admin.branches.form', compact('companies', 'schedulingEnabled', 'canCompanySettings', 'copySources', 'copySourceProductCounts', 'companyOrderPrefix'))
-            ->layout('layouts.app', ['title' => $this->isEditing ? 'Editar Filial' : 'Nova Filial']);
+            ->layout('layouts.app', ['title' => $this->isEditing ? 'Editar filial' : 'Nova filial']);
     }
 
     /**
@@ -367,7 +371,7 @@ class Form extends Component
         // sem essa checagem aqui, a rota de criação continuava aceitando o POST direto.
         if (! $isEditing && $this->canSave && $company->branches()->count() >= $company->maxBranches()) {
             $this->canSave = false;
-            session()->flash('error', 'Limite de filiais do plano atual atingido. Faça upgrade de plano para criar mais filiais.');
+            $this->planLimitReached = true;
         }
     }
 

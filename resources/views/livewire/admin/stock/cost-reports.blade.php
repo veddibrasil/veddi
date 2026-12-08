@@ -1,5 +1,4 @@
 <div class="space-y-5">
-    <x-admin.stock-nav current="cost-reports" />
 
     @php
         $money = fn (?float $amount) => $amount === null ? 'Sem custo' : 'R$ '.number_format($amount, 2, ',', '.');
@@ -10,31 +9,32 @@
         };
     @endphp
 
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-            <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Relatórios de custo</h1>
+    <x-admin.page-header title="Relatórios de custo">
+        <x-slot:description>
             @if ($results)
-                <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">
-                    {{ $branches->find((int) $appliedFilters['branchFilter'])?->name }}
-                    · {{ \Carbon\CarbonImmutable::parse($appliedFilters['dateFrom'])->format('d/m/Y') }}
-                    a {{ \Carbon\CarbonImmutable::parse($appliedFilters['dateTo'])->format('d/m/Y') }}
-                </p>
+                {{ $branches->find((int) $appliedFilters['branchFilter'])?->name }}
+                · {{ \Carbon\CarbonImmutable::parse($appliedFilters['dateFrom'])->format('d/m/Y') }}
+                a {{ \Carbon\CarbonImmutable::parse($appliedFilters['dateTo'])->format('d/m/Y') }}
+            @else
+                Quanto custou o que você vendeu: margem, CMV e perdas por filial.
             @endif
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
+        </x-slot:description>
+        <x-slot:actions>
             @if ($results)
-                <flux:button size="sm" variant="ghost" icon="arrow-down-tray" wire:click="exportCsv">
+                <flux:button variant="ghost" icon="arrow-down-tray" wire:click="exportCsv">
                     Exportar CSV
                 </flux:button>
             @endif
-            <flux:button size="sm" variant="ghost" icon="clipboard-document-check" :href="route('admin.stock.coverage')" wire:navigate>
+            <flux:button variant="ghost" icon="clipboard-document-check" :href="route('admin.stock.coverage')" wire:navigate>
                 Cobertura de fichas
             </flux:button>
-            <flux:button size="sm" variant="ghost" icon="list-bullet" :href="route('admin.stock.movements')" wire:navigate>
+            <flux:button variant="ghost" icon="list-bullet" :href="route('admin.stock.movements')" wire:navigate>
                 Extrato
             </flux:button>
-        </div>
-    </div>
+        </x-slot:actions>
+    </x-admin.page-header>
+
+    <x-admin.stock-nav current="cost-reports" />
 
     @if ($branches->isEmpty())
         <div class="bg-white border rounded-xl shadow-sm p-6 text-sm text-neutral-500 dark:bg-zinc-800 dark:border-zinc-700 dark:text-neutral-400">

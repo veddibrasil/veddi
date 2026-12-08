@@ -155,7 +155,7 @@
                     ['Pedidos', 'Pedidos', 'aceitar, acompanhar e cancelar pedidos', 'painel-admin'],
                     ['Pedidos', 'Relatório', 'filtrar vendas e exportar CSV ou PDF', 'relatorios'],
                     ['Pedidos', 'Itens vendidos', 'saber o que mais e o que menos vende', 'relatorios'],
-                    ['PDV', 'Terminal PDV e Relatório PDV', 'vender no balcão, mesa ou comanda e conferir caixa', 'pdv'],
+                    ['PDV', 'PDV e Relatório PDV', 'vender no balcão, mesa ou comanda e conferir caixa', 'pdv'],
                     ['Loja', 'Filiais (ou Minha filial para gerente)', 'endereço, horário, entrega, pagamentos, impressoras, maquininhas, mesas e pausas', 'filiais'],
                     ['Cardápio', 'Categorias, Produtos', 'montar o cardápio e fichas técnicas', 'cardapio'],
                     ['Cardápio', 'Pausar produtos (só caixa, cozinha e bar)', 'tirar um item de venda na filial sem excluir', 'pausar-produtos'],
@@ -173,7 +173,7 @@
                 ] as [$menu, $item, $use, $anchor])
                     <tr>
                         <td class="py-2 pr-4 font-medium text-zinc-700">{{ $menu }}</td>
-                        <td class="py-2 pr-4"><a href="#{{ $anchor }}" class="text-purple-700 underline">{{ $item }}</a></td>
+                        <td class="py-2 pr-4"><a href="#{{ $anchor }}" class="max-sm:inline-block max-sm:py-3 text-purple-700 underline">{{ $item }}</a></td>
                         <td class="py-2">{{ $use }}</td>
                     </tr>
                 @endforeach

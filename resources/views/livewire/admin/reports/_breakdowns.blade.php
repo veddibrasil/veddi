@@ -33,7 +33,7 @@
                     </span>
                 </x-admin.report-tooltip>
             @empty
-                <p class="text-xs text-neutral-400">Sem vendas.</p>
+                <p class="text-xs text-neutral-500 dark:text-neutral-400">Sem vendas.</p>
             @endforelse
         </div>
     @endforeach

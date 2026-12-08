@@ -51,15 +51,15 @@
         <div class="flex flex-wrap gap-2">
             @if ($keeta->canMarkReady() && in_array('ready', $allowed, true))
                 <button wire:click="updateStatus('ready')" wire:loading.attr="disabled" wire:target="updateStatus"
-                        class="{{ $buttonBase }} flex-1 bg-indigo-600 text-white hover:bg-indigo-700">Pedido pronto</button>
+                        class="{{ $buttonBase }} flex-1 bg-amber-500 text-white hover:bg-amber-600">Pedido pronto</button>
             @endif
             @if ($keeta->canDispatch() && in_array('out_for_delivery', $allowed, true))
                 <button wire:click="updateStatus('out_for_delivery')" wire:loading.attr="disabled" wire:target="updateStatus"
-                        class="{{ $buttonBase }} flex-1 bg-purple-600 text-white hover:bg-purple-700">Saiu para entrega</button>
+                        class="{{ $buttonBase }} flex-1 bg-amber-500 text-white hover:bg-amber-600">Saiu para entrega</button>
             @endif
             @if ($keeta->canMarkDelivered() && in_array('delivered', $allowed, true))
                 <button wire:click="updateStatus('delivered')" wire:loading.attr="disabled" wire:target="updateStatus"
-                        class="{{ $buttonBase }} flex-1 bg-emerald-600 text-white hover:bg-emerald-700">Entregue</button>
+                        class="{{ $buttonBase }} flex-1 bg-amber-500 text-white hover:bg-amber-600">Entregue</button>
             @endif
         </div>
     @endif

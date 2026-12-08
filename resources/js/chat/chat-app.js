@@ -2,7 +2,8 @@
 window.mcNorm = (text) => String(text ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 window.mcMatches = (text, query) => window.mcNorm(text).includes(window.mcNorm(query).trim());
 
-Alpine.data('chatApp', () => ({
+function registerChatApp() {
+window.Alpine.data('chatApp', () => ({
     copied: false,
     cepLoading: false,
 
@@ -207,3 +208,11 @@ Alpine.data('chatApp', () => ({
         this.cepLoading = false;
     },
 }));
+}
+
+// Páginas sem Alpine (ex.: /docs) também carregam o app.js.
+if (window.Alpine) {
+    registerChatApp();
+} else {
+    document.addEventListener('alpine:init', registerChatApp, { once: true });
+}

@@ -1,25 +1,27 @@
 <div class="space-y-4">
-    <x-admin.stock-nav current="entries" />
 
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Entradas de Estoque</h1>
-        @if ($canReceive)
-            <div class="flex flex-wrap items-center gap-2">
-                @if ($hasFocusReceivedNfe)
-                    <flux:button size="sm" variant="ghost" icon="arrow-path" wire:click="syncFocusNfes" wire:loading.attr="disabled" wire:target="syncFocusNfes">
-                        <span wire:loading.remove wire:target="syncFocusNfes">Buscar Focus NFe</span>
-                        <span wire:loading wire:target="syncFocusNfes">Buscando...</span>
+    <x-admin.page-header title="Entradas de Estoque" description="Compras que aumentam o saldo e atualizam o custo dos insumos.">
+        <x-slot:actions>
+            @if ($canReceive)
+                <div class="flex flex-wrap items-center gap-2">
+                    @if ($hasFocusReceivedNfe)
+                        <flux:button variant="ghost" icon="arrow-path" wire:click="syncFocusNfes" wire:loading.attr="disabled" wire:target="syncFocusNfes">
+                            <span wire:loading.remove wire:target="syncFocusNfes">Buscar Focus NFe</span>
+                            <span wire:loading wire:target="syncFocusNfes">Buscando...</span>
+                        </flux:button>
+                    @endif
+                    <flux:button variant="ghost" icon="document-arrow-up" wire:click="openXmlImport">
+                        Importar XML NF-e
                     </flux:button>
-                @endif
-                <flux:button size="sm" variant="ghost" icon="document-arrow-up" wire:click="openXmlImport">
-                    Importar XML NF-e
-                </flux:button>
-                <flux:button size="sm" variant="primary" icon="plus" wire:click="openCreate" data-stock-new-btn>
-                    Nova entrada
-                </flux:button>
-            </div>
-        @endif
-    </div>
+                    <flux:button variant="primary" icon="plus" wire:click="openCreate" data-stock-new-btn>
+                        Nova entrada
+                    </flux:button>
+                </div>
+            @endif
+        </x-slot:actions>
+    </x-admin.page-header>
+
+    <x-admin.stock-nav current="entries" />
 
     @if (session('status'))
         <div role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
@@ -68,9 +70,9 @@
                             <button
                                 type="button"
                                 wire:click="openQuickSupplierModal"
-                                class="text-xs font-medium text-amber-600 hover:text-amber-700 hover:underline dark:text-amber-400"
+                                class="inline-flex min-h-8 items-center text-xs font-medium text-amber-600 hover:text-amber-700 hover:underline dark:text-amber-400"
                             >
-                                + Novo fornecedor
+                                Novo fornecedor
                             </button>
                         @endif
                     </div>
@@ -125,14 +127,14 @@
                                    class="w-full text-sm border border-neutral-200 rounded-lg px-2.5 py-1.5 mb-2 focus:outline-none focus:ring-2 focus:ring-amber-400 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-100" />
                             <div class="max-h-56 overflow-y-auto space-y-0.5">
                                 <template x-if="items.filter(i => i.name.toLowerCase().includes(search.toLowerCase())).length > 0">
-                                    <div class="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-neutral-400">Insumos</div>
+                                    <div class="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Insumos</div>
                                 </template>
                                 <template x-for="item in items.filter(i => i.name.toLowerCase().includes(search.toLowerCase()))" :key="'item-' + item.id">
                                     <button type="button"
                                             x-on:click="$wire.addLine(item.id); open = false; search = ''"
                                             class="w-full text-left text-sm px-2.5 py-1.5 text-neutral-800 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-zinc-700 rounded-lg flex items-center justify-between gap-2">
                                         <span x-text="item.name"></span>
-                                        <span class="text-neutral-400 text-xs" x-text="item.unit"></span>
+                                        <span class="text-neutral-500 dark:text-neutral-400 text-xs" x-text="item.unit"></span>
                                     </button>
                                 </template>
                                 <template x-if="products.filter(p => p.name.toLowerCase().includes(search.toLowerCase())).length > 0">
@@ -147,7 +149,7 @@
                                     </button>
                                 </template>
                                 <template x-if="items.filter(i => i.name.toLowerCase().includes(search.toLowerCase())).length === 0 && products.filter(p => p.name.toLowerCase().includes(search.toLowerCase())).length === 0">
-                                    <p class="px-2.5 py-2 text-xs text-neutral-400">Nenhum item encontrado.</p>
+                                    <p class="px-2.5 py-2 text-xs text-neutral-500 dark:text-neutral-400">Nenhum item encontrado.</p>
                                 </template>
                             </div>
                             @if ($canManage)
@@ -157,7 +159,7 @@
                                         x-on:click="$wire.openQuickItemModal(search, null); open = false; search = ''"
                                         class="w-full text-left text-xs font-medium px-2.5 py-2 rounded-lg text-amber-700 bg-amber-50 hover:bg-amber-100 dark:bg-amber-900/30 dark:text-amber-300 dark:hover:bg-amber-900/50 transition-colors"
                                     >
-                                        + Criar novo insumo<span x-show="search.trim() !== ''" x-text="' «' + search.trim() + '»'"></span>
+                                        Criar insumo<span x-show="search.trim() !== ''" x-text="' «' + search.trim() + '»'"></span>
                                     </button>
                                 </div>
                             @endif
@@ -323,7 +325,7 @@
                         </table>
                     </div>
                 @else
-                    <p class="text-sm text-neutral-400 dark:text-neutral-500 text-center py-4">
+                    <p class="text-sm text-neutral-500 dark:text-neutral-400 text-center py-4">
                         Nenhum item adicionado.
                     </p>
                 @endif
@@ -379,7 +381,7 @@
     {{-- Lista --}}
     <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
         @if ($entries->isEmpty())
-            <div class="text-center text-neutral-400 dark:text-neutral-500 py-12 px-4 space-y-3">
+            <div class="text-center text-neutral-500 dark:text-neutral-400 py-12 px-4 space-y-3">
                 <p class="text-sm">Nenhuma entrada encontrada.</p>
                 @if ($canReceive && ! $hasFilters)
                     <div class="flex flex-wrap justify-center gap-2">
@@ -444,55 +446,45 @@
                                         </span>
                                     @endif
                                 </td>
-                                <td class="px-4 py-3">
+                                <td class="px-4 py-3 text-right">
                                     <div class="flex gap-1 justify-end flex-wrap">
                                         @if ($entry->status !== 'draft')
-                                            <flux:button size="xs" variant="ghost" wire:click="openView({{ $entry->id }})">
-                                                Ver detalhes
-                                            </flux:button>
+                                            <x-admin.row-action icon="eye" tip="Ver detalhes" aria-label="Ver detalhes da entrada de {{ $entry->entry_date->format('d/m/Y') }}" wire:click="openView({{ $entry->id }})" />
                                         @endif
-                                        @if ($canReceive)
-                                            @if ($entry->status === 'draft')
-                                                <flux:button size="xs" variant="ghost" wire:click="openEdit({{ $entry->id }})">
-                                                    Editar
-                                                </flux:button>
-                                                <flux:button size="xs" variant="primary" wire:click="post({{ $entry->id }})"
-                                                             wire:confirm="Isso ajustará o saldo dos itens no estoque."
-                                                             data-confirm-title="Lançar esta entrada?"
-                                                             data-confirm-action="Lançar entrada"
-                                                             data-confirm-variant="primary">
-                                                    Lançar
-                                                </flux:button>
-                                                <flux:button size="xs" variant="ghost" class="!text-red-600 dark:!text-red-400"
-                                                             wire:click="deleteDraft({{ $entry->id }})"
-                                                             wire:confirm="Este rascunho de entrada será removido permanentemente."
-                                                             data-confirm-title="Excluir rascunho?"
-                                                             data-confirm-action="Excluir"
-                                                             data-confirm-variant="danger">
-                                                    Excluir
-                                                </flux:button>
-                                            @elseif ($entry->status === 'posted')
-                                                <flux:button size="xs" variant="ghost"
-                                                             wire:click="duplicate({{ $entry->id }})">
-                                                    Duplicar
-                                                </flux:button>
-                                                <flux:button size="xs" variant="ghost"
-                                                             wire:click="correct({{ $entry->id }})"
-                                                             wire:confirm="Isso estornará a entrada atual para criar uma nova versão editável."
-                                                             data-confirm-title="Abrir rascunho de correção?"
-                                                             data-confirm-action="Abrir correção"
-                                                             data-confirm-variant="warning">
-                                                    Corrigir
-                                                </flux:button>
-                                                <flux:button size="xs" variant="ghost" class="!text-red-600 dark:!text-red-400"
-                                                             wire:click="reverse({{ $entry->id }})"
-                                                             wire:confirm="O saldo dos itens será revertido."
-                                                             data-confirm-title="Estornar esta entrada?"
-                                                             data-confirm-action="Estornar"
-                                                             data-confirm-variant="danger">
-                                                    Estornar
-                                                </flux:button>
-                                            @endif
+                                        @if ($canReceive && $entry->status === 'draft')
+                                            {{-- Lançar fica à vista: é o passo que falta no rascunho. --}}
+                                            <flux:button size="sm" variant="primary" class="max-sm:!h-11" wire:click="post({{ $entry->id }})"
+                                                         wire:confirm="Isso ajustará o saldo dos itens no estoque."
+                                                         data-confirm-title="Lançar esta entrada?"
+                                                         data-confirm-action="Lançar entrada"
+                                                         data-confirm-variant="primary">
+                                                Lançar
+                                            </flux:button>
+                                            <x-admin.row-menu label="Mais ações do rascunho">
+                                                <flux:menu.item icon="pencil-square" wire:click="openEdit({{ $entry->id }})">Editar</flux:menu.item>
+                                                <flux:menu.item icon="trash" variant="danger"
+                                                    wire:click="deleteDraft({{ $entry->id }})"
+                                                    wire:confirm="Este rascunho de entrada será removido permanentemente."
+                                                    data-confirm-title="Excluir rascunho?"
+                                                    data-confirm-action="Excluir"
+                                                    data-confirm-variant="danger">Excluir</flux:menu.item>
+                                            </x-admin.row-menu>
+                                        @elseif ($canReceive && $entry->status === 'posted')
+                                            <x-admin.row-menu label="Mais ações da entrada">
+                                                <flux:menu.item icon="document-duplicate" wire:click="duplicate({{ $entry->id }})">Duplicar</flux:menu.item>
+                                                <flux:menu.item icon="pencil-square"
+                                                    wire:click="correct({{ $entry->id }})"
+                                                    wire:confirm="Isso estornará a entrada atual para criar uma nova versão editável."
+                                                    data-confirm-title="Abrir rascunho de correção?"
+                                                    data-confirm-action="Abrir correção"
+                                                    data-confirm-variant="warning">Corrigir</flux:menu.item>
+                                                <flux:menu.item icon="arrow-uturn-left" variant="danger"
+                                                    wire:click="reverse({{ $entry->id }})"
+                                                    wire:confirm="O saldo dos itens será revertido."
+                                                    data-confirm-title="Estornar esta entrada?"
+                                                    data-confirm-action="Estornar"
+                                                    data-confirm-variant="danger">Estornar</flux:menu.item>
+                                            </x-admin.row-menu>
                                         @endif
                                     </div>
                                 </td>
@@ -644,7 +636,7 @@
                 <div class="space-y-3">
                     <div>
                         <label for="quick-supplier-doc" class="block text-sm font-medium text-neutral-800 dark:text-neutral-200 mb-1.5">
-                            CNPJ / CPF <span class="text-xs font-normal text-neutral-400">(opcional — busca dados automáticos)</span>
+                            CNPJ / CPF <span class="text-xs font-normal text-neutral-500 dark:text-neutral-400">(opcional — busca dados automáticos)</span>
                         </label>
                         <div class="flex items-center gap-2">
                             <div class="flex-1">
@@ -756,7 +748,7 @@
                 @endif
 
                 <div class="border rounded-xl overflow-x-auto dark:border-zinc-700">
-                    <table class="w-full text-sm">
+                    <table class="table-stack w-full text-sm">
                         <thead class="bg-neutral-50 dark:bg-zinc-700/50 text-xs uppercase tracking-wide text-neutral-600 dark:text-neutral-300">
                             <tr>
                                 <th class="text-left px-3 py-2">Item</th>
@@ -774,22 +766,22 @@
                                     $vBaseQty = (float) $vl->quantity * (float) ($vl->purchase_unit_factor ?: 1);
                                 @endphp
                                 <tr>
-                                    <td class="px-3 py-2 text-neutral-800 dark:text-neutral-100">
+                                    <td data-label="Item" class="px-3 py-2 text-neutral-800 dark:text-neutral-100">
                                         {{ $vLabel }}
                                         @if ($vl->product_id)
                                             <span class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-neutral-100 text-neutral-700 dark:bg-zinc-700 dark:text-neutral-300">Revenda</span>
                                         @endif
                                     </td>
-                                    <td class="px-3 py-2 text-right font-mono text-xs text-neutral-600 dark:text-neutral-300">
+                                    <td data-label="Qtd compra" class="px-3 py-2 text-right font-mono text-xs text-neutral-600 dark:text-neutral-300">
                                         {{ rtrim(rtrim(number_format((float) $vl->quantity, 3, ',', '.'), '0'), ',') }} {{ $vl->purchase_unit_name ?: $vBaseUnit }}
                                     </td>
-                                    <td class="px-3 py-2 text-right font-mono text-xs text-neutral-600 dark:text-neutral-300">
+                                    <td data-label="Qtd base" class="px-3 py-2 text-right font-mono text-xs text-neutral-600 dark:text-neutral-300">
                                         {{ \App\Support\StockUnit::format($vBaseQty, $vBaseUnit) }}
                                     </td>
-                                    <td class="px-3 py-2 text-right font-mono text-xs text-neutral-600 dark:text-neutral-300">
+                                    <td data-label="Custo/unid." class="px-3 py-2 text-right font-mono text-xs text-neutral-600 dark:text-neutral-300">
                                         R$ {{ number_format((float) $vl->unit_cost, 2, ',', '.') }}
                                     </td>
-                                    <td class="px-3 py-2 text-right font-mono font-medium text-neutral-800 dark:text-neutral-100">
+                                    <td data-label="Total" class="px-3 py-2 text-right font-mono font-medium text-neutral-800 dark:text-neutral-100">
                                         R$ {{ number_format((float) $vl->total_cost, 2, ',', '.') }}
                                     </td>
                                 </tr>

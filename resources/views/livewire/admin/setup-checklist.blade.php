@@ -7,7 +7,7 @@
         <div class="flex items-center justify-between mb-4">
             <div>
                 <h2 class="font-semibold text-neutral-800 dark:text-neutral-100">Configure sua conta</h2>
-                <a href="{{ route('admin.setup') }}" class="text-sm font-semibold text-purple-600 underline dark:text-purple-400">Abrir o guia de primeiros passos</a>
+                <a href="{{ route('admin.setup') }}" class="tap text-sm font-semibold text-purple-600 underline dark:text-purple-400">Abrir o guia de primeiros passos</a>
                 <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">
                     {{ $doneCount }} de {{ count($steps) }} {{ count($steps) === 1 ? 'passo concluído' : 'passos concluídos' }}
                 </p>
@@ -42,7 +42,7 @@
 
                     {{-- Conteúdo --}}
                     <div class="flex-1 min-w-0">
-                        <p class="text-sm font-medium {{ $step['done'] ? 'text-neutral-400 dark:text-neutral-500 line-through' : 'text-neutral-800 dark:text-neutral-100' }}">
+                        <p class="text-sm font-medium {{ $step['done'] ? 'text-neutral-500 dark:text-neutral-400 line-through' : 'text-neutral-800 dark:text-neutral-100' }}">
                             {{ $step['title'] }}
                         </p>
                         @if(!$step['done'])
@@ -69,7 +69,7 @@
                     @if(!$step['done'])
                         <a href="{{ $step['actionRoute'] }}"
                            wire:navigate
-                           class="flex-shrink-0 text-xs font-semibold text-purple-600 hover:text-purple-700 dark:text-purple-400 dark:hover:text-purple-300 whitespace-nowrap underline underline-offset-2">
+                           class="tap flex-shrink-0 text-xs font-semibold text-purple-600 hover:text-purple-700 dark:text-purple-400 dark:hover:text-purple-300 whitespace-nowrap underline underline-offset-2">
                             {{ $step['actionLabel'] }} →
                         </a>
                     @endif

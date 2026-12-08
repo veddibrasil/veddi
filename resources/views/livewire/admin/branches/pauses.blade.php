@@ -1,20 +1,13 @@
 <div class="w-full space-y-6"
     x-init="$watch(() => $wire.deletingId, val => val ? $flux.modal('confirm-delete-pause').show() : $flux.modal('confirm-delete-pause').close())">
     <x-admin.page-header
-        :title="'Pausas e Feriados — ' . $branch->name"
-    />
+        :title="'Pausas e feriados — '.$branch->name" description="Períodos em que esta filial não recebe pedidos, mesmo no horário normal. Durante a pausa ela aparece fechada no chat e no agendamento." />
 
     <x-admin.branch-nav :branch="$branch" current="pauses" />
 
     <x-admin.flash-status />
     <x-admin.flash-error />
 
-
-    <p class="text-sm text-neutral-500 dark:text-neutral-400">
-        Cadastre períodos em que esta filial não deve receber pedidos, mesmo dentro do horário normal de
-        funcionamento — feriados, reformas, viagens ou qualquer pausa programada. Enquanto uma pausa estiver
-        ativa, a filial aparece como fechada no chat e no agendamento.
-    </p>
 
     @if ($canSave)
         <x-admin.form-card title="Nova pausa">
@@ -82,7 +75,9 @@
 
     <x-admin.form-card title="Pausas cadastradas">
         @if ($this->pauses->isEmpty())
-            <p class="text-sm text-neutral-500 dark:text-neutral-400">Nenhuma pausa cadastrada.</p>
+            <x-admin.empty-state icon="pause-circle" title="Nenhuma pausa cadastrada">
+                {{ $canSave ? 'A filial atende no horário normal. Para fechar por um período (feriado, manutenção), use "Nova pausa" acima.' : 'A filial atende no horário normal.' }}
+            </x-admin.empty-state>
         @else
             <div class="divide-y divide-neutral-100 dark:divide-zinc-700">
                 @foreach ($this->pauses as $pause)

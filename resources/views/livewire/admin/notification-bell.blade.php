@@ -54,7 +54,7 @@
                 <span class="text-sm font-semibold text-neutral-800 dark:text-neutral-100">
                     Notificações
                     @if($unreadCount > 0)
-                        <span class="ml-1.5 text-xs font-normal text-neutral-400">({{ $unreadCount }} não lidas)</span>
+                        <span class="ml-1.5 text-xs font-normal text-neutral-500 dark:text-neutral-400">({{ $unreadCount }} não lidas)</span>
                     @endif
                 </span>
                 <div class="flex items-center gap-2">
@@ -73,7 +73,7 @@
                             type="button"
                             wire:click="confirmClearAll"
                             x-on:click="open = false"
-                            class="text-xs text-neutral-400 hover:text-red-500 dark:hover:text-red-400 transition-colors"
+                            class="text-xs text-neutral-500 dark:text-neutral-400 hover:text-red-500 dark:hover:text-red-400 transition-colors"
                             title="Limpar todas"
                         >
                             Limpar
@@ -145,7 +145,7 @@
                             <p class="text-xs text-neutral-500 dark:text-neutral-400 truncate">
                                 {{ $notif->subtitle }}
                             </p>
-                            <p class="text-xs text-neutral-400 dark:text-neutral-500 mt-0.5">
+                            <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
                                 {{ $notif->created_at->diffForHumans() }}
                             </p>
                         </a>

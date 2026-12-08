@@ -2,8 +2,6 @@
     x-data="{}"
     x-init="$watch(() => $wire.adjustingProductId, val => val ? $flux.modal('adjust-stock').show() : $flux.modal('adjust-stock').close())">
 
-    <x-admin.stock-nav current="products" />
-
     @php
         $currentCompany = app()->bound('current.company') ? app('current.company') : null;
         $hasSupplyModule = (bool) ($currentCompany && $currentCompany->canUseSupplyStock() && $currentCompany->stock_module_enabled);
@@ -11,18 +9,20 @@
         $supplyIncludedByBundle = (bool) ($currentCompany?->hasStockIncludedByBundle() ?? false);
     @endphp
 
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-3">
-            <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">
-                {{ $hasSupplyModule ? 'Controle de Estoque (Revenda)' : 'Controle de Estoque' }}
-            </h1>
-            @if ($lowStockCount > 0)
+    <x-admin.page-header
+        :title="$hasSupplyModule ? 'Revenda' : 'Estoque'"
+        description="Saldo dos produtos vendidos prontos, com alerta de estoque baixo."
+    >
+        @if ($lowStockCount > 0)
+            <x-slot:badge>
                 <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300">
                     {{ $lowStockCount }} {{ $lowStockCount === 1 ? 'produto' : 'produtos' }} com estoque baixo
                 </span>
-            @endif
-        </div>
-    </div>
+            </x-slot:badge>
+        @endif
+    </x-admin.page-header>
+
+    <x-admin.stock-nav current="products" />
 
     @if ($canActivateSupplyUpsell)
         <div class="rounded-xl border border-purple-200 bg-purple-50/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3 dark:border-purple-800/60 dark:bg-purple-950/30">
@@ -71,7 +71,7 @@
 
             {{-- Apenas estoque baixo --}}
             <div class="flex items-center gap-2 pb-1">
-                <flux:checkbox wire:model.live="showLowStockOnly" id="low-stock-filter" />
+                <flux:checkbox wire:model.live="showLowStockOnly" id="low-stock-filter" aria-label="Apenas estoque baixo" />
                 <label for="low-stock-filter" class="text-sm text-neutral-600 dark:text-neutral-400 cursor-pointer">
                     Apenas estoque baixo
                 </label>
@@ -304,7 +304,7 @@
                     ];
                 @endphp
                 <div class="border rounded-xl overflow-x-auto max-h-[60vh] dark:border-zinc-700">
-                    <table class="w-full text-sm">
+                    <table class="table-stack w-full text-sm">
                         <thead class="bg-neutral-50 dark:bg-zinc-700/50 text-xs uppercase tracking-wide text-neutral-600 dark:text-neutral-300">
                             <tr>
                                 <th class="text-left px-3 py-2">Data</th>
@@ -317,19 +317,19 @@
                         <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                             @foreach ($historyMovements as $hm)
                                 <tr>
-                                    <td class="px-3 py-2 text-xs text-neutral-600 dark:text-neutral-400 whitespace-nowrap">
+                                    <td data-label="Data" class="px-3 py-2 text-xs text-neutral-600 dark:text-neutral-400 whitespace-nowrap">
                                         {{ $hm->created_at?->format('d/m/Y H:i') }}
                                     </td>
-                                    <td class="px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200">
+                                    <td data-label="Tipo" class="px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200">
                                         {{ $resaleTypeLabels[$hm->type] ?? $hm->type }}
                                     </td>
-                                    <td class="px-3 py-2 text-right font-mono text-xs font-semibold {{ $hm->quantity >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400' }}">
+                                    <td data-label="Qtd" class="px-3 py-2 text-right font-mono text-xs font-semibold {{ $hm->quantity >= 0 ? 'text-green-700 dark:text-green-400' : 'text-red-600 dark:text-red-400' }}">
                                         {{ $hm->quantity >= 0 ? '+' : '' }}{{ $hm->quantity }} un
                                     </td>
-                                    <td class="px-3 py-2 text-right font-mono text-xs text-neutral-700 dark:text-neutral-300">
+                                    <td data-label="Saldo" class="px-3 py-2 text-right font-mono text-xs text-neutral-700 dark:text-neutral-300">
                                         {{ $hm->quantity_before }} → {{ $hm->quantity_after }}
                                     </td>
-                                    <td class="px-3 py-2 text-xs text-neutral-600 dark:text-neutral-400">
+                                    <td data-label="Origem / Obs." class="px-3 py-2 text-xs text-neutral-600 dark:text-neutral-400">
                                         @if ($hm->order_id)
                                             <a href="{{ route('admin.orders.show', $hm->order_id) }}" wire:navigate class="text-amber-600 dark:text-amber-400 hover:underline font-medium">
                                                 Pedido #{{ $hm->order_id }}

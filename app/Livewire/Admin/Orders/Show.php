@@ -1189,13 +1189,13 @@ class Show extends Component
     public function statusMap(): array
     {
         return [
-            'awaiting_payment' => ['label' => 'Ag. Pagamento', 'active' => 'bg-yellow-500 text-white',  'inactive' => 'bg-yellow-50 text-yellow-700 hover:bg-yellow-100 dark:bg-yellow-900/30 dark:text-yellow-400 dark:hover:bg-yellow-900/50'],
-            'paid' => ['label' => 'Pago',          'active' => 'bg-green-500 text-white',   'inactive' => 'bg-green-50 text-green-700 hover:bg-green-100 dark:bg-green-900/30 dark:text-green-400 dark:hover:bg-green-900/50'],
-            'preparing' => ['label' => 'Preparando',    'active' => 'bg-blue-500 text-white',    'inactive' => 'bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-400 dark:hover:bg-blue-900/50'],
-            'ready' => ['label' => 'Pronto',        'active' => 'bg-indigo-500 text-white',  'inactive' => 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:text-indigo-400 dark:hover:bg-indigo-900/50'],
-            'out_for_delivery' => ['label' => 'A caminho',  'active' => 'bg-purple-500 text-white',  'inactive' => 'bg-purple-50 text-purple-700 hover:bg-purple-100 dark:bg-purple-900/30 dark:text-purple-400 dark:hover:bg-purple-900/50'],
-            'delivered' => ['label' => 'Entregue',      'active' => 'bg-teal-500 text-white',    'inactive' => 'bg-teal-50 text-teal-700 hover:bg-teal-100 dark:bg-teal-900/30 dark:text-teal-400 dark:hover:bg-teal-900/50'],
-            'cancelled' => ['label' => 'Cancelado',     'active' => 'bg-red-500 text-white',     'inactive' => 'bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-900/30 dark:text-red-400 dark:hover:bg-red-900/50'],
+            'awaiting_payment' => ['label' => 'Ag. Pagamento', 'active' => 'bg-yellow-700 text-white',  'inactive' => 'bg-yellow-50 text-yellow-700 hover:bg-yellow-100 dark:bg-yellow-900/30 dark:text-yellow-400 dark:hover:bg-yellow-900/50'],
+            'paid' => ['label' => 'Pago',          'active' => 'bg-green-700 text-white',   'inactive' => 'bg-green-50 text-green-700 hover:bg-green-100 dark:bg-green-900/30 dark:text-green-400 dark:hover:bg-green-900/50'],
+            'preparing' => ['label' => 'Preparando',    'active' => 'bg-blue-700 text-white',    'inactive' => 'bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-400 dark:hover:bg-blue-900/50'],
+            'ready' => ['label' => 'Pronto',        'active' => 'bg-indigo-600 text-white',  'inactive' => 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:text-indigo-400 dark:hover:bg-indigo-900/50'],
+            'out_for_delivery' => ['label' => 'A caminho',  'active' => 'bg-purple-600 text-white',  'inactive' => 'bg-purple-50 text-purple-700 hover:bg-purple-100 dark:bg-purple-900/30 dark:text-purple-400 dark:hover:bg-purple-900/50'],
+            'delivered' => ['label' => 'Entregue',      'active' => 'bg-teal-700 text-white',    'inactive' => 'bg-teal-50 text-teal-700 hover:bg-teal-100 dark:bg-teal-900/30 dark:text-teal-400 dark:hover:bg-teal-900/50'],
+            'cancelled' => ['label' => 'Cancelado',     'active' => 'bg-red-700 text-white',     'inactive' => 'bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-900/30 dark:text-red-400 dark:hover:bg-red-900/50'],
         ];
     }
 

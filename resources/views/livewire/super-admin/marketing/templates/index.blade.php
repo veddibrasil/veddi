@@ -8,8 +8,8 @@
 
     @include('livewire.super-admin.marketing.partials.notice')
 
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <flux:input aria-label="Buscar template" wire:model.live.debounce.300ms="search" placeholder="Buscar template..." class="max-w-sm" icon="magnifying-glass" />
+    <div class="flex flex-wrap items-end justify-between gap-3">
+        <flux:input label="Buscar template" wire:model.live.debounce.300ms="search" placeholder="Nome do template" class="max-w-sm" icon="magnifying-glass" />
         <flux:button icon="sparkles" wire:click="installDefaults">Adicionar modelos padrão</flux:button>
     </div>
 
@@ -30,7 +30,7 @@
                         <td data-label="Template" class="px-4 py-3">
                             <a href="{{ route('superadmin.marketing.templates.edit', $template) }}" wire:navigate class="font-medium text-neutral-800 hover:text-amber-600 dark:text-neutral-100 dark:hover:text-amber-400">{{ $template->name }}</a>
                             @if($template->subject_default)
-                                <p class="text-xs text-neutral-400 dark:text-neutral-500">{{ $template->subject_default }}</p>
+                                <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $template->subject_default }}</p>
                             @endif
                         </td>
                         <td data-label="Blocos" class="px-4 py-3 text-right tabular-nums">{{ count($template->blocks ?? []) }}</td>
@@ -43,7 +43,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="px-4 py-10 text-center text-neutral-400 dark:text-neutral-500">Nenhum template ainda. Use “Adicionar modelos padrão” para começar com modelos prontos.</td></tr>
+                    <tr><td colspan="5" class="px-4 py-10 text-center text-neutral-500 dark:text-neutral-400">Nenhum template ainda. Use “Adicionar modelos padrão” para começar com modelos prontos.</td></tr>
                 @endforelse
             </tbody>
         </table>

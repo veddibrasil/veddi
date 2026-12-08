@@ -4,10 +4,12 @@
     $titles = ['all' => 'Sugestões para vender mais', 'products' => 'Sugestões para seus produtos', 'orders' => 'Oportunidades nos pedidos', 'stock' => 'Sugestões para o estoque', 'coupons' => 'Oportunidades para cupons'];
     $reportParams = array_filter(['periodo' => 'personalizado', 'de' => $result['window']->start->format('Y-m-d'), 'ate' => $result['window']->end->format('Y-m-d'), 'filial' => $result['window']->branchId, 'categoria' => $result['window']->categoryId, 'produto' => $productId ? 'p:'.$productId : null]);
 @endphp
-{{-- Sem pedidos suficientes vira uma linha: o cartão vazio empurrava o conteúdo em cinco telas.
-     A raiz é sempre o mesmo elemento (Livewire). --}}
-<div class="min-w-0">
-@if (! $result['enough_data'])
+{{-- Fora do Dashboard o painel só aparece quando há sugestão: aviso e cartão vazio empurravam o
+     conteúdo em cinco telas. A raiz é sempre o mesmo elemento (Livewire). --}}
+@php($silent = $context !== 'all' && (! $result['enough_data'] || $insights->isEmpty()))
+<div @class(['min-w-0', 'hidden' => $silent])>
+@if ($silent)
+@elseif (! $result['enough_data'])
     <p x-data="{ hidden: localStorage.getItem('mc-sales-hint') === '1' }" x-show="! hidden" class="flex items-center gap-1 text-xs text-neutral-500 dark:text-neutral-400">
         <span>Faltam {{ max(0, config('sales_insights.min_orders') - $result['orders']) }} pedidos para aparecerem sugestões de venda (a partir de {{ config('sales_insights.min_orders') }}).</span>
         <button type="button" @click="hidden = true; localStorage.setItem('mc-sales-hint', '1')" aria-label="Não mostrar este aviso" class="shrink-0 rounded px-2 py-1 hover:bg-neutral-100 dark:hover:bg-zinc-700">✕</button>

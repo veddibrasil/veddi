@@ -3,7 +3,7 @@
 use Livewire\Component;
 use Livewire\Attributes\Title;
 
-new #[Title('Configurações de aparência')] class extends Component {
+new #[Title('Minha conta — Aparência')] class extends Component {
     //
 }; ?>
 

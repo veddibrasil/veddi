@@ -2,17 +2,12 @@
     <x-admin.unsaved-guard />
 
     <x-admin.page-header
-        :title="'Taxa de Serviço e Couvert — ' . $branch->name"
-    />
+        :title="'Taxa de serviço e couvert — '.$branch->name" description="Somadas a todo pedido do PDV (balcão e mesa) desta filial. Não afetam o cardápio público." />
 
     <x-admin.branch-nav :branch="$branch" current="service-charges" />
 
     <x-admin.flash-status />
 
-
-    <p class="text-sm text-neutral-500 dark:text-neutral-400">
-        Aplicadas automaticamente em todo pedido do PDV (balcão e mesa/comanda) desta filial. Não afeta pedidos do cardápio público.
-    </p>
 
     <fieldset @disabled(! $canSave) class="min-w-0 space-y-6">
     <legend class="sr-only">Taxa de serviço e couvert</legend>

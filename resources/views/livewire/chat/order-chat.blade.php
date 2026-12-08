@@ -1080,9 +1080,9 @@
                                 </div>
                                 <p class="text-xs text-gray-500 truncate">{{ $branch->displayAddress() }}</p>
                                 @if ($branch->phone)
-                                    <p class="text-xs text-gray-400 mt-0.5">📞 {{ $branch->phone }}</p>
+                                    <p class="text-xs text-gray-500 mt-0.5">📞 {{ $branch->phone }}</p>
                                 @endif
-                                <p class="text-xs mt-0.5 font-medium {{ $branchOpen ? 'text-green-600' : 'text-gray-400' }}">🕐 {{ $branch->opens_at }} – {{ $branch->closes_at }}</p>
+                                <p class="text-xs mt-0.5 font-medium {{ $branchOpen ? 'text-green-700' : 'text-gray-500' }}">🕐 {{ $branch->opens_at }} – {{ $branch->closes_at }}</p>
                                 <p class="branch-distance text-xs text-blue-500 font-medium mt-0.5 hidden"></p>
                             </div>
                             <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-gray-300 shrink-0 mt-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -2364,7 +2364,7 @@
         </div>
         <button
             @click="snakeOpen = true; $nextTick(() => window.SnakeDash && window.SnakeDash.onOpen())"
-            class="flex items-center gap-1 text-[10px] font-semibold text-white/60 hover:text-white/90 transition-colors whitespace-nowrap"
+            class="tap flex items-center gap-1 text-[10px] font-semibold text-white/60 hover:text-white/90 transition-colors whitespace-nowrap"
         >
             🎮 Jogue enquanto espera
         </button>

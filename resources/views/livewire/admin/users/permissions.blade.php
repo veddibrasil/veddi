@@ -1,14 +1,11 @@
-<div class="max-w-4xl space-y-6">
+<div class="space-y-6">
 
-    <div class="flex items-center gap-3">
-        <a href="{{ route('admin.users.index') }}" class="text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200">
-            ← Voltar
-        </a>
-        <div>
-            <h1 class="text-xl font-semibold text-neutral-900 dark:text-neutral-100">Permissões de {{ $user->name }}</h1>
-            <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">Ajustes individuais valem acima do padrão do tipo de usuário.</p>
-        </div>
-    </div>
+    <x-admin.page-header
+        :back-route="route('admin.users.index')"
+        back-label="Voltar para usuários"
+        :title="'Permissões de '.$user->name"
+        description="Ajustes individuais valem acima do padrão do tipo de usuário."
+    />
 
     @if(session('status'))
         <div class="bg-green-50 border border-green-200 text-green-700 text-sm px-4 py-3 rounded-lg dark:bg-green-900/20 dark:border-green-800 dark:text-green-400">
@@ -29,7 +26,7 @@
                 @foreach($permissions as $group => $groupPermissions)
                     <tr class="bg-neutral-50/60 dark:bg-zinc-700/20">
                         <td colspan="3" class="py-1.5 px-2">
-                            <span class="text-xs font-semibold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">
+                            <span class="text-xs font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
                                 {{ \App\Models\Permission::groupLabel($group) }}
                             </span>
                         </td>
@@ -66,14 +63,12 @@
         </table>
 
         <div class="flex justify-end pt-2">
-            <button
+            <x-admin.button
                 wire:click="save"
-                wire:loading.attr="disabled"
-                class="inline-flex items-center gap-2 bg-amber-500 text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-amber-600 disabled:opacity-50"
-            >
-                <span wire:loading.remove wire:target="save">Salvar Permissões</span>
+                wire:loading.attr="disabled">
+                <span wire:loading.remove wire:target="save">Salvar permissões</span>
                 <span wire:loading wire:target="save">Salvando...</span>
-            </button>
+            </x-admin.button>
         </div>
     </div>
 </div>

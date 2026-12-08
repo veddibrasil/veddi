@@ -39,7 +39,7 @@
                     <tr>
                         <th class="w-9"></th>
                         @foreach ($hours as $hour)
-                            <th class="font-normal text-neutral-400 w-7 text-center">{{ $hour }}h</th>
+                            <th class="font-normal text-neutral-500 dark:text-neutral-400 w-7 text-center">{{ $hour }}h</th>
                         @endforeach
                     </tr>
                 </thead>
@@ -52,8 +52,8 @@
                                     $average = $averages[$weekday][$hour];
                                     $alpha = $average > 0 ? max(0.08, round($average / $maxAverage, 2)) : 0;
                                 @endphp
-                                <td class="h-7 w-7 p-0">
-                                    <x-admin.report-tooltip class="block h-7 w-7" :heading="$label.', '.$hour.'h a '.($hour + 1).'h'" :label="'Detalhes de '.$label.' às '.$hour.'h'" trigger-class="flex h-7 items-center justify-center rounded hover:ring-2 hover:ring-amber-500 hover:ring-inset"
+                                <td class="h-8 w-8 p-0">
+                                    <x-admin.report-tooltip class="block h-8 w-8" :heading="$label.', '.$hour.'h a '.($hour + 1).'h'" :label="'Detalhes de '.$label.' às '.$hour.'h'" trigger-class="flex h-8 items-center justify-center rounded hover:ring-2 hover:ring-amber-500 hover:ring-inset"
                                         description="Média calculada por ocorrência deste dia da semana, incluindo os dias sem vendas."
                                         :rows="['Pedidos no período' => $number($report['heatmap'][$weekday][$hour]), 'Ocorrências deste dia' => $number($occurrences[$weekday]), 'Dias com vendas neste horário' => $number($report['heatmap_days'][$weekday][$hour]), 'Média de pedidos' => $number($average, 2)]"
                                         note="O horário corresponde à criação do pedido; não ao horário de entrega.">
@@ -66,6 +66,6 @@
                 </tbody>
             </table>
         </div>
-        <p class="text-[11px] text-neutral-400 mt-2">Cor mais forte = mais pedidos naquele dia e hora (hora em que o pedido foi feito). Use os horários fortes para divulgar e os fracos para promoções relâmpago.</p>
+        <p class="text-[11px] text-neutral-500 dark:text-neutral-400 mt-2">Cor mais forte = mais pedidos naquele dia e hora (hora em que o pedido foi feito). Use os horários fortes para divulgar e os fracos para promoções relâmpago.</p>
     @endif
 </section>

@@ -9,7 +9,7 @@
             @foreach($plans as $plan)
                 <flux:checkbox wire:model.live="{{ $prefix }}.plans" value="{{ $plan->value }}" label="{{ $plan->label() }}" />
             @endforeach
-            <p class="text-xs text-neutral-400 dark:text-neutral-500">Nenhum marcado = todos.</p>
+            <p class="text-xs text-neutral-500 dark:text-neutral-400">Nenhum marcado = todos.</p>
         </fieldset>
 
         <fieldset class="space-y-2">
@@ -24,7 +24,7 @@
             @foreach(\App\DTOs\AudienceFilterData::ROLES as $value => $label)
                 <flux:checkbox wire:model.live="{{ $prefix }}.roles" value="{{ $value }}" label="{{ $label }}" />
             @endforeach
-            <p class="text-xs text-neutral-400 dark:text-neutral-500">
+            <p class="text-xs text-neutral-500 dark:text-neutral-400">
                 O administrador de cada empresa sempre entra.
                 {{ config('marketing.require_opt_in') ? 'O e-mail da empresa fica de fora enquanto o aceite for exigido.' : 'O e-mail da empresa também.' }}
                 Clientes finais dos restaurantes nunca entram.
@@ -61,7 +61,7 @@
         </div>
         <div>
             <flux:input type="number" min="1" wire:model.live.debounce.500ms="{{ $prefix }}.inactive_days" label="Sem pedidos há (dias)" placeholder="Ex.: 30" />
-            <p class="text-xs text-neutral-400 dark:text-neutral-500 mt-1">Só empresas cadastradas há pelo menos esse tempo.</p>
+            <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">Só empresas cadastradas há pelo menos esse tempo.</p>
             @error($prefix.'.inactive_days') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
         </div>
     </div>

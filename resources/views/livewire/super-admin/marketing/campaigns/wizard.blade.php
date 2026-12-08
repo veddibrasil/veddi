@@ -1,13 +1,15 @@
 <div class="w-full space-y-6">
-    <div class="flex items-center gap-3">
-        <a href="{{ route('superadmin.marketing.campaigns.index') }}" wire:navigate class="text-neutral-400 hover:text-neutral-600 dark:text-neutral-500 dark:hover:text-neutral-300" aria-label="Voltar para campanhas">←</a>
-        <div>
-            <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">{{ $campaignId ? 'Editar campanha' : 'Nova campanha' }}</h1>
-            @if($campaign?->last_error)
-                <p class="text-sm text-amber-600 dark:text-amber-400 mt-1">{{ $campaign->last_error }}</p>
-            @endif
-        </div>
-    </div>
+    <x-admin.unsaved-guard :save="['save', 'next', 'dispatchCampaign']" :dirty-on="['loadTemplate', 'addBlock', 'removeBlock', 'moveBlock']" :ignore="['previewCompanyId', 'testEmails']" />
+    <x-admin.page-header
+        :back-route="route('superadmin.marketing.campaigns.index')"
+        back-label="Voltar para campanhas"
+        :title="$campaignId ? 'Editar campanha' : 'Nova campanha'"
+        description="Conteúdo, público, teste e envio em quatro passos."
+    />
+
+    @if($campaign?->last_error)
+        <x-admin.alert variant="warning">{{ $campaign->last_error }}</x-admin.alert>
+    @endif
 
     {{-- Passos --}}
     <ol class="grid grid-cols-2 sm:grid-cols-4 gap-2" aria-label="Passos da campanha">
@@ -20,7 +22,7 @@
                         'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-300 dark:border-zinc-700 dark:bg-zinc-800 dark:text-neutral-300' => $step !== $number,
                     ])
                     @if($step === $number) aria-current="step" @endif>
-                    <span class="block text-xs text-neutral-400 dark:text-neutral-500">Passo {{ $number }}</span>
+                    <span class="block text-xs text-neutral-500 dark:text-neutral-400">Passo {{ $number }}</span>
                     <span class="font-medium">{{ $label }}</span>
                 </button>
             </li>
@@ -69,7 +71,7 @@
                         </div>
                         <flux:button wire:click="loadTemplate" :disabled="$templates->isEmpty()">Carregar</flux:button>
                     </div>
-                    <p class="text-xs text-neutral-400 dark:text-neutral-500">Carregar substitui os blocos abaixo pelos do template.</p>
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400">Carregar substitui os blocos abaixo pelos do template.</p>
 
                     @include('livewire.super-admin.marketing.partials.block-editor')
                 </div>
@@ -121,7 +123,7 @@
                         @endforeach
                     </flux:select>
                     @if($segments->isEmpty())
-                        <p class="text-xs text-neutral-400 mt-1">Nenhum segmento ainda. <a href="{{ route('superadmin.marketing.segments.index') }}" class="underline" wire:navigate>Criar segmento</a>.</p>
+                        <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">Nenhum segmento ainda. <a href="{{ route('superadmin.marketing.segments.index') }}" class="underline" wire:navigate>Criar segmento</a>.</p>
                     @endif
                 </div>
             @elseif($audienceMode === 'contacts')
@@ -204,7 +206,7 @@
                         <flux:button wire:click="sendTest" icon="paper-airplane" wire:loading.attr="disabled" wire:target="sendTest">Enviar teste</flux:button>
                     </div>
                     @if($campaign?->test_sent_at)
-                        <p class="text-xs text-neutral-400 dark:text-neutral-500">Último teste: {{ $campaign->test_sent_at->timezone('America/Sao_Paulo')->format('d/m/Y H:i') }}</p>
+                        <p class="text-xs text-neutral-500 dark:text-neutral-400">Último teste: {{ $campaign->test_sent_at->timezone('America/Sao_Paulo')->format('d/m/Y H:i') }}</p>
                     @endif
                 </div>
 

@@ -9,6 +9,7 @@ use App\Models\Order;
 use App\Models\Scopes\CompanyScope;
 use App\Services\Company\AddonModulePricing;
 use App\Services\SuperAdmin\AuditLog;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -17,10 +18,13 @@ class Index extends Component
     use RequiresSuperAdmin;
     use WithPagination;
 
+    #[Url]
     public string $search = '';
 
+    #[Url]
     public string $planFilter = '';
 
+    #[Url]
     public string $missingModule = '';
 
     public ?int $deletingId = null;

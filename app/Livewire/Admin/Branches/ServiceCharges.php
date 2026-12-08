@@ -144,6 +144,6 @@ class ServiceCharges extends Component
     public function render()
     {
         return view('livewire.admin.branches.service-charges')
-            ->layout('layouts.app', ['title' => 'Taxa de Serviço e Couvert — '.$this->branch->name]);
+            ->layout('layouts.app', ['title' => 'Taxa de serviço e couvert — '.$this->branch->name]);
     }
 }

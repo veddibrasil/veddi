@@ -655,7 +655,7 @@ class Count extends Component
             'viewingCount' => $viewingCount,
             'locationSuggestions' => $locationSuggestions,
             'hasFilters' => $this->branchFilter !== null || $this->openFilter !== null,
-        ])->layout('layouts.app', ['title' => 'Contagem de Estoque']);
+        ])->layout('layouts.app', ['title' => 'Contagens']);
     }
 
     public function openView(int $id): void

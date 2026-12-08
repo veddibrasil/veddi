@@ -38,7 +38,7 @@
                     :rows="['Período selecionado' => $number($item['qty']), 'Período anterior' => $number($item['prev_qty']), 'Brindes (excluídos)' => $number($item['free_qty'])]" trigger-class="h-full rounded-lg bg-neutral-50 p-3 dark:bg-zinc-900/40">
                     <span class="block text-[11px] uppercase text-neutral-500">Unidades</span>
                     <span class="block text-lg font-bold text-neutral-800 dark:text-neutral-100">{{ $number($item['qty']) }}</span>
-                    <span class="block text-[11px] {{ $variation === null ? 'text-neutral-400' : ($variation >= 0 ? 'text-green-600' : 'text-red-600') }}">
+                    <span class="block text-[11px] {{ $variation === null ? 'text-neutral-500 dark:text-neutral-400' : ($variation >= 0 ? 'text-green-600' : 'text-red-600') }}">
                         {{ $variation === null ? 'sem base anterior' : ($variation >= 0 ? '+' : '').$number($variation * 100).'% vs anterior' }}
                     </span>
                 </x-admin.report-tooltip>
@@ -91,13 +91,13 @@
                             </x-admin.report-tooltip>
                         @endforeach
                     </div>
-                    <div class="flex justify-between text-[10px] text-neutral-400 mt-1"><span>0h</span><span>12h</span><span>23h</span></div>
+                    <div class="flex justify-between text-[10px] text-neutral-500 dark:text-neutral-400 mt-1"><span>0h</span><span>12h</span><span>23h</span></div>
                 </div>
                 <div>
                     <h3 class="text-sm font-semibold text-neutral-800 dark:text-neutral-100 mb-2">Por dia da semana</h3>
                     <div class="space-y-1">
                         @foreach ($weekdays as $weekday => $label)
-                            <x-admin.report-tooltip class="block" :heading="'Vendas do produto: '.$label" trigger-class="flex min-h-7 items-center gap-2 rounded-sm text-xs"
+                            <x-admin.report-tooltip class="block" :heading="'Vendas do produto: '.$label" trigger-class="flex min-h-8 max-sm:min-h-11 items-center gap-2 rounded-sm text-xs"
                                 :rows="['Unidades no período' => $number($item['weekdays'][$weekday]), 'Ocorrências deste dia' => $number($report['meta']['weekday_occurrences'][$weekday]), 'Média por ocorrência' => $number($report['meta']['weekday_occurrences'][$weekday] > 0 ? $item['weekdays'][$weekday] / $report['meta']['weekday_occurrences'][$weekday] : 0, 1)]">
                                 <span class="w-8 text-neutral-500">{{ $label }}</span>
                                 <span class="block flex-1 h-2 rounded-full bg-neutral-100 dark:bg-zinc-700 overflow-hidden">
@@ -119,7 +119,7 @@
                             <span class="shrink-0 text-xs text-neutral-500">{{ $pair['count'] }} pedidos · {{ $number($pair['share'] * 100) }}%</span>
                         </div>
                     @empty
-                        <p class="text-xs text-neutral-400">Ainda sem combinações frequentes.</p>
+                        <p class="text-xs text-neutral-500 dark:text-neutral-400">Ainda sem combinações frequentes.</p>
                     @endforelse
                 </div>
                 <div>

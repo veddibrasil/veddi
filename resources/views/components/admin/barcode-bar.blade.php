@@ -43,7 +43,7 @@
                 x-on:click="showHelp = !showHelp"
                 x-bind:aria-expanded="showHelp ? 'true' : 'false'"
                 aria-label="Configurações e ajuda do leitor"
-                class="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:text-emerald-300 dark:border-emerald-800 dark:hover:bg-emerald-900/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                class="inline-flex items-center gap-1.5 min-h-11 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:text-emerald-300 dark:border-emerald-800 dark:hover:bg-emerald-900/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
                 <span class="size-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true"></span>
                 <span class="hidden sm:inline">Leitor pronto</span>

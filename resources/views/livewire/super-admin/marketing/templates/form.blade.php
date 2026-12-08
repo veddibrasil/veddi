@@ -1,8 +1,11 @@
 <div class="w-full space-y-6">
-    <div class="flex items-center gap-3">
-        <a href="{{ route('superadmin.marketing.templates.index') }}" wire:navigate class="text-neutral-400 hover:text-neutral-600 dark:text-neutral-500 dark:hover:text-neutral-300" aria-label="Voltar para templates">←</a>
-        <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">{{ $templateId ? 'Editar template' : 'Novo template' }}</h1>
-    </div>
+    <x-admin.unsaved-guard :dirty-on="['addBlock', 'removeBlock', 'moveBlock']" :ignore="['previewCompanyId']" />
+    <x-admin.page-header
+        :back-route="route('superadmin.marketing.templates.index')"
+        back-label="Voltar para templates"
+        :title="$templateId ? 'Editar template' : 'Novo template'"
+        description="Monte o layout com blocos; as campanhas copiam o conteúdo."
+    />
 
     <div class="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
         <div class="space-y-6">

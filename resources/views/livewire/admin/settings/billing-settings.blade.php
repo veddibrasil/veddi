@@ -21,7 +21,7 @@
      x-on:open-stock-card-modal.window="$flux.modal('stock-module-card').show()"
      x-on:open-card-update-modal.window="$flux.modal('subscription-card-update').show()">
 
-    <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Assinatura</h1>
+    <x-admin.page-header title="Assinatura" description="Seu plano, os módulos contratados e o cartão da cobrança." />
 
     <x-admin.flash-error />
     <x-admin.flash-status />
@@ -47,7 +47,7 @@
                 </span>
             @elseif($plan === 'essencial')
                 <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-semibold bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300">
-                    📦 Essencial
+                    <flux:icon.cube class="size-4" aria-hidden="true" /> Essencial
                 </span>
             @else
                 <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold bg-neutral-100 text-neutral-600 dark:bg-zinc-700 dark:text-neutral-300">
@@ -171,7 +171,7 @@
         @if(in_array($plan, ['essencial', 'pro']))
             <div class="pt-1 border-t dark:border-zinc-700">
                 <button wire:click="confirmChangePlan('free')"
-                        class="text-sm text-neutral-600 hover:text-red-500 dark:text-neutral-400 dark:hover:text-red-400 transition-colors">
+                        class="tap text-sm text-neutral-600 hover:text-red-500 dark:text-neutral-400 dark:hover:text-red-400 transition-colors">
                     {{ $awaitingActivation ? 'Prefiro o plano Grátis (sem taxa de ativação)' : 'Voltar ao plano gratuito' }}
                 </button>
             </div>
@@ -189,7 +189,7 @@
         <div class="flex items-center justify-between flex-wrap gap-4">
             <div class="space-y-1">
                 <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">
-                    🖥️ Módulo PDV
+                    <flux:icon.computer-desktop class="mr-1 inline size-4 align-text-bottom" aria-hidden="true" /> Módulo PDV
                 </h2>
                 <p class="text-sm text-neutral-500 dark:text-neutral-400">
                     Terminal de venda presencial, disponível para qualquer plano. Cobrado junto com a assinatura do seu plano, em uma única fatura.
@@ -202,7 +202,7 @@
                         Ativo
                     </span>
                     <button wire:click="confirmPdvCancellation"
-                            class="text-sm text-neutral-600 hover:text-red-500 dark:text-neutral-400 dark:hover:text-red-400 transition-colors">
+                            class="tap text-sm text-neutral-600 hover:text-red-500 dark:text-neutral-400 dark:hover:text-red-400 transition-colors">
                         Cancelar módulo
                     </button>
                 @else
@@ -226,7 +226,7 @@
         <div class="flex items-center justify-between flex-wrap gap-4">
             <div class="space-y-1">
                 <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">
-                    🧾 Módulo Fiscal
+                    <flux:icon.document-text class="mr-1 inline size-4 align-text-bottom" aria-hidden="true" /> Módulo Fiscal
                 </h2>
                 <p class="text-sm text-neutral-500 dark:text-neutral-400">
                     Emissão de NFC-e para os pedidos via Focus NFe. Cobrado junto com a assinatura do seu plano, em uma única fatura.
@@ -239,11 +239,11 @@
                         Ativo
                     </span>
                     <a href="{{ route('admin.fiscal.config') }}" wire:navigate
-                       class="text-sm text-[#7A00A3] hover:underline dark:text-purple-300">
+                       class="tap text-sm text-[#7A00A3] hover:underline dark:text-purple-300">
                         Configurar
                     </a>
                     <button wire:click="confirmFiscalCancellation"
-                            class="text-sm text-neutral-600 hover:text-red-500 dark:text-neutral-400 dark:hover:text-red-400 transition-colors">
+                            class="tap text-sm text-neutral-600 hover:text-red-500 dark:text-neutral-400 dark:hover:text-red-400 transition-colors">
                         Cancelar módulo
                     </button>
                 @else
@@ -267,7 +267,7 @@
         <div class="flex items-center justify-between flex-wrap gap-4">
             <div class="space-y-1">
                 <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">
-                    🙋 Módulo Garçom
+                    <flux:icon.user class="mr-1 inline size-4 align-text-bottom" aria-hidden="true" /> Módulo Garçom
                 </h2>
                 <p class="text-sm text-neutral-500 dark:text-neutral-400">
                     Acesso de garçom às mesas/comandas do PDV, sem operar caixa. Cobrado junto com a assinatura do seu plano, em uma única fatura. Requer o módulo PDV ativo.
@@ -280,7 +280,7 @@
                         Ativo
                     </span>
                     <button wire:click="confirmWaiterCancellation"
-                            class="text-sm text-neutral-600 hover:text-red-500 dark:text-neutral-400 dark:hover:text-red-400 transition-colors">
+                            class="tap text-sm text-neutral-600 hover:text-red-500 dark:text-neutral-400 dark:hover:text-red-400 transition-colors">
                         Cancelar módulo
                     </button>
                 @elseif($pdvModuleEnabled)
@@ -306,7 +306,7 @@
         <div class="flex items-center justify-between flex-wrap gap-4">
             <div class="space-y-1">
                 <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">
-                    🖥️ Módulo Totem
+                    <flux:icon.device-tablet class="mr-1 inline size-4 align-text-bottom" aria-hidden="true" /> Módulo Totem
                 </h2>
                 <p class="text-sm text-neutral-500 dark:text-neutral-400">
                     Totens de autoatendimento: o cliente pede e paga sozinho (Pix, cartão ou no caixa) e retira com uma senha. Valor por empresa, até {{ app('current.company')->kioskLimit() }} totens, cobrado junto com a assinatura. Cartão no totem usa a maquininha do módulo PDV.
@@ -319,7 +319,7 @@
                         Ativo
                     </span>
                     <button wire:click="confirmKioskCancellation"
-                            class="text-sm text-neutral-600 hover:text-red-500 dark:text-neutral-400 dark:hover:text-red-400 transition-colors">
+                            class="tap text-sm text-neutral-600 hover:text-red-500 dark:text-neutral-400 dark:hover:text-red-400 transition-colors">
                         Cancelar módulo
                     </button>
                 @else
@@ -370,13 +370,12 @@
                         <span class="text-sm font-semibold text-emerald-700 dark:text-emerald-400">Grátis com PDV + Fiscal</span>
                         <p class="text-xs text-neutral-500 dark:text-neutral-400 line-through">R$ {{ number_format($stockAddonAmount, 2, ',', '.') }}/mês</p>
                     </div>
-                    <flux:button wire:click="activateIncludedStockModule"
+                    <x-admin.button wire:click="activateIncludedStockModule"
                                  wire:loading.attr="disabled"
-                                 wire:target="activateIncludedStockModule"
-                                 class="!bg-emerald-600 hover:!bg-emerald-700 !text-white">
+                                 wire:target="activateIncludedStockModule">
                         <span wire:loading.remove wire:target="activateIncludedStockModule">Ativar gratuitamente</span>
                         <span wire:loading wire:target="activateIncludedStockModule">Ativando...</span>
-                    </flux:button>
+                    </x-admin.button>
                 @elseif($stockModuleEnabled)
                     <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-semibold bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400">
                         <span class="w-1.5 h-1.5 rounded-full bg-green-500"></span>
@@ -387,7 +386,7 @@
                         Abrir estoque
                     </a>
                     <button wire:click="confirmStockCancellation"
-                            class="text-sm text-neutral-600 hover:text-red-500 dark:text-neutral-400 dark:hover:text-red-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A00A3] rounded">
+                            class="tap text-sm text-neutral-600 hover:text-red-500 dark:text-neutral-400 dark:hover:text-red-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7A00A3] rounded">
                         Cancelar módulo
                     </button>
                 @else
@@ -472,7 +471,7 @@
 
             @if(count($payments) > 0)
                 <div class="overflow-x-auto">
-                    <table class="w-full text-sm">
+                    <table class="table-stack w-full text-sm">
                         <thead>
                             <tr class="border-b dark:border-zinc-700">
                                 <th class="text-left py-2 pr-4 font-medium text-neutral-500 dark:text-neutral-400">Vencimento</th>
@@ -484,13 +483,13 @@
                         <tbody class="divide-y dark:divide-zinc-700">
                             @foreach($payments as $payment)
                                 <tr>
-                                    <td class="py-3 pr-4 text-neutral-700 dark:text-neutral-300">
+                                    <td data-label="Vencimento" class="py-3 pr-4 text-neutral-700 dark:text-neutral-300">
                                         {{ \Carbon\Carbon::parse($payment['dueDate'])->format('d/m/Y') }}
                                     </td>
-                                    <td class="py-3 pr-4 text-neutral-700 dark:text-neutral-300">
+                                    <td data-label="Valor" class="py-3 pr-4 text-neutral-700 dark:text-neutral-300">
                                         R$ {{ number_format($payment['value'], 2, ',', '.') }}
                                     </td>
-                                    <td class="py-3 pr-4">
+                                    <td data-label="Status" class="py-3 pr-4">
                                         @php
                                             $statusMap = [
                                                 'PENDING'   => ['label' => 'Pendente',   'class' => 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-400'],
@@ -510,7 +509,7 @@
                                             {{ $s['label'] }}
                                         </span>
                                     </td>
-                                    <td class="py-3">
+                                    <td data-label="Ação" class="py-3">
                                         @if($scheduled)
                                             <span class="text-xs text-neutral-600 dark:text-neutral-400">Cobrança automática no cartão</span>
                                         @elseif(in_array($payment['status'], ['PENDING', 'OVERDUE']) && !empty($payment['invoiceUrl']))
@@ -685,7 +684,7 @@
                             <p class="text-sm font-medium text-neutral-700 dark:text-neutral-300">Usar cartão salvo</p>
                             <p class="text-xs text-neutral-600 dark:text-neutral-400 mt-1">{{ $savedCardLabel }}</p>
                         </div>
-                        <flux:switch wire:model.live="useSavedCard" />
+                        <flux:switch wire:model.live="useSavedCard" aria-label="Usar o cartão salvo" />
                     </div>
                 @endif
 
@@ -814,7 +813,7 @@
              x-init="$watch(() => $wire.confirmingPdvActivation, val => { if (val) termsAccepted = false; })">
             <div class="flex items-start gap-4">
                 <div class="w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center shrink-0">
-                    <span class="text-xl">🖥️</span>
+                    <flux:icon.computer-desktop class="size-5 shrink-0" aria-hidden="true" />
                 </div>
                 <div>
                     <flux:heading size="lg">Ativar módulo PDV?</flux:heading>
@@ -976,7 +975,7 @@
                             <p class="text-sm font-medium text-neutral-700 dark:text-neutral-300">Usar cartão salvo</p>
                             <p class="text-xs text-neutral-600 dark:text-neutral-400 mt-1">{{ $savedCardLabel }}</p>
                         </div>
-                        <flux:switch wire:model.live="useSavedCard" />
+                        <flux:switch wire:model.live="useSavedCard" aria-label="Usar o cartão salvo" />
                     </div>
                 @endif
 
@@ -1104,7 +1103,7 @@
              x-init="$watch(() => $wire.confirmingFiscalActivation, val => { if (val) termsAccepted = false; })">
             <div class="flex items-start gap-4">
                 <div class="w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center shrink-0">
-                    <span class="text-xl">🧾</span>
+                    <flux:icon.document-text class="size-5 shrink-0" aria-hidden="true" />
                 </div>
                 <div>
                     <flux:heading size="lg">Ativar módulo Fiscal?</flux:heading>
@@ -1242,7 +1241,7 @@
                         </svg>
                     </div>
                     <p class="font-semibold text-neutral-800 dark:text-neutral-100">Pagamento confirmado!</p>
-                    <p class="text-sm text-neutral-500 dark:text-neutral-400">Módulo Fiscal ativado. Configure o CRT, inscrição estadual e demais dados em <a href="{{ route('admin.fiscal.config') }}" wire:navigate class="text-[#7A00A3] hover:underline">Dados fiscais</a>.</p>
+                    <p class="text-sm text-neutral-500 dark:text-neutral-400">Módulo Fiscal ativado. Configure o CRT, inscrição estadual e demais dados em <a href="{{ route('admin.fiscal.config') }}" wire:navigate class="tap text-[#7A00A3] hover:underline">Dados fiscais</a>.</p>
                     <div class="flex flex-wrap justify-center gap-2">
                         <flux:button variant="primary" icon-trailing="arrow-right" :href="route('admin.setup', ['passo' => 'fiscal'])">Configurar agora</flux:button>
                         {{-- Recarrega para o menu mostrar o módulo novo. --}}
@@ -1266,7 +1265,7 @@
                             <p class="text-sm font-medium text-neutral-700 dark:text-neutral-300">Usar cartão salvo</p>
                             <p class="text-xs text-neutral-600 dark:text-neutral-400 mt-1">{{ $savedCardLabel }}</p>
                         </div>
-                        <flux:switch wire:model.live="useSavedCard" />
+                        <flux:switch wire:model.live="useSavedCard" aria-label="Usar o cartão salvo" />
                     </div>
                 @endif
 
@@ -1394,7 +1393,7 @@
              x-init="$watch(() => $wire.confirmingWaiterActivation, val => { if (val) termsAccepted = false; })">
             <div class="flex items-start gap-4">
                 <div class="w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center shrink-0">
-                    <span class="text-xl">🙋</span>
+                    <flux:icon.user class="size-5 shrink-0" aria-hidden="true" />
                 </div>
                 <div>
                     <flux:heading size="lg">Ativar módulo Garçom?</flux:heading>
@@ -1553,7 +1552,7 @@
                             <p class="text-sm font-medium text-neutral-700 dark:text-neutral-300">Usar cartão salvo</p>
                             <p class="text-xs text-neutral-600 dark:text-neutral-400 mt-1">{{ $savedCardLabel }}</p>
                         </div>
-                        <flux:switch wire:model.live="useSavedCard" />
+                        <flux:switch wire:model.live="useSavedCard" aria-label="Usar o cartão salvo" />
                     </div>
                 @endif
 
@@ -1681,7 +1680,7 @@
              x-init="$watch(() => $wire.confirmingKioskActivation, val => { if (val) termsAccepted = false; })">
             <div class="flex items-start gap-4">
                 <div class="w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center shrink-0">
-                    <span class="text-xl">🙋</span>
+                    <flux:icon.user class="size-5 shrink-0" aria-hidden="true" />
                 </div>
                 <div>
                     <flux:heading size="lg">Ativar módulo Totem?</flux:heading>
@@ -1840,7 +1839,7 @@
                             <p class="text-sm font-medium text-neutral-700 dark:text-neutral-300">Usar cartão salvo</p>
                             <p class="text-xs text-neutral-600 dark:text-neutral-400 mt-1">{{ $savedCardLabel }}</p>
                         </div>
-                        <flux:switch wire:model.live="useSavedCard" />
+                        <flux:switch wire:model.live="useSavedCard" aria-label="Usar o cartão salvo" />
                     </div>
                 @endif
 
@@ -1968,7 +1967,7 @@
              x-init="$watch(() => $wire.confirmingStockActivation, val => { if (val) termsAccepted = false; })">
             <div class="flex items-start gap-4">
                 <div class="w-10 h-10 rounded-full bg-purple-100 dark:bg-purple-900/30 flex items-center justify-center shrink-0">
-                    <span class="text-xl">📦</span>
+                    <flux:icon.cube class="size-5 shrink-0" aria-hidden="true" />
                 </div>
                 <div>
                     <flux:heading size="lg">Ativar módulo Estoque Geral?</flux:heading>
@@ -2129,7 +2128,7 @@
                             <p class="text-sm font-medium text-neutral-700 dark:text-neutral-300">Usar cartão salvo</p>
                             <p class="text-xs text-neutral-600 dark:text-neutral-400 mt-1">{{ $savedCardLabel }}</p>
                         </div>
-                        <flux:switch wire:model.live="useSavedCard" />
+                        <flux:switch wire:model.live="useSavedCard" aria-label="Usar o cartão salvo" />
                     </div>
                 @endif
 
@@ -2299,7 +2298,7 @@
             @elseif($targetPlan === 'essencial')
                 <div class="flex items-start gap-4">
                     <div class="w-10 h-10 rounded-full bg-purple-100 dark:bg-purple-900/30 flex items-center justify-center shrink-0">
-                        <span class="text-xl">📦</span>
+                        <flux:icon.cube class="size-5 shrink-0" aria-hidden="true" />
                     </div>
                     <div>
                         <flux:heading size="lg">Mudar para o plano Essencial?</flux:heading>

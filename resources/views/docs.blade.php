@@ -282,7 +282,7 @@
                         </thead>
                         <tbody class="text-zinc-600 divide-y divide-zinc-100">
                             <tr><td class="py-2 pr-4 font-medium text-zinc-700">Mensalidade</td><td class="py-2">Valor fixo dos planos pagos, cobrado todo mês no cartão de crédito via Asaas.</td></tr>
-                            <tr><td class="py-2 pr-4 font-medium text-zinc-700">Taxa por pedido</td><td class="py-2">Percentual da plataforma sobre cada pedido, sem contar a taxa de entrega. Nos pagamentos online, já sai descontado no repasse (veja <a href="#carteira" class="text-purple-700 underline">Carteira</a>).</td></tr>
+                            <tr><td class="py-2 pr-4 font-medium text-zinc-700">Taxa por pedido</td><td class="py-2"><p>Percentual da plataforma sobre cada pedido, sem contar a taxa de entrega. Nos pagamentos online, já sai descontado no repasse (veja <a href="#carteira" class="text-purple-700 underline">Carteira</a>).</p></td></tr>
                             <tr><td class="py-2 pr-4 font-medium text-zinc-700">Taxa de ativação</td><td class="py-2">Valor único de {{ $money($essencial->setupFee()) }} dos planos pagos, cobrado junto com o 1º mês: no cadastro ou no upgrade a partir do Grátis. A troca entre planos pagos não cobra de novo.</td></tr>
                             <tr><td class="py-2 pr-4 font-medium text-zinc-700">Limite de pedidos</td><td class="py-2">No plano Grátis, depois de {{ $freeLimit }} pedidos confirmados no mês os pedidos continuam entrando, mas a taxa da plataforma passa de {{ $percent($free->feePercentage()) }} para {{ $percent($overLimitFee) }} e o painel avisa uma vez no mês, sugerindo o upgrade.</td></tr>
                             <tr><td class="py-2 pr-4 font-medium text-zinc-700">Limite de filiais</td><td class="py-2">Número máximo de unidades do plano. Ao atingir o limite, a tela de Filiais mostra o aviso com o link para ver os planos.</td></tr>
@@ -320,7 +320,7 @@
                         </svg>
                     </div>
                     <div>
-                        <h2 class="text-xl font-bold text-zinc-900">Configurações da Empresa</h2>
+                        <h2 class="text-xl font-bold text-zinc-900">Empresa</h2>
                         <div class="flex gap-2 mt-1">
                             <span class="badge bg-purple-100 text-purple-700">company_admin</span>
                         </div>
@@ -783,7 +783,7 @@
                         </svg>
                     </div>
                     <div>
-                        <h2 class="text-xl font-bold text-zinc-900">Cupons de Desconto</h2>
+                        <h2 class="text-xl font-bold text-zinc-900">Cupons</h2>
                         <p class="mt-1 text-sm text-zinc-500"><span class="font-mono text-purple-700 text-xs">/admin/coupons</span></p>
                     </div>
                 </div>
@@ -1565,7 +1565,7 @@
                     <div class="info-box">
                         <p class="sub-title">Saldo e saque</p>
                         <ul class="list">
-                            <li>O botão <strong>"Ver Saldo"</strong> redireciona para o painel da Vindi (abre em nova aba)</li>
+                            <li>O botão <strong>"Ver saldo"</strong> redireciona para o painel da Vindi (abre em nova aba)</li>
                             <li>Consulta de saldo disponível, valor em carência e solicitação de saque agora são feitos diretamente no painel da Vindi, fora do admin</li>
                         </ul>
                     </div>
@@ -1751,7 +1751,7 @@
                         <ul class="list">
                             <li><strong>Taxa do gateway (Vindi):</strong> no PIX, 0,99% do valor cobrado (0,85% repasse Vindi + 0,14% margem da plataforma); no cartão, varia por bandeira — Visa 1%, Mastercard/Diners 2,8%, Amex 1,88%, Elo 4,48%, Hipercard 5,33%</li>
                             <li><strong>Taxa da plataforma:</strong> percentual do plano, aplicado sobre o valor líquido já descontada a taxa do gateway — sem contar a taxa de entrega, que fica inteira com a empresa</li>
-                            <li><strong>Repasse líquido:</strong> cada lançamento em <a href="#carteira" class="text-purple-700 underline">Carteira</a> discrimina o valor bruto, as taxas descontadas e o valor líquido creditado</li>
+                            <li><p class="inline"><strong>Repasse líquido:</strong> cada lançamento em <a href="#carteira" class="text-purple-700 underline">Carteira</a> discrimina o valor bruto, as taxas descontadas e o valor líquido creditado</p></li>
                         </ul>
                     </div>
                 </div>
@@ -1852,7 +1852,7 @@
 
         {{-- Footer --}}
         <footer class="pt-4 pb-8 text-center text-xs text-zinc-500">
-            Veddi &mdash; Documentação &bull; <a href="/" class="hover:text-purple-700 underline decoration-zinc-300 transition-colors">Voltar ao início</a>
+            Veddi &mdash; Documentação &bull; <a href="/" class="max-sm:inline-block max-sm:py-3 hover:text-purple-700 underline decoration-zinc-300 transition-colors">Voltar ao início</a>
         </footer>
 
     </main>

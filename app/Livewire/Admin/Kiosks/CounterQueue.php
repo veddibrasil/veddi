@@ -48,6 +48,6 @@ class CounterQueue extends Component
 
     public function render()
     {
-        return view('livewire.admin.kiosks.counter-queue')->layout('layouts.app', ['title' => 'Totem — caixa']);
+        return view('livewire.admin.kiosks.counter-queue')->layout('layouts.app', ['title' => 'Fila do caixa']);
     }
 }

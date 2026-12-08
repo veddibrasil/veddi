@@ -22,7 +22,7 @@
             type="button"
             x-show="! adding"
             x-on:click="adding = true"
-            class="inline-flex items-center gap-1 rounded-full border border-dashed border-neutral-300 dark:border-zinc-600 px-3 py-1 text-xs text-neutral-500 dark:text-neutral-400 hover:border-neutral-400"
+            class="tap inline-flex items-center gap-1 rounded-full border border-dashed border-neutral-300 dark:border-zinc-600 px-3 py-1 text-xs text-neutral-500 dark:text-neutral-400 hover:border-neutral-400"
         >
             + Horário
         </button>

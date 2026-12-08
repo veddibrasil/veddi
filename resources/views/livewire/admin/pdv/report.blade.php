@@ -1,33 +1,20 @@
 <div class="space-y-5">
 
     {{-- Header --}}
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Relatório PDV</h1>
-    </div>
+    <x-admin.page-header title="Relatório PDV" description="Vendas e fechamentos de caixa do período, pela data da venda e da abertura do caixa." />
 
-    {{-- Filtros --}}
-    <div class="bg-white border rounded-xl shadow-sm p-4 dark:bg-zinc-800 dark:border-zinc-700">
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-                <label class="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1">Data inicial</label>
-                <flux:input wire:model.live="dateStart" type="date" aria-label="Data inicial" />
-            </div>
-            <div>
-                <label class="block text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-1">Data final</label>
-                <flux:input wire:model.live="dateEnd" type="date" aria-label="Data final" />
-            </div>
-            <div>
-                <flux:select wire:model.live="branchFilter" label="Filial" :disabled="$isCaixa">
-                    @unless ($isCaixa)
-                        <flux:select.option value="">Todas</flux:select.option>
-                    @endunless
-                    @foreach ($branches as $branch)
-                        <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
-                    @endforeach
-                </flux:select>
-            </div>
-        </div>
-    </div>
+    <x-admin.filter-card cols="sm:grid-cols-3">
+        <flux:input wire:model.live="dateStart" type="date" label="Data inicial" />
+        <flux:input wire:model.live="dateEnd" type="date" label="Data final" />
+        <flux:select wire:model.live="branchFilter" label="Filial" :disabled="$isCaixa">
+            @unless ($isCaixa)
+                <flux:select.option value="">Todas</flux:select.option>
+            @endunless
+            @foreach ($branches as $branch)
+                <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
+            @endforeach
+        </flux:select>
+    </x-admin.filter-card>
 
     @unless ($isCaixa)
         {{-- Cards de resumo --}}
@@ -121,7 +108,12 @@
             <h2 class="font-semibold text-neutral-800 dark:text-neutral-100">Sessões de caixa</h2>
         </div>
         @if ($sessions->isEmpty())
-            <div class="p-6 text-center text-sm text-neutral-500 dark:text-neutral-400">Nenhuma sessão no período.</div>
+            <x-admin.empty-state icon="calculator" title="Nenhuma sessão no período">
+                Mude o período ou abra o caixa no PDV para começar a registrar.
+                <x-slot:action>
+                    <flux:button variant="outline" :href="route('admin.pdv')">Abrir o PDV</flux:button>
+                </x-slot:action>
+            </x-admin.empty-state>
         @else
             <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Sessões de caixa no período">
                 <table class="table-stack w-full text-sm">
@@ -161,7 +153,7 @@
                                 <td data-label="Abertura" class="px-4 py-3 text-neutral-500 dark:text-neutral-400 text-xs">
                                     {{ $session->created_at->format('d/m/Y H:i') }}
                                     @if ($session->closed_at)
-                                        <span class="text-neutral-300 dark:text-neutral-600">→</span>
+                                        <span class="text-neutral-500 dark:text-neutral-400">→</span>
                                         {{ $session->closed_at->format('H:i') }}
                                     @endif
                                 </td>
@@ -171,7 +163,7 @@
                                             R$ {{ number_format($session->expected_amount, 2, ',', '.') }}
                                         @elseif ($liveExpected->has($session->id))
                                             R$ {{ number_format($liveExpected[$session->id], 2, ',', '.') }}
-                                            <p class="text-xs font-normal text-neutral-400 dark:text-neutral-500">até agora</p>
+                                            <p class="text-xs font-normal text-neutral-500 dark:text-neutral-400">até agora</p>
                                         @else
                                             —
                                         @endif
@@ -302,14 +294,9 @@
                                     {{ $methodLabel }}
                                 </td>
                                 <td data-label="Status" class="px-4 py-3">
-                                    <span class="text-xs font-medium px-2 py-0.5 rounded-full
-                                        @if(in_array($order->status, ['cancelled', 'refunded'])) bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400
-                                        @elseif($order->status === 'paid' || $order->status === 'delivered') bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400
-                                        @else bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 @endif">
-                                        {{ $order->status_label ?? $order->status }}
-                                    </span>
+                                    <x-admin.order-status :order="$order" />
                                 </td>
-                                <td data-label="Desconto" class="px-4 py-3 text-right text-xs {{ $orderDiscount > 0 ? 'text-green-600 dark:text-green-400' : 'text-neutral-400' }}">
+                                <td data-label="Desconto" class="px-4 py-3 text-right text-xs {{ $orderDiscount > 0 ? 'text-green-700 dark:text-green-400' : 'text-neutral-500' }}">
                                     @if ($orderDiscount > 0)
                                         − R$ {{ number_format($orderDiscount, 2, ',', '.') }}
                                     @else

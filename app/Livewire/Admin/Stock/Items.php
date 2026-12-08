@@ -1213,6 +1213,6 @@ class Items extends Component
         $gtinLookupEnabled = (bool) config('stock.gtin_lookup_enabled', true);
 
         return view('livewire.admin.stock.items', compact('items', 'branches', 'suppliers', 'kinds', 'canViewMovements', 'hasFilters', 'totalActiveItems', 'archivedCount', 'transferItems', 'locationSuggestions', 'purchasePresets', 'starterKits', 'gtinLookupEnabled'))
-            ->layout('layouts.app', ['title' => 'Itens de Estoque']);
+            ->layout('layouts.app', ['title' => 'Estoque']);
     }
 }

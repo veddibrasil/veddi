@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -20,8 +21,10 @@ class Index extends Component
     use WithPagination;
 
     // --- List filters ---
+    #[Url]
     public string $filterStatus = '';
 
+    #[Url]
     public string $filterType = '';
 
     // --- Form ---
@@ -406,6 +409,6 @@ class Index extends Component
             ->get();
 
         return view('livewire.admin.coupons.index', compact('coupons', 'products', 'categories'))
-            ->layout('layouts.app', ['title' => 'Cupons de Desconto']);
+            ->layout('layouts.app', ['title' => 'Cupons']);
     }
 }

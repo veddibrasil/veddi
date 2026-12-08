@@ -247,7 +247,7 @@ class CardChargeReconciliation extends Component
     public function render()
     {
         return view('livewire.admin.pdv.card-charge-reconciliation')
-            ->layout('layouts.app', ['title' => 'Conciliar cobranças da maquininha']);
+            ->layout('layouts.app', ['title' => 'Conciliar maquininha']);
     }
 
     /** Cobrança da empresa atual (a lista já vem filtrada; isto garante o mesmo para a ação). */

@@ -10,7 +10,8 @@
     <x-admin.page-header
         :back-route="$isEditing ? null : route('admin.branches.index')"
         back-label="Voltar para filiais"
-        :title="$isEditing ? 'Editar Filial' : 'Nova Filial'"
+        :title="$isEditing ? 'Editar filial' : 'Nova filial'"
+        description="Nome, endereço, contato e horários de funcionamento da loja."
     />
 
     @if ($isEditing && $branch)
@@ -18,6 +19,17 @@
     @endif
 
     <x-admin.flash-status />
+
+    @if ($planLimitReached)
+        <x-admin.alert variant="warning" heading="Limite de filiais do plano atual atingido" role="alert">
+            Para criar mais filiais, mude de plano.
+            @if (app()->bound('current.company') && auth()->user()?->isCompanyAdmin(app('current.company')))
+                <a href="{{ route('admin.billing') }}" wire:navigate class="font-semibold underline">Ver planos</a>
+            @else
+                Peça ao administrador da empresa.
+            @endif
+        </x-admin.alert>
+    @endif
 
     <fieldset @disabled(! $canSave) class="min-w-0 space-y-6">
         <legend class="sr-only">Dados da filial</legend>
@@ -238,6 +250,7 @@
         :cancel-route="route('admin.branches.index')"
         :cancel-label="$isEditing ? 'Voltar à lista' : 'Cancelar'"
         :can-save="$canSave"
+        :readonly-reason="$planLimitReached ? 'Não é possível criar: o plano atual não permite mais filiais.' : null"
         sticky
     />
 </div>

@@ -25,7 +25,7 @@
             class="group relative flex flex-col items-center gap-3 rounded-2xl border-2 border-neutral-200 bg-white p-8 text-center shadow-sm transition-all hover:border-amber-400 hover:shadow-lg dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-amber-500"
         >
             @if ($this->kioskWaiting > 0)
-                <span data-testid="kiosk-waiting" class="absolute -top-2 -right-2 rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white shadow">
+                <span data-testid="kiosk-waiting" class="absolute -top-2 -right-2 rounded-full bg-emerald-700 px-2.5 py-1 text-xs font-bold text-white shadow">
                     {{ $this->kioskWaiting }} {{ $this->kioskWaiting === 1 ? 'senha do totem' : 'senhas do totem' }} no caixa
                 </span>
             @endif

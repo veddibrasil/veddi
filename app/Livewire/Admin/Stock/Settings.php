@@ -339,6 +339,6 @@ class Settings extends Component
             ->get();
 
         return view('livewire.admin.stock.settings', compact('branches', 'stockItems', 'rules', 'contexts', 'fiscalConfigs'))
-            ->layout('layouts.app', ['title' => 'Configurações de estoque']);
+            ->layout('layouts.app', ['title' => 'Ajustes de estoque']);
     }
 }

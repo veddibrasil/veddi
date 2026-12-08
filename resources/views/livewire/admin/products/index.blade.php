@@ -1,24 +1,18 @@
 <div class="space-y-4"
     x-data="{}"
     x-init="$watch(() => $wire.deletingId, val => val ? $flux.modal('confirm-delete-product').show() : $flux.modal('confirm-delete-product').close())">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-        <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Produtos</h1>
-        <div class="flex flex-wrap items-center gap-2">
+    <x-admin.page-header title="Produtos" description="Itens do cardápio, com preço e disponibilidade.">
+        <x-slot:actions>
             @if($canUpdate && $canReorder)
-            <button type="button" wire:click="toggleReorderMode"
-                class="inline-flex items-center gap-1 text-sm font-medium px-4 py-2 rounded-lg border transition-colors
-                    {{ $reorderMode ? 'bg-amber-500 text-white border-amber-500 hover:bg-amber-600' : 'bg-white text-neutral-600 border-neutral-200 hover:bg-neutral-50 dark:bg-zinc-800 dark:text-neutral-300 dark:border-zinc-700 dark:hover:bg-zinc-700' }}">
-                {{ $reorderMode ? 'Concluir reordenação' : 'Reordenar' }}
-            </button>
+                <flux:button :variant="$reorderMode ? 'primary' : 'outline'" wire:click="toggleReorderMode">
+                    {{ $reorderMode ? 'Concluir reordenação' : 'Reordenar' }}
+                </flux:button>
             @endif
             @if($canCreate)
-            <a href="{{ route('admin.products.create') }}"
-                class="inline-flex items-center gap-1 bg-amber-500 text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-amber-600 transition-colors">
-                + Novo produto
-            </a>
+                <x-admin.button icon="plus" :href="route('admin.products.create')">Novo produto</x-admin.button>
             @endif
-        </div>
-    </div>
+        </x-slot:actions>
+    </x-admin.page-header>
 
     @if (! $reorderMode)
         <x-admin.sales-suggestions context="products" :category-id="$categoryFilter ?: null" />
@@ -84,55 +78,50 @@
                                 </div>
                             </div>
                         @empty
-                            <div class="px-4 py-6 text-center text-sm text-neutral-400 dark:text-neutral-500">Nenhum produto nesta categoria.</div>
+                            <div class="px-4 py-6 text-center text-sm text-neutral-500 dark:text-neutral-400">Nenhum produto nesta categoria.</div>
                         @endforelse
                     </div>
                 </div>
             @empty
                 <div class="px-4 py-12 text-center">
-                    <div class="text-3xl mb-2">🛍️</div>
                     <p class="text-sm text-neutral-500 dark:text-neutral-400">Nenhuma categoria encontrada.</p>
                 </div>
             @endforelse
             </div>
         </div>
     @else
-    <div class="flex flex-col gap-2 sm:flex-row">
-        <div class="flex-1">
-            <flux:input wire:model.live.debounce.300ms="search" placeholder="Buscar produto..." aria-label="Buscar produto" />
-        </div>
+    <x-admin.filter-card :count="$products->total()" :cols="$isSuperAdmin ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'">
+        <flux:input wire:model.live.debounce.300ms="search" label="Buscar produto" placeholder="Nome do produto" />
         @if($isSuperAdmin)
-        <flux:select wire:model.live="companyFilter" placeholder="Todas as empresas" class="w-full sm:w-48 shrink-0">
-            <flux:select.option value="">Todas as empresas</flux:select.option>
-            @foreach ($companies as $company)
-                <flux:select.option value="{{ $company->id }}">{{ $company->name }}</flux:select.option>
-            @endforeach
-        </flux:select>
+            <flux:select wire:model.live="companyFilter" label="Empresa">
+                <flux:select.option value="">Todas as empresas</flux:select.option>
+                @foreach ($companies as $company)
+                    <flux:select.option value="{{ $company->id }}">{{ $company->name }}</flux:select.option>
+                @endforeach
+            </flux:select>
         @endif
-        <flux:select aria-label="Filtrar por categoria" wire:model.live="categoryFilter" placeholder="Todas as categorias" class="w-full sm:w-48 shrink-0">
+        <flux:select wire:model.live="categoryFilter" label="Categoria">
             <flux:select.option value="">Todas as categorias</flux:select.option>
             @foreach ($categories as $cat)
                 <flux:select.option value="{{ $cat->id }}">{{ $cat->name }}</flux:select.option>
             @endforeach
         </flux:select>
-    </div>
-    <div class="mt-3 flex">
-        <flux:select aria-label="Ordenar produtos" wire:model.live="sort" class="w-full sm:w-56 shrink-0">
-            <flux:select.option value="menu">Ordenar: Cardápio</flux:select.option>
-            <flux:select.option value="price_desc">Ordenar: Maior preço</flux:select.option>
-            <flux:select.option value="price_asc">Ordenar: Menor preço</flux:select.option>
-            <flux:select.option value="created_desc">Ordenar: Mais recentes</flux:select.option>
+        <flux:select wire:model.live="sort" label="Ordenar por">
+            <flux:select.option value="menu">Cardápio</flux:select.option>
+            <flux:select.option value="price_desc">Maior preço</flux:select.option>
+            <flux:select.option value="price_asc">Menor preço</flux:select.option>
+            <flux:select.option value="created_desc">Mais recentes</flux:select.option>
         </flux:select>
-    </div>
+    </x-admin.filter-card>
 
     <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
         {{-- Cabeçalho de colunas --}}
         <div class="hidden sm:flex items-center gap-4 px-4 py-2 border-b bg-neutral-50 dark:bg-zinc-700/50 dark:border-zinc-700">
             <div class="w-12 shrink-0"></div>
-            <span class="flex-1 text-xs font-medium text-neutral-400 uppercase tracking-wide">Produto</span>
-            <span class="text-xs font-medium text-neutral-400 uppercase tracking-wide w-24 text-right shrink-0">Preço</span>
-            <span class="text-xs font-medium text-neutral-400 uppercase tracking-wide w-16 text-center shrink-0">Status</span>
-            <span class="text-xs font-medium text-neutral-400 uppercase tracking-wide w-36 text-right shrink-0">Ações</span>
+            <span class="flex-1 text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Produto</span>
+            <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide w-24 text-right shrink-0">Preço</span>
+            <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide w-16 text-center shrink-0">Status</span>
+            <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide w-36 text-right shrink-0">Ações</span>
         </div>
         <div class="divide-y dark:divide-zinc-700">
             @forelse ($products as $product)
@@ -150,13 +139,13 @@
                         @if($isSuperAdmin && $product->company)
                             <p class="text-xs font-medium text-amber-600 dark:text-amber-400">{{ $product->company->name }}</p>
                         @endif
-                        <p class="text-xs text-neutral-400 dark:text-neutral-500">{{ $product->category->name ?? '—' }}</p>
+                        <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $product->category->name ?? '—' }}</p>
                     </div>
                     {{-- No mobile preço/status/ações vão para uma segunda linha; a partir de sm o wrapper some (contents) e as colunas voltam a alinhar com o cabeçalho. --}}
                     <div class="flex basis-full items-center justify-between gap-3 sm:contents">
                     <div class="sm:w-24 sm:text-right shrink-0">
                         @if ($product->promo_price_enabled && $product->promo_price_value !== null)
-                            <p class="text-[11px] text-neutral-400 dark:text-neutral-500 line-through">
+                            <p class="text-[11px] text-neutral-500 dark:text-neutral-400 line-through">
                                 R$ {{ number_format($product->price, 2, ',', '.') }}
                             </p>
                             <p class="font-bold text-sm text-amber-600 dark:text-amber-400">
@@ -173,72 +162,45 @@
                         </span>
                     </div>
                     <div class="sm:w-36 flex items-center justify-end gap-1 shrink-0">
-                        {{-- Ficha técnica --}}
-                        @if ($canManageRecipe)
-                        <div class="relative group">
-                            <a href="{{ route('admin.products.recipe', $product) }}" wire:navigate
-                                aria-label="Ficha técnica de {{ $product->name }}"
-                                class="inline-flex items-center justify-center p-3 sm:p-2 rounded text-neutral-600 dark:text-neutral-300 hover:text-amber-600 hover:bg-amber-50 dark:hover:text-amber-400 dark:hover:bg-amber-900/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-                                </svg>
-                            </a>
-                            <span class="pointer-events-none absolute bottom-full right-0 mb-1.5 px-2 py-1 rounded bg-neutral-800 text-white text-xs whitespace-nowrap opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity z-10 dark:bg-zinc-600">Ficha técnica</span>
-                        </div>
+                        @if ($canUpdate)
+                            <x-admin.row-action icon="pencil-square" tip="Editar" aria-label="Editar {{ $product->name }}" :href="route('admin.products.edit', $product)" />
                         @endif
-
-                        {{-- Estoque (Revenda) --}}
-                        @if ($canViewStock)
-                        <div class="relative group">
-                            <a href="{{ route($stockRouteName, ['search' => $product->name]) }}" wire:navigate
-                                aria-label="Estoque de {{ $product->name }}"
-                                class="inline-flex items-center justify-center p-3 sm:p-2 rounded text-neutral-600 dark:text-neutral-300 hover:text-amber-600 hover:bg-amber-50 dark:hover:text-amber-400 dark:hover:bg-amber-900/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-                                </svg>
-                            </a>
-                            <span class="pointer-events-none absolute bottom-full right-0 mb-1.5 px-2 py-1 rounded bg-neutral-800 text-white text-xs whitespace-nowrap opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity z-10 dark:bg-zinc-600">Estoque</span>
-                        </div>
-                        @endif
-
-                        {{-- Editar --}}
-                        @if($canUpdate)
-                        <div class="relative group">
-                            <a href="{{ route('admin.products.edit', $product) }}"
-                                aria-label="Editar {{ $product->name }}"
-                                class="inline-flex items-center justify-center p-3 sm:p-2 rounded text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                </svg>
-                            </a>
-                            <span class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 rounded bg-neutral-800 text-white text-xs whitespace-nowrap opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity z-10 dark:bg-zinc-600">Editar</span>
-                        </div>
-                        @endif
-
-                        {{-- Excluir --}}
-                        @if($canDelete)
-                        <div class="relative group">
-                            <button type="button" wire:click="confirmDelete({{ $product->id }})"
-                                aria-label="Excluir {{ $product->name }}"
-                                class="inline-flex items-center justify-center p-3 sm:p-2 rounded text-neutral-600 dark:text-neutral-300 hover:text-red-600 hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-900/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                </svg>
-                            </button>
-                            <span class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 rounded bg-neutral-800 text-white text-xs whitespace-nowrap opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity z-10 dark:bg-zinc-600">Excluir</span>
-                        </div>
+                        @if ($canManageRecipe || $canViewStock || $canDelete)
+                            <x-admin.row-menu label="Mais ações de {{ $product->name }}">
+                                @if ($canManageRecipe)
+                                    <flux:menu.item icon="clipboard-document-check" aria-label="Ficha técnica de {{ $product->name }}" :href="route('admin.products.recipe', $product)" wire:navigate>Ficha técnica</flux:menu.item>
+                                @endif
+                                @if ($canViewStock)
+                                    <flux:menu.item icon="cube" aria-label="Estoque de {{ $product->name }}" :href="route($stockRouteName, ['search' => $product->name])" wire:navigate>Estoque</flux:menu.item>
+                                @endif
+                                @if ($canDelete)
+                                    <flux:menu.item icon="trash" variant="danger" aria-label="Excluir {{ $product->name }}" wire:click="confirmDelete({{ $product->id }})">Excluir</flux:menu.item>
+                                @endif
+                            </x-admin.row-menu>
                         @endif
                     </div>
                     </div>
                 </div>
             @empty
-                <div class="px-4 py-12 text-center">
-                    <div class="text-3xl mb-2">🛍️</div>
-                    <p class="text-sm text-neutral-500 dark:text-neutral-400">Nenhum produto encontrado.</p>
-                    @if ($search || $categoryFilter)
-                        <p class="text-xs text-neutral-400 dark:text-neutral-500 mt-1">Tente remover os filtros aplicados.</p>
-                    @endif
-                </div>
+                @if ($search || $categoryFilter)
+                    <x-admin.empty-state icon="magnifying-glass" title="Nenhum produto encontrado">
+                        Tente remover os filtros aplicados.
+                        <x-slot:action>
+                            <flux:button variant="outline" :href="route('admin.products.index')" wire:navigate>Limpar filtros</flux:button>
+                        </x-slot:action>
+                    </x-admin.empty-state>
+                @elseif ($canCreate)
+                    <x-admin.empty-state icon="shopping-bag" title="Nenhum produto cadastrado">
+                        O cardápio começa por aqui: cadastre o primeiro item com preço.
+                        <x-slot:action>
+                            <x-admin.button icon="plus" :href="route('admin.products.create')">Cadastrar produto</x-admin.button>
+                        </x-slot:action>
+                    </x-admin.empty-state>
+                @else
+                    <x-admin.empty-state icon="shopping-bag" title="Nenhum produto cadastrado">
+                        Peça ao administrador da empresa para cadastrar o cardápio.
+                    </x-admin.empty-state>
+                @endif
             @endforelse
         </div>
     </div>

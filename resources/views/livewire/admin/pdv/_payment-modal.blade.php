@@ -130,7 +130,7 @@
                                     <flux:checkbox wire:model.live="serviceFeeWaived" aria-label="Isentar taxa de serviço" />
                                     <span class="text-sm">Remover taxa de serviço</span>
                                 </span>
-                                <span class="text-xs font-semibold {{ $serviceFeeWaived ? 'text-neutral-400 line-through' : 'text-neutral-600 dark:text-neutral-300' }}">
+                                <span class="text-xs font-semibold {{ $serviceFeeWaived ? 'text-neutral-500 line-through' : 'text-neutral-600 dark:text-neutral-300' }}">
                                     R$ {{ number_format($this->rawServiceFeeAmount, 2, ',', '.') }}
                                 </span>
                             </label>
@@ -141,7 +141,7 @@
                                     <flux:checkbox wire:model.live="couvertFeeWaived" aria-label="Isentar couvert" />
                                     <span class="text-sm">Remover couvert artístico</span>
                                 </span>
-                                <span class="text-xs font-semibold {{ $couvertFeeWaived ? 'text-neutral-400 line-through' : 'text-neutral-600 dark:text-neutral-300' }}">
+                                <span class="text-xs font-semibold {{ $couvertFeeWaived ? 'text-neutral-500 line-through' : 'text-neutral-600 dark:text-neutral-300' }}">
                                     R$ {{ number_format($this->rawCouvertFeeAmount, 2, ',', '.') }}
                                 </span>
                             </label>
@@ -188,7 +188,7 @@
                                         if ($event.target.value.replace(/\D/g,'').length === 8) fetchCep($event.target.value);
                                     " />
                                 <span x-show="cepLoading"
-                                      class="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-neutral-400">
+                                      class="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-neutral-500 dark:text-neutral-400">
                                     Buscando...
                                 </span>
                             </div>

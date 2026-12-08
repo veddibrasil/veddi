@@ -122,7 +122,8 @@ function bindPdvGlobalListenersOnce() {
     });
 }
 
-Alpine.data('pdvApp', () => ({
+function registerPdvApp() {
+window.Alpine.data('pdvApp', () => ({
     selectingProduct: null,
     pendingSelections: {},
     sidebarHidden: false,
@@ -480,3 +481,11 @@ Alpine.data('pdvApp', () => ({
         this.pendingSelections = {};
     },
 }));
+}
+
+// Páginas sem Alpine (ex.: /docs) também carregam o app.js.
+if (window.Alpine) {
+    registerPdvApp();
+} else {
+    document.addEventListener('alpine:init', registerPdvApp, { once: true });
+}

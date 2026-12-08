@@ -31,7 +31,7 @@
                         <td data-label="Pessoas" class="px-4 py-3 text-right tabular-nums">
                             {{ $segment->last_count !== null ? number_format($segment->last_count, 0, ',', '.') : '—' }}
                             @if($segment->last_counted_at)
-                                <p class="text-[11px] text-neutral-400">{{ $segment->last_counted_at->diffForHumans() }}</p>
+                                <p class="text-[11px] text-neutral-500 dark:text-neutral-400">{{ $segment->last_counted_at->diffForHumans() }}</p>
                             @endif
                         </td>
                         <td data-label="Campanhas" class="px-4 py-3 text-right tabular-nums">{{ $segment->campaigns_count }}</td>
@@ -42,7 +42,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="4" class="px-4 py-10 text-center text-neutral-400 dark:text-neutral-500">Nenhum segmento ainda. Use “Adicionar segmentos padrão” para começar com públicos prontos (Grátis, sem PDV, sem pedidos e outros).</td></tr>
+                    <tr><td colspan="4" class="px-4 py-10 text-center text-neutral-500 dark:text-neutral-400">Nenhum segmento ainda. Use “Adicionar segmentos padrão” para começar com públicos prontos (Grátis, sem PDV, sem pedidos e outros).</td></tr>
                 @endforelse
             </tbody>
         </table>
@@ -63,7 +63,7 @@
             @include('livewire.super-admin.marketing.partials.audience-filters')
             <div class="flex justify-end gap-3">
                 <flux:modal.close><flux:button variant="ghost">Cancelar</flux:button></flux:modal.close>
-                <flux:button variant="primary" wire:click="save">Salvar</flux:button>
+                <flux:button variant="primary" wire:click="save">Salvar segmento</flux:button>
             </div>
         </div>
     </flux:modal>

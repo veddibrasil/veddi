@@ -6,7 +6,7 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-new #[Title('Configurações de senha')] class extends Component {
+new #[Title('Minha conta — Senha')] class extends Component {
     use PasswordValidationRules;
 
     public string $current_password = '';
@@ -71,7 +71,7 @@ new #[Title('Configurações de senha')] class extends Component {
             <div class="flex items-center gap-4">
                 <div class="flex items-center justify-end">
                     <flux:button variant="primary" type="submit" class="w-full" data-test="update-password-button">
-                        {{ __('Salvar') }}
+                        {{ __('Salvar senha') }}
                     </flux:button>
                 </div>
 

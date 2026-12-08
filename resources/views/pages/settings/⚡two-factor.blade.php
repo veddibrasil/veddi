@@ -8,7 +8,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Symfony\Component\HttpFoundation\Response;
 
-new #[Title('Autenticação em dois fatores')] class extends Component {
+new #[Title('Minha conta — Autenticação em dois fatores')] class extends Component {
     public bool $twoFactorEnabled;
 
     public bool $requiresConfirmation;

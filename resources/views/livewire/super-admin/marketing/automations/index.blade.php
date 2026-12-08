@@ -34,7 +34,7 @@
                         </td>
                         <td data-label="Gatilho" class="px-4 py-3 text-neutral-600 dark:text-neutral-300">
                             {{ $automation->trigger->label() }}
-                            <span class="text-xs text-neutral-400">({{ $automation->threshold() }} {{ $automation->trigger->thresholdUnit() }})</span>
+                            <span class="text-xs text-neutral-500 dark:text-neutral-400">({{ $automation->threshold() }} {{ $automation->trigger->thresholdUnit() }})</span>
                         </td>
                         <td data-label="E-mails" class="px-4 py-3 text-right tabular-nums">{{ $automation->steps_count }}</td>
                         <td data-label="Na sequência" class="px-4 py-3 text-right tabular-nums">{{ $automation->active_count }}</td>
@@ -45,7 +45,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="px-4 py-10 text-center text-neutral-400 dark:text-neutral-500">Nenhuma automação ainda. Use “Adicionar automações padrão” (os templates necessários entram junto) ou crie a sua.</td></tr>
+                    <tr><td colspan="7" class="px-4 py-10 text-center text-neutral-500 dark:text-neutral-400">Nenhuma automação ainda. Use “Adicionar automações padrão” (os templates necessários entram junto) ou crie a sua.</td></tr>
                 @endforelse
             </tbody>
         </table>

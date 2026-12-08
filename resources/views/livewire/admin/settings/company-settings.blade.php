@@ -1,7 +1,7 @@
 <div class="w-full space-y-6">
     <x-admin.unsaved-guard :dirty-on="['addHighlight', 'removeHighlight']" />
 
-    <x-admin.page-header title="Configurações da Empresa" />
+    <x-admin.page-header title="Empresa" description="Identidade, atendimento e pagamento da sua loja." />
 
     <x-admin.flash-status />
 
@@ -54,7 +54,7 @@
                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3.75h.008v.008H12v-.008ZM21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
             </svg>
             <p class="text-sm font-semibold text-amber-800 dark:text-amber-300">
-                Atenção: o e-mail da empresa precisa ser <u>exatamente igual</u> ao e-mail cadastrado na sua conta Vindi. O Email é necessário para que o pagamento do pedido caia na sua conta vindi.
+                Atenção: o e-mail da empresa precisa ser <u>exatamente igual</u> ao e-mail cadastrado na sua conta Vindi. Sem isso, o dinheiro dos pedidos não cai na sua conta Vindi.
             </p>
         </div>
     </div>
@@ -136,8 +136,8 @@
                 <p class="text-xs text-neutral-600 mt-0.5 dark:text-neutral-400">Exibidos no chat pelo computador, no início da conversa. Máximo 6 itens.</p>
             </div>
             @if(!$isFree && count($chat_highlights) < 6)
-                <flux:button wire:click="addHighlight" size="sm" variant="ghost">
-                    + Adicionar
+                <flux:button wire:click="addHighlight" size="sm" variant="ghost" icon="plus">
+                    Adicionar destaque
                 </flux:button>
             @endif
         </div>
@@ -170,7 +170,7 @@
                                 @error("chat_highlights.{$i}.description") <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                             </div>
                         </div>
-                        <button wire:click="removeHighlight({{ $i }})" class="text-neutral-500 hover:text-red-500 transition-colors mt-1.5 shrink-0" title="Remover">
+                        <button wire:click="removeHighlight({{ $i }})" class="tap-icon text-neutral-500 hover:text-red-500 transition-colors mt-1.5 shrink-0" title="Remover">
                             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
                                 <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
                             </svg>

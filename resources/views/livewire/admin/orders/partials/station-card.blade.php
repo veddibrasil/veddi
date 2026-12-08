@@ -101,7 +101,7 @@
                title="Imprimir cupom {{ $userStation }}"
                aria-label="Imprimir cupom {{ $userStation }} do pedido {{ $order->displayNumber() }}"
                @click.prevent="printStation({{ $order->id }}, '{{ $userStation }}', $el.href)"
-               class="shrink-0 p-1 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 rounded-lg hover:bg-neutral-100 dark:hover:bg-zinc-700 transition-colors">
+               class="tap-icon shrink-0 p-1 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 rounded-lg hover:bg-neutral-100 dark:hover:bg-zinc-700 transition-colors">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
                 </svg>
@@ -116,7 +116,7 @@
                 @foreach (($item->options ?? []) as $group)
                     <p class="text-xs font-medium text-neutral-500 mt-0.5 dark:text-neutral-400">{{ $group['group_name'] ?? 'Opções' }}:</p>
                     @foreach (($group['selections'] ?? []) as $sel)
-                        <p class="text-xs text-neutral-400 leading-tight dark:text-neutral-500">{{ $sel['qty'] ?? 0 }}× {{ $sel['name'] ?? '-' }}</p>
+                        <p class="text-xs text-neutral-500 leading-tight dark:text-neutral-400">{{ $sel['qty'] ?? 0 }}× {{ $sel['name'] ?? '-' }}</p>
                     @endforeach
                 @endforeach
                 @if ($item->notes)
@@ -146,7 +146,7 @@
         <div class="flex border-t dark:border-zinc-700">
             <button wire:click="updateOrderStatus({{ $order->id }}, 'ready')"
                     wire:loading.attr="disabled" wire:target="updateOrderStatus({{ $order->id }}, 'ready')"
-                    class="flex-1 py-3.5 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-50 transition-colors">
+                    class="flex-1 py-3.5 text-sm font-bold text-white bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 disabled:opacity-50 transition-colors">
                 Marcar como pronto
             </button>
             @if ($canDispatch)

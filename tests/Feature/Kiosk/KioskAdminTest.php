@@ -75,7 +75,7 @@ test('painel: nota fiscal liga e desliga por totem e o texto reflete a NFC-e aut
         ->assertSet('lockScreen', true)
         ->set('pin', '123456')
         ->set('issueFiscalNote', false)
-        ->assertSee('ficam "sem nota" no Controle de notas fiscais', false)
+        ->assertSee('ficam "sem nota" no Controle de notas', false)
         ->call('save')
         ->assertHasNoErrors();
 

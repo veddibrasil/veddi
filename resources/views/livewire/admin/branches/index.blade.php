@@ -2,40 +2,33 @@
 <div class="space-y-4"
     x-data="{}"
     x-init="$watch(() => $wire.deletingId, val => val ? $flux.modal('confirm-delete-branch').show() : $flux.modal('confirm-delete-branch').close())">
-    <div class="flex flex-wrap items-start justify-between gap-3">
-        <div>
-            <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">{{ $branchScoped ? 'Minha filial' : 'Filiais' }}</h1>
-            @if(!$isSuperAdmin && !$branchScoped && $branchLimit > 0)
-                <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                    {{ $branchCount }}/{{ $branchLimit }} filiai{{ $branchLimit > 1 ? 's' : '' }} do plano
-                </p>
-            @endif
-        </div>
-
+    <x-admin.page-header
+        :title="$branchScoped ? 'Minha filial' : 'Filiais'"
+        :description="'Endereço, horários, entrega, pagamentos e impressoras de cada loja.'.(! $isSuperAdmin && ! $branchScoped && $branchLimit > 0 ? ' '.$branchCount.'/'.$branchLimit.' '.($branchLimit > 1 ? 'filiais' : 'filial').' do plano.' : '')"
+    >
         @if($canCreate)
-            @if($canCreateMoreBranches)
-                <a href="{{ route('admin.branches.create') }}"
-                    class="inline-flex items-center gap-1 bg-amber-500 text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-amber-600 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500">
-                    + Nova filial
-                </a>
-            @else
-                {{-- Aviso sempre visível (não só no hover): funciona no celular e no teclado. --}}
-                <div class="max-w-xs sm:text-right">
-                    <span aria-disabled="true" class="inline-flex items-center gap-1.5 bg-neutral-100 text-neutral-500 text-sm font-medium px-4 py-2 rounded-lg cursor-not-allowed dark:bg-zinc-700 dark:text-zinc-400">
-                        <flux:icon name="lock-closed" class="size-4" />
-                        + Nova filial
-                    </span>
-                    <p class="mt-1.5 text-xs text-neutral-600 dark:text-neutral-400">
-                        Limite de {{ $branchLimit }} filial(ais) do plano atingido.
-                        @if($branchLimit < 5)
-                            Faça upgrade para o <span class="font-bold text-amber-700 dark:text-amber-400">PRO</span> ou <span class="font-bold text-blue-700 dark:text-blue-400">PDV</span> para ter mais.
-                            <a href="{{ route('admin.billing') }}" class="font-bold text-amber-700 hover:text-amber-800 underline underline-offset-2 dark:text-amber-400 dark:hover:text-amber-300">Ver planos →</a>
-                        @endif
-                    </p>
-                </div>
-            @endif
+            <x-slot:actions>
+                @if($canCreateMoreBranches)
+                    <x-admin.button icon="plus" :href="route('admin.branches.create')">Nova filial</x-admin.button>
+                @else
+                    {{-- Aviso sempre visível (não só no hover): funciona no celular e no teclado. --}}
+                    <div class="max-w-xs sm:text-right">
+                        <span aria-disabled="true" class="inline-flex h-10 items-center gap-1.5 bg-neutral-100 text-neutral-500 text-sm font-medium px-4 rounded-lg cursor-not-allowed dark:bg-zinc-700 dark:text-zinc-400">
+                            <flux:icon name="lock-closed" class="size-4" />
+                            Nova filial
+                        </span>
+                        <p class="mt-1.5 text-xs text-neutral-600 dark:text-neutral-400">
+                            Limite de {{ $branchLimit }} filial(ais) do plano atingido.
+                            @if($branchLimit < 5)
+                                Faça upgrade para o <span class="font-bold text-amber-700 dark:text-amber-400">PRO</span> ou <span class="font-bold text-blue-700 dark:text-blue-400">PDV</span> para ter mais.
+                                <a href="{{ route('admin.billing') }}" class="inline-block py-2 font-bold text-amber-700 hover:text-amber-800 underline underline-offset-2 dark:text-amber-400 dark:hover:text-amber-300">Ver planos →</a>
+                            @endif
+                        </p>
+                    </div>
+                @endif
+            </x-slot:actions>
         @endif
-    </div>
+    </x-admin.page-header>
 
     <x-admin.flash-status />
 
@@ -115,10 +108,7 @@
                     <p class="text-sm font-medium text-neutral-700 dark:text-neutral-200">Nenhuma filial cadastrada.</p>
                     <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">Cadastre a primeira filial para começar a receber pedidos.</p>
                     @if($canCreate && $canCreateMoreBranches)
-                        <a href="{{ route('admin.branches.create') }}"
-                            class="mt-4 inline-flex items-center gap-1 bg-amber-500 text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-amber-600 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500">
-                            + Nova filial
-                        </a>
+                        <x-admin.button icon="plus" class="mt-4" :href="route('admin.branches.create')">Nova filial</x-admin.button>
                     @endif
                 </div>
             @endforelse

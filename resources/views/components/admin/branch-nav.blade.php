@@ -28,14 +28,14 @@
     <nav aria-label="Localização">
         <ol class="flex items-center gap-1.5 text-sm text-neutral-500 dark:text-neutral-400">
             <li>
-                <a href="{{ route('admin.branches.index') }}" class="rounded underline-offset-2 hover:text-neutral-800 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-500 dark:hover:text-neutral-200">{{ $listLabel }}</a>
+                <a href="{{ route('admin.branches.index') }}" class="inline-flex min-h-8 items-center rounded underline-offset-2 hover:text-neutral-800 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-500 dark:hover:text-neutral-200">{{ $listLabel }}</a>
             </li>
             <li aria-hidden="true">›</li>
             <li aria-current="page" class="truncate font-medium text-neutral-700 dark:text-neutral-200">{{ $branch->name }}</li>
         </ol>
     </nav>
 
-    {{-- No celular a barra rola: centraliza a aba atual para ela não ficar cortada na borda. --}}
+    {{-- No celular a barra rola e centraliza a aba atual; de sm para cima as abas quebram linha, sem cortar nenhuma. --}}
     <nav
         aria-label="Configurações da filial"
         x-data="{
@@ -49,7 +49,7 @@
         x-on:resize.window.debounce.150ms="centerActive()"
         class="-mx-1 overflow-x-auto border-b border-neutral-200 px-1 dark:border-zinc-700"
     >
-        <ul class="flex min-w-max gap-1">
+        <ul class="flex min-w-max gap-1 sm:min-w-0 sm:flex-wrap">
             @foreach ($items as $key => [$label, $href, $icon])
                 @php $isCurrent = $key === $current; @endphp
                 <li>
@@ -60,7 +60,7 @@
                             ? 'border-amber-500 text-amber-700 dark:border-amber-200 dark:text-amber-200'
                             : 'border-transparent text-neutral-600 hover:border-neutral-300 hover:text-neutral-900 dark:text-neutral-400 dark:hover:border-zinc-500 dark:hover:text-neutral-100' }}"
                     >
-                        <flux:icon :name="$icon" class="size-4" />
+                        <flux:icon :name="$icon" class="size-4 sm:hidden 2xl:block" />
                         {{ $label }}
                     </a>
                 </li>

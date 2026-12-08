@@ -1,11 +1,17 @@
 <div class="w-full space-y-6 max-w-4xl">
-    <div class="flex items-center gap-3">
-        <a href="{{ route('superadmin.marketing.automations.index') }}" wire:navigate class="text-neutral-400 hover:text-neutral-600 dark:text-neutral-500 dark:hover:text-neutral-300" aria-label="Voltar para automações">←</a>
-        <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">{{ $automationId ? 'Editar automação' : 'Nova automação' }}</h1>
+    <x-admin.unsaved-guard :dirty-on="['addStep', 'removeStep', 'addBlock', 'removeBlock', 'moveBlock']" :ignore="['previewCompanyId']" />
+    <x-admin.page-header
+        :back-route="route('superadmin.marketing.automations.index')"
+        back-label="Voltar para automações"
+        :title="$automationId ? 'Editar automação' : 'Nova automação'"
+        description="Defina o gatilho e a sequência de e-mails."
+    >
         @if($automation)
-            <flux:badge size="sm" :color="$automation->active ? 'green' : 'zinc'">{{ $automation->active ? 'Ativa' : 'Pausada' }}</flux:badge>
+            <x-slot:badge>
+                <flux:badge size="sm" :color="$automation->active ? 'green' : 'zinc'">{{ $automation->active ? 'Ativa' : 'Pausada' }}</flux:badge>
+            </x-slot:badge>
         @endif
-    </div>
+    </x-admin.page-header>
 
     <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
         <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Gatilho</h2>
@@ -61,7 +67,7 @@
                                 {{ $stepCampaign->sent_count }} enviados · {{ number_format($stepCampaign->rate('opened_count'), 1, ',', '.') }}% abertura
                             </a>
                         @endif
-                        <flux:button size="xs" variant="ghost" icon="trash" wire:click="removeStep({{ $i }})" aria-label="Remover e-mail {{ $i + 1 }}" />
+                        <flux:button class="max-sm:size-11!" size="xs" variant="ghost" icon="trash" wire:click="removeStep({{ $i }})" aria-label="Remover e-mail {{ $i + 1 }}" />
                     </div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -88,7 +94,7 @@
                 </div>
             </div>
         @endforeach
-        <p class="text-xs text-neutral-400 dark:text-neutral-500">Salvar copia o conteúdo atual do template para a sequência. Editou o template? Salve a automação de novo.</p>
+        <p class="text-xs text-neutral-500 dark:text-neutral-400">Salvar copia o conteúdo atual do template para a sequência. Editou o template? Salve a automação de novo.</p>
     </div>
 
     <div class="flex justify-end gap-2">

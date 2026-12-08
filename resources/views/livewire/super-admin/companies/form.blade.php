@@ -1,10 +1,11 @@
 <div class="w-full space-y-6">
-    <div class="flex items-center gap-3">
-        <a href="{{ route('superadmin.companies.index') }}" class="text-neutral-400 hover:text-neutral-600 dark:text-neutral-500 dark:hover:text-neutral-300">←</a>
-        <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">
-            {{ $isEditing ? 'Editar Empresa' : 'Nova Empresa' }}
-        </h1>
-    </div>
+    <x-admin.unsaved-guard />
+    <x-admin.page-header
+        :back-route="route('superadmin.companies.index')"
+        back-label="Voltar para empresas"
+        :title="$isEditing ? 'Editar empresa' : 'Nova empresa'"
+        description="Identidade, plano, módulos e dados de contato da empresa."
+    />
 
     {{-- Identidade --}}
     <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
@@ -15,7 +16,8 @@
                 <flux:input wire:model="name" label="Nome da empresa" placeholder="Ex: Minha Lanchonete" />
             </div>
             <div>
-                <flux:input wire:model="slug" label="Slug" placeholder="minha-lanchonete" />
+                <flux:input wire:model="slug" label="Slug" placeholder="minha-lanchonete"
+                    description:trailing="Endereço do chat da loja. Mudar quebra os links já divulgados." />
             </div>
         </div>
 
@@ -31,13 +33,13 @@
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-start">
             <div>
                 <flux:input wire:model="subdomain" label="Subdomínio (opcional)" placeholder="minha-lanchonete" />
-                <p class="text-xs text-neutral-400 mt-1 dark:text-neutral-500">Ex: empresa.seudominio.com.br</p>
+                <p class="text-xs text-neutral-500 mt-1 dark:text-neutral-400">Ex: empresa.seudominio.com.br</p>
             </div>
             <div>
-                <flux:input wire:model="order_prefix" label="Prefixo dos pedidos" placeholder="ORD" />
+                <flux:input wire:model="order_prefix" label="Prefixo dos pedidos" placeholder="ORD" description:trailing="Aparece antes do número do pedido." />
             </div>
             <div class="flex items-end gap-4 pb-1">
-                <flux:checkbox wire:model="active" label="Empresa ativa" />
+                <flux:checkbox wire:model="active" label="Empresa ativa" description="Desmarcada, o chat público da loja sai do ar." />
             </div>
         </div>
 
@@ -48,6 +50,7 @@
                     <flux:select.option value="essencial">Essencial</flux:select.option>
                     <flux:select.option value="pro">PRO</flux:select.option>
                 </flux:select>
+                <p class="text-xs text-neutral-500 mt-1 dark:text-neutral-400">Define mensalidade, taxa por pedido e limites.</p>
             </div>
             @if($isEditing)
             <div>
@@ -56,6 +59,7 @@
                     <flux:select.option value="PENDING_PAYMENT">Aguardando pagamento</flux:select.option>
                     <flux:select.option value="BLOCKED">Bloqueado</flux:select.option>
                 </flux:select>
+                <p class="text-xs text-neutral-500 mt-1 dark:text-neutral-400">Situação financeira do cadastro. Normalmente muda sozinha pelo pagamento.</p>
             </div>
             @endif
         </div>
@@ -106,7 +110,7 @@
 
         <div class="flex items-start gap-4 rounded-lg border border-neutral-100 dark:border-zinc-700 bg-neutral-50 dark:bg-zinc-700/40 px-4 py-3">
             <div class="pt-0.5">
-                <flux:checkbox wire:model="fiscal_notes_enabled" id="fiscal_notes_enabled" />
+                <flux:checkbox wire:model="fiscal_notes_enabled" id="fiscal_notes_enabled" aria-label="Nota Fiscal Eletrônica" />
             </div>
             <div>
                 <label for="fiscal_notes_enabled" class="text-sm font-medium text-neutral-800 dark:text-neutral-100 cursor-pointer">
@@ -120,7 +124,7 @@
 
         <div class="flex items-start gap-4 rounded-lg border border-neutral-100 dark:border-zinc-700 bg-neutral-50 dark:bg-zinc-700/40 px-4 py-3">
             <div class="pt-0.5">
-                <flux:checkbox wire:model="pdv_module_enabled" id="pdv_module_enabled" />
+                <flux:checkbox wire:model="pdv_module_enabled" id="pdv_module_enabled" aria-label="Módulo PDV" />
             </div>
             <div>
                 <label for="pdv_module_enabled" class="text-sm font-medium text-neutral-800 dark:text-neutral-100 cursor-pointer">
@@ -134,7 +138,7 @@
 
         <div class="flex items-start gap-4 rounded-lg border border-neutral-100 dark:border-zinc-700 bg-neutral-50 dark:bg-zinc-700/40 px-4 py-3">
             <div class="pt-0.5">
-                <flux:checkbox wire:model="kiosk_module_enabled" id="kiosk_module_enabled" />
+                <flux:checkbox wire:model="kiosk_module_enabled" id="kiosk_module_enabled" aria-label="Módulo Totem" />
             </div>
             <div class="flex-1">
                 <label for="kiosk_module_enabled" class="text-sm font-medium text-neutral-800 dark:text-neutral-100 cursor-pointer">
@@ -144,14 +148,14 @@
                     Libera os totens de autoatendimento (R$ 199/mês por empresa). Ativação manual aqui não gera cobrança. Cartão no totem ainda exige o módulo PDV (maquininha).
                 </p>
                 <div class="mt-2 max-w-48">
-                    <flux:input wire:model="kiosk_max_units" type="number" min="1" max="50" size="sm" placeholder="Limite padrão ({{ config('kiosk.max_per_company') }})" label="Limite de totens" />
+                    <flux:input wire:model="kiosk_max_units" type="number" min="1" max="50" placeholder="Limite padrão ({{ config('kiosk.max_per_company') }})" label="Limite de totens" />
                 </div>
             </div>
         </div>
 
         <div class="flex items-start gap-4 rounded-lg border border-neutral-100 dark:border-zinc-700 bg-neutral-50 dark:bg-zinc-700/40 px-4 py-3">
             <div class="pt-0.5">
-                <flux:checkbox wire:model="stock_module_enabled" id="stock_module_enabled" />
+                <flux:checkbox wire:model="stock_module_enabled" id="stock_module_enabled" aria-label="Módulo Estoque Geral" />
             </div>
             <div>
                 <label for="stock_module_enabled" class="text-sm font-medium text-neutral-800 dark:text-neutral-100 cursor-pointer">
@@ -206,7 +210,7 @@
                     placeholder="token_account da subconta"
                     class="font-mono text-sm"
                 />
-                <p class="text-xs text-neutral-400 mt-1 dark:text-neutral-500">Usado para saques e consultas de saldo.</p>
+                <p class="text-xs text-neutral-500 mt-1 dark:text-neutral-400">Usado para saques e consultas de saldo.</p>
             </div>
 
             <div>
@@ -216,7 +220,7 @@
                     type="email"
                     placeholder="empresa@exemplo.com"
                 />
-                <p class="text-xs text-neutral-400 mt-1 dark:text-neutral-500">Usado para split de pagamento em PIX e cartão.</p>
+                <p class="text-xs text-neutral-500 mt-1 dark:text-neutral-400">Usado para split de pagamento em PIX e cartão.</p>
             </div>
         </div>
 
@@ -237,7 +241,6 @@
                         data-confirm-title="Criar conta parceira Vindi?"
                         data-confirm-action="Continuar"
                         data-confirm-variant="primary"
-                        size="sm"
                         variant="ghost"
                         title="Criar conta parceira Vindi Recorrência"
                     >
@@ -245,7 +248,7 @@
                     </flux:button>
                     @endif
                 </div>
-                <p class="text-xs text-neutral-400 mt-1 dark:text-neutral-500">Preenchido automaticamente após provisionamento.</p>
+                <p class="text-xs text-neutral-500 mt-1 dark:text-neutral-400">Preenchido automaticamente após provisionamento.</p>
             </div>
         </div>
 
@@ -277,7 +280,7 @@
                 </p>
             </div>
         </div>
-        <p class="text-xs text-neutral-400 dark:text-neutral-500">O usuário será criado com o papel de <strong>Administrador da Empresa</strong> e vinculado automaticamente.</p>
+        <p class="text-xs text-neutral-500 dark:text-neutral-400">O usuário será criado com o papel de <strong>Administrador da Empresa</strong> e vinculado automaticamente.</p>
         @endif
     </div>
     @endif

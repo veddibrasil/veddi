@@ -14,6 +14,7 @@ use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -27,6 +28,7 @@ class Index extends Component
 
     private const WAITER_MODULE_MESSAGE = 'Módulo Garçom não habilitado. Adicione essa funcionalidade ao módulo PDV em Configurações > Faturamento antes de atribuir esse tipo de usuário.';
 
+    #[Url]
     public string $search = '';
 
     // Formulário de criação de usuário

@@ -20,10 +20,7 @@
 @endphp
 
 <div class="space-y-6">
-    <div>
-        <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">WhatsApp</h1>
-        <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Conexões de WhatsApp (Cloud API) de todas as empresas.</p>
-    </div>
+    <x-admin.page-header title="WhatsApp" description="Conexões de WhatsApp (Cloud API) de todas as empresas." />
 
     @if($notice)
         <div class="bg-green-50 border border-green-200 text-green-700 rounded-lg px-4 py-3 text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
@@ -31,15 +28,15 @@
         </div>
     @endif
 
-    <div class="flex flex-wrap gap-3">
-        <flux:input aria-label="Buscar empresa ou número" wire:model.live.debounce.300ms="search" placeholder="Buscar empresa ou número..." class="max-w-sm" />
-        <flux:select aria-label="Filtrar por status" wire:model.live="status" class="max-w-52">
+    <x-admin.filter-card cols="sm:grid-cols-2">
+        <flux:input label="Buscar" wire:model.live.debounce.300ms="search" placeholder="Empresa ou número" />
+        <flux:select label="Status" wire:model.live="status">
             <flux:select.option value="">Todos os status</flux:select.option>
             @foreach($statusLabels as $value => $label)
                 <flux:select.option value="{{ $value }}">{{ $label }}</flux:select.option>
             @endforeach
         </flux:select>
-    </div>
+    </x-admin.filter-card>
 
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
         <table class="table-stack w-full text-sm">
@@ -64,13 +61,13 @@
                                     {{ $connection->company->name }}
                                 </a>
                             @else
-                                <span class="text-neutral-400">Empresa #{{ $connection->company_id }}</span>
+                                <span class="text-neutral-500 dark:text-neutral-400">Empresa #{{ $connection->company_id }}</span>
                             @endif
                         </td>
                         <td data-label="Número" class="px-4 py-3 text-neutral-700 dark:text-neutral-300">
                             <p>{{ $connection->display_phone_number ?: '—' }}</p>
                             @if($connection->verified_name)
-                                <p class="text-xs text-neutral-400 dark:text-neutral-500">{{ $connection->verified_name }}</p>
+                                <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $connection->verified_name }}</p>
                             @endif
                         </td>
                         <td data-label="Status" class="px-4 py-3 text-center">
@@ -80,7 +77,7 @@
                             @if($connection->quality_rating)
                                 <flux:badge size="sm" :color="$qualityColors[$connection->quality_rating] ?? 'zinc'">{{ $qualityLabels[$connection->quality_rating] ?? $connection->quality_rating }}</flux:badge>
                             @else
-                                <span class="text-neutral-400">—</span>
+                                <span class="text-neutral-500 dark:text-neutral-400">—</span>
                             @endif
                         </td>
                         <td data-label="Tipo" class="px-4 py-3 text-neutral-700 dark:text-neutral-300">
@@ -106,7 +103,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="8" class="px-4 py-8 text-center text-neutral-400 dark:text-neutral-500">Nenhuma conexão de WhatsApp encontrada.</td>
+                        <td colspan="8" class="px-4 py-8 text-center text-neutral-500 dark:text-neutral-400">Nenhuma conexão de WhatsApp encontrada.</td>
                     </tr>
                 @endforelse
             </tbody>

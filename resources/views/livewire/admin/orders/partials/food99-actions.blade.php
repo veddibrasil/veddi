@@ -51,11 +51,11 @@
         <div class="flex flex-wrap gap-2">
             @if ($food99->canMarkReady() && in_array('ready', $allowed, true))
                 <button wire:click="updateStatus('ready')" wire:loading.attr="disabled" wire:target="updateStatus"
-                        class="{{ $buttonBase }} flex-1 bg-indigo-600 text-white hover:bg-indigo-700">Pedido pronto</button>
+                        class="{{ $buttonBase }} flex-1 bg-amber-500 text-white hover:bg-amber-600">Pedido pronto</button>
             @endif
             @if ($food99->canDispatch() && in_array('out_for_delivery', $allowed, true))
                 <button wire:click="updateStatus('out_for_delivery')" wire:loading.attr="disabled" wire:target="updateStatus"
-                        class="{{ $buttonBase }} flex-1 bg-purple-600 text-white hover:bg-purple-700">Saiu para entrega</button>
+                        class="{{ $buttonBase }} flex-1 bg-amber-500 text-white hover:bg-amber-600">Saiu para entrega</button>
             @endif
         </div>
 
@@ -69,7 +69,7 @@
                            class="mt-1 w-full rounded-lg border-neutral-300 text-sm dark:border-zinc-600 dark:bg-zinc-900">
                 </div>
                 <button x-on:click="$wire.finishFood99Order({{ $order->id }}, code)" wire:loading.attr="disabled" wire:target="finishFood99Order"
-                        class="{{ $buttonBase }} bg-emerald-600 text-white hover:bg-emerald-700">
+                        class="{{ $buttonBase }} bg-amber-500 text-white hover:bg-amber-600">
                     {{ $food99->isPickup() ? 'Cliente retirou' : 'Entregue' }}
                 </button>
             </div>
@@ -77,7 +77,7 @@
 
         @if ($food99->canConfirmCashPayment() && ! $userStation)
             <button wire:click="confirmFood99CashPayment({{ $order->id }})" wire:loading.attr="disabled" wire:target="confirmFood99CashPayment"
-                    class="{{ $buttonBase }} w-full bg-amber-600 text-white hover:bg-amber-700">
+                    class="{{ $buttonBase }} w-full bg-amber-500 text-white hover:bg-amber-600">
                 Recebi o dinheiro do entregador ({{ 'R$ '.number_format((float) $food99->get('shop_paid_money'), 2, ',', '.') }})
             </button>
         @endif

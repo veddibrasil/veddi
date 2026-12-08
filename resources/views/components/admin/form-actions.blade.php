@@ -1,11 +1,12 @@
 @props([
     'saveAction'   => 'save',
-    'saveLabel'    => 'Salvar',
+    'saveLabel'    => 'Salvar alterações',
     'savingLabel'  => 'Salvando...',
     'cancelRoute'  => null,
     'cancelLabel'  => 'Cancelar',
     'canSave'      => true,
     'sticky'       => false,
+    'readonlyReason' => null,
 ])
 
 <div class="flex flex-wrap items-center gap-3 {{ $sticky
@@ -21,7 +22,7 @@
             <span wire:loading wire:target="{{ $saveAction }}">{{ $savingLabel }}</span>
         </flux:button>
     @else
-        <p class="text-sm text-neutral-600 dark:text-neutral-400">Somente leitura — você não tem permissão para alterar esta configuração.</p>
+        <p class="text-sm text-neutral-600 dark:text-neutral-400">{{ $readonlyReason ?? 'Somente leitura — você não tem permissão para alterar esta configuração.' }}</p>
     @endif
 
     @if ($cancelRoute)

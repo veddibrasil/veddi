@@ -1,18 +1,14 @@
 {{-- Atualiza sozinha: caixa, cozinha e bar pausam ao mesmo tempo e cada um vê o que o outro fez. --}}
 <div class="space-y-4" wire:poll.15s>
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-            <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Pausar produtos</h1>
-            <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
-                Pausar tira o produto de venda nesta filial no chat, no PDV e no iFood, 99Food e Keeta ao mesmo tempo. Vale até alguém retomar.
-            </p>
-        </div>
+    <x-admin.page-header title="Pausar produtos" description="Pausar tira o produto de venda nesta filial no chat, no PDV e no iFood, 99Food e Keeta ao mesmo tempo. Vale até alguém retomar.">
         @if ($pausedCount > 0)
-            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300" data-test="paused-count">
-                {{ $pausedCount }} {{ $pausedCount === 1 ? 'produto pausado' : 'produtos pausados' }}
-            </span>
+            <x-slot:badge>
+                <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300" data-test="paused-count">
+                    {{ $pausedCount }} {{ $pausedCount === 1 ? 'produto pausado' : 'produtos pausados' }}
+                </span>
+            </x-slot:badge>
         @endif
-    </div>
+    </x-admin.page-header>
 
     @if ($notice !== '')
         <div class="{{ $noticeIsError

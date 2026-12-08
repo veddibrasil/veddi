@@ -5,7 +5,7 @@
     $canViewOrders = $user?->isSuperAdmin() || ($company && $user?->hasPermission('orders.view', $company));
 @endphp
 <div class="w-full min-w-0 space-y-6" wire:poll.10s>
-    <x-admin.page-header title="Totem — aguardando pagamento no caixa" />
+    <x-admin.page-header :back-route="route(auth()->user()->isCompanyAdmin(app('current.company')) ? 'admin.kiosks.index' : 'admin.pdv')" title="Fila do caixa" description="Pedidos feitos no totem que aguardam pagamento no caixa." />
     <p class="text-sm text-neutral-600 dark:text-neutral-400">Quem opera o caixa recebe a senha no @if($canOpenTabs)<a href="{{ route('admin.pdv.tabs') }}" class="font-semibold underline">PDV › Comandas</a>@else<strong>PDV › Comandas</strong>@endif, na mesma tela das comandas. Aqui é a visão da fila; abrir o pedido também permite <strong>Confirmar pagamento</strong> (caixa aberto). O pedido só vai para a cozinha depois do pagamento.</p>
 
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -32,7 +32,9 @@
                 </div>
             @endif
         @empty
-            <p class="text-sm text-neutral-600 dark:text-neutral-400">Nenhum pedido aguardando pagamento no caixa.</p>
+            <x-admin.empty-state class="col-span-full" icon="banknotes" title="Nenhum pedido aguardando pagamento no caixa">
+                Quando o cliente escolher pagar no caixa pelo totem, a senha aparece aqui sozinha.
+            </x-admin.empty-state>
         @endforelse
     </div>
 </div>

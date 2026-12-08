@@ -39,13 +39,13 @@
                 @if($company->email)
                     <div>
                         <p class="text-xs text-neutral-500 dark:text-neutral-400">E-mail da empresa</p>
-                        <a href="mailto:{{ $company->email }}" class="break-all text-amber-700 underline dark:text-amber-400">{{ $company->email }}</a>
+                        <a href="mailto:{{ $company->email }}" class="tap break-all text-amber-700 underline dark:text-amber-400">{{ $company->email }}</a>
                     </div>
                 @endif
                 @forelse($contacts as $contact)
                     <div>
                         <p class="font-medium text-neutral-800 dark:text-neutral-100">{{ $contact->name }} <span class="text-xs font-normal text-neutral-500 dark:text-neutral-400">· Administrador</span></p>
-                        <a href="mailto:{{ $contact->email }}" class="break-all text-amber-700 underline dark:text-amber-400">{{ $contact->email }}</a>
+                        <a href="mailto:{{ $contact->email }}" class="tap break-all text-amber-700 underline dark:text-amber-400">{{ $contact->email }}</a>
                     </div>
                 @empty
                     <p class="text-neutral-500 dark:text-neutral-400">Nenhum administrador vinculado. Confirme quem decide sobre a contratação.</p>
@@ -172,7 +172,7 @@
     <details class="rounded-xl border bg-white p-5 dark:border-zinc-700 dark:bg-zinc-800">
         <summary class="cursor-pointer font-semibold text-neutral-800 dark:text-neutral-100">Comparar planos para preparar a proposta</summary>
         <div class="mt-4 overflow-x-auto">
-            <table class="w-full text-left text-sm">
+            <table class="table-stack w-full text-left text-sm">
                 <caption class="sr-only">Preços, limites e taxas dos planos disponíveis</caption>
                 <thead class="text-xs text-neutral-500 dark:text-neutral-400">
                     <tr>
@@ -187,10 +187,10 @@
                     @foreach(\App\Enums\Plan::cases() as $option)
                         <tr>
                             <th class="whitespace-nowrap py-3 pr-4 font-medium">{{ $option->label() }}{{ $option === $plan ? ' (atual)' : '' }}</th>
-                            <td class="whitespace-nowrap px-3 py-3">R$ {{ number_format($option->monthlyPrice(), 2, ',', '.') }}</td>
-                            <td class="px-3 py-3">{{ $option->maxBranches() }}</td>
-                            <td class="px-3 py-3">{{ $option->maxOrdersPerMonth() ?? 'Ilimitados' }}</td>
-                            <td class="whitespace-nowrap px-3 py-3">{{ number_format($option->feePercentage() * 100, 2, ',', '.') }}%{{ $option === \App\Enums\Plan::Free ? ' / '.number_format(max($option->feePercentage(), (float) config('plans.free.fee_percentage_over_limit', 0.03)) * 100, 2, ',', '.').'% ao atingir a faixa' : '' }}</td>
+                            <td data-label="Mensalidade base" class="whitespace-nowrap px-3 py-3">R$ {{ number_format($option->monthlyPrice(), 2, ',', '.') }}</td>
+                            <td data-label="Filiais" class="px-3 py-3">{{ $option->maxBranches() }}</td>
+                            <td data-label="Pedidos/mês" class="px-3 py-3">{{ $option->maxOrdersPerMonth() ?? 'Ilimitados' }}</td>
+                            <td data-label="Taxa de plano" class="whitespace-nowrap px-3 py-3">{{ number_format($option->feePercentage() * 100, 2, ',', '.') }}%{{ $option === \App\Enums\Plan::Free ? ' / '.number_format(max($option->feePercentage(), (float) config('plans.free.fee_percentage_over_limit', 0.03)) * 100, 2, ',', '.').'% ao atingir a faixa' : '' }}</td>
                         </tr>
                     @endforeach
                 </tbody>

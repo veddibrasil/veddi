@@ -1,34 +1,29 @@
 <div class="space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-            <nav aria-label="Caminho" class="flex flex-wrap items-center gap-2 text-sm text-neutral-600 dark:text-neutral-400 mb-1">
-                <a href="{{ route('admin.products.index') }}" wire:navigate class="hover:underline">Produtos</a>
-                <span aria-hidden="true">/</span>
-                <a href="{{ route('admin.products.edit', $product) }}" wire:navigate class="hover:underline">{{ $product->name }}</a>
-                <span aria-hidden="true">/</span>
-                <span aria-current="page">Ficha técnica</span>
-            </nav>
-            <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Ficha técnica</h1>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-            <flux:button size="sm" variant="ghost" icon="clipboard-document-check" :href="route('admin.stock.coverage')" wire:navigate>
+    <x-admin.page-header
+        :back-route="route('admin.products.edit', $product)"
+        back-label="Voltar para o produto"
+        title="Ficha técnica"
+        :description="'Insumos que cada venda de '.$product->name.' consome do estoque.'"
+    >
+        <x-slot:actions>
+            <flux:button variant="ghost" icon="clipboard-document-check" :href="route('admin.stock.coverage')" wire:navigate>
                 Cobertura
             </flux:button>
-            <flux:button size="sm" variant="ghost" icon="document-duplicate"
+            <flux:button variant="ghost" icon="document-duplicate"
                 x-on:click="$flux.modal('copy-recipe').show()">
                 Copiar ficha
             </flux:button>
             @if ($lines->isNotEmpty())
-                <flux:button size="sm" variant="ghost" icon="squares-plus"
+                <flux:button variant="ghost" icon="squares-plus"
                     x-on:click="$flux.modal('batch-copy-recipe').show()">
                     Aplicar em lote
                 </flux:button>
             @endif
-            <flux:button size="sm" variant="ghost" icon="plus" wire:click="openCreate">
+            <flux:button variant="ghost" icon="plus" wire:click="openCreate">
                 Adicionar linha
             </flux:button>
-        </div>
-    </div>
+        </x-slot:actions>
+    </x-admin.page-header>
 
     @if (session('status'))
         <div role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
@@ -82,9 +77,9 @@
                     <button
                         type="button"
                         wire:click="openQuickItemModal"
-                        class="text-xs font-medium text-amber-600 hover:text-amber-700 hover:underline dark:text-amber-400"
+                        class="inline-flex min-h-8 items-center text-xs font-medium text-amber-600 hover:text-amber-700 hover:underline dark:text-amber-400"
                     >
-                        + Novo insumo
+                        Novo insumo
                     </button>
                 </div>
                 <flux:select id="quick-recipe-item" x-ref="quickItemSelect" wire:model="quick_stock_item_id" aria-label="Adicionar insumo rápido">
@@ -117,7 +112,7 @@
     {{-- Tabela de linhas --}}
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
         @if ($lines->isEmpty())
-            <div class="text-center py-16 text-neutral-400 dark:text-neutral-500">
+            <div class="text-center py-16 text-neutral-500 dark:text-neutral-400">
                 <p class="text-sm">Nenhuma linha na ficha técnica.</p>
                 <p class="text-xs mt-1">Adicione os insumos que compõem este produto.</p>
             </div>
@@ -184,9 +179,9 @@
                         <button
                             type="button"
                             wire:click="openQuickItemModal"
-                            class="text-xs font-medium text-amber-600 hover:text-amber-700 hover:underline dark:text-amber-400"
+                            class="inline-flex min-h-8 items-center text-xs font-medium text-amber-600 hover:text-amber-700 hover:underline dark:text-amber-400"
                         >
-                            + Novo insumo
+                            Novo insumo
                         </button>
                     </div>
                     <flux:select id="recipe-line-item" aria-label="Insumo" wire:model="form_stock_item_id">
@@ -220,7 +215,7 @@
                     <flux:button variant="ghost">Cancelar</flux:button>
                 </flux:modal.close>
                 <flux:button variant="primary" wire:click="saveLine" wire:loading.attr="disabled" wire:target="saveLine">
-                    <span wire:loading.remove wire:target="saveLine">Salvar</span>
+                    <span wire:loading.remove wire:target="saveLine">Salvar insumo</span>
                     <span wire:loading wire:target="saveLine">Salvando...</span>
                 </flux:button>
             </div>
@@ -258,7 +253,7 @@
                     @endforeach
                 </ul>
             @elseif ($copySearch)
-                <p class="text-sm text-neutral-400">Nenhum produto encontrado.</p>
+                <p class="text-sm text-neutral-500 dark:text-neutral-400">Nenhum produto encontrado.</p>
             @endif
 
             <div class="flex justify-end pt-2 border-t dark:border-zinc-700">
@@ -289,7 +284,7 @@
                         <span>{{ $bp->name }}</span>
                     </label>
                 @empty
-                    <p class="px-3 py-4 text-center text-xs text-neutral-400">Nenhum produto disponível.</p>
+                    <p class="px-3 py-4 text-center text-xs text-neutral-500 dark:text-neutral-400">Nenhum produto disponível.</p>
                 @endforelse
             </div>
 

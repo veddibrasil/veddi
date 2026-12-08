@@ -1417,6 +1417,6 @@ class Form extends Component
         }
 
         return view('livewire.admin.products.form', compact('categories', 'branches', 'companies', 'availableGroups', 'importableProducts'))
-            ->layout('layouts.app', ['title' => $this->isEditing ? 'Editar Produto' : 'Novo Produto']);
+            ->layout('layouts.app', ['title' => $this->isEditing ? 'Editar produto' : 'Novo produto']);
     }
 }

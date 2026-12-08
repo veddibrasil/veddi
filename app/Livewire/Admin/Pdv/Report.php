@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Pdv;
 
+use App\Livewire\Concerns\ReadsUrlDates;
 use App\Models\Branch;
 use App\Models\Order;
 use App\Models\PdvCashSession;
@@ -9,21 +10,26 @@ use App\Services\Pdv\CashClosingReportService;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
 class Report extends Component
 {
+    use ReadsUrlDates;
     use WithPagination;
 
     private const SESSIONS_PAGE_NAME = 'sessionsPage';
 
     private const SESSIONS_PER_PAGE = 25;
 
+    #[Url]
     public string $dateStart = '';
 
+    #[Url]
     public string $dateEnd = '';
 
+    #[Url]
     public string $branchFilter = '';
 
     /** Caixa só vê a própria filial e não vê os totais financeiros (PDV, dinheiro, PIX, cartão, descontos). */
@@ -51,9 +57,9 @@ class Report extends Component
         $this->isCaixa = $user->roleForCompany($company) === 'caixa';
         $this->ownBranchId = $user->lockedBranchId($company);
 
-        $this->dateStart = now()->startOfMonth()->format('Y-m-d');
-        $this->dateEnd = now()->endOfMonth()->format('Y-m-d');
-        $this->branchFilter = $this->ownBranchId !== null ? (string) $this->ownBranchId : '';
+        $this->dateStart = $this->urlDate($this->dateStart, now()->startOfMonth());
+        $this->dateEnd = $this->urlDate($this->dateEnd, now()->endOfMonth());
+        $this->branchFilter = $this->ownBranchId !== null ? (string) $this->ownBranchId : $this->branchFilter;
     }
 
     public function updatedBranchFilter(): void

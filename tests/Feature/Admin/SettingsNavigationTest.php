@@ -117,7 +117,7 @@ test('conciliação da maquininha fica no Financeiro e marca o item atual', func
     $html = $this->actingAs(snAdmin($company))
         ->get(route('admin.pdv.card-reconcile'))
         ->assertOk()
-        ->assertSee('Conciliar cobranças da maquininha')
+        ->assertSee('Conciliar maquininha')
         ->getContent();
 
     $document = new DOMDocument;

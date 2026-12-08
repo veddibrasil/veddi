@@ -515,6 +515,24 @@ class Order extends Model
         return static::statusLabel($this->status);
     }
 
+    /** Cor do selo de status, a mesma em toda tela (x-admin.order-status). */
+    public function statusTone(): string
+    {
+        if ($this->awaitingAcceptance()) {
+            return 'red';
+        }
+
+        return match ($this->status) {
+            'cancelled', 'refunded' => 'red',
+            'paid', 'delivered' => 'green',
+            'preparing', 'ready' => 'blue',
+            'out_for_delivery' => 'purple',
+            'awaiting_payment' => 'yellow',
+            'scheduled' => 'amber',
+            default => 'neutral',
+        };
+    }
+
     /** Snapshot e regras do pedido iFood; null pra pedidos de outros canais. */
     public function ifoodDetails(): ?IfoodOrderDetails
     {

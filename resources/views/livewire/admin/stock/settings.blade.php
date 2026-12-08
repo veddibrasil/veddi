@@ -1,7 +1,8 @@
 <div class="space-y-5">
-    <x-admin.stock-nav current="settings" />
 
-    <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Ajustes de estoque</h1>
+    <x-admin.page-header title="Ajustes de estoque" description="Ligue o estoque de insumos e escolha como ele se comporta." />
+
+    <x-admin.stock-nav current="settings" />
 
     @if (session('status'))
         <div role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
@@ -101,7 +102,12 @@
             </flux:button>
         </div>
         @if ($rules->isEmpty())
-            <p class="text-center py-10 text-sm text-neutral-500 dark:text-neutral-400">Nenhuma regra cadastrada.</p>
+            <x-admin.empty-state icon="archive-box" title="Nenhuma regra de embalagem">
+                Cadastre o que sai a cada pedido, como sacola ou guardanapo, para o saldo baixar sozinho.
+                <x-slot:action>
+                    <x-admin.button icon="plus" wire:click="openCreateRule">Cadastrar regra</x-admin.button>
+                </x-slot:action>
+            </x-admin.empty-state>
         @else
             <div class="overflow-x-auto">
                 <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
@@ -196,10 +202,10 @@
             <p class="text-center py-8 px-4 text-sm text-neutral-600 dark:text-neutral-400">
                 @if (app('current.company')?->canUseFiscalNotes())
                     Nenhuma configuração fiscal da Focus NFe cadastrada.
-                    <a href="{{ route('admin.fiscal.config') }}" wire:navigate class="text-amber-600 hover:underline dark:text-amber-400 ml-1">Configurar dados fiscais →</a>
+                    <a href="{{ route('admin.fiscal.config') }}" wire:navigate class="text-amber-600 underline dark:text-amber-400 ml-1">Configurar dados fiscais →</a>
                 @else
                     Importação automática requer o módulo de Nota Fiscal (Focus NFe). Você pode continuar importando XMLs manualmente em
-                    <a href="{{ route('admin.stock.entries') }}" wire:navigate class="text-amber-600 hover:underline dark:text-amber-400">Entradas → Importar XML NF-e</a>.
+                    <a href="{{ route('admin.stock.entries') }}" wire:navigate class="text-amber-600 underline dark:text-amber-400">Entradas → Importar XML NF-e</a>.
                 @endif
             </p>
         @else
@@ -304,7 +310,7 @@
                     autocomplete="off"
                     class="flex-1 min-w-[220px] min-h-10 px-3 py-1.5 text-sm border border-neutral-300 rounded-lg bg-white text-neutral-800 dark:bg-zinc-800 dark:border-zinc-600 dark:text-neutral-100"
                 />
-                <flux:button type="button" size="sm" variant="ghost" x-on:click="submitTest()">
+                <flux:button type="button" variant="ghost" x-on:click="submitTest()">
                     Testar
                 </flux:button>
             </div>
@@ -314,7 +320,7 @@
                 </p>
             </template>
             <p class="text-[11px] text-neutral-500 dark:text-neutral-400">
-                Onde cadastrar os códigos de cada produto: em <a href="{{ route('admin.stock.index') }}" wire:navigate class="text-amber-600 hover:underline dark:text-amber-400">Itens → Novo/Editar</a>, importando XML NF-e ou bipando um código novo em Entradas/Contagem.
+                Onde cadastrar os códigos de cada produto: em <a href="{{ route('admin.stock.index') }}" wire:navigate class="text-amber-600 underline dark:text-amber-400">Itens → Novo/Editar</a>, importando XML NF-e ou bipando um código novo em Entradas/Contagem.
             </p>
         </div>
     </div>
@@ -391,7 +397,7 @@
                     <flux:button variant="ghost">Cancelar</flux:button>
                 </flux:modal.close>
                 <flux:button variant="primary" wire:click="saveRule" wire:loading.attr="disabled" wire:target="saveRule">
-                    <span wire:loading.remove wire:target="saveRule">Salvar</span>
+                    <span wire:loading.remove wire:target="saveRule">Salvar regra</span>
                     <span wire:loading wire:target="saveRule">Salvando...</span>
                 </flux:button>
             </div>

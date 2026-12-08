@@ -1,14 +1,16 @@
 <div class="space-y-4">
-    <x-admin.stock-nav current="counts" />
 
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Contagens</h1>
-        @if ($canCount)
-            <flux:button size="sm" variant="primary" icon="plus" wire:click="openCreate" data-stock-new-btn>
-                Nova contagem
-            </flux:button>
-        @endif
-    </div>
+    <x-admin.page-header title="Contagens" description="Conte o estoque físico e acerte o saldo do sistema.">
+        <x-slot:actions>
+            @if ($canCount)
+                <flux:button variant="primary" icon="plus" wire:click="openCreate" data-stock-new-btn>
+                    Nova contagem
+                </flux:button>
+            @endif
+        </x-slot:actions>
+    </x-admin.page-header>
+
+    <x-admin.stock-nav current="counts" />
 
     @if (session('status'))
         <div role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
@@ -211,7 +213,7 @@
                                             $diff = $lineCounted !== null ? $lineCounted - (float)($line->expected ?? 0) : null;
                                         @endphp
                                         <td data-label="Diferença" class="px-3 py-2 text-right text-xs font-medium
-                                            {{ $diff === null ? 'text-neutral-500 dark:text-neutral-400' : ($diff > 0 ? 'text-green-600 dark:text-green-400' : ($diff < 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-600 dark:text-neutral-400')) }}">
+                                            {{ $diff === null ? 'text-neutral-500 dark:text-neutral-400' : ($diff > 0 ? 'text-green-700 dark:text-green-400' : ($diff < 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-600 dark:text-neutral-400')) }}">
                                             {{ $diff !== null ? ($diff > 0 ? '+' : '').number_format($diff, 3, ',', '.') : '—' }}
                                         </td>
                                     @endif
@@ -230,7 +232,7 @@
                                                 @if ($lastSavedLineId === $line->id)
                                                     <span role="status" class="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 px-1.5">Salvo ✓</span>
                                                 @elseif ($line->counted_at)
-                                                    <span class="text-[11px] text-neutral-400 dark:text-neutral-500 px-1">Contado</span>
+                                                    <span class="text-[11px] text-neutral-500 dark:text-neutral-400 px-1">Contado</span>
                                                 @else
                                                     <flux:button size="xs" variant="ghost"
                                                                  wire:click="saveLine({{ $line->id }})">
@@ -246,7 +248,7 @@
                     </table>
                 </div>
             @else
-                <p class="text-sm text-neutral-400 dark:text-neutral-500 text-center py-6">
+                <p class="text-sm text-neutral-500 dark:text-neutral-400 text-center py-6">
                     Nenhum item encontrado para esta filial/local.
                 </p>
             @endif
@@ -282,7 +284,7 @@
     {{-- Lista de contagens --}}
     <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
         @if ($counts->isEmpty())
-            <div class="text-center text-neutral-400 dark:text-neutral-500 py-12 px-4 space-y-3">
+            <div class="text-center text-neutral-500 dark:text-neutral-400 py-12 px-4 space-y-3">
                 <p class="text-sm">Nenhuma contagem registrada.</p>
                 @if ($canCount && ! $hasFilters)
                     <div>
@@ -398,7 +400,7 @@
                 </div>
 
                 <div class="flex items-center gap-2">
-                    <flux:checkbox wire:model="new_blind" id="new_blind" />
+                    <flux:checkbox wire:model="new_blind" id="new_blind" aria-label="Contagem cega" />
                     <label for="new_blind" class="text-sm text-neutral-700 dark:text-neutral-300 cursor-pointer">
                         Contagem cega (ocultar saldo esperado)
                     </label>
@@ -474,7 +476,7 @@
                 </div>
 
                 <div class="border rounded-xl overflow-x-auto dark:border-zinc-700 max-h-[60vh]">
-                    <table class="w-full text-sm">
+                    <table class="table-stack w-full text-sm">
                         <thead class="bg-neutral-50 dark:bg-zinc-700/50 text-xs uppercase tracking-wide text-neutral-600 dark:text-neutral-300">
                             <tr>
                                 <th class="text-left px-3 py-2">Item</th>
@@ -490,14 +492,14 @@
                                     $vDiff = $vl->counted !== null ? (float) $vl->counted - (float) ($vl->expected ?? 0) : null;
                                 @endphp
                                 <tr>
-                                    <td class="px-3 py-2 text-neutral-800 dark:text-neutral-100">{{ $vl->stockItem?->name ?? '—' }}</td>
-                                    <td class="px-3 py-2 text-right font-mono text-xs text-neutral-600 dark:text-neutral-300">
+                                    <td data-label="Item" class="px-3 py-2 text-neutral-800 dark:text-neutral-100">{{ $vl->stockItem?->name ?? '—' }}</td>
+                                    <td data-label="Esperado" class="px-3 py-2 text-right font-mono text-xs text-neutral-600 dark:text-neutral-300">
                                         {{ \App\Support\StockUnit::format((float) ($vl->expected ?? 0), $vUnit) }}
                                     </td>
-                                    <td class="px-3 py-2 text-right font-mono text-xs text-neutral-800 dark:text-neutral-100">
+                                    <td data-label="Contado" class="px-3 py-2 text-right font-mono text-xs text-neutral-800 dark:text-neutral-100">
                                         {{ $vl->counted !== null ? \App\Support\StockUnit::format((float) $vl->counted, $vUnit) : 'Não contado' }}
                                     </td>
-                                    <td class="px-3 py-2 text-right font-mono text-xs font-semibold {{ $vDiff === null ? 'text-neutral-500' : ($vDiff > 0 ? 'text-green-600 dark:text-green-400' : ($vDiff < 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-500')) }}">
+                                    <td data-label="Diferença" class="px-3 py-2 text-right font-mono text-xs font-semibold {{ $vDiff === null ? 'text-neutral-500' : ($vDiff > 0 ? 'text-green-700 dark:text-green-400' : ($vDiff < 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-500')) }}">
                                         @if ($vDiff === null)
                                             —
                                         @else

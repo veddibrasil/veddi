@@ -1,12 +1,14 @@
 <div class="space-y-4">
-    <x-admin.stock-nav current="movements" />
 
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Extrato de Estoque</h1>
-        <flux:button size="sm" variant="ghost" icon="arrow-down-tray" wire:click="exportCsv">
-            Exportar CSV
-        </flux:button>
-    </div>
+    <x-admin.page-header title="Extrato de Estoque" description="Cada entrada e saída, com data, motivo e responsável.">
+        <x-slot:actions>
+            <flux:button variant="ghost" icon="arrow-down-tray" wire:click="exportCsv">
+                Exportar CSV
+            </flux:button>
+        </x-slot:actions>
+    </x-admin.page-header>
+
+    <x-admin.stock-nav current="movements" />
 
     {{-- Filtros --}}
     <section class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700" aria-labelledby="movements-filters-title">

@@ -62,28 +62,29 @@
     </style>
 
     <div class="space-y-2">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-            <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Primeiros passos</h1>
-            <button type="button"
-                x-on:click="menu = ! menu; localStorage.setItem('veddi.setup.menu', menu ? '1' : '0')"
-                x-bind:aria-pressed="menu"
-                class="hidden items-center gap-2 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100 lg:inline-flex dark:border-zinc-600 dark:bg-zinc-700 dark:text-neutral-100 dark:hover:bg-zinc-600">
-                <flux:icon.bars-3 class="size-4" />
-                <span x-text="menu ? 'Recolher menu' : 'Mostrar menu'">Mostrar menu</span>
-            </button>
-        </div>
-        <p class="text-sm text-neutral-500 dark:text-neutral-400">
-            @if ($step === 'pronto')
-                O essencial está pronto: sua loja já pode vender.
-            @elseif ($ready)
-                O essencial está pronto: sua loja já pode vender.
-            @elseif ($storeReady && $branch)
-                Sua loja já pode vender. A filial {{ $branch->name }} ainda não: {{ $requiredDone }} de {{ $requiredTotal }} passos obrigatórios concluídos.
-            @else
-                {{ $requiredDone }} de {{ $requiredTotal }} passos obrigatórios concluídos.
-            @endif
-        </p>
-        <div class="h-1.5 w-full rounded-full bg-neutral-200 dark:bg-zinc-700" role="progressbar" aria-valuemin="0" aria-valuemax="{{ $requiredTotal }}" aria-valuenow="{{ $requiredDone }}">
+        <x-admin.page-header title="Primeiros passos">
+            <x-slot:description>
+                @if ($step === 'pronto')
+                    O essencial está pronto: sua loja já pode vender.
+                @elseif ($ready)
+                    O essencial está pronto: sua loja já pode vender.
+                @elseif ($storeReady && $branch)
+                    Sua loja já pode vender. A filial {{ $branch->name }} ainda não: {{ $requiredDone }} de {{ $requiredTotal }} passos obrigatórios concluídos.
+                @else
+                    {{ $requiredDone }} de {{ $requiredTotal }} passos obrigatórios concluídos.
+                @endif
+            </x-slot:description>
+            <x-slot:actions>
+                    <button type="button"
+                    x-on:click="menu = ! menu; localStorage.setItem('veddi.setup.menu', menu ? '1' : '0')"
+                    x-bind:aria-pressed="menu"
+                    class="hidden items-center gap-2 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100 lg:inline-flex dark:border-zinc-600 dark:bg-zinc-700 dark:text-neutral-100 dark:hover:bg-zinc-600">
+                    <flux:icon.bars-3 class="size-4" />
+                    <span x-text="menu ? 'Recolher menu' : 'Mostrar menu'">Mostrar menu</span>
+                </button>
+            </x-slot:actions>
+        </x-admin.page-header>
+        <div class="h-1.5 w-full rounded-full bg-neutral-200 dark:bg-zinc-700" role="progressbar" aria-label="Passos obrigatórios concluídos" aria-valuemin="0" aria-valuemax="{{ $requiredTotal }}" aria-valuenow="{{ $requiredDone }}">
             <div class="h-1.5 rounded-full bg-[#7A00A3]" style="width: {{ $requiredTotal ? round($requiredDone / $requiredTotal * 100) : 0 }}%"></div>
         </div>
     </div>
@@ -113,7 +114,7 @@
                             @endif
                             <span class="min-w-0 flex-1">{{ $item['title'] }}</span>
                             @unless ($item['required'])
-                                <span class="text-xs text-neutral-400">opcional</span>
+                                <span class="text-xs text-neutral-500 dark:text-neutral-400">opcional</span>
                             @endunless
                         </a>
                     </li>
@@ -124,7 +125,7 @@
         <div class="min-w-0 space-y-4">
             <div class="space-y-1">
                 @if ($step !== 'pronto')
-                    <p class="text-xs font-semibold uppercase tracking-wide text-neutral-400">Passo {{ $position }} de {{ count($flow) }}{{ $insideHub ? ' · Ajustes opcionais' : '' }}</p>
+                    <p class="text-xs font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Passo {{ $position }} de {{ count($flow) }}{{ $insideHub ? ' · Ajustes opcionais' : '' }}</p>
                 @endif
                 <h2 class="text-xl font-bold text-neutral-800 dark:text-neutral-100">{{ $current['title'] }}</h2>
                 <p class="text-sm text-neutral-600 dark:text-neutral-400">{{ $intros[$step] }}</p>
@@ -135,7 +136,7 @@
                     <span class="text-neutral-500">Filial:</span>
                     @foreach ($branches as $option)
                         <a href="{{ route('admin.setup', ['passo' => $step, 'filial' => $option->id]) }}" @if ($option->id === $branchId) aria-current="true" @endif
-                            class="rounded-full border px-3 py-1 {{ $option->id === $branchId ? 'border-purple-600 bg-purple-600 text-white' : 'border-neutral-300 text-neutral-700 dark:border-zinc-600 dark:text-neutral-300' }}">{{ $option->name }}</a>
+                            class="tap rounded-full border px-3 py-1 {{ $option->id === $branchId ? 'border-purple-600 bg-purple-600 text-white' : 'border-neutral-300 text-neutral-700 dark:border-zinc-600 dark:text-neutral-300' }}">{{ $option->name }}</a>
                     @endforeach
                 </div>
             @endif

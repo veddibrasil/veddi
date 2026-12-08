@@ -110,7 +110,7 @@
                     wire:click="$set('showQuickWaiterForm', true)"
                     class="inline-flex items-center gap-1 text-sm font-medium px-3 py-2 rounded-lg border border-amber-500 text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20 transition-colors"
                 >
-                    🙋 <span class="hidden sm:inline">+ Adicionar Garçom</span>
+                    <flux:icon.user-plus class="size-4" /> <span class="sr-only sm:not-sr-only">Adicionar garçom</span>
                 </button>
             @endif
 
@@ -381,7 +381,7 @@
                         {{-- Mobile: tabela --}}
                         <div class="md:hidden overflow-hidden rounded-xl border border-neutral-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
                             <table class="w-full table-fixed text-sm">
-                                <thead class="bg-neutral-50 text-left text-[11px] uppercase tracking-wider text-neutral-400 dark:bg-zinc-800/60 dark:text-neutral-500">
+                                <thead class="bg-neutral-50 text-left text-[11px] uppercase tracking-wider text-neutral-500 dark:bg-zinc-800/60 dark:text-neutral-400">
                                     <tr>
                                         <th class="w-20 px-3 py-2 font-semibold"></th>
                                         <th class="px-1 py-2 font-semibold">Produto</th>
@@ -653,7 +653,7 @@
                                                 </template>
                                                 <div>
                                                     <p class="font-bold text-sm text-neutral-800 dark:text-neutral-100" x-text="group.name"></p>
-                                                    <p class="text-xs text-neutral-400 mt-0.5">
+                                                    <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
                                                         <template x-if="group.min_qty > 0">
                                                             <span>Mín. <span class="font-semibold" x-text="group.min_qty"></span> ·</span>
                                                         </template>
@@ -859,8 +859,13 @@
                                                 <button
                                                     type="button"
                                                     wire:click="removeTabItem({{ $tabItem->id }})"
+                                                    wire:confirm="{{ $tabItem->product_name }} sai da comanda agora."
+                                                    data-confirm-title="Remover item da comanda?"
+                                                    data-confirm-action="Remover"
+                                                    data-confirm-variant="danger"
                                                     class="size-11 rounded-full flex items-center justify-center text-neutral-300 hover:bg-red-50 hover:text-red-600 dark:text-neutral-600 dark:hover:bg-red-900/20 dark:hover:text-red-400 transition-colors"
                                                     title="Remover item"
+                                                    aria-label="Remover {{ $tabItem->product_name }}"
                                                 >
                                                     <flux:icon.x-mark class="size-5" />
                                                 </button>
@@ -872,7 +877,7 @@
                                         <div class="text-center">
                                             <flux:icon.shopping-cart class="size-10 mx-auto mb-2 opacity-40" />
                                             <p class="text-sm">Nenhum item ainda</p>
-                                            <p class="text-xs mt-1 text-neutral-300 dark:text-neutral-600">Toque num produto do catálogo pra lançar na comanda</p>
+                                            <p class="text-xs mt-1 text-neutral-500 dark:text-neutral-400">Toque num produto do catálogo pra lançar na comanda</p>
                                         </div>
                                     </div>
                                 @endforelse
@@ -1068,7 +1073,7 @@
                                                     <flux:checkbox wire:model.live="serviceFeeWaived" aria-label="Isentar taxa de serviço" />
                                                     <span class="text-sm">Remover taxa de serviço</span>
                                                 </span>
-                                                <span class="text-xs font-semibold {{ $serviceFeeWaived ? 'text-neutral-400 line-through' : 'text-neutral-600 dark:text-neutral-300' }}">
+                                                <span class="text-xs font-semibold {{ $serviceFeeWaived ? 'text-neutral-500 line-through' : 'text-neutral-600 dark:text-neutral-300' }}">
                                                     R$ {{ number_format($this->rawServiceFeeAmount, 2, ',', '.') }}
                                                 </span>
                                             </label>
@@ -1079,7 +1084,7 @@
                                                     <flux:checkbox wire:model.live="couvertFeeWaived" aria-label="Isentar couvert" />
                                                     <span class="text-sm">Remover couvert artístico</span>
                                                 </span>
-                                                <span class="text-xs font-semibold {{ $couvertFeeWaived ? 'text-neutral-400 line-through' : 'text-neutral-600 dark:text-neutral-300' }}">
+                                                <span class="text-xs font-semibold {{ $couvertFeeWaived ? 'text-neutral-500 line-through' : 'text-neutral-600 dark:text-neutral-300' }}">
                                                     R$ {{ number_format($this->rawCouvertFeeAmount, 2, ',', '.') }}
                                                 </span>
                                             </label>

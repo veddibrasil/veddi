@@ -1,7 +1,5 @@
 <div class="w-full space-y-6">
-    <div class="flex items-center justify-between">
-        <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Notas Fiscais (NF-e e NFC-e)</h1>
-    </div>
+    <x-admin.page-header title="Notas Fiscais" description="NF-e e NFC-e já emitidas: consultar, imprimir, cancelar ou reemitir." />
 
     @if(session('status'))
         <div class="bg-green-50 border border-green-200 text-green-700 rounded-lg px-4 py-3 text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
@@ -23,7 +21,7 @@
         {{-- Controle de notas e exportação exigem fiscal.view; quem só emite cairia em 403. --}}
         @if($canView)
             Para emitir notas de pedidos sem nota ou com erro, use o
-            <a href="{{ route('admin.fiscal.control') }}" class="text-blue-600 underline dark:text-blue-400" wire:navigate>Controle de notas</a>.
+            <a href="{{ route('admin.fiscal.control') }}" class="text-amber-700 underline dark:text-amber-400" wire:navigate>Controle de notas</a>.
         @endif
     </p>
     {{-- Filters --}}
@@ -105,14 +103,14 @@
                     <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-750 transition-colors">
                         <td data-label="Pedido" class="px-4 py-3 text-sm text-neutral-700 dark:text-neutral-200">
                             @if($note->order && $canOpenOrders)
-                                <a href="{{ route('admin.orders.show', $note->order) }}" class="font-medium hover:underline" wire:navigate>
+                                <a href="{{ route('admin.orders.show', $note->order) }}" class="tap font-medium hover:underline" wire:navigate>
                                     {{ $note->order->order_number }} · {{ $note->model_label }}
                                 </a>
                             @elseif($note->order)
                                 {{-- Quem só emite notas (sem orders.view) levaria 403 no pedido. --}}
                                 <span class="font-medium">{{ $note->order->order_number }} · {{ $note->model_label }}</span>
                             @else
-                                <span class="text-neutral-400">—</span>
+                                <span class="text-neutral-500 dark:text-neutral-400">—</span>
                             @endif
                         </td>
                         <td data-label="Status" class="px-4 py-3">
@@ -128,52 +126,41 @@
                         </td>
                         <td class="px-4 py-3 text-right text-sm">
                             <div class="flex justify-end gap-2 flex-wrap">
-                                @if($canIssue)
-                                    <button wire:click="consult({{ $note->id }})" class="text-blue-600 text-xs">Consultar</button>
-                                    @if($note->model === '55' && $note->status === 'authorized')
-                                        <button wire:click="openCorrection({{ $note->id }})" class="text-blue-600 text-xs">Carta de correção</button>
-                                    @endif
-                                @endif
                                 @include('livewire.admin.fiscal._print-button', [
                                     'note' => $note,
-                                    'class' => 'text-blue-600 hover:text-blue-800 dark:text-blue-400 font-medium text-xs',
+                                    'class' => 'inline-flex min-h-8 max-sm:min-h-11 items-center rounded-md px-2 text-xs font-medium text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/20',
                                 ])
-                                @if($note->danfe_url)
-                                    <a href="{{ route('admin.fiscal.document', ['note' => $note->id, 'type' => 'danfe']) }}" target="_blank"
-                                        class="text-blue-600 hover:text-blue-800 dark:text-blue-400 font-medium text-xs">
-                                        DANFE
-                                    </a>
-                                @endif
-                                @if($note->xml_url)
-                                    <a href="{{ route('admin.fiscal.document', ['note' => $note->id, 'type' => 'xml']) }}" target="_blank"
-                                        class="text-blue-600 hover:text-blue-800 dark:text-blue-400 font-medium text-xs">
-                                        XML
-                                    </a>
-                                @endif
-                                @if($canIssue && $note->isCancellable())
-                                    <button wire:click="openCancelModal({{ $note->id }})"
-                                        class="text-red-500 hover:text-red-700 dark:text-red-400 font-medium text-xs">
-                                        Cancelar
-                                    </button>
-                                @endif
                                 @if($canIssue && $note->order_id && in_array($note->status, ['error', 'rejected']))
-                                    <button wire:click="openReissueModal({{ $note->id }})"
-                                        class="text-blue-600 hover:text-blue-800 dark:text-blue-400 font-medium text-xs">
-                                        Reemitir
-                                    </button>
+                                    <button type="button" wire:click="openReissueModal({{ $note->id }})" class="inline-flex min-h-8 max-sm:min-h-11 items-center rounded-md px-2 text-xs font-medium text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/20">Reemitir</button>
                                 @endif
-                                @if($note->error_message)
-                                    <button wire:click="openErrorModal({{ $note->id }})"
-                                        class="text-red-500 hover:text-red-700 dark:text-red-400 font-medium text-xs">
-                                        Ver erro
-                                    </button>
+                                @if($canIssue || $note->danfe_url || $note->xml_url || $note->error_message)
+                                    <x-admin.row-menu label="Mais ações da nota">
+                                        @if($canIssue)
+                                            <flux:menu.item icon="arrow-path" wire:click="consult({{ $note->id }})">Consultar</flux:menu.item>
+                                            @if($note->model === '55' && $note->status === 'authorized')
+                                                <flux:menu.item icon="pencil-square" wire:click="openCorrection({{ $note->id }})">Carta de correção</flux:menu.item>
+                                            @endif
+                                        @endif
+                                        @if($note->danfe_url)
+                                            <flux:menu.item icon="document-text" :href="route('admin.fiscal.document', ['note' => $note->id, 'type' => 'danfe'])" target="_blank">DANFE</flux:menu.item>
+                                        @endif
+                                        @if($note->xml_url)
+                                            <flux:menu.item icon="code-bracket" :href="route('admin.fiscal.document', ['note' => $note->id, 'type' => 'xml'])" target="_blank">XML</flux:menu.item>
+                                        @endif
+                                        @if($note->error_message)
+                                            <flux:menu.item icon="exclamation-circle" wire:click="openErrorModal({{ $note->id }})">Ver erro</flux:menu.item>
+                                        @endif
+                                        @if($canIssue && $note->isCancellable())
+                                            <flux:menu.item icon="x-circle" variant="danger" wire:click="openCancelModal({{ $note->id }})">Cancelar nota</flux:menu.item>
+                                        @endif
+                                    </x-admin.row-menu>
                                 @endif
                             </div>
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="5" class="px-4 py-8 text-center text-sm text-neutral-400 dark:text-neutral-500">
+                        <td colspan="5" class="px-4 py-8 text-center text-sm text-neutral-500 dark:text-neutral-400">
                             Nenhuma nota fiscal encontrada.
                         </td>
                     </tr>
@@ -215,7 +202,7 @@
                     @endif
 
                     @if(empty($errorNote->request_payload) && empty($errorNote->raw_response))
-                        <p class="text-xs text-neutral-400 dark:text-neutral-500">
+                        <p class="text-xs text-neutral-500 dark:text-neutral-400">
                             Sem parâmetros/resposta registrados para esta tentativa (falha ocorreu antes do envio à Focus NFe).
                         </p>
                     @endif
@@ -264,7 +251,7 @@
             <summary class="cursor-pointer">Histórico de eventos fiscais</summary>
             @foreach($fiscalEvents as $event)
                 <p class="text-xs mt-2">#{{ $event->id }} · {{ ['correction' => 'Carta de correção', 'invalidation' => 'Inutilização', 'cancellation' => 'Cancelamento'][$event->type] ?? $event->type }} · {{ $event->status }} · {{ $event->created_at->format('d/m/Y H:i') }}</p>
-                @if($canIssue && $event->status === 'pending')<button wire:click="consultEvent({{ $event->id }})" class="text-xs text-blue-600">Consultar evento</button>@endif
+                @if($canIssue && $event->status === 'pending')<button wire:click="consultEvent({{ $event->id }})" class="text-xs text-amber-700">Consultar evento</button>@endif
                 <p class="text-xs text-neutral-500">{{ $event->data['response']['mensagem_sefaz'] ?? $event->data['response']['mensagem'] ?? $event->data['error'] ?? '' }}</p>
             @endforeach
         </details>

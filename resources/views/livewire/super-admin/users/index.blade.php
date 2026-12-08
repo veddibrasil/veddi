@@ -1,5 +1,5 @@
 <div class="space-y-6">
-    <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Usuários</h1>
+    <x-admin.page-header title="Usuários" description="Contas da plataforma e as empresas a que cada uma tem acesso." />
 
     @if(session('status'))
         <div class="bg-green-50 border border-green-200 text-green-700 rounded-lg px-4 py-3 text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
@@ -13,7 +13,9 @@
         </div>
     @endif
 
-    <flux:input aria-label="Buscar usuário" wire:model.live="search" placeholder="Buscar por nome ou e-mail..." class="max-w-sm" />
+    <x-admin.filter-card cols="sm:grid-cols-2">
+        <flux:input label="Buscar usuário" wire:model.live="search" placeholder="Nome ou e-mail" />
+    </x-admin.filter-card>
 
     <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
         <table class="table-stack w-full text-sm">
@@ -30,7 +32,7 @@
                     <tr class="hover:bg-neutral-50 transition dark:hover:bg-zinc-700/50">
                         <td data-label="Usuário" class="px-4 py-3">
                             <div class="font-medium text-neutral-800 dark:text-neutral-100">{{ $user->name }}</div>
-                            <div class="text-neutral-400 text-xs dark:text-neutral-500">{{ $user->email }}</div>
+                            <div class="text-neutral-500 text-xs dark:text-neutral-400">{{ $user->email }}</div>
                         </td>
                         <td data-label="Empresas" class="px-4 py-3">
                             @forelse($user->companies as $company)
@@ -38,34 +40,34 @@
                                     {{ $company->name }} ({{ $roleNames[$company->id.':'.$company->pivot->role] ?? $roleNames['0:'.$company->pivot->role] ?? $company->pivot->role }})
                                 </span>
                             @empty
-                                <span class="text-neutral-400 text-xs dark:text-neutral-500">Nenhuma</span>
+                                <span class="text-neutral-500 text-xs dark:text-neutral-400">Nenhuma</span>
                             @endforelse
                         </td>
                         <td data-label="Super Admin" class="px-4 py-3 text-center">
                             <button wire:click="confirmToggleSuperAdmin({{ $user->id }})"
-                                class="px-2 py-0.5 rounded-full text-xs font-medium {{ $user->is_super_admin ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-400' : 'bg-neutral-100 text-neutral-500 dark:bg-zinc-700 dark:text-neutral-400' }}">
+                                class="tap-icon px-2 py-0.5 rounded-full text-xs font-medium {{ $user->is_super_admin ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-400' : 'bg-neutral-100 text-neutral-500 dark:bg-zinc-700 dark:text-neutral-400' }}">
                                 {{ $user->is_super_admin ? 'Sim' : 'Não' }}
                             </button>
                         </td>
                         <td class="px-4 py-3 text-right space-x-3">
                             <a href="{{ route('superadmin.users.permissions', $user) }}"
-                                class="text-blue-600 hover:text-blue-800 text-xs font-medium dark:text-blue-400 dark:hover:text-blue-300"
+                                class="tap text-blue-600 hover:text-blue-800 text-xs font-medium dark:text-blue-400 dark:hover:text-blue-300"
                                 wire:navigate>
                                 Permissões
                             </a>
                             <button wire:click="openGrantAll({{ $user->id }})"
-                                class="text-emerald-600 hover:text-emerald-800 text-xs font-medium dark:text-emerald-400 dark:hover:text-emerald-300">
+                                class="tap text-emerald-700 hover:text-emerald-800 text-xs font-medium dark:text-emerald-400 dark:hover:text-emerald-300">
                                 Acesso a todas
                             </button>
                             <button wire:click="openAssign({{ $user->id }})"
-                                class="text-amber-600 hover:text-amber-800 text-xs font-medium dark:text-amber-400 dark:hover:text-amber-300">
+                                class="tap text-amber-600 hover:text-amber-800 text-xs font-medium dark:text-amber-400 dark:hover:text-amber-300">
                                 Vincular empresa
                             </button>
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="4" class="px-4 py-8 text-center text-neutral-400 dark:text-neutral-500">Nenhum usuário encontrado.</td>
+                        <td colspan="4" class="px-4 py-8 text-center text-neutral-500 dark:text-neutral-400">Nenhum usuário encontrado.</td>
                     </tr>
                 @endforelse
             </tbody>
@@ -97,9 +99,9 @@
                 </div>
 
                 <div class="flex gap-3 pt-2">
-                    <flux:button wire:click="saveAssign" class="!bg-amber-500 !text-white hover:!bg-amber-600">
-                        Salvar
-                    </flux:button>
+                    <x-admin.button wire:click="saveAssign">
+                        Salvar vínculo
+                    </x-admin.button>
                     <button wire:click="$set('showModal', false)"
                         class="px-4 py-2 text-sm text-neutral-600 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200">
                         Cancelar

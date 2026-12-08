@@ -1,17 +1,19 @@
 <div class="w-full space-y-6">
-    <div data-setup-hide class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-3">
-            <a href="{{ route('admin.products.index') }}" wire:navigate aria-label="Voltar para produtos" class="text-neutral-500 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-200">←</a>
-            <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">
-                {{ $isEditing ? 'Editar Produto' : 'Novo Produto' }}
-            </h1>
-        </div>
+    <x-admin.unsaved-guard :dirty-on="['addOptionGroup', 'attachExistingGroup', 'importProductAsOption', 'unlinkSourceProduct', 'removeOptionGroup', 'addOption', 'removeOption', 'clearGroupImage', 'clearOptionImage', 'moveOptionUp', 'moveOptionDown', 'moveOptionGroupUp', 'moveOptionGroupDown', 'selectAllBranches', 'deselectAllBranches']" :ignore="['productSearch']" />
+    <x-admin.page-header
+        :back-route="route('admin.products.index')"
+        back-label="Voltar para produtos"
+        :title="$isEditing ? 'Editar produto' : 'Novo produto'"
+        description="Nome, preço, fotos, variações e onde o produto é vendido."
+    >
         @if ($isEditing && $product && app()->bound('current.company') && app('current.company')->canUseSupplyStock() && app('current.company')->stock_module_enabled && (auth()->user()?->isSuperAdmin() || auth()->user()?->hasPermission('supplies.manage', app('current.company'))))
-            <flux:button size="sm" variant="ghost" icon="clipboard-document-check" :href="route('admin.products.recipe', $product)" wire:navigate>
-                Ficha técnica
-            </flux:button>
+            <x-slot:actions>
+                <flux:button variant="ghost" icon="clipboard-document-check" :href="route('admin.products.recipe', $product)" wire:navigate>
+                    Ficha técnica
+                </flux:button>
+            </x-slot:actions>
         @endif
-    </div>
+    </x-admin.page-header>
 
     @if ($isEditing && $product)
         <x-admin.sales-suggestions context="products" :product-id="$product->id" />
@@ -42,6 +44,7 @@
                     @if (!$isVariant)
                     <div>
                         <flux:input wire:model="price" type="number" step="0.01" min="0.01" label="Preço base (R$)" placeholder="0,00"
+                            description:trailing="Valor cobrado do cliente, antes de acréscimos das opções."
                             x-on:input="$dispatch('base-price-changed', { price: parseFloat($event.target.value) || 0 })" />
                     </div>
                     @endif
@@ -49,12 +52,12 @@
 
                 {{-- Modo variante --}}
                 <div class="flex items-start gap-2">
-                    <flux:checkbox wire:model.live="isVariant" id="is-variant" class="mt-0.5" />
+                    <flux:checkbox wire:model.live="isVariant" id="is-variant" aria-label="Preço definido pelas variações" class="mt-0.5" />
                     <div>
                         <label for="is-variant" class="text-sm text-neutral-700 dark:text-neutral-300 cursor-pointer select-none font-medium">
                             Preço definido pelas variações
                         </label>
-                        <p class="text-xs text-neutral-400 dark:text-neutral-500 mt-0.5">
+                        <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
                             Ative quando o produto não tem preço único — cada opção define o valor (ex: tamanhos P / M / G com preços distintos).
                         </p>
                     </div>
@@ -75,10 +78,10 @@
                 @if (!$isVariant)
                 <div class="space-y-3">
                     <div class="flex items-center gap-2">
-                        <flux:checkbox wire:model.live="promo_price_enabled" id="promo-price-enabled" />
+                        <flux:checkbox wire:model.live="promo_price_enabled" id="promo-price-enabled" aria-label="Preço promocional" />
                         <label for="promo-price-enabled" class="text-sm text-neutral-700 dark:text-neutral-300 cursor-pointer select-none">
                             Preço promocional
-                            <span class="text-xs text-neutral-400 dark:text-neutral-500 ml-1">(por valor ou %)</span>
+                            <span class="text-xs text-neutral-500 dark:text-neutral-400 ml-1">(por valor ou %)</span>
                         </label>
                     </div>
 
@@ -107,6 +110,7 @@
                                     min="0.01"
                                     label="{{ $promo_price_type === 'percentage' ? 'Desconto (%)' : 'Preço promocional (R$)' }}"
                                     placeholder="{{ $promo_price_type === 'percentage' ? 'Ex: 20' : '0,00' }}"
+                                    description:trailing="{{ $promo_price_type === 'percentage' ? 'Percentual descontado do preço base.' : 'Preço que o cliente paga no lugar do preço base.' }}"
                                 />
                             </div>
                         </div>
@@ -141,7 +145,7 @@
                             <div class="space-y-4 p-1">
                                 <div>
                                     <h3 class="text-base font-semibold text-neutral-800 dark:text-neutral-100">Nova categoria</h3>
-                                    <p class="text-xs text-neutral-400 mt-0.5">A categoria será criada e selecionada automaticamente.</p>
+                                    <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">A categoria será criada e selecionada automaticamente.</p>
                                 </div>
                                 <div>
                                     <flux:input wire:model="newCategoryName" label="Nome da categoria" placeholder="Ex: Salgados" autofocus />
@@ -159,7 +163,7 @@
                     </div>
                     <div>
                         <flux:input wire:model="sort_order" type="number" min="0" label="Ordem de exibição" />
-                        <p class="text-xs text-neutral-400 mt-1 dark:text-neutral-500">Menor número aparece primeiro no cardápio.</p>
+                        <p class="text-xs text-neutral-500 mt-1 dark:text-neutral-400">Menor número aparece primeiro no cardápio.</p>
                     </div>
                 </div>
                 <div class="max-w-md">
@@ -173,7 +177,7 @@
                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
 
                     <div class="pb-1">
-                        <flux:checkbox wire:model="active" label="Produto ativo" />
+                        <flux:checkbox wire:model="active" label="Produto ativo" description="Desmarcado, o produto não pode ser vendido em nenhum canal." />
                     </div>
                 </div>
 
@@ -183,7 +187,7 @@
                         @if ($this->pdvEnabled)
                             <flux:checkbox wire:model="available_in_pdv" label="Disponível no PDV" />
                         @endif
-                        <flux:checkbox wire:model="available_in_delivery" label="Disponível no Delivery" />
+                        <flux:checkbox wire:model="available_in_delivery" label="Disponível no Delivery" description="Aparece no chat de pedidos da loja." />
                         @if ($this->ifoodEnabled)
                             <flux:checkbox wire:model.live="available_in_ifood" label="Disponível no iFood"
                                 description="O iFood aceita nome com até 100 caracteres e foto JPG ou PNG." />
@@ -254,12 +258,12 @@
                     </div>
                     <div class="flex gap-2 shrink-0 pt-0.5">
                         <button type="button" wire:click="selectAllBranches"
-                            class="text-xs text-amber-600 hover:underline dark:text-amber-400">
+                            class="tap text-xs text-amber-600 hover:underline dark:text-amber-400">
                             Selecionar todas
                         </button>
-                        <span class="text-neutral-300 dark:text-neutral-600">|</span>
+                        <span class="text-neutral-500 dark:text-neutral-400">|</span>
                         <button type="button" wire:click="deselectAllBranches"
-                            class="text-xs text-neutral-500 hover:underline dark:text-neutral-400">
+                            class="tap text-xs text-neutral-500 hover:underline dark:text-neutral-400">
                             Remover todas
                         </button>
                     </div>
@@ -267,7 +271,7 @@
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     @foreach ($branches as $branch)
                         <label class="flex items-center gap-2 text-sm cursor-pointer dark:text-neutral-200 p-2 rounded-lg hover:bg-neutral-50 dark:hover:bg-zinc-700">
-                            <flux:checkbox wire:model="selectedBranches" value="{{ $branch->id }}"
+                            <flux:checkbox wire:model="selectedBranches" value="{{ $branch->id }}" aria-label="{{ $branch->name }}"
                                 class="rounded border-neutral-300 text-amber-500 focus:ring-amber-400 dark:border-zinc-600 dark:bg-zinc-700" />
                             {{ $branch->name }}
                         </label>
@@ -286,8 +290,8 @@
                                 Usar existente
                             </flux:button>
                         @endif
-                        <flux:button type="button" wire:click="addOptionGroup" size="sm" variant="ghost">
-                            + Novo grupo
+                        <flux:button type="button" wire:click="addOptionGroup" size="sm" variant="ghost" icon="plus">
+                            Novo grupo
                         </flux:button>
                     </div>
                 </div>
@@ -311,7 +315,7 @@
                                 <button type="button" wire:click="attachExistingGroup({{ $ag->id }})"
                                     class="text-left px-3 py-2 rounded-lg border border-neutral-200 bg-white hover:border-amber-400 hover:bg-amber-50 dark:bg-zinc-700 dark:border-zinc-600 dark:hover:border-amber-500 transition-colors">
                                     <p class="text-sm font-medium text-neutral-700 dark:text-neutral-200">{{ $ag->name }}</p>
-                                    <p class="text-xs text-neutral-400 dark:text-neutral-500">
+                                    <p class="text-xs text-neutral-500 dark:text-neutral-400">
                                         {{ $ag->options_count ?? $ag->options->count() }} opções · qtd {{ $ag->total_qty }}
                                         @if($ag->fixed) · fixo @endif
                                     </p>
@@ -322,7 +326,7 @@
                 @endif
 
                 @if (count($optionGroups) === 0)
-                    <p class="text-sm text-neutral-400 dark:text-neutral-500">
+                    <p class="text-sm text-neutral-500 dark:text-neutral-400">
                         @if ($isVariant)
                             Adicione um grupo com as variações do produto (ex: Pequeno, Médio, Grande) e informe o preço de cada uma.
                         @else
@@ -405,6 +409,7 @@
                                     <flux:input wire:model="optionGroups.{{ $gi }}.total_qty"
                                         type="number" min="1"
                                         label="Quantidade máxima"
+                                        description:trailing="Total que o cliente pode escolher neste grupo."
                                         placeholder="Ex: 100"
                                         x-on:input="$dispatch('fixedqtytotal{{ $gi }}', { qty: parseInt($event.target.value) || 0 })" />
                                     @error("optionGroups.{$gi}.total_qty")
@@ -420,18 +425,18 @@
                                     @error("optionGroups.{$gi}.min_qty")
                                         <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
                                     @enderror
-                                    <p class="text-xs text-neutral-400 dark:text-neutral-500 mt-1">
+                                    <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
                                         O cliente pode distribuir livremente entre as opções, contanto que a soma fique entre o mínimo e o máximo.
                                     </p>
                                 </div>
                                 @endif
                                 <div class="sm:col-span-2 flex items-start gap-2 pt-1">
-                                    <flux:checkbox wire:model.live="optionGroups.{{ $gi }}.fixed"
+                                    <flux:checkbox wire:model.live="optionGroups.{{ $gi }}.fixed" aria-label="Quantidades fixas"
                                         id="fixed-{{ $gi }}" class="mt-0.5" />
                                     <div>
                                         <label for="fixed-{{ $gi }}" class="text-sm text-neutral-600 dark:text-neutral-300 cursor-pointer select-none">
                                             Quantidades fixas
-                                            <span class="text-xs text-neutral-400 dark:text-neutral-500 ml-1">(o cliente não pode alterar)</span>
+                                            <span class="text-xs text-neutral-500 dark:text-neutral-400 ml-1">(o cliente não pode alterar)</span>
                                         </label>
                                         @if (!empty($group['fixed']))
                                         <p class="text-xs text-blue-600 dark:text-blue-400 mt-0.5">
@@ -442,11 +447,11 @@
                                 </div>
                                 @if (empty($group['fixed']))
                                 <div class="sm:col-span-2 flex items-start gap-2">
-                                    <flux:checkbox wire:model="optionGroups.{{ $gi }}.allow_skip"
+                                    <flux:checkbox wire:model="optionGroups.{{ $gi }}.allow_skip" aria-label="Permitir pular este grupo"
                                         id="allow-skip-{{ $gi }}" class="mt-0.5" />
                                     <label for="allow-skip-{{ $gi }}" class="text-sm text-neutral-600 dark:text-neutral-300 cursor-pointer select-none">
                                         Permitir "Não quero"
-                                        <span class="text-xs text-neutral-400 dark:text-neutral-500 ml-1">(mostra opção de pular este grupo no chat do cliente)</span>
+                                        <span class="text-xs text-neutral-500 dark:text-neutral-400 ml-1">(mostra opção de pular este grupo no chat do cliente)</span>
                                     </label>
                                 </div>
                                 @endif
@@ -509,7 +514,7 @@
                                         </button>
                                     </div>
                                     <flux:input
-                                        wire:model.live.debounce.300ms="productSearch"
+                                        wire:model.live.debounce.300ms="productSearch" data-unsaved-ignore
                                         placeholder="Digite o nome do produto..."
                                         icon="magnifying-glass"
                                         autofocus
@@ -520,10 +525,10 @@
                                                 <button type="button" wire:click="importProductAsOption({{ $ip->id }})"
                                                     class="w-full flex items-center justify-between gap-2 px-3 py-2 text-left border-b last:border-b-0 dark:border-zinc-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors">
                                                     <span class="text-sm font-medium text-neutral-700 dark:text-neutral-200">{{ $ip->name }}</span>
-                                                    <span class="text-xs text-neutral-400 dark:text-neutral-500 shrink-0">R$ {{ number_format((float) $ip->price, 2, ',', '.') }}</span>
+                                                    <span class="text-xs text-neutral-500 dark:text-neutral-400 shrink-0">R$ {{ number_format((float) $ip->price, 2, ',', '.') }}</span>
                                                 </button>
                                             @empty
-                                                <p class="text-xs text-neutral-400 px-3 py-2">Nenhum produto encontrado.</p>
+                                                <p class="text-xs text-neutral-500 dark:text-neutral-400 px-3 py-2">Nenhum produto encontrado.</p>
                                             @endforelse
                                         </div>
                                     @endif
@@ -558,6 +563,10 @@
                                 </span>
                             </div>
                             @endif
+
+                            <p class="text-xs text-neutral-500 dark:text-neutral-400">
+                                {{ $isVariant && $gi === 0 ? '"Preço" é o valor total da variação.' : '"Acréscimo" soma ao preço do produto; deixe 0 se a opção não muda o valor.' }}
+                            </p>
 
                             @foreach ($group['options'] as $oi => $option)
                                 @php
@@ -649,7 +658,7 @@
                                                 class="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium transition-colors
                                                     {{ $paused
                                                         ? 'bg-amber-100 text-amber-700 hover:bg-amber-200 dark:bg-amber-900/40 dark:text-amber-400 dark:hover:bg-amber-800/60'
-                                                        : 'text-neutral-400 hover:text-amber-600 hover:bg-amber-50 dark:text-neutral-500 dark:hover:text-amber-400 dark:hover:bg-amber-950/30' }}">
+                                                        : 'text-neutral-500 hover:text-amber-600 hover:bg-amber-50 dark:text-neutral-400 dark:hover:text-amber-400 dark:hover:bg-amber-950/30' }}">
                                                 @if ($paused)
                                                     <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                                                         <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347c-.75.412-1.667-.13-1.667-.986V5.653Z" />
@@ -741,8 +750,8 @@
                             @endforeach
 
                             <button type="button" wire:click="addOption({{ $gi }})"
-                                class="text-xs text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300 font-medium">
-                                + Adicionar opção
+                                class="inline-flex min-h-8 items-center text-xs text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300 font-medium">
+                                Adicionar opção
                             </button>
                         </div>
                     </div>
@@ -760,11 +769,12 @@
                 @if ($trackStock)
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                        <flux:input wire:model="initialQuantity" type="number" min="0" label="Quantidade inicial" placeholder="0" />
+                        <flux:input wire:model="initialQuantity" type="number" min="0" label="Quantidade inicial" placeholder="0"
+                            description:trailing="{{ $isEditing ? 'Só vale no cadastro. Para mudar o saldo, use a tela Estoque.' : 'Saldo de partida em cada filial marcada.' }}" />
                     </div>
                     <div>
                         <flux:input wire:model="minQuantity" type="number" min="0" label="Quantidade mínima (alerta)" placeholder="0" />
-                        <p class="text-xs text-neutral-400 mt-1 dark:text-neutral-500">Alerta quando estoque ficar abaixo deste valor.</p>
+                        <p class="text-xs text-neutral-500 mt-1 dark:text-neutral-400">Alerta quando estoque ficar abaixo deste valor.</p>
                     </div>
                 </div>
                 @endif
@@ -879,13 +889,13 @@
 
     <div class="flex gap-3 pb-8">
         @if ($canSave)
-        <flux:button wire:click="save" class="!bg-amber-500 !text-white hover:!bg-amber-600"
+        <x-admin.button wire:click="save"
             wire:loading.attr="disabled">
             <span wire:loading.remove wire:target="save">
                 {{ $isEditing ? 'Salvar alterações' : 'Criar produto' }}
             </span>
             <span wire:loading wire:target="save">Salvando...</span>
-        </flux:button>
+        </x-admin.button>
         @endif
         <a data-setup-hide href="{{ $returnTo ?: route('admin.products.index') }}"
             class="inline-flex items-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-500 dark:border-zinc-600 dark:bg-zinc-700 dark:text-neutral-100 dark:hover:bg-zinc-600">

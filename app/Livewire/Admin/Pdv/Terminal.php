@@ -364,6 +364,6 @@ class Terminal extends Component
         $this->balanceAutoSplitParts();
 
         return view('livewire.admin.pdv.terminal')
-            ->layout('layouts.app.pdv', ['title' => 'Terminal PDV']);
+            ->layout('layouts.app.pdv', ['title' => 'PDV']);
     }
 }

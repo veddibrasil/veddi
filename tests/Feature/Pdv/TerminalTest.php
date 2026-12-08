@@ -1841,7 +1841,7 @@ test('sidebar do caixa continua mostrando dashboard e painel completo', function
     $this->actingAs($admin)
         ->get(route('admin.pdv.checkout'))
         ->assertOk()
-        ->assertSee('Terminal PDV')
+        ->assertSee('>PDV</h1>', false)
         ->assertSee('Dashboard');
 });
 

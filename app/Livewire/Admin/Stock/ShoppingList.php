@@ -446,7 +446,7 @@ class ShoppingList extends Component
                 'productItems' => collect(),
                 'branches' => collect(),
                 'suppliers' => collect(),
-            ])->layout('layouts.app', ['title' => 'Lista de Compras']);
+            ])->layout('layouts.app', ['title' => 'Lista de compras']);
         }
 
         $supplyGroups = $this->supplyItems();
@@ -471,6 +471,6 @@ class ShoppingList extends Component
             'productItems' => $productItems,
             'branches' => $this->branches(),
             'suppliers' => $suppliers,
-        ])->layout('layouts.app', ['title' => 'Lista de Compras']);
+        ])->layout('layouts.app', ['title' => 'Lista de compras']);
     }
 }

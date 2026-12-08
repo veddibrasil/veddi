@@ -2,8 +2,7 @@
     <x-admin.unsaved-guard :save="['save', 'resetForm', 'edit']" />
 
     <x-admin.page-header
-        :title="'Configurar Impressoras — ' . $branch->name"
-    />
+        :title="'Impressoras — '.$branch->name" description="Impressoras de cupom desta filial, por setor." />
 
     <x-admin.branch-nav :branch="$branch" current="printer" />
 
@@ -21,7 +20,7 @@
             <li>
                 No computador do caixa, baixe e instale o QZ Tray em
                 <a href="https://qz.io/download/" target="_blank" rel="noopener"
-                    class="text-blue-600 hover:underline dark:text-blue-400">qz.io/download</a>.
+                    class="tap text-amber-700 underline dark:text-amber-400">qz.io/download</a>.
             </li>
             <li>
                 Abra o QZ Tray (ícone fica na bandeja do sistema, perto do relógio) antes de
@@ -39,7 +38,7 @@
                     <li>
                         Baixe o certificado desta empresa clicando em
                         <a href="{{ route('admin.pdv.qz-certificate') }}"
-                            class="text-blue-600 hover:underline dark:text-blue-400">baixar certificado</a>
+                            class="tap text-amber-700 underline dark:text-amber-400">baixar certificado</a>
                         (já baixa com o nome <code class="px-1 py-0.5 rounded bg-neutral-100 dark:bg-zinc-700">override.crt</code>).
                     </li>
                     <li>Feche o QZ Tray (ícone na bandeja &gt; Exit).</li>
@@ -63,7 +62,9 @@
 
     <x-admin.form-card title="Impressoras desta filial">
         @if ($this->printers->isEmpty())
-            <p class="text-sm text-neutral-500 dark:text-neutral-400">Nenhuma impressora configurada ainda.</p>
+            <x-admin.empty-state icon="printer" title="Nenhuma impressora configurada ainda">
+                {{ $canSave ? 'Siga o passo a passo do QZ Tray acima e cadastre a impressora no formulário abaixo.' : 'Peça ao administrador da empresa para cadastrar a impressora.' }}
+            </x-admin.empty-state>
         @else
             <div class="space-y-2">
                 @foreach ($this->printers as $printer)
@@ -180,15 +181,13 @@
             </p>
         @else
             <div class="flex items-center gap-3 flex-wrap pt-2">
-                <button wire:click="testConnection" type="button"
-                    wire:loading.attr="disabled" wire:target="testConnection"
-                    class="inline-flex items-center gap-1.5 text-xs bg-blue-50 text-blue-700 border border-blue-200 px-3 py-1.5 rounded-lg hover:bg-blue-100 transition-colors disabled:opacity-60 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-700">
+                <flux:button wire:click="testConnection" type="button" size="sm" wire:loading.attr="disabled" wire:target="testConnection">
                     <span wire:loading.remove wire:target="testConnection">Testar conexão</span>
                     <span wire:loading wire:target="testConnection">Testando...</span>
-                </button>
+                </flux:button>
 
                 @if ($testResult === true)
-                    <span class="text-xs text-green-600 dark:text-green-400">✓ Impressora respondeu no IP:porta informados.</span>
+                    <span class="text-xs text-green-700 dark:text-green-400">✓ Impressora respondeu no IP:porta informados.</span>
                 @elseif ($testResult === false)
                     <span class="text-xs text-red-500">✗ Não foi possível conectar. Verifique IP, porta e rede.</span>
                 @endif
@@ -196,10 +195,10 @@
         @endif
 
         <div class="flex gap-3 pt-2">
-            <flux:button wire:click="save" class="!bg-amber-500 !text-white hover:!bg-amber-600" wire:loading.attr="disabled">
+            <x-admin.button wire:click="save" wire:loading.attr="disabled">
                 <span wire:loading.remove wire:target="save">{{ $editingId ? 'Salvar alterações' : 'Adicionar impressora' }}</span>
                 <span wire:loading wire:target="save">Salvando...</span>
-            </flux:button>
+            </x-admin.button>
 
             @if ($editingId)
                 <flux:button wire:click="resetForm" variant="outline">Cancelar edição</flux:button>

@@ -61,7 +61,7 @@
         <p class="text-sm text-neutral-500 dark:text-neutral-400 text-center">
             Arraste uma imagem aqui ou <span class="text-amber-600 dark:text-amber-400 font-medium">clique para selecionar</span>
         </p>
-        <p class="text-xs text-neutral-400 dark:text-zinc-500">PNG, JPG, GIF — máx. 2MB</p>
+        <p class="text-xs text-neutral-500 dark:text-neutral-400">PNG, JPG, GIF — máx. 2MB</p>
     </div>
 
     @error($model)
