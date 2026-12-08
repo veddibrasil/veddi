@@ -28,8 +28,13 @@ Alpine.data('chatApp', () => ({
         return v.slice(0,3) + '.' + v.slice(3,6) + '.' + v.slice(6,9) + '-' + v.slice(9);
     },
 
+    optionQty: 1,
+    repeatPrompt: null,
+
     openOptionSelector(product) {
+        this.repeatPrompt = null;
         this.selectingProduct = product;
+        this.optionQty = 1;
         this.pendingSelections = {};
         product.groups.forEach(group => {
             this.pendingSelections[group.id] = {};
@@ -53,9 +58,21 @@ Alpine.data('chatApp', () => ({
                 });
             });
             wire.addToCartWithOptions(product.id, selections);
+        } else if (product.lastChoice) {
+            this.repeatPrompt = product;
         } else {
             this.openOptionSelector(product);
         }
+    },
+
+    repeatLastChoice(wire) {
+        if (!this.repeatPrompt) return;
+        wire.repeatLastCartItem(this.repeatPrompt.id);
+        this.repeatPrompt = null;
+    },
+
+    changeOptionQty(delta) {
+        this.optionQty = Math.min(99, Math.max(1, this.optionQty + delta));
     },
 
     getGroupTotal(groupId) {
@@ -168,8 +185,9 @@ Alpine.data('chatApp', () => ({
                 }
             });
         });
-        wire.addToCartWithOptions(this.selectingProduct.id, selections);
+        wire.addToCartWithOptions(this.selectingProduct.id, selections, this.optionQty);
         this.selectingProduct = null;
+        this.optionQty = 1;
         this.pendingSelections = {};
     },
 

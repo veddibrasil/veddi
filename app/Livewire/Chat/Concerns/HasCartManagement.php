@@ -9,6 +9,8 @@ use RuntimeException;
 
 trait HasCartManagement
 {
+    private const MAX_QTY_PER_ADD = 99;
+
     /**
      * Carrinho só muda escolhendo ou revisando itens. Depois disso há cupom, frete e cobrança
      * calculados sobre ele; para mexer, o cliente volta ao cardápio (addMoreItems).
@@ -55,18 +57,18 @@ trait HasCartManagement
     /**
      * Adiciona ao carrinho um produto com opções.
      * Produtos com todos os grupos fixos (ex.: centos) são agrupados em uma única entrada;
-     * produtos com grupos variáveis criam entradas separadas por composição.
+     * produtos com grupos variáveis criam uma entrada por composição (a mesma escolha soma na mesma linha).
      */
-    public function addToCartWithOptions(int $productId, array $optionSelections): void
+    public function addToCartWithOptions(int $productId, array $optionSelections, int $quantity = 1): void
     {
-        if (! $this->cartIsEditable()) {
+        if (! $this->cartIsEditable() || $quantity < 1 || $quantity > self::MAX_QTY_PER_ADD) {
             return;
         }
 
         $this->cartError = null;
         $product = \App\Models\Product::with('optionGroups')->findOrFail($productId);
 
-        if (! $this->productCanBeAdded($product, 1)) {
+        if (! $this->productCanBeAdded($product, $quantity)) {
             return;
         }
 
@@ -96,31 +98,128 @@ trait HasCartManagement
         if ($allFixed) {
             $key = (string) $productId;
             if (isset($cart[$key])) {
-                $cart[$key]['qty'] += 1;
+                $cart[$key]['qty'] += $quantity;
             } else {
                 $cart[$key] = [
                     'product_id' => $productId,
-                    'qty' => 1,
+                    'qty' => $quantity,
                     'name' => $product->name,
                     'price' => (float) $product->effective_price,
                     'options' => $optionSelections,
                 ];
             }
         } else {
-            $index = 1;
-            while (isset($cart["{$productId}_{$index}"])) {
-                $index++;
+            $key = $this->cartKeyWithSameChoice($productId, $optionSelections);
+            if ($key !== null) {
+                $cart[$key]['qty'] += $quantity;
+            } else {
+                $index = 1;
+                while (isset($cart["{$productId}_{$index}"])) {
+                    $index++;
+                }
+                $cart["{$productId}_{$index}"] = [
+                    'product_id' => $productId,
+                    'qty' => $quantity,
+                    'name' => $product->name,
+                    'price' => (float) $product->effective_price,
+                    'options' => $optionSelections,
+                ];
             }
-            $cart["{$productId}_{$index}"] = [
-                'product_id' => $productId,
-                'qty' => 1,
-                'name' => $product->name,
-                'price' => (float) $product->effective_price,
-                'options' => $optionSelections,
-            ];
         }
 
         $this->cart = $cart;
+    }
+
+    /**
+     * "+" da vitrine em produto com escolha já no carrinho: repete a última composição sem abrir os sabores.
+     */
+    public function repeatLastCartItem(int $productId): void
+    {
+        if (! $this->cartIsEditable()) {
+            return;
+        }
+
+        $key = $this->lastCartKeyWithOptions($productId);
+        if ($key === null) {
+            return;
+        }
+
+        $this->cartError = null;
+        $product = \App\Models\Product::findOrFail($productId);
+
+        if (! $this->productCanBeAdded($product, 1)) {
+            return;
+        }
+
+        $cart = $this->cart;
+        $cart[$key]['qty'] += 1;
+        $this->cart = $cart;
+    }
+
+    /** Resumo da última escolha do produto ("1× Coxinha + 1× Kibe"), para o "+" oferecer repetir. */
+    private function lastCartChoiceSummary(int $productId): ?string
+    {
+        $key = $this->lastCartKeyWithOptions($productId);
+        if ($key === null) {
+            return null;
+        }
+
+        $parts = [];
+        foreach ($this->cart[$key]['options'] ?? [] as $group) {
+            foreach ($group['selections'] ?? [] as $sel) {
+                if ((int) ($sel['qty'] ?? 0) > 0) {
+                    $parts[] = (int) $sel['qty'].'× '.trim((string) ($sel['name'] ?? ''));
+                }
+            }
+        }
+
+        return $parts === [] ? null : implode(' + ', $parts);
+    }
+
+    private function lastCartKeyWithOptions(int $productId): ?string
+    {
+        $last = null;
+        foreach ($this->cart as $key => $item) {
+            if ((int) ($item['product_id'] ?? $key) === $productId && ! empty($item['options'])) {
+                $last = (string) $key;
+            }
+        }
+
+        return $last;
+    }
+
+    private function cartKeyWithSameChoice(int $productId, array $optionSelections): ?string
+    {
+        $signature = $this->choiceSignature($optionSelections);
+
+        foreach ($this->cart as $key => $item) {
+            if ((int) ($item['product_id'] ?? $key) === $productId
+                && $this->choiceSignature($item['options'] ?? []) === $signature) {
+                return (string) $key;
+            }
+        }
+
+        return null;
+    }
+
+    /** @return array<int, array<int, int>> */
+    private function choiceSignature(array $options): array
+    {
+        $signature = [];
+        foreach ($options as $groupId => $group) {
+            foreach ((array) ($group['selections'] ?? []) as $optionId => $sel) {
+                $qty = (int) ($sel['qty'] ?? 0);
+                if ($qty > 0) {
+                    $signature[(int) $groupId][(int) $optionId] = $qty;
+                }
+            }
+            if (isset($signature[(int) $groupId])) {
+                ksort($signature[(int) $groupId]);
+            }
+        }
+        ksort($signature);
+
+        return $signature;
     }
 
     public function removeFromCart(string $cartKey): void

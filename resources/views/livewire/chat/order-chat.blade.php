@@ -48,7 +48,7 @@
         class="mc-menu-panel absolute inset-0 z-40 bg-white shadow-2xl flex flex-col overflow-hidden"
         style="display:none"
         :role="isDesk ? 'region' : 'dialog'" :aria-modal="isDesk ? null : 'true'" aria-label="Cardápio"
-        x-on:keydown.escape.window="if (productSidebarOpen) { selectingProduct ? (selectingProduct = null, pendingSelections = {}) : (productSidebarOpen = false) }"
+        x-on:keydown.escape.window="if (productSidebarOpen) { repeatPrompt ? (repeatPrompt = null) : selectingProduct ? (selectingProduct = null, pendingSelections = {}) : (productSidebarOpen = false) }"
     >
         {{-- Sidebar header --}}
         <div class="mc-panel-head shrink-0 px-4 py-3 flex items-center justify-between" style="background: linear-gradient(135deg, var(--mc-red-dark) 0%, var(--mc-red) 60%, var(--mc-red-light) 100%);">
@@ -182,17 +182,7 @@
                                         @endif
                                      
                                         @if ($product->is_variant && $product->optionGroups->isNotEmpty())
-                                            @php
-                                                $variantFirstGroup = $product->optionGroups->first();
-                                                if ($variantFirstGroup?->fixed) {
-                                                    $variantMinOption = $variantFirstGroup->activeOptions->min(
-                                                        fn ($o) => (float) $o->additional_price * max(1, (int) $o->default_qty)
-                                                    ) ?? 0;
-                                                } else {
-                                                    $variantMinOption = $variantFirstGroup?->activeOptions->min('additional_price') ?? 0;
-                                                }
-                                                $variantMinPrice = (float) $product->effective_price + (float) $variantMinOption;
-                                            @endphp
+                                            @php $variantMinPrice = app(\App\Services\Order\CartOptionPricing::class)->minimumUnitPrice($product); @endphp
                                             <p class="text-sm font-black {{ $sbDisabled ? 'text-gray-400' : 'mc-text-primary' }} mt-0.5">
                                                 A partir de R$ {{ number_format($variantMinPrice, 2, ',', '.') }}
                                             </p>
@@ -444,13 +434,47 @@
             {{-- Footer --}}
             <div class="shrink-0 border-t border-gray-100 px-4 py-3">
                 <p x-show="!canConfirm()" x-text="confirmHint()" role="status" class="text-xs text-center text-amber-600 font-medium mb-2"></p>
-                <button
-                    @click="confirmOptions($wire)"
-                    :disabled="!canConfirm()"
-                    class="mc-btn-primary w-full"
-                    :class="!canConfirm() ? 'opacity-50 cursor-not-allowed' : ''">
-                    <span x-text="canConfirm() ? 'Adicionar ao carrinho · R$ ' + getTotalWithOptions().toFixed(2).replace('.', ',') : 'Adicionar ao carrinho'"></span>
+                <div class="flex items-center gap-3">
+                    <div class="flex items-center gap-1 shrink-0" role="group" aria-label="Quantidade com esta escolha">
+                        <button type="button" @click="changeOptionQty(-1)" :disabled="optionQty <= 1"
+                            aria-label="Diminuir quantidade"
+                            class="w-11 h-11 rounded-full mc-bg-primary-light mc-text-primary font-bold text-lg flex items-center justify-center disabled:opacity-40">−</button>
+                        <span class="w-7 text-center text-base font-bold text-gray-800" aria-live="polite" x-text="optionQty"></span>
+                        <button type="button" @click="changeOptionQty(1)" :disabled="optionQty >= 99"
+                            aria-label="Aumentar quantidade"
+                            class="w-11 h-11 rounded-full mc-bg-primary-light mc-text-primary font-bold text-lg flex items-center justify-center disabled:opacity-40">+</button>
+                    </div>
+                    <button
+                        @click="confirmOptions($wire)"
+                        :disabled="!canConfirm()"
+                        class="mc-btn-primary flex-1"
+                        :class="!canConfirm() ? 'opacity-50 cursor-not-allowed' : ''">
+                        <span x-text="canConfirm() ? 'Adicionar ' + optionQty + ' · R$ ' + (getTotalWithOptions() * optionQty).toFixed(2).replace('.', ',') : 'Adicionar'"></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        {{-- ── Repetir a última escolha ou escolher outra ── --}}
+        <div
+            x-show="repeatPrompt !== null"
+            x-transition.opacity
+            class="absolute inset-0 z-50 bg-black/40 flex items-end"
+            style="display:none"
+            @click.self="repeatPrompt = null"
+        >
+            <div class="w-full bg-white rounded-t-2xl px-4 pt-4 pb-5 space-y-3"
+                role="dialog" aria-modal="true" :aria-label="'Adicionar mais ' + (repeatPrompt?.name || '')">
+                <p class="font-bold text-sm text-gray-800" x-text="repeatPrompt?.name"></p>
+                <button type="button" @click="repeatLastChoice($wire)" class="mc-btn-primary w-full text-left">
+                    <span class="block text-sm font-bold">Repetir a mesma escolha</span>
+                    <span class="block text-xs font-normal opacity-90" x-text="repeatPrompt?.lastChoice"></span>
                 </button>
+                <button type="button" @click="openOptionSelector(repeatPrompt)"
+                    class="w-full h-11 rounded-xl border mc-border-primary mc-text-primary text-sm font-bold">
+                    Escolher outros sabores
+                </button>
+                <button type="button" @click="repeatPrompt = null" class="w-full h-11 text-sm text-gray-500 font-medium">Cancelar</button>
             </div>
         </div>
 

@@ -742,6 +742,7 @@ class OrderChat extends Component
             'name' => $product->name,
             'price' => (float) $product->effective_price,
             'allFixed' => $allFixed,
+            'lastChoice' => $allFixed ? null : $this->lastCartChoiceSummary($product->id),
             'groups' => $product->optionGroups->values()->map(function ($g, $gi) use ($product, $existingSels) {
                 $isVariantPriceGroup = $product->is_variant && $gi === 0;
                 $resolvePrice = fn ($o) => ($isVariantPriceGroup || ! $g->fixed) ? (float) $o->additional_price : 0.0;
