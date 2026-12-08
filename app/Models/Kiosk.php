@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * Totem de autoatendimento: um aparelho preso a uma filial e (opcionalmente) a uma maquininha
- * dedicada. Cores e logo vêm da empresa; aqui só o que é do totem.
+ * (que o PDV também usa). Cores e logo vêm da empresa; aqui só o que é do totem.
  */
 class Kiosk extends Model
 {

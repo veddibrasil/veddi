@@ -71,6 +71,10 @@ class KioskOrderService
             // Uma venda por vez por totem: o lock serializa carrinho, senha e cobrança.
             $locked = Kiosk::withoutGlobalScopes()->whereKey($kiosk->id)->lockForUpdate()->firstOrFail();
 
+            if ($method !== Kiosk::METHOD_COUNTER && $locked->payment_terminal_id) {
+                $this->card->lockTerminal($locked->payment_terminal_id);
+            }
+
             $pixOnTerminal = $method === Kiosk::METHOD_PIX && $this->pixOnTerminal($locked);
             $onTerminal = $method === Kiosk::METHOD_CARD || $pixOnTerminal;
 
@@ -193,6 +197,10 @@ class KioskOrderService
         [$payment, $terminal, $details] = DB::transaction(function () use ($order, $kiosk, $cardType, $method) {
             $locked = Kiosk::withoutGlobalScopes()->whereKey($kiosk->id)->lockForUpdate()->firstOrFail();
             $fresh = Order::withoutGlobalScopes()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->payment_terminal_id) {
+                $this->card->lockTerminal($locked->payment_terminal_id);
+            }
 
             if ($fresh->status !== 'awaiting_payment' || $fresh->payment_on_delivery || $fresh->payments()->where('status', 'paid')->exists()) {
                 throw new KioskOrderException('Este pedido não está aguardando pagamento.');
@@ -377,7 +385,7 @@ class KioskOrderService
     }
 
     /**
-     * Cobrança na maquininha (cartão ou Pix) aberta em qualquer pedido do totem (a máquina é dedicada). A que teve a
+     * Cobrança na maquininha (cartão ou Pix) aberta em qualquer pedido do totem. A que teve a
      * remoção aceita não bloqueia novas vendas: há maquininhas que nunca avisam o cancelamento. Ela segue pendente,
      * com o pedido, até a conciliação.
      */

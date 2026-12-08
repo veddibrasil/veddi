@@ -214,19 +214,19 @@
                     <legend class="text-sm font-medium text-neutral-800 dark:text-neutral-200">Formas de pagamento</legend>
                     <flux:checkbox wire:model.live="methods" value="counter" label="Pagar no caixa (o cliente recebe a senha e paga no balcão)" />
                     <flux:checkbox wire:model.live="methods" value="pix" label="Pix (na maquininha; QR na tela com CPF só em totem sem maquininha)" />
-                    <flux:checkbox wire:model.live="methods" value="card" label="Cartão na maquininha dedicada (exige o módulo PDV)" />
+                    <flux:checkbox wire:model.live="methods" value="card" label="Cartão na maquininha (exige o módulo PDV)" />
                     @error('methods') <p class="text-sm text-red-600" role="alert">{{ $message }}</p> @enderror
                 </fieldset>
 
                 @if (array_intersect(['card', 'pix'], $methods) || $printerMode === 'smartpos')
-                    <flux:select wire:model.live="terminalId" wire:key="kiosk-terminal-{{ $branchId }}" label="Maquininha dedicada a este totem">
+                    <flux:select wire:model.live="terminalId" wire:key="kiosk-terminal-{{ $branchId }}" label="Maquininha deste totem">
                         {{-- Opção vazia habilitada: com `placeholder` (desabilitado) o navegador mostrava a 1ª maquininha sem escolhê-la. --}}
                         <flux:select.option value="">Escolha a maquininha</flux:select.option>
                         @foreach ($this->terminals as $terminal)
                             <flux:select.option value="{{ $terminal->id }}">{{ $terminal->name }}</flux:select.option>
                         @endforeach
                     </flux:select>
-                    <p class="text-xs text-neutral-500">Obrigatória no cartão e para imprimir na maquininha. No Pix é opcional: com ela o cliente paga na máquina. Ela deixa de aparecer no PDV; vincule-a antes em Filiais › Maquininhas.</p>
+                    <p class="text-xs text-neutral-500">Obrigatória no cartão e para imprimir na maquininha. No Pix é opcional: com ela o cliente paga na máquina. O PDV também pode usá-la, uma cobrança por vez; vincule-a antes em Filiais › Maquininhas.</p>
                 @endif
 
                 <div class="grid gap-4 sm:grid-cols-3">

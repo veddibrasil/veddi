@@ -331,7 +331,7 @@ test('painel: imprimir na maquininha exige maquininha dedicada, mesmo só com pa
     \Livewire\Livewire::actingAs($admin)->test(KiosksIndex::class)
         ->call('edit', $ctx['kiosk']->id)
         ->set('methods', ['counter'])->set('terminalId', null)->set('printerMode', 'smartpos')
-        ->assertSee('Maquininha dedicada a este totem')
+        ->assertSee('Maquininha deste totem')
         ->call('save')
         ->assertHasErrors('terminalId')
         ->set('terminalId', $ctx['terminal']->id)

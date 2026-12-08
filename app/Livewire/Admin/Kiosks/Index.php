@@ -18,7 +18,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 /**
- * Totens da empresa: cadastro, formas de pagamento, maquininha dedicada, pareamento do aparelho e
+ * Totens da empresa: cadastro, formas de pagamento, maquininha, pareamento do aparelho e
  * revogação. Só company_admin (rota com company.role). O código de pareamento aparece uma única vez.
  */
 class Index extends Component
@@ -352,14 +352,14 @@ class Index extends Component
         }
 
         if (in_array(Kiosk::METHOD_CARD, $data['methods'], true) && ! $terminal) {
-            $this->addError('terminalId', 'Escolha a maquininha dedicada para aceitar cartão.');
+            $this->addError('terminalId', 'Escolha a maquininha do totem para aceitar cartão.');
 
             return;
         }
 
         // Sem maquininha o "imprimir na maquininha" nunca sairia: o cliente ficaria sem senha em papel.
         if ($data['printerMode'] === 'smartpos' && ! $terminal) {
-            $this->addError('terminalId', 'A impressão na maquininha precisa de uma maquininha dedicada.');
+            $this->addError('terminalId', 'A impressão na maquininha precisa de uma maquininha no totem.');
 
             return;
         }

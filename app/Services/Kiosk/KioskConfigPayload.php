@@ -78,7 +78,7 @@ class KioskConfigPayload
         return in_array(strlen(preg_replace('/\D/', '', (string) $branch->phone)), [10, 11], true);
     }
 
-    /** Maquininha conectada: módulo PDV, terminal ativo e vinculado, da mesma filial e dedicado a este totem. */
+    /** Maquininha conectada: módulo PDV, terminal ativo e vinculado, da mesma filial e vinculado a este totem. */
     public function cardReady(Kiosk $kiosk): bool
     {
         if (! $kiosk->payment_terminal_id) {

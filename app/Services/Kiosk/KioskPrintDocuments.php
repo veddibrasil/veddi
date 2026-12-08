@@ -35,7 +35,7 @@ class KioskPrintDocuments
         private readonly FiscalAutoIssuePolicy $fiscalPolicy,
     ) {}
 
-    /** Há onde imprimir? Na maquininha é preciso uma maquininha dedicada identificada no ConnectTEF. */
+    /** Há onde imprimir? Na maquininha é preciso uma maquininha do totem identificada no ConnectTEF. */
     public function hasPrinter(Kiosk $kiosk): bool
     {
         return match ($kiosk->printer_mode) {

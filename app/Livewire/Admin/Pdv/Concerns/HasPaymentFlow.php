@@ -199,6 +199,11 @@ trait HasPaymentFlow
             ? ($scheduledAt ? 'scheduled' : 'paid')
             : 'awaiting_payment';
 
+        // Antes de criar o pedido: máquina ocupada não pode deixar pedido nem estoque presos.
+        if ($this->usesCardTerminal() && $this->blockedByBusyTerminal()) {
+            return;
+        }
+
         $fiscalRecipient = $staff ? null : $this->checkoutFiscalRecipient();
         try {
             $order = DB::transaction(function () use ($customerId, $orderCart, $status, $scheduledAt, $isPaidOnCreate, $fiscalRecipient, $staff) {

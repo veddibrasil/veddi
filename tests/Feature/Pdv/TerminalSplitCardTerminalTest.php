@@ -267,7 +267,7 @@ test('maquininha usada em totem também aparece no PDV da mesma filial', functio
 
     $component = splitSale(['method' => 'cash', 'amount' => '3'], ['method' => 'credit_card', 'amount' => '5']);
 
-    // Terminal continua visível no PDV; conflito simultâneo resulta em TERMINAL OCUPADO no hardware.
+    // Terminal continua visível no PDV; cobrança simultânea é barrada (TerminalBusyLockTest).
     expect($component->instance()->integratedTerminals)->toHaveCount(1);
 });
 

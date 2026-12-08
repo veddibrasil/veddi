@@ -5,6 +5,7 @@ namespace App\Livewire\Admin\Pdv\Concerns;
 use App\DTOs\CardPaymentDetails;
 use App\Events\NewOrderPlaced;
 use App\Events\OrderStatusUpdated;
+use App\Exceptions\CardTerminalBusyException;
 use App\Exceptions\PdvPaymentException;
 use App\Models\Order;
 use App\Models\Payment;
@@ -125,6 +126,7 @@ trait HasTerminalCharge
             // Trava o pedido: outra aba não abre uma segunda cobrança nem passa do saldo.
             $payment = DB::transaction(function () use ($order, $terminal, $details, $amount, $service) {
                 $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+                $service->lockTerminal($terminal->id);
 
                 if ($locked->status !== 'awaiting_payment' || $this->hasOpenTerminalCharge($locked)
                     || $amount > round((float) $locked->total - $locked->paidAmount(), 2) + 0.009) {
@@ -135,6 +137,10 @@ trait HasTerminalCharge
             });
 
             $payment = $service->send($payment, $terminal, $details);
+        } catch (CardTerminalBusyException $e) {
+            $this->releaseOrderForBusyTerminal($order, $e);
+
+            return;
         } catch (PdvPaymentException $e) {
             $this->addError('order', $e->getMessage());
 
@@ -344,6 +350,10 @@ trait HasTerminalCharge
                 $this->terminalDetails($this->paymentMethod, $this->cardDetails),
                 (float) $order->total,
             );
+        } catch (CardTerminalBusyException $e) {
+            $this->releaseOrderForBusyTerminal($order, $e);
+
+            return;
         } catch (PdvPaymentException $e) {
             $this->addError('order', $e->getMessage());
 
@@ -362,6 +372,34 @@ trait HasTerminalCharge
         }
 
         $this->step = 'awaiting_terminal';
+    }
+
+    /** A venda não pode começar: a máquina está com a cobrança de outra venda (PDV ou totem). */
+    private function blockedByBusyTerminal(): bool
+    {
+        $terminal = $this->selectedIntegratedTerminal();
+
+        if (! $terminal || ! app(CardTerminalPaymentService::class)->isBusy($terminal->id)) {
+            return false;
+        }
+
+        $this->addError('order', (new CardTerminalBusyException)->getMessage());
+
+        return true;
+    }
+
+    /**
+     * A máquina ocupou entre a conferência e a cobrança. Pedido que nunca foi à máquina é cancelado (devolve o
+     * estoque); com cobrança anterior ele fica, para tentar de novo no mesmo pedido.
+     */
+    private function releaseOrderForBusyTerminal(Order $order, CardTerminalBusyException $e): void
+    {
+        if (! $order->payments()->exists()) {
+            $this->abandonTerminalOrder($order, 'Maquininha ocupada com outra cobrança; venda não enviada');
+        }
+
+        $this->step = 'payment';
+        $this->addError('order', $e->getMessage());
     }
 
     /**

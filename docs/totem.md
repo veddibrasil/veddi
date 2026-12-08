@@ -4,7 +4,7 @@ Guia de operação e desenvolvimento. O desenho completo e as decisões de produ
 
 ## Como funciona
 
-O totem é mais um canal de pedido (`OrderChannel::Totem`, `order_type=pickup`), preso a um aparelho e a uma filial. O cliente monta o pedido na tela, paga (cartão ou Pix na maquininha dedicada, Pix na tela quando não há maquininha, ou "pagar no caixa") e recebe uma **senha de retirada** por filial e dia. O pedido só vai para a cozinha/bar **depois de pago**.
+O totem é mais um canal de pedido (`OrderChannel::Totem`, `order_type=pickup`), preso a um aparelho e a uma filial. O cliente monta o pedido na tela, paga (cartão ou Pix na maquininha do totem, Pix na tela quando não há maquininha, ou "pagar no caixa") e recebe uma **senha de retirada** por filial e dia. O pedido só vai para a cozinha/bar **depois de pago**.
 
 Fluxo da tela: atração → consumo (aqui/levar) → cardápio → sugestões → revisão (cupom) → dados (nome/CPF/telefone do cupom) → pagamento → espera (cartão/Pix) → senha.
 
@@ -38,7 +38,7 @@ Redesenhado a partir do protótipo clicável (`docs/plano-totem-autoatendimento.
 - **Seus dados**: um teclado só, escrevendo no campo em foco (nome em letras, CPF em números com máscara). Pix sem CPF volta aqui com CPF obrigatório e sem "Pular" (`needCpf`, validado também no servidor).
 - **Painel de 10" e retrato estreito:** `k-tight` (largura lógica < 1100 em paisagem, ex.: 1024x600) enxuga resumo, revisão e sugestões; `k-slim` (largura < 780, ex.: 720x1280) encolhe o teclado para as 10 teclas caberem e deixa o rodapé quebrar linha em vez de sobrepor botões.
 - **Erros do servidor na tela:** `kiosk.js` intercepta os erros do Livewire: 500/419 mostram um aviso e recarregam (carrinho e passo vivem em `KioskSessionStore`), 401 volta ao pareamento, falha de rede só avisa e recarrega depois de 20 s. Nunca aparece o modal nem o `confirm()` nativo do Livewire. Mais de 3 recargas em 1 minuto param e deixam o aviso na tela.
-- **Onde o Pix é cobrado** (`KioskOrderService::pixOnTerminal`): maquininha conectada (módulo PDV, ativa, vinculada, da filial e dedicada ao totem) cobra o Pix nela (`payments.card_type=pix`, sem CPF nem telefone, mesma espera e cancelamento do cartão). O **QR na tela** só existe quando não há maquininha conectada (decisão de 04/12/2026): com cobrança aberta o totem avisa para procurar um atendente, e com envio recusado oferece tentar de novo ou o caixa. Não há consulta de "ligada/desligada": máquina fora do ar só aparece no envio. Maquininha é opcional para quem aceita só Pix.
+- **Onde o Pix é cobrado** (`KioskOrderService::pixOnTerminal`): maquininha conectada (módulo PDV, ativa, vinculada, da filial e vinculada ao totem) cobra o Pix nela (`payments.card_type=pix`, sem CPF nem telefone, mesma espera e cancelamento do cartão). O **QR na tela** só existe quando não há maquininha conectada (decisão de 04/12/2026): com cobrança aberta o totem avisa para procurar um atendente, e com envio recusado oferece tentar de novo ou o caixa. Não há consulta de "ligada/desligada": máquina fora do ar só aparece no envio. Maquininha é opcional para quem aceita só Pix.
 - **Pix na tela exige telefone na filial:** a Vindi recusa a cobrança sem contato e o totem só coleta nome e CPF, então o telefone da filial (DDD + 8/9 dígitos) é o contato. Sem ele o painel não salva o totem com Pix e a tela não oferece Pix (`KioskConfigPayload::branchCanChargePix`).
 - **Limites conhecidos**: escala 1,4x em painel de 10" (914x571 lógicos) é só para telas de 15" ou mais: pagamento e espera rolam. Contraste de marca ruim é corrigido pelo `KioskTheme` (texto e borda), não pela cor da empresa.
 - **Testes**: `tests/Feature/Kiosk/KioskLayoutTest.php` (regras e tema) e `tests/Browser/kiosk/e2e.js` (fluxo real em 4 formatos; semear de novo a cada execução, o código de pareamento é de uso único).
@@ -91,7 +91,7 @@ Teste do bloqueio: `tests/Browser/kiosk/lock.js` (camada de instalação, app in
 
 1. Super Admin ativa **Módulo Totem** na empresa (e, se precisar de mais que 3 totens, ajusta o limite). Cartão ainda exige o módulo PDV.
 2. Em **Produtos**, liberar cada produto em "Disponível no Totem" (nasce desligado) e marcar os que sugerem venda extra.
-3. Em **Totens**, cadastrar o totem: filial, formas de pagamento, maquininha dedicada (se cartão), PIN e mensagens.
+3. Em **Totens**, cadastrar o totem: filial, formas de pagamento, maquininha (se cartão), PIN e mensagens.
 4. **Gerar código de pareamento** e digitar no aparelho em `/totem/parear`. O código vale 15 min, é de uso único e aparece uma vez.
 5. Pré-requisito da cozinha: a tela do Veddi precisa estar aberta e pareada numa estação com QZ Tray para imprimir a via de produção (o totem não imprime a cozinha sozinho).
 
@@ -106,7 +106,7 @@ O totem é instalável: o Chrome/Edge/Safari abrem `/totem/app` em tela cheia, s
 
 Detalhes: manifest com `display: fullscreen`, `start_url` `/totem/app`, `scope` `/totem/`, ícones em `public/favicon/pwa/`. O service worker só cobre a **navegação** (se a rede cair mostra `/totem/offline`, que volta sozinho); nenhum dado de Livewire, pagamento ou cliente passa por cache. Para forçar atualização nos aparelhos, troque a versão do cache em `PwaController` (`serviceWorker` ou `boardServiceWorker`). Não é um APK: o app Android nativo (K7) continua pendente.
 
-Maquininha dedicada: some do seletor do PDV, só pode estar em **um** totem e precisa ser da **mesma filial** e estar `active`.
+A maquininha do totem só pode estar em **um** totem, precisa ser da **mesma filial** e estar `active`. O PDV também pode usá-la, uma cobrança por vez: com a máquina ocupada, o outro canal avisa e não envia (o totem oferece tentar de novo ou pagar no caixa). Cobrança em revisão (`needs_review`) não segura a máquina para o PDV.
 
 ## Regras que não podem quebrar
 
@@ -141,7 +141,7 @@ São **duas impressões**: um **cupom único com senha e recibo**, que sai na ho
 - **A maquininha decodifica o `base64` como imagem** (confirmado em 03/12 numa Smart POS real: texto puro volta como `impressao.falhou` "Bitmap.getWidth() on a null object").
 - O cupom leva `NAO E DOCUMENTO FISCAL` (§ 4º) e não tem nome, CPF ou telefone. O DANFE leva o CPF que o cliente pôs na nota.
 - Nota na tela: "saindo" enquanto a NFC-e automática processa; "peça no balcão" quando a filial não emite sozinha, a nota foi rejeitada ou o pedido está fora da automática; nada quando o totem tem a nota desligada ou a empresa não usa o módulo fiscal.
-- **Maquininha:** `PrintKioskTicketJob` desenha o texto em PNG (`KioskTicketImage`, GD com FreeType; `CONNECTTEF_PRINT_WIDTH` 32 colunas, `CONNECTTEF_PRINT_PIXELS` 384) e envia ao `/v1/print-jobs`. Exige maquininha dedicada, mesmo em totem só de "pagar no caixa" (o painel valida). Referências `kt-` (cupom, acompanhada pelo webhook `impressao.*`) e `kn-` (DANFE, sem acompanhamento). Se a maquininha avisar falha do cupom, a tela de sucesso mostra (poll de 3 s).
+- **Maquininha:** `PrintKioskTicketJob` desenha o texto em PNG (`KioskTicketImage`, GD com FreeType; `CONNECTTEF_PRINT_WIDTH` 32 colunas, `CONNECTTEF_PRINT_PIXELS` 384) e envia ao `/v1/print-jobs`. Exige maquininha no totem, mesmo em totem só de "pagar no caixa" (o painel valida). Referências `kt-` (cupom, acompanhada pelo webhook `impressao.*`) e `kn-` (DANFE, sem acompanhamento). Se a maquininha avisar falha do cupom, a tela de sucesso mostra (poll de 3 s).
 - **Impressora do aparelho:** `KioskPrintDocuments` manda ESC/POS e HTML; `resources/js/kiosk/printer.js` escolhe o caminho, guardado no próprio aparelho. Configurar em: menu administrativo › "Impressora deste aparelho" › "Imprimir teste". `KIOSK_PRINT_COLUMNS`: 48 (80 mm) ou 32 (58 mm).
 
 | Aparelho | Caminho | O que precisa |

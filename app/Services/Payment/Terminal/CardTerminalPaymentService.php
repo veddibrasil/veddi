@@ -4,6 +4,7 @@ namespace App\Services\Payment\Terminal;
 
 use App\Contracts\CardTerminalGatewayInterface;
 use App\DTOs\CardPaymentDetails;
+use App\Exceptions\CardTerminalBusyException;
 use App\Exceptions\ConnectTefException;
 use App\Exceptions\PdvPaymentException;
 use App\Models\Order;
@@ -21,6 +22,12 @@ use Illuminate\Support\Str;
  */
 class CardTerminalPaymentService
 {
+    /**
+     * Cobranças que ainda podem estar na tela da máquina. `needs_review` fica de fora: o PDV deixa para a conciliação
+     * e segue vendendo.
+     */
+    private const BUSY_STATES = ['sending', 'sent', 'queued', Payment::TERMINAL_RECEIVED, 'cancel_requested'];
+
     public function __construct(private readonly CardTerminalGatewayInterface $gateway) {}
 
     /**
@@ -48,6 +55,13 @@ class CardTerminalPaymentService
         }
 
         return DB::transaction(function () use ($order, $terminal, $details, $amount, $origin) {
+            // Uma cobrança por vez na máquina, venha do PDV ou do totem.
+            $this->lockTerminal($terminal->id);
+
+            if ($this->isBusy($terminal->id)) {
+                throw new CardTerminalBusyException;
+            }
+
             return Payment::query()->create([
                 'order_id' => $order->id,
                 'payment_gateway' => 'connecttef',
@@ -64,6 +78,27 @@ class CardTerminalPaymentService
                 'origin' => $origin,
             ] + $details->toPaymentAttributes());
         });
+    }
+
+    /**
+     * Trava a linha da maquininha até o fim da transação. Quem chama `open` dentro de uma transação própria precisa
+     * travar aqui antes da primeira leitura comum: no MySQL (REPEATABLE READ) a leitura anterior à trava fixa uma
+     * foto do banco que não enxerga a cobrança confirmada pelo outro canal.
+     */
+    public function lockTerminal(int $terminalId): void
+    {
+        PaymentTerminal::withoutGlobalScopes()->whereKey($terminalId)->lockForUpdate()->first(['id']);
+    }
+
+    public function isBusy(int $terminalId): bool
+    {
+        return Payment::query()
+            ->where('payment_terminal_id', $terminalId)
+            ->where('payment_gateway', 'connecttef')
+            ->where('status', 'pending')
+            ->whereIn('terminal_status', self::BUSY_STATES)
+            ->notRemovalRequested()
+            ->exists();
     }
 
     /**

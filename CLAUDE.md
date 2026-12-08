@@ -287,7 +287,7 @@ Regras que nao podem quebrar:
 - quem cancela e a maquininha: a espera nao tem botao de cancelar (a remocao pelo sistema cala o aviso da maquina); troca de forma fica no mesmo pedido;
 - desistencia no cartao nunca vira "nao pagou" sozinha (`cancel_requested`/`needs_review`); cobranca de cartao aberta nunca e cancelada por job; uma cobranca aberta por totem, menos a cancelada pelo cliente com remocao aceita (o totem libera sozinho, a cobranca fica na conciliacao e aprovacao tardia avisa o admin); sem parcelamento;
 - Pix vai para a maquininha do totem quando ha uma conectada (`KioskOrderService::pixOnTerminal`, sem CPF); o QR na tela (exige CPF) so existe em totem sem maquininha conectada, nunca como saida de maquina ocupada ou que recusou o envio; QR vencido cancela o pedido (estoque volta) e abre outro com a mesma senha; pagamento tardio cai no estorno automatico de pedido encerrado;
-- maquininha dedicada a um unico totem (unique) e fora do PDV; produto novo nasce `available_in_totem=false`;
+- uma maquininha por totem (unique), que o PDV tambem pode usar; `CardTerminalPaymentService::open` trava o terminal e recusa segunda cobranca em andamento (`needs_review` e remocao aceita nao bloqueiam), e quem abre dentro de transacao propria chama `lockTerminal` antes de qualquer leitura; produto novo nasce `available_in_totem=false`;
 - token do aparelho (so o sha256 no banco), PIN, codigo de pareamento, CPF e telefone nunca vao para log; consultas fora de request usam `withoutGlobalScopes()` com `company_id` explicito.
 
 ### E-mail marketing
