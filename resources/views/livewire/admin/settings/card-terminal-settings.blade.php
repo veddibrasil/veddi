@@ -179,9 +179,6 @@
                                 <div class="rounded-lg border border-neutral-200 bg-neutral-50 p-4 dark:border-zinc-600 dark:bg-zinc-900/50">
                                     <p class="mb-3 text-sm font-medium text-neutral-700 dark:text-neutral-300">Mover <strong>{{ $terminal->name }}</strong> para outra filial</p>
                                     <p class="mb-3 text-xs text-neutral-500 dark:text-neutral-400">A maquininha será liberada de qualquer totem e ficará disponível no PDV da filial de destino.</p>
-                                    @error('targetBranchId')
-                                        <p class="mb-2 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
-                                    @enderror
                                     <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
                                         <div class="min-w-0 flex-1">
                                             <flux:select wire:model="targetBranchId" label="Filial de destino" size="sm">

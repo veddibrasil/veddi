@@ -598,7 +598,7 @@ test('admin move maquininha ativa para outra filial', function () {
     expect($terminal->fresh()->branch_id)->toBe($branchB->id);
 });
 
-test('mover bloqueia quando há cobrança em andamento', function () {
+test('mover bloqueia quando há cobrança em andamento', function (string $state) {
     $company = settingsTerminalCompany();
     app()->instance('current.company', $company);
     $admin = settingsTerminalAdmin($company);
@@ -629,7 +629,7 @@ test('mover bloqueia quando há cobrança em andamento', function () {
         'payment_terminal_id' => $terminal->id,
         'payment_gateway' => 'connecttef', 'method' => 'card',
         'amount' => '10.00', 'status' => 'pending',
-        'terminal_status' => 'received',
+        'terminal_status' => $state,
     ]);
 
     Livewire::actingAs($admin)
@@ -640,7 +640,7 @@ test('mover bloqueia quando há cobrança em andamento', function () {
         ->assertHasErrors('targetBranchId');
 
     expect($terminal->fresh()->branch_id)->toBe($branchA->id);
-});
+})->with(\App\Services\Kiosk\KioskOrderService::OPEN_CHARGE_STATES);
 
 test('mover libera maquininha do totem automaticamente', function () {
     $company = settingsTerminalCompany();
@@ -738,3 +738,38 @@ test('mover para mesma filial retorna erro', function () {
         ->call('moveToBranch')
         ->assertHasErrors('targetBranchId');
 });
+
+test('mover recusa filial com CPF/CNPJ diferente do vínculo e aceita a de mesmo documento', function (string $targetDocument, bool $moves) {
+    // Sem documento na empresa, cada filial usa o seu.
+    $company = Company::create([
+        'name' => 'Por filial', 'slug' => 'filial-doc-'.uniqid(), 'order_prefix' => 'FDC', 'active' => true,
+        'status' => 'ACTIVE', 'plan' => 'essencial', 'pdv_module_enabled' => true, 'card_terminal_provisioned_at' => now(),
+    ]);
+    app()->instance('current.company', $company);
+    $branchA = settingsTerminalBranch($company, 'Filial A');
+    $branchB = settingsTerminalBranch($company, 'Filial B');
+    $branchA->update(['card_terminal_document' => '12345678000195']);
+    $branchB->update(['card_terminal_document' => $targetDocument ?: null]);
+
+    $customer = CardTerminalCustomer::withoutGlobalScopes()->create([
+        'company_id' => $company->id, 'provider' => 'connecttef', 'document' => '12345678000195',
+        'request_identifier' => 'veddi-filial-a', 'active' => true,
+    ]);
+    $terminal = PaymentTerminal::withoutGlobalScopes()->create([
+        'company_id' => $company->id, 'branch_id' => $branchA->id, 'card_terminal_customer_id' => $customer->id,
+        'name' => 'Caixa', 'mode' => PaymentTerminal::MODE_CONNECTTEF, 'status' => PaymentTerminal::STATUS_ACTIVE,
+    ]);
+
+    $component = Livewire::actingAs(settingsTerminalAdmin($company))
+        ->test(CardTerminalSettings::class, ['branch' => $branchA])
+        ->call('openMove', $terminal->id)
+        ->set('targetBranchId', $branchB->id)
+        ->call('moveToBranch');
+
+    $moves ? $component->assertHasNoErrors() : $component->assertHasErrors('targetBranchId');
+    expect($terminal->fresh()->branch_id)->toBe($moves ? $branchB->id : $branchA->id);
+})->with([
+    'mesmo documento' => ['12345678000195', true],
+    'outro documento' => ['11222333000181', false],
+    'sem documento' => ['', false],
+]);

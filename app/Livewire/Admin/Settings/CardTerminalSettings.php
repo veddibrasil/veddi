@@ -12,6 +12,7 @@ use App\Models\Kiosk;
 use App\Models\Payment;
 use App\Models\PaymentTerminal;
 use App\Services\Fiscal\FiscalRecipient;
+use App\Services\Kiosk\KioskOrderService;
 use App\Services\Kiosk\KioskTicketImage;
 use App\Services\Payment\Terminal\CardTerminalLinkService;
 use Illuminate\Support\Collection;
@@ -368,7 +369,7 @@ class CardTerminalSettings extends Component
 
     /**
      * Move a maquininha para outra filial: libera do totem atual (se houver) e atualiza branch_id.
-     * Bloqueia se houver cobrança em andamento (status received/sent) para evitar orphan de pagamento.
+     * Bloqueia com cobrança aberta (evita pagamento órfão) ou quando a filial de destino usa outro CPF/CNPJ.
      */
     public function moveToBranch(): void
     {
@@ -396,11 +397,19 @@ class CardTerminalSettings extends Component
         $hasOpenCharge = Payment::query()
             ->withoutGlobalScopes()
             ->where('payment_terminal_id', $terminal->id)
-            ->whereIn('terminal_status', ['sent', 'received'])
+            ->where('status', 'pending')
+            ->whereIn('terminal_status', KioskOrderService::OPEN_CHARGE_STATES)
             ->exists();
 
         if ($hasOpenCharge) {
             $this->addError('targetBranchId', 'Há uma cobrança em andamento nesta maquininha. Aguarde a confirmação antes de mover.');
+
+            return;
+        }
+
+        // Mover só troca a filial: o documento do vínculo no ConnectTEF continua o mesmo.
+        if (! $this->branchAcceptsTerminalDocument($terminal, $targetBranch)) {
+            $this->addError('targetBranchId', "A filial {$targetBranch->name} não usa o mesmo CPF/CNPJ desta maquininha. Vincule a máquina de novo na filial de destino.");
 
             return;
         }
@@ -424,6 +433,17 @@ class CardTerminalSettings extends Component
         $this->terminalToMove = null;
         $this->targetBranchId = null;
         unset($this->terminals, $this->terminalKioskUsage, $this->linkedTerminalsCount);
+    }
+
+    private function branchAcceptsTerminalDocument(PaymentTerminal $terminal, Branch $target): bool
+    {
+        try {
+            $document = app(CardTerminalLinkService::class)->documentFor(app('current.company'), $target);
+        } catch (PdvPaymentException) {
+            return false;
+        }
+
+        return $document === $terminal->customer?->document;
     }
 
     /** Falhas de envio nas últimas 24h por maquininha da filial (indicador de saúde). */
