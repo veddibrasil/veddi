@@ -142,3 +142,34 @@ test('ativação do módulo fiscal soma ao módulo PDV já ativo sem cobrar o PD
 
     expect($company->fresh()->fiscal_notes_enabled)->toBeTrue();
 });
+
+test('quem vem do guia mantém o caminho de volta depois de ativar o módulo', function () {
+    $this->travelTo(now()->setDate(2026, 10, 24)->setTime(12, 0));
+
+    $company = fiscalBillingTestCompany();
+    app()->instance('current.company', $company);
+
+    $admin = User::factory()->create();
+    $admin->companies()->attach($company->id, ['role' => 'company_admin']);
+
+    $this->mock(AsaasServiceInterface::class, function ($mock) {
+        $mock->shouldReceive('getSubscriptionPayments')->andReturn([]);
+        fiscalBillingActiveSubscription($mock, '2026-11-24');
+        $mock->shouldReceive('updateSubscriptionValue')->andReturn(['id' => 'sub_000000000001', 'status' => 'ACTIVE', 'value' => 208.0]);
+        $mock->shouldReceive('createCreditCardCharge')->andReturn(['id' => 'pay_guia', 'status' => 'CONFIRMED']);
+    });
+
+    $test = Livewire::actingAs($admin)->withQueryParams(['origem' => 'guia'])->test(BillingSettings::class)
+        ->assertSet('fromSetup', true);
+
+    // Depois de ativar, o caminho de volta continua na tela e o passo do módulo passa a existir no guia.
+    fiscalBillingCreditCardFields($test)
+        ->call('activateFiscalModule')
+        ->assertHasNoErrors()
+        ->assertSet('fiscalError', null)
+        ->assertSee('Voltar aos primeiros passos');
+
+    expect(app(\App\Services\Company\SetupProgress::class)->steps($company->fresh()))
+        ->toHaveKey('fiscal')
+        ->and(app(\App\Services\Company\SetupProgress::class)->steps($company->fresh())['modulos']['done'])->toBeTrue();
+});

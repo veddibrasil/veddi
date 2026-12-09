@@ -17,17 +17,14 @@
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-6">
         <div class="sm:col-span-6">
             <flux:input wire:model.live.debounce.250ms="fiscalRecipientDraft.name" :label="$buyerIsCompany ? 'Razão social' : 'Nome completo'" autocomplete="name" />
-            @error('fiscalRecipientDraft.name') <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
         </div>
         <div class="sm:col-span-3">
             <flux:input wire:model.live.debounce.350ms="fiscalRecipientDraft.zip" label="CEP" x-mask="99999-999" inputmode="numeric" autocomplete="postal-code" description="Preenche o endereço." />
             <p wire:loading wire:target="fiscalRecipientDraft.zip" role="status" class="mt-1 text-xs text-neutral-500">Buscando endereço…</p>
-            @error('fiscalRecipientDraft.zip') <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
         </div>
         <div class="sm:col-span-3">
             <flux:input wire:model.live.debounce.250ms="fiscalRecipientDraft.number" label="Número" />
             <button type="button" wire:click="$set('fiscalRecipientDraft.number', 'S/N')" class="mt-1 text-xs text-blue-600 hover:underline dark:text-blue-400">Sem número</button>
-            @error('fiscalRecipientDraft.number') <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
         </div>
         @unless($addressIncomplete)
             <p role="status" class="text-xs text-neutral-600 sm:col-span-6 dark:text-neutral-300">{{ $fiscalRecipientDraft['street'] }}, {{ $fiscalRecipientDraft['number'] ?: 'informe o número' }} · {{ $fiscalRecipientDraft['neighborhood'] }} · {{ $fiscalRecipientDraft['city'] }}/{{ $fiscalRecipientDraft['state'] }}</p>
@@ -50,12 +47,10 @@
                 <option value="1">Contribuinte de ICMS</option>
                 <option value="2">Isenta</option>
             </flux:select>
-            @error('fiscalRecipientDraft.ie_indicator') <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
         </div>
         @if(($fiscalRecipientDraft['ie_indicator'] ?? '') === '1')
             <div class="sm:col-span-3">
                 <flux:input wire:model="fiscalRecipientDraft.ie" label="Número da IE" />
-                @error('fiscalRecipientDraft.ie') <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
             </div>
         @endif
     </div>

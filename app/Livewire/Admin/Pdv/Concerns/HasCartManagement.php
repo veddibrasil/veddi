@@ -198,6 +198,10 @@ trait HasCartManagement
 
     public function clearCart(): void
     {
+        if (! $this->discardTerminalOrder()) {
+            return;
+        }
+
         $this->cart = [];
         $this->step = 'catalog';
         $this->showSessionHistory = false;

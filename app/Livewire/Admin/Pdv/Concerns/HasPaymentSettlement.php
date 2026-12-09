@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Pdv\Concerns;
 
+use App\DTOs\CardPaymentDetails;
 use App\Exceptions\InsufficientStockException;
 use App\Exceptions\PdvPaymentException;
 use App\Models\Order;
@@ -18,6 +19,8 @@ use Illuminate\Support\Facades\Log;
  */
 trait HasPaymentSettlement
 {
+    use HasCardDetails;
+
     /**
      * Valor do campo "Valor recebido" no instante do clique/F10. O campo sincroniza com debounce
      * (`wire:model.live`); confirmar antes do debounce vencer deixaria o servidor com o valor antigo.
@@ -37,11 +40,7 @@ trait HasPaymentSettlement
     {
         if ($this->isSplitPayment) {
             $parts = $this->buildSplitPartsForOrchestrator();
-            $cashPart = collect($parts)->firstWhere('method', 'cash');
-
-            if ($cashPart) {
-                $order->cash_received = $cashPart['cash_received'];
-                $order->cash_change = max(0.0, round($cashPart['cash_received'] - $cashPart['amount'], 2));
+            if ($this->fillSplitCash($order, $parts)) {
                 $order->save();
             }
 
@@ -53,11 +52,30 @@ trait HasPaymentSettlement
 
         match ($this->paymentMethod) {
             'cash' => $this->settleCashPayment($order),
-            'credit_card' => app(PaymentOrchestrator::class)->processCardMachine($order),
+            'credit_card' => app(PaymentOrchestrator::class)->processCardMachine($order, null, CardPaymentDetails::fromInput($this->cardDetails)),
             'pix' => app(PaymentOrchestrator::class)->processPixManual($order),
             'staff' => app(PaymentOrchestrator::class)->processStaffAccount($order),
             default => null,
         };
+    }
+
+    /**
+     * Recebido e troco do pedido somam todas as partes em dinheiro (cada pessoa pode pagar a sua em espécie).
+     *
+     * @param  array<int, array<string, mixed>>  $parts
+     */
+    private function fillSplitCash(Order $order, array $parts): bool
+    {
+        $cash = collect($parts)->where('method', 'cash');
+
+        if ($cash->isEmpty()) {
+            return false;
+        }
+
+        $order->cash_received = round((float) $cash->sum('cash_received'), 2);
+        $order->cash_change = max(0.0, round((float) $order->cash_received - (float) $cash->sum('amount'), 2));
+
+        return true;
     }
 
     private function settleCashPayment(Order $order): void

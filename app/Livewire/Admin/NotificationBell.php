@@ -4,12 +4,19 @@ namespace App\Livewire\Admin;
 
 use App\Models\Company;
 use App\Models\CompanyNotification;
+use App\Models\Order;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class NotificationBell extends Component
 {
+    private const VISIBLE_LIMIT = 30;
+
+    /** Quem é preso a uma filial busca mais, para o sino não esvaziar quando outra filial tem mais movimento. */
+    private const BRANCH_WINDOW = 200;
+
     // Locked: CompanyNotification não tem escopo global, então a empresa vem só do mount.
     #[Locked]
     public int $companyId = 0;
@@ -31,12 +38,17 @@ class NotificationBell extends Component
     {
         if (app()->bound('current.company')) {
             $company = app('current.company');
+            $user = auth()->user();
+
+            if (! $user || (! $user->isSuperAdmin() && ! $user->hasPermission('orders.view', $company))) {
+                return;
+            }
+
             $this->companyId = $company->id;
 
-            $user = auth()->user();
-            $roleSlug = $user?->roleForCompany($company);
+            $roleSlug = $user->roleForCompany($company);
             $this->userStation = in_array($roleSlug, ['cozinha', 'bar', 'entrega']) ? $roleSlug : null;
-            $this->canOpenIntegrationSettings = (bool) ($user?->isSuperAdmin() || $user?->isCompanyAdmin($company));
+            $this->canOpenIntegrationSettings = (bool) ($user->isSuperAdmin() || $user->isCompanyAdmin($company));
         }
     }
 
@@ -71,28 +83,28 @@ class NotificationBell extends Component
 
     public function markRead(int $id): void
     {
-        $this->visibleNotifications()
-            ->where('id', $id)
-            ->whereNull('read_at')
-            ->update(['read_at' => now()]);
+        abort_unless($this->canViewNotifications(), 403);
+
+        $this->markAsRead($this->visibleNotifications()->where('id', $id)->whereNull('read_at'));
     }
 
     public function markAllRead(): void
     {
-        $this->visibleNotifications()
-            ->whereNull('read_at')
-            ->update(['read_at' => now()]);
+        abort_unless($this->canViewNotifications(), 403);
+
+        $this->markAsRead($this->visibleNotifications()->whereNull('read_at'));
     }
 
     public function delete(int $id): void
     {
-        $this->visibleNotifications()
-            ->where('id', $id)
-            ->delete();
+        abort_unless($this->canDeleteNotifications(), 403);
+
+        $this->deleteAllowed($this->visibleNotifications()->where('id', $id));
     }
 
     public function confirmClearAll(): void
     {
+        abort_unless($this->canDeleteNotifications(), 403);
         $this->confirmingClearAll = true;
     }
 
@@ -103,8 +115,92 @@ class NotificationBell extends Component
 
     public function clearAll(): void
     {
+        abort_unless($this->canDeleteNotifications(), 403);
         $this->confirmingClearAll = false;
-        $this->visibleNotifications()->delete();
+
+        $this->deleteAllowed($this->visibleNotifications());
+    }
+
+    private function markAsRead(Builder $query): void
+    {
+        $query->chunkById(self::BRANCH_WINDOW, function (Collection $chunk) {
+            CompanyNotification::whereKey($this->allowedForBranch($chunk)->modelKeys())->update(['read_at' => now()]);
+        });
+    }
+
+    private function deleteAllowed(Builder $query): void
+    {
+        $query->chunkById(self::BRANCH_WINDOW, function (Collection $chunk) {
+            CompanyNotification::whereKey($this->allowedForBranch($chunk)->modelKeys())->delete();
+        });
+    }
+
+    /**
+     * Para quem é preso a uma filial, tira os avisos de pedidos das outras (a filial vem do link do pedido).
+     * Vale para o que aparece e para o que se marca como lido ou apaga: `read_at` é o mesmo para todos.
+     */
+    private function allowedForBranch(Collection $notifications): Collection
+    {
+        $company = $this->resolvedCompany();
+        $lockedBranchId = $company ? auth()->user()?->lockedBranchId($company) : null;
+
+        if ($lockedBranchId === null || $notifications->isEmpty()) {
+            return $notifications;
+        }
+
+        $orderIds = [];
+        foreach ($notifications as $notification) {
+            if (is_string($notification->link) && preg_match('#/admin/orders/(\d+)#', $notification->link, $m)) {
+                $orderIds[$notification->id] = (int) $m[1];
+            }
+        }
+
+        $ownOrders = $orderIds === [] ? [] : Order::withoutGlobalScopes()
+            ->where('company_id', $this->companyId)
+            ->where('branch_id', $lockedBranchId)
+            ->whereIn('id', array_values($orderIds))
+            ->pluck('id')
+            ->flip()
+            ->all();
+
+        return $notifications->filter(
+            fn (CompanyNotification $n) => ! isset($orderIds[$n->id]) || isset($ownOrders[$orderIds[$n->id]])
+        )->values();
+    }
+
+    private function canViewNotifications(): bool
+    {
+        $user = auth()->user();
+        if (! $user || ! $this->companyId) {
+            return false;
+        }
+        if ($user->isSuperAdmin()) {
+            return true;
+        }
+        $company = $this->resolvedCompany();
+
+        return (bool) ($company && $user->hasPermission('orders.view', $company));
+    }
+
+    private function canDeleteNotifications(): bool
+    {
+        $user = auth()->user();
+        if (! $user || ! $this->companyId) {
+            return false;
+        }
+        if ($user->isSuperAdmin()) {
+            return true;
+        }
+        $company = $this->resolvedCompany();
+
+        return (bool) ($company && ($user->isCompanyAdmin($company) || $user->hasPermission('orders.update', $company)));
+    }
+
+    private function resolvedCompany(): ?Company
+    {
+        return app()->bound('current.company') && app('current.company')->id === $this->companyId
+            ? app('current.company')
+            : Company::find($this->companyId);
     }
 
     /**
@@ -149,15 +245,27 @@ class NotificationBell extends Component
 
     public function render()
     {
-        $notifications = $this->visibleNotifications()
+        $company = $this->resolvedCompany();
+        $branchLocked = $company && auth()->user()?->lockedBranchId($company) !== null;
+
+        $notifications = $this->allowedForBranch($this->visibleNotifications()
             ->latest()
-            ->limit(30)
-            ->get();
+            ->limit($branchLocked ? self::BRANCH_WINDOW : self::VISIBLE_LIMIT)
+            ->get())
+            ->take(self::VISIBLE_LIMIT);
 
         $unreadCount = $notifications->whereNull('read_at')->count();
 
         // Sem acesso à tela da integração, o alerta continua no sino mas sem levar a um 403.
-        $adminOnlyPaths = $this->canOpenIntegrationSettings ? [] : [route('admin.settings.ifood', absolute: false), route('admin.settings.99food', absolute: false), route('admin.settings.whatsapp', absolute: false)];
+        $adminOnlyPaths = $this->canOpenIntegrationSettings ? [] : [
+            route('admin.settings.ifood', absolute: false),
+            route('admin.settings.99food', absolute: false),
+            route('admin.settings.keeta', absolute: false),
+            route('admin.settings.whatsapp', absolute: false),
+            route('admin.pdv.card-reconcile', absolute: false),
+            route('admin.fiscal.config', absolute: false),
+            route('admin.fiscal.control', absolute: false),
+        ];
 
         return view('livewire.admin.notification-bell', [
             'notifications' => $notifications,

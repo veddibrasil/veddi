@@ -44,11 +44,20 @@ trait HasClosingReports
     {
         abort_unless(! $this->isWaiter, 403);
 
+        if (! $this->cashSessionId || ! app()->bound('current.company')) {
+            return;
+        }
+
+        $company = app('current.company');
+        $user = auth()->user();
+
         $order = Order::withoutGlobalScopes()
+            ->where('company_id', $company->id)
             ->where('pdv_cash_session_id', $this->cashSessionId)
+            ->when($this->selectedBranchId, fn ($q) => $q->where('branch_id', $this->selectedBranchId))
             ->find($orderId);
 
-        if (! $order || ! $order->needsPdvPaymentConfirmation()) {
+        if (! $order || ($user && ! $user->canAccessBranch($company, $order->branch_id)) || ! $order->needsPdvPaymentConfirmation()) {
             return;
         }
 
@@ -103,6 +112,18 @@ trait HasClosingReports
 
     public function closedSessionStats(PdvCashSession $session): array
     {
+        $company = app()->bound('current.company') ? app('current.company') : null;
+        $user = auth()->user();
+
+        abort_if(
+            $this->isWaiter
+            || ($this->isCaixa && ($session->user_id !== $user?->id || ! $session->closed_at))
+            || ! $company
+            || (int) $session->company_id !== (int) $company->id
+            || ($user && ! $user->canAccessBranch($company, $session->branch_id)),
+            403
+        );
+
         $orderStats = $this->sessionOrderStats($session->id);
 
         return [
@@ -191,7 +212,18 @@ trait HasClosingReports
     /** Andamento de um caixa aberto (mesmos números do relatório de fechamento, até agora). */
     public function liveSessionReport(PdvCashSession $session): array
     {
-        abort_if($this->isCaixa || $session->closed_at, 403);
+        $company = app()->bound('current.company') ? app('current.company') : null;
+        $user = auth()->user();
+
+        abort_if(
+            $this->isWaiter
+            || $this->isCaixa
+            || $session->closed_at
+            || ! $company
+            || (int) $session->company_id !== (int) $company->id
+            || ($user && ! $user->canAccessBranch($company, $session->branch_id)),
+            403
+        );
 
         return app(CashClosingReportService::class)->build($session);
     }

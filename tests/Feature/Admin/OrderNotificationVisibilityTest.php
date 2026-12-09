@@ -94,3 +94,64 @@ test('administrador continua recebendo notificações na tela de pedidos', funct
         ->assertSeeLivewire(OrderAcceptanceAlarm::class)
         ->assertSee($order->order_number);
 });
+
+function bellBranchContext(): array
+{
+    ['company' => $company, 'branch' => $branch] = pdvContext();
+    $other = \App\Models\Branch::withoutGlobalScopes()->create(['company_id' => $company->id, 'name' => 'Outra', 'active' => true]);
+    $manager = User::factory()->create();
+    $manager->companies()->attach($company->id, ['role' => 'branch_manager', 'branch_id' => $branch->id]);
+    foreach (['orders.view', 'orders.update'] as $name) {
+        $permission = \App\Models\Permission::firstOrCreate(['name' => $name], ['group' => 'orders', 'label' => $name]);
+        \App\Models\UserPermission::create([
+            'user_id' => $manager->id, 'company_id' => $company->id, 'permission_id' => $permission->id, 'granted' => true,
+        ]);
+    }
+
+    return [$company, $branch, $other, $manager];
+}
+
+function bellNotice(\App\Models\Company $company, \App\Models\Branch $branch, string $title, int $minutesAgo = 0): \App\Models\CompanyNotification
+{
+    $order = \App\Models\Order::withoutGlobalScopes()->create([
+        'company_id' => $company->id, 'branch_id' => $branch->id, 'subtotal' => 10, 'total' => 10,
+        'status' => 'paid', 'payment_method' => 'cash', 'order_type' => 'pdv',
+    ]);
+
+    $notice = \App\Models\CompanyNotification::create([
+        'company_id' => $company->id, 'type' => 'new_order', 'title' => $title, 'link' => route('admin.orders.show', $order),
+    ]);
+    $notice->forceFill(['created_at' => now()->subMinutes($minutesAgo)])->save();
+
+    return $notice;
+}
+
+test('gerente de uma filial não marca como lido nem apaga o aviso de outra', function () {
+    [$company, $branch, $other, $manager] = bellBranchContext();
+    $mine = bellNotice($company, $branch, 'Meu aviso');
+    $theirs = bellNotice($company, $other, 'Aviso alheio');
+
+    $bell = Livewire::actingAs($manager)->test(NotificationBell::class)
+        ->call('markRead', $theirs->id)
+        ->call('markAllRead');
+
+    expect($mine->fresh()->read_at)->not->toBeNull()
+        ->and($theirs->fresh()->read_at)->toBeNull();
+
+    $bell->call('delete', $theirs->id)->call('clearAll');
+
+    expect($mine->fresh())->toBeNull()
+        ->and($theirs->fresh())->not->toBeNull();
+});
+
+test('avisos da filial continuam no sino mesmo com 30 mais novos de outra', function () {
+    [$company, $branch, $other, $manager] = bellBranchContext();
+    bellNotice($company, $branch, 'Aviso antigo da minha filial', minutesAgo: 60);
+    foreach (range(1, 31) as $i) {
+        bellNotice($company, $other, "Alheio {$i}");
+    }
+
+    Livewire::actingAs($manager)->test(NotificationBell::class)
+        ->assertSee('Aviso antigo da minha filial')
+        ->assertDontSee('Alheio 1');
+});

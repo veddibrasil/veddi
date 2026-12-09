@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
 
 class UserCreationService
 {
-    private const BRANCH_SCOPED_ROLES = ['branch_manager', 'cozinha', 'caixa', 'garcom'];
+    private const BRANCH_SCOPED_ROLES = ['branch_manager', 'cozinha', 'caixa', 'bar', 'entrega', 'garcom'];
 
     /**
      * Cria um novo usuário, vincula à empresa com o papel informado e envia o e-mail de boas-vindas.

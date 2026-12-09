@@ -108,6 +108,12 @@ class User extends Authenticatable
         return $this->isSuperAdmin() || $this->isCompanyAdmin($company);
     }
 
+    public function canPauseProducts(Company $company): bool
+    {
+        return in_array($this->roleForCompany($company), ['caixa', 'bar', 'cozinha'], true)
+            && $this->hasPermission('products.pause', $company);
+    }
+
     public function isBranchScoped(Company $company): bool
     {
         return in_array($this->roleForCompany($company), ['branch_manager', 'cozinha', 'caixa', 'bar', 'entrega', 'garcom']);
@@ -252,6 +258,7 @@ class User extends Authenticatable
         }
 
         $pdv = (bool) $company->pdv_module_enabled;
+        $stockPrimaryRoute = \App\Support\Stock\StockNavigation::primaryRoute($this, $company);
         $candidates = [
             ['pdv.operate', 'admin.pdv', $pdv],
             ['pdv.sell', 'admin.pdv', $pdv],
@@ -259,7 +266,6 @@ class User extends Authenticatable
             ['products.view', 'admin.products.index', true],
             ['categories.view', 'admin.categories.index', true],
             ['stock.view', 'admin.stock.index', true],
-            ['products.pause', 'admin.products.pauses', true],
             ['coupons.view', 'admin.coupons.index', true],
             ['branches.view', 'admin.branches.index', true],
             ['orders.report', 'admin.orders.report', true],
@@ -270,6 +276,14 @@ class User extends Authenticatable
             if ($enabled && $this->hasPermission($permission, $company)) {
                 return $route;
             }
+        }
+
+        if ($stockPrimaryRoute !== null) {
+            return $stockPrimaryRoute;
+        }
+
+        if (\App\Support\Stock\StockNavigation::canViewCostReports($this, $company)) {
+            return 'admin.stock.cost-reports';
         }
 
         return self::NO_ACCESS_ROUTE;

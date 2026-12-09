@@ -1,8 +1,7 @@
 <div class="w-full space-y-6"
     x-init="$watch(() => $wire.deletingId, val => val ? $flux.modal('confirm-delete-pause').show() : $flux.modal('confirm-delete-pause').close())">
     <x-admin.page-header
-        :title="'Pausas e Feriados — ' . $branch->name"
-    />
+        :title="'Pausas e feriados — '.$branch->name" description="Períodos em que esta filial não recebe pedidos, mesmo no horário normal. Durante a pausa ela aparece fechada no chat e no agendamento." />
 
     <x-admin.branch-nav :branch="$branch" current="pauses" />
 
@@ -10,33 +9,23 @@
     <x-admin.flash-error />
 
 
-    <p class="text-sm text-neutral-500 dark:text-neutral-400">
-        Cadastre períodos em que esta filial não deve receber pedidos, mesmo dentro do horário normal de
-        funcionamento — feriados, reformas, viagens ou qualquer pausa programada. Enquanto uma pausa estiver
-        ativa, a filial aparece como fechada no chat e no agendamento.
-    </p>
-
     @if ($canSave)
         <x-admin.form-card title="Nova pausa">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div class="grid grid-cols-2 gap-2">
                     <div>
                         <flux:input wire:model="starts_date" type="date" label="Data de início" />
-                        @error('starts_date') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <flux:input wire:model="starts_time" type="time" label="Horário (opcional)" />
-                        @error('starts_time') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                 </div>
                 <div class="grid grid-cols-2 gap-2">
                     <div>
                         <flux:input wire:model="ends_date" type="date" label="Data de término" />
-                        @error('ends_date') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <flux:input wire:model="ends_time" type="time" label="Horário (opcional)" />
-                        @error('ends_time') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                 </div>
             </div>
@@ -46,7 +35,6 @@
 
             <div>
                 <flux:input wire:model="reason" label="Motivo (opcional)" placeholder="Ex: Natal, reforma, férias..." />
-                @error('reason') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
 
             <div>
@@ -87,7 +75,9 @@
 
     <x-admin.form-card title="Pausas cadastradas">
         @if ($this->pauses->isEmpty())
-            <p class="text-sm text-neutral-500 dark:text-neutral-400">Nenhuma pausa cadastrada.</p>
+            <x-admin.empty-state icon="pause-circle" title="Nenhuma pausa cadastrada">
+                {{ $canSave ? 'A filial atende no horário normal. Para fechar por um período (feriado, manutenção), use "Nova pausa" acima.' : 'A filial atende no horário normal.' }}
+            </x-admin.empty-state>
         @else
             <div class="divide-y divide-neutral-100 dark:divide-zinc-700">
                 @foreach ($this->pauses as $pause)

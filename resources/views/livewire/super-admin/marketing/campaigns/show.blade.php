@@ -1,21 +1,18 @@
 <div class="space-y-6" @if($live) wire:poll.10s @endif>
-    <div class="flex flex-wrap items-start justify-between gap-4">
-        <div class="flex items-start gap-3">
-            <a href="{{ $campaign->isAutomation() && $campaign->automationStep ? route('superadmin.marketing.automations.edit', $campaign->automationStep->automation_id) : route('superadmin.marketing.campaigns.index') }}" wire:navigate class="mt-1 text-neutral-400 hover:text-neutral-600 dark:text-neutral-500 dark:hover:text-neutral-300" aria-label="Voltar">←</a>
-            <div>
-                <div class="flex flex-wrap items-center gap-2">
-                    <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">{{ $campaign->name }}</h1>
-                    <flux:badge size="sm" :color="$campaign->status->color()" data-test="campaign-status">{{ $campaign->status->label() }}</flux:badge>
-                </div>
-                <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
-                    {{ $campaign->subject }}
-                    @if($campaign->started_at) · início {{ $campaign->started_at->timezone('America/Sao_Paulo')->format('d/m/Y H:i') }} @endif
-                    @if($campaign->finished_at) · fim {{ $campaign->finished_at->timezone('America/Sao_Paulo')->format('d/m/Y H:i') }} @endif
-                    @if($campaign->scheduled_at && $campaign->status === \App\Enums\EmailCampaignStatus::Scheduled) · agendada para {{ $campaign->scheduled_at->timezone('America/Sao_Paulo')->format('d/m/Y H:i') }} @endif
-                </p>
-            </div>
-        </div>
-        <div class="flex flex-wrap gap-2">
+    <x-admin.page-header
+        :back-route="$campaign->isAutomation() && $campaign->automationStep ? route('superadmin.marketing.automations.edit', $campaign->automationStep->automation_id) : route('superadmin.marketing.campaigns.index')"
+        :title="$campaign->name"
+    >
+        <x-slot:badge>
+            <flux:badge size="sm" :color="$campaign->status->color()" data-test="campaign-status">{{ $campaign->status->label() }}</flux:badge>
+        </x-slot:badge>
+        <x-slot:description>
+            {{ $campaign->subject }}
+            @if($campaign->started_at) · início {{ $campaign->started_at->timezone('America/Sao_Paulo')->format('d/m/Y H:i') }} @endif
+            @if($campaign->finished_at) · fim {{ $campaign->finished_at->timezone('America/Sao_Paulo')->format('d/m/Y H:i') }} @endif
+            @if($campaign->scheduled_at && $campaign->status === \App\Enums\EmailCampaignStatus::Scheduled) · agendada para {{ $campaign->scheduled_at->timezone('America/Sao_Paulo')->format('d/m/Y H:i') }} @endif
+        </x-slot:description>
+        <x-slot:actions>
             @if(! $campaign->isAutomation())
                 @if($campaign->status->canPause())
                     <flux:button icon="pause" wire:click="pause">Pausar</flux:button>
@@ -30,8 +27,8 @@
             @endif
             <flux:button icon="arrow-path" wire:click="refreshStats" aria-label="Atualizar números" />
             <flux:button icon="arrow-down-tray" :href="route('superadmin.marketing.campaigns.export', $campaign)">CSV</flux:button>
-        </div>
-    </div>
+        </x-slot:actions>
+    </x-admin.page-header>
 
     @include('livewire.super-admin.marketing.partials.notice')
 
@@ -52,7 +49,7 @@
             <div class="h-2 w-full rounded-full bg-neutral-100 dark:bg-zinc-700" role="progressbar" aria-valuenow="{{ $progress }}" aria-valuemin="0" aria-valuemax="100">
                 <div class="h-2 rounded-full bg-amber-500 transition-all" style="width: {{ $progress }}%"></div>
             </div>
-            <p class="text-xs text-neutral-400 dark:text-neutral-500">Atualiza sozinho durante o envio.</p>
+            <p class="text-xs text-neutral-500 dark:text-neutral-400">Atualiza sozinho durante o envio.</p>
         </div>
     @endif
 
@@ -84,7 +81,7 @@
             </div>
         @endforeach
     </div>
-    <p class="text-xs text-neutral-400 dark:text-neutral-500">Aberturas são estimativa: o Apple Mail (Proteção de Privacidade) abre os e-mails sozinho, e alguns clientes bloqueiam imagens.</p>
+    <p class="text-xs text-neutral-500 dark:text-neutral-400">Aberturas são estimativa: o Apple Mail (Proteção de Privacidade) abre os e-mails sozinho, e alguns clientes bloqueiam imagens.</p>
 
     @if($ab)
         <div class="bg-white border rounded-xl shadow-sm p-5 space-y-3 dark:bg-zinc-800 dark:border-zinc-700">
@@ -113,7 +110,7 @@
         <div class="px-4 py-3 border-b border-neutral-100 dark:border-zinc-700">
             <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Cliques por link</h2>
         </div>
-        <table class="w-full text-sm">
+        <table class="table-stack w-full text-sm">
             <thead class="bg-neutral-50 text-neutral-500 text-xs uppercase tracking-wide dark:bg-zinc-700/50 dark:text-neutral-400">
                 <tr>
                     <th class="px-4 py-2 text-left">Link</th>
@@ -124,12 +121,12 @@
             <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                 @forelse($links as $link)
                     <tr>
-                        <td class="px-4 py-2 text-neutral-700 dark:text-neutral-200 break-all">{{ $link->url }}</td>
-                        <td class="px-4 py-2 text-right tabular-nums">{{ $link->unique_clicks }}</td>
-                        <td class="px-4 py-2 text-right tabular-nums">{{ $link->clicks }}</td>
+                        <td data-label="Link" class="px-4 py-2 text-neutral-700 dark:text-neutral-200 break-all">{{ $link->url }}</td>
+                        <td data-label="Únicos" class="px-4 py-2 text-right tabular-nums">{{ $link->unique_clicks }}</td>
+                        <td data-label="Total" class="px-4 py-2 text-right tabular-nums">{{ $link->clicks }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="3" class="px-4 py-6 text-center text-neutral-400 dark:text-neutral-500">Nenhum clique ainda.</td></tr>
+                    <tr><td colspan="3" class="px-4 py-6 text-center text-neutral-500 dark:text-neutral-400">Nenhum clique ainda.</td></tr>
                 @endforelse
             </tbody>
         </table>
@@ -138,8 +135,8 @@
     {{-- Destinatários --}}
     <div class="space-y-3">
         <div class="flex flex-wrap gap-3">
-            <flux:input wire:model.live.debounce.300ms="search" placeholder="Buscar e-mail..." class="max-w-xs" icon="magnifying-glass" />
-            <flux:select wire:model.live="recipientStatus" class="max-w-56" aria-label="Filtrar destinatários por status">
+            <flux:input label="Buscar destinatário" wire:model.live.debounce.300ms="search" placeholder="E-mail" class="max-w-xs" icon="magnifying-glass" />
+            <flux:select wire:model.live="recipientStatus" class="max-w-56" label="Status do envio">
                 <flux:select.option value="">Todos ({{ number_format($campaign->recipients_count, 0, ',', '.') }})</flux:select.option>
                 @foreach($recipientStatuses as $status)
                     @if($statusCounts->has($status->value))
@@ -149,7 +146,7 @@
             </flux:select>
         </div>
         <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
-            <table class="w-full text-sm">
+            <table class="table-stack w-full text-sm">
                 <thead class="bg-neutral-50 text-neutral-500 text-xs uppercase tracking-wide dark:bg-zinc-700/50 dark:text-neutral-400">
                     <tr>
                         <th class="px-4 py-2 text-left">Destinatário</th>
@@ -163,22 +160,22 @@
                 <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                     @forelse($recipients as $recipient)
                         <tr wire:key="recipient-{{ $recipient->id }}">
-                            <td class="px-4 py-2">
+                            <td data-label="Destinatário" class="px-4 py-2">
                                 <p class="text-neutral-800 dark:text-neutral-100">{{ $recipient->email }}</p>
-                                <p class="text-xs text-neutral-400 dark:text-neutral-500">{{ $recipient->name }}@if($recipient->variant) · variação {{ strtoupper($recipient->variant) }}@endif</p>
+                                <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $recipient->name }}@if($recipient->variant) · variação {{ strtoupper($recipient->variant) }}@endif</p>
                             </td>
-                            <td class="px-4 py-2 text-neutral-600 dark:text-neutral-300">{{ $recipient->company?->name ?? '—' }}</td>
-                            <td class="px-4 py-2 text-center"><flux:badge size="sm" :color="$recipient->status->color()">{{ $recipient->status->label() }}</flux:badge></td>
-                            <td class="px-4 py-2 text-xs text-neutral-600 dark:text-neutral-300 whitespace-nowrap">{{ $recipient->sent_at?->timezone('America/Sao_Paulo')->format('d/m H:i') ?? '—' }}</td>
-                            <td class="px-4 py-2 text-xs text-neutral-600 dark:text-neutral-300 whitespace-nowrap">
+                            <td data-label="Empresa" class="px-4 py-2 text-neutral-600 dark:text-neutral-300">{{ $recipient->company?->name ?? '—' }}</td>
+                            <td data-label="Status" class="px-4 py-2 text-center"><flux:badge size="sm" :color="$recipient->status->color()">{{ $recipient->status->label() }}</flux:badge></td>
+                            <td data-label="Enviado" class="px-4 py-2 text-xs text-neutral-600 dark:text-neutral-300 whitespace-nowrap">{{ $recipient->sent_at?->timezone('America/Sao_Paulo')->format('d/m H:i') ?? '—' }}</td>
+                            <td data-label="Abriu / clicou" class="px-4 py-2 text-xs text-neutral-600 dark:text-neutral-300 whitespace-nowrap">
                                 {{ $recipient->first_opened_at?->timezone('America/Sao_Paulo')->format('d/m H:i') ?? '—' }}
                                 /
                                 {{ $recipient->first_clicked_at?->timezone('America/Sao_Paulo')->format('d/m H:i') ?? '—' }}
                             </td>
-                            <td class="px-4 py-2 text-xs text-red-600 dark:text-red-400 max-w-xs"><span class="line-clamp-2" title="{{ $recipient->error }}">{{ $recipient->error }}</span></td>
+                            <td data-label="Erro" class="px-4 py-2 text-xs text-red-600 dark:text-red-400 max-w-xs"><span class="line-clamp-2" title="{{ $recipient->error }}">{{ $recipient->error }}</span></td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="px-4 py-6 text-center text-neutral-400 dark:text-neutral-500">
+                        <tr><td colspan="6" class="px-4 py-6 text-center text-neutral-500 dark:text-neutral-400">
                             {{ $campaign->status->isEditable() ? 'Os destinatários são montados no disparo.' : 'Nenhum destinatário com esse filtro.' }}
                         </td></tr>
                     @endforelse

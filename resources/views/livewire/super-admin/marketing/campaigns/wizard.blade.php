@@ -1,13 +1,15 @@
 <div class="w-full space-y-6">
-    <div class="flex items-center gap-3">
-        <a href="{{ route('superadmin.marketing.campaigns.index') }}" wire:navigate class="text-neutral-400 hover:text-neutral-600 dark:text-neutral-500 dark:hover:text-neutral-300" aria-label="Voltar para campanhas">←</a>
-        <div>
-            <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">{{ $campaignId ? 'Editar campanha' : 'Nova campanha' }}</h1>
-            @if($campaign?->last_error)
-                <p class="text-sm text-amber-600 dark:text-amber-400 mt-1">{{ $campaign->last_error }}</p>
-            @endif
-        </div>
-    </div>
+    <x-admin.unsaved-guard :save="['save', 'next', 'dispatchCampaign']" :dirty-on="['loadTemplate', 'addBlock', 'removeBlock', 'moveBlock']" :ignore="['previewCompanyId', 'testEmails']" />
+    <x-admin.page-header
+        :back-route="route('superadmin.marketing.campaigns.index')"
+        back-label="Voltar para campanhas"
+        :title="$campaignId ? 'Editar campanha' : 'Nova campanha'"
+        description="Conteúdo, público, teste e envio em quatro passos."
+    />
+
+    @if($campaign?->last_error)
+        <x-admin.alert variant="warning">{{ $campaign->last_error }}</x-admin.alert>
+    @endif
 
     {{-- Passos --}}
     <ol class="grid grid-cols-2 sm:grid-cols-4 gap-2" aria-label="Passos da campanha">
@@ -20,7 +22,7 @@
                         'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-300 dark:border-zinc-700 dark:bg-zinc-800 dark:text-neutral-300' => $step !== $number,
                     ])
                     @if($step === $number) aria-current="step" @endif>
-                    <span class="block text-xs text-neutral-400 dark:text-neutral-500">Passo {{ $number }}</span>
+                    <span class="block text-xs text-neutral-500 dark:text-neutral-400">Passo {{ $number }}</span>
                     <span class="font-medium">{{ $label }}</span>
                 </button>
             </li>
@@ -37,29 +39,23 @@
                     <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Campanha</h2>
                     <div>
                         <flux:input wire:model="name" label="Nome interno" placeholder="Ex.: Lançamento PDV — outubro" />
-                        @error('name') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <flux:input wire:model.live.debounce.600ms="subject" label="Assunto" />
-                        @error('subject') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <flux:input wire:model.live.debounce.600ms="preheader" label="Pré-cabeçalho (opcional)" description="Texto curto que aparece ao lado do assunto na caixa de entrada." />
-                        @error('preheader') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <flux:input wire:model="fromName" label="Nome do remetente" />
-                            @error('fromName') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                         </div>
                         <div>
                             <flux:input wire:model="fromEmail" type="email" label="E-mail do remetente" />
-                            @error('fromEmail') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                         </div>
                     </div>
                     <div>
                         <flux:input wire:model="replyTo" type="email" label="Responder para (opcional)" />
-                        @error('replyTo') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                 </div>
 
@@ -75,7 +71,7 @@
                         </div>
                         <flux:button wire:click="loadTemplate" :disabled="$templates->isEmpty()">Carregar</flux:button>
                     </div>
-                    <p class="text-xs text-neutral-400 dark:text-neutral-500">Carregar substitui os blocos abaixo pelos do template.</p>
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400">Carregar substitui os blocos abaixo pelos do template.</p>
 
                     @include('livewire.super-admin.marketing.partials.block-editor')
                 </div>
@@ -126,9 +122,8 @@
                             <flux:select.option value="{{ $segment->id }}">{{ $segment->name }}</flux:select.option>
                         @endforeach
                     </flux:select>
-                    @error('segmentId') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     @if($segments->isEmpty())
-                        <p class="text-xs text-neutral-400 mt-1">Nenhum segmento ainda. <a href="{{ route('superadmin.marketing.segments.index') }}" class="underline" wire:navigate>Criar segmento</a>.</p>
+                        <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">Nenhum segmento ainda. <a href="{{ route('superadmin.marketing.segments.index') }}" class="underline" wire:navigate>Criar segmento</a>.</p>
                     @endif
                 </div>
             @elseif($audienceMode === 'contacts')
@@ -160,15 +155,12 @@
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div class="sm:col-span-3">
                         <flux:input wire:model="abSubjectB" label="Assunto B" />
-                        @error('abSubjectB') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <flux:input type="number" min="10" max="50" wire:model="abSamplePercent" label="Amostra (%)" description="Dividida entre A e B." />
-                        @error('abSamplePercent') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <flux:input type="number" min="1" max="72" wire:model="abWaitHours" label="Esperar (horas)" />
-                        @error('abWaitHours') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                 </div>
             @endif
@@ -214,7 +206,7 @@
                         <flux:button wire:click="sendTest" icon="paper-airplane" wire:loading.attr="disabled" wire:target="sendTest">Enviar teste</flux:button>
                     </div>
                     @if($campaign?->test_sent_at)
-                        <p class="text-xs text-neutral-400 dark:text-neutral-500">Último teste: {{ $campaign->test_sent_at->timezone('America/Sao_Paulo')->format('d/m/Y H:i') }}</p>
+                        <p class="text-xs text-neutral-500 dark:text-neutral-400">Último teste: {{ $campaign->test_sent_at->timezone('America/Sao_Paulo')->format('d/m/Y H:i') }}</p>
                     @endif
                 </div>
 
@@ -248,7 +240,6 @@
             @if($sendMode === 'schedule')
                 <div class="max-w-xs">
                     <flux:input type="datetime-local" wire:model="scheduledAt" label="Data e hora" />
-                    @error('scheduledAt') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
             @endif
 

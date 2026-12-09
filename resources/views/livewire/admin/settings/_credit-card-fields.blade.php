@@ -59,7 +59,6 @@
             inputmode="numeric"
             autocomplete="cc-number"
         />
-        @error('cardNumber') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
     </div>
 
     <div class="grid grid-cols-2 gap-4">
@@ -73,7 +72,6 @@
                 inputmode="numeric"
                 autocomplete="cc-exp"
             />
-            @error('cardExpiry') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
         </div>
         <div>
             <flux:input
@@ -87,7 +85,6 @@
                 type="password"
                 viewable
             />
-            @error('cardCvv') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
         </div>
     </div>
 
@@ -99,7 +96,6 @@
             placeholder="NOME SOBRENOME"
             autocomplete="cc-name"
         />
-        @error('cardHolderName') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
     </div>
 
     <hr class="border-zinc-100 dark:border-zinc-700">
@@ -114,7 +110,6 @@
             maxlength="18"
             inputmode="numeric"
         />
-        @error('cardCpfCnpj') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
     </div>
 
     <div class="grid grid-cols-2 gap-4">
@@ -127,7 +122,6 @@
                 maxlength="9"
                 inputmode="numeric"
             />
-            @error('cardPostalCode') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
         </div>
         <div>
             <flux:input
@@ -135,7 +129,6 @@
                 label="Número"
                 placeholder="123"
             />
-            @error('cardAddressNumber') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
         </div>
     </div>
 </div>

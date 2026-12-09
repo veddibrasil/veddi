@@ -117,6 +117,29 @@ class FiscalNote extends Model
         return $this->data['request_payload'] ?? [];
     }
 
+    /** QR oficial da SEFAZ (qrcode_url); sem ele, a chave de acesso. */
+    public function qrData(): ?string
+    {
+        return ($this->raw_response['qrcode_url'] ?? null) ?: (\App\Support\Fiscal\AccessKey::normalize($this->access_key) ?: null);
+    }
+
+    /** O mesmo QR como SVG embutido, para o DANFE em HTML/PDF. */
+    public function qrCodeDataUri(): ?string
+    {
+        $data = $this->qrData();
+
+        if (! $data) {
+            return null;
+        }
+
+        $writer = new \BaconQrCode\Writer(new \BaconQrCode\Renderer\ImageRenderer(
+            new \BaconQrCode\Renderer\RendererStyle\RendererStyle(240, 0),
+            new \BaconQrCode\Renderer\Image\SvgImageBackEnd,
+        ));
+
+        return 'data:image/svg+xml;base64,'.base64_encode($writer->writeString($data));
+    }
+
     public function isActive(): bool
     {
         return in_array($this->status, ['pending', 'authorized']);

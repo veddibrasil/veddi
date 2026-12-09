@@ -69,7 +69,7 @@ test('migration dá products.pause a admin, gerente, caixa, cozinha e bar, e só
     expect($withPause)->toBe(['bar', 'branch_manager', 'caixa', 'company_admin', 'cozinha']);
 });
 
-test('caixa, cozinha e bar veem "Pausar produtos" no menu e abrem a tela; entrega não', function (string $role, bool $allowed) {
+test('somente caixa, cozinha e bar veem "Pausar produtos" no menu e abrem a tela', function (string $role, bool $allowed) {
     ['company' => $company, 'branch' => $branch] = pauseContext();
     $user = staffOf($company, $role, $branch);
 
@@ -88,6 +88,8 @@ test('caixa, cozinha e bar veem "Pausar produtos" no menu e abrem a tela; entreg
     'cozinha' => ['cozinha', true],
     'bar' => ['bar', true],
     'entrega' => ['entrega', false],
+    'administrador' => ['company_admin', false],
+    'gerente' => ['branch_manager', false],
 ]);
 
 test('cozinha pausa e o item sai de venda na filial (chat, PDV e marketplaces leem available)', function () {
@@ -179,19 +181,18 @@ test('papel preso à filial não pausa produto de outra filial nem de outra empr
     expect(pivotOf($foreign['branch'], $foreign['coxinha'])->paused_at)->toBeNull();
 });
 
-test('admin escolhe a filial e pausa só nela', function () {
+test('caixa filtra os produtos pausados da própria filial', function () {
     ['company' => $company, 'branch' => $branch, 'other' => $other, 'coxinha' => $coxinha] = pauseContext();
-    $admin = staffOf($company, 'company_admin');
+    $cashier = staffOf($company, 'caixa', $branch);
 
-    Livewire::actingAs($admin)->test(Pauses::class)
-        ->set('branchId', $other->id)
+    Livewire::actingAs($cashier)->test(Pauses::class)
         ->call('pause', $coxinha->id)
         ->set('filter', 'paused')
         ->assertSee('Coxinha')
         ->assertDontSee('Kibe');
 
-    expect(pivotOf($other, $coxinha)->paused_at)->not->toBeNull()
-        ->and(pivotOf($branch, $coxinha)->paused_at)->toBeNull();
+    expect(pivotOf($branch, $coxinha)->paused_at)->not->toBeNull()
+        ->and(pivotOf($other, $coxinha)->paused_at)->toBeNull();
 });
 
 test('pausar avisa o iFood da filial', function () {
@@ -205,7 +206,7 @@ test('pausar avisa o iFood da filial', function () {
     Bus::assertDispatched(SyncIfoodCatalogJob::class);
 });
 
-test('tipo customizado com a permissão pausa; sem ela não vê nem abre', function () {
+test('tipo customizado com a permissão não vê nem abre a tela de pausa', function () {
     ['company' => $company, 'branch' => $branch, 'coxinha' => $coxinha] = pauseContext();
     $admin = staffOf($company, 'company_admin');
 
@@ -219,21 +220,38 @@ test('tipo customizado com a permissão pausa; sem ela não vê nem abre', funct
 
     $this->actingAs($counter)->get(route('admin.dashboard'))
         ->assertOk()
-        ->assertSee('href="'.route('admin.products.pauses').'"', false);
+        ->assertDontSee('href="'.route('admin.products.pauses').'"', false);
 
-    // Tipo da empresa não é preso a filial: escolhe na tela.
-    Livewire::actingAs($counter)->test(Pauses::class)->set('branchId', $branch->id)->call('pause', $coxinha->id);
-    expect(pivotOf($branch, $coxinha)->paused_at)->not->toBeNull();
+    $this->actingAs($counter)->get(route('admin.products.pauses'))->assertForbidden();
+    Livewire::actingAs($counter)->test(Pauses::class)->assertForbidden();
+    expect(pivotOf($branch, $coxinha)->paused_at)->toBeNull();
+});
+
+test('bar sem a permissão não vê nem abre a tela de pausa', function () {
+    ['company' => $company, 'branch' => $branch] = pauseContext();
 
     // Super admin tirou a permissão do Bar: quem entra no papel depois não pausa.
     DB::table('role_permissions')
         ->where('role_id', Role::whereNull('company_id')->where('slug', 'bar')->value('id'))
         ->where('permission_id', DB::table('permissions')->where('name', 'products.pause')->value('id'))
         ->delete();
-    $plain = staffOf($company, 'bar');
+    $plain = staffOf($company, 'bar', $branch);
 
+    $this->actingAs($plain)->get(route('admin.orders.index'))
+        ->assertOk()
+        ->assertDontSee('href="'.route('admin.products.pauses').'"', false);
     $this->actingAs($plain)->get(route('admin.products.pauses'))->assertForbidden();
 });
+
+test('administrador, gerente, garçom e super admin não montam a tela de pausa', function (string $role) {
+    ['company' => $company, 'branch' => $branch] = pauseContext();
+    $user = staffOf($company, $role, $branch);
+    if ($role === 'super_admin') {
+        $user->update(['is_super_admin' => true]);
+    }
+
+    Livewire::actingAs($user)->test(Pauses::class)->assertForbidden();
+})->with(['company_admin', 'branch_manager', 'garcom', 'super_admin']);
 
 test('cópia de cardápio não leva a pausa para a filial nova', function () {
     ['company' => $company, 'branch' => $branch, 'coxinha' => $coxinha] = pauseContext();

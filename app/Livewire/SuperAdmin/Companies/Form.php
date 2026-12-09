@@ -61,6 +61,12 @@ class Form extends Component
 
     public bool $pdv_module_enabled = false;
 
+    public bool $kiosk_module_enabled = false;
+
+    public bool $stock_module_enabled = false;
+
+    public ?int $kiosk_max_units = null;
+
     public string $plan = 'free';
 
     public string $status = 'ACTIVE';
@@ -106,6 +112,9 @@ class Form extends Component
             'active' => ['boolean'],
             'fiscal_notes_enabled' => ['boolean'],
             'pdv_module_enabled' => ['boolean'],
+            'kiosk_module_enabled' => ['boolean'],
+            'stock_module_enabled' => ['boolean'],
+            'kiosk_max_units' => ['nullable', 'integer', 'min:1', 'max:50'],
             'plan' => ['required', 'in:free,essencial,pro'],
             'status' => ['required', 'in:ACTIVE,PENDING_PAYMENT,BLOCKED'],
             'logo' => ['nullable', 'image', 'max:2048'],
@@ -119,6 +128,33 @@ class Form extends Component
         }
 
         return $rules;
+    }
+
+    protected function validationAttributes(): array
+    {
+        return [
+            'name' => 'nome da empresa',
+            'slug' => 'endereço da loja (slug)',
+            'subdomain' => 'subdomínio',
+            'tagline' => 'slogan',
+            'footer_text' => 'texto do rodapé',
+            'primary_color' => 'cor primária',
+            'primary_color_dark' => 'cor primária escura',
+            'primary_color_light' => 'cor primária clara',
+            'secondary_color' => 'cor secundária',
+            'secondary_color_light' => 'cor secundária clara',
+            'accent_color' => 'cor de destaque',
+            'order_prefix' => 'prefixo dos pedidos',
+            'kiosk_max_units' => 'limite de totens',
+            'plan' => 'plano',
+            'status' => 'situação',
+            'logo' => 'logo',
+            'vindi_affiliate_token' => 'token de afiliado Vindi',
+            'email' => 'e-mail da empresa',
+            'manager_name' => 'nome do administrador',
+            'manager_email' => 'e-mail do administrador',
+            'manager_password' => 'senha do administrador',
+        ];
     }
 
     public function mount(?Company $company = null): void
@@ -137,6 +173,9 @@ class Form extends Component
             $this->status = $company->status ?? 'ACTIVE';
             $this->fiscal_notes_enabled = (bool) $company->fiscal_notes_enabled;
             $this->pdv_module_enabled = (bool) $company->pdv_module_enabled;
+            $this->kiosk_module_enabled = (bool) $company->kiosk_module_enabled;
+            $this->stock_module_enabled = (bool) $company->stock_module_enabled;
+            $this->kiosk_max_units = $company->kiosk_max_units;
             $this->vindi_affiliate_token = $company->vindi_affiliate_token;
             $this->email = $company->email;
             $this->vindi_partner_id = $company->vindi_partner_id;
@@ -176,6 +215,10 @@ class Form extends Component
             $planChanged = $this->plan !== $this->originalPlan;
             $pdvModuleChanged = $this->pdv_module_enabled !== (bool) $this->company->pdv_module_enabled;
 
+            if ($this->stock_module_enabled && ! $this->company->stock_module_enabled_at) {
+                $companyData['stock_module_enabled_at'] = now();
+            }
+
             if ($planChanged) {
                 $this->handlePlanChange($companyData);
             } else {
@@ -191,6 +234,10 @@ class Form extends Component
 
             session()->flash('status', 'Empresa atualizada.');
         } else {
+            if ($this->stock_module_enabled) {
+                $companyData['stock_module_enabled_at'] = now();
+            }
+
             $company = Company::create($companyData);
 
             if ($this->create_manager) {
@@ -273,6 +320,6 @@ class Form extends Component
     public function render()
     {
         return view('livewire.super-admin.companies.form')
-            ->layout('layouts.app', ['title' => $this->isEditing ? 'Editar Empresa' : 'Nova Empresa']);
+            ->layout('layouts.app', ['title' => $this->isEditing ? 'Super Admin — Editar empresa' : 'Super Admin — Nova empresa']);
     }
 }

@@ -90,6 +90,11 @@ class Index extends Component
 
     public string $cancelReason = '';
 
+    #[Locked]
+    public bool $cancelAsksProduction = false;
+
+    public bool $cancelProductionKept = true;
+
     /** Modal de cancelamento aberto pelo "Recusar": muda o texto, a ação é a mesma. */
     public bool $rejectingOrder = false;
 
@@ -291,7 +296,8 @@ class Index extends Component
             ->when($this->channelFilter === 'pdv', fn ($q) => $q->where('order_type', 'pdv'))
             ->when($this->channelFilter === 'chat', fn ($q) => $q
                 ->whereIn('order_type', ['delivery', 'pickup'])
-                ->where(fn ($c) => $c->whereNull('channel')->orWhereNotIn('channel', OrderChannel::marketplaceValues())))
+                ->where(fn ($c) => $c->whereNull('channel')->orWhereNotIn('channel', [...OrderChannel::marketplaceValues(), OrderChannel::Totem->value])))
+            ->when($this->channelFilter === 'totem', fn ($q) => $q->where('channel', OrderChannel::Totem->value))
             ->when($this->channelFilter === 'delivery', fn ($q) => $q->deliveryOnly())
             ->when(OrderChannel::isMarketplaceValue($this->channelFilter), fn ($q) => $q->where('channel', $this->channelFilter));
     }
@@ -402,6 +408,25 @@ class Index extends Component
             return;
         }
 
+        if ($order->heldByTerminalAmount()) {
+            $this->addError('orderAcceptance', 'Pedido segurado: a maquininha aprovou valor diferente. Resolva em Conciliar maquininha.');
+
+            return;
+        }
+
+        if ($order->hasPartialSplitPayment()) {
+            $this->addError('orderAcceptance', 'Venda dividida pela metade: conclua o recebimento no PDV ou em Conciliar maquininha.');
+
+            return;
+        }
+
+        // Totem a receber no caixa: só o recebimento (PDV › Comandas ou página do pedido) libera cozinha e senha.
+        if ($order->awaitingKioskCounterPayment()) {
+            $this->addError('orderAcceptance', 'Pedido do totem é recebido no PDV (Comandas) ou na página do pedido, com a forma de pagamento e o caixa aberto.');
+
+            return;
+        }
+
         // Levar pra "preparando" é aceitar, como já é no iFood e na 99Food.
         if ($newStatus === 'preparing' && $order->awaitingChatAcceptance()) {
             $this->acceptOrder($order->id);
@@ -420,7 +445,14 @@ class Index extends Component
         // e o fechamento de caixa conta a venda no TOTAL VENDAS mas não em nenhuma forma de
         // pagamento (ver CashClosingReportService). Não depende do status anterior: agendado
         // costuma passar por "Entregue"/"Preparando" antes de alguém marcar "Pago".
-        if ($newStatus === 'paid' && $order->needsPdvPaymentConfirmation()) {
+        $confirmsPayment = $newStatus === 'paid' && $order->needsPdvPaymentConfirmation();
+
+        // Soltar o card na mesma coluna não é mudança: sem histórico repetido nem aviso ao cliente.
+        if ($newStatus === $previousStatus && ! $confirmsPayment) {
+            return;
+        }
+
+        if ($confirmsPayment) {
             app(PaymentOrchestrator::class)->confirmDeliveryPayment($order);
         }
 
@@ -467,11 +499,14 @@ class Index extends Component
 
     public function openCancelModal(int $orderId): void
     {
-        abort_unless($this->canUpdate, 403);
+        abort_unless($this->canUpdate && ! $this->userStation, 403);
 
+        $order = $this->findActionableOrder($orderId);
         $this->cancelOrderId = $orderId;
         $this->rejectingOrder = false;
         $this->cancelReason = '';
+        $this->cancelAsksProduction = \App\Support\Stock\OrderSupplyCancelPolicy::requiresProductionPrompt($order);
+        $this->cancelProductionKept = true;
         $this->resetErrorBag('cancelReason');
     }
 
@@ -479,6 +514,8 @@ class Index extends Component
     {
         $this->cancelOrderId = null;
         $this->cancelReason = '';
+        $this->cancelAsksProduction = false;
+        $this->cancelProductionKept = true;
     }
 
     /**
@@ -487,7 +524,7 @@ class Index extends Component
      */
     public function confirmCancel(): void
     {
-        abort_unless($this->canUpdate, 403);
+        abort_unless($this->canUpdate && ! $this->userStation, 403);
 
         $this->validate([
             'cancelReason' => ['required', 'string', 'min:5', 'max:500'],
@@ -500,12 +537,19 @@ class Index extends Component
         $order = $this->findActionableOrder($this->cancelOrderId);
 
         $reason = $this->cancelReason;
+        $supplyDecision = $this->cancelAsksProduction ? $this->cancelProductionKept : null;
         $this->closeCancelModal();
 
         try {
-            app(OrderService::class)->cancelOrderAsAdmin($order, auth()->id(), $reason);
+            $cancelled = app(OrderService::class)->cancelOrderAsAdmin($order, auth()->id(), $reason, $supplyDecision);
         } catch (\RuntimeException $e) {
             session()->flash('error', $e->getMessage());
+
+            return;
+        }
+
+        if (! $cancelled) {
+            session()->flash('status', "Estorno de {$order->order_number} enviado à maquininha. O pedido só é cancelado quando ela confirmar.");
 
             return;
         }
@@ -527,7 +571,7 @@ class Index extends Component
      */
     public function openConfirmPaymentModal(int $orderId): void
     {
-        abort_unless($this->canUpdate, 403);
+        abort_unless($this->canUpdate && ! $this->userStation, 403);
 
         $this->confirmingPaymentOrderId = $orderId;
     }
@@ -539,13 +583,20 @@ class Index extends Component
 
     public function confirmPayment(int $orderId): void
     {
-        abort_unless($this->canUpdate, 403);
+        abort_unless($this->canUpdate && ! $this->userStation, 403);
 
         $this->confirmingPaymentOrderId = null;
 
         $order = $this->findActionableOrder($orderId);
 
         if (! $order->needsPdvPaymentConfirmation()) {
+            return;
+        }
+
+        // Totem exige forma de recebimento, caixa aberto e liberação da cozinha: isso vive no PDV e em Orders\Show.
+        if ($order->awaitingKioskCounterPayment()) {
+            $this->addError('orderAcceptance', 'Pedido do totem é recebido no PDV (Comandas) ou na página do pedido, com a forma de pagamento e o caixa aberto.');
+
             return;
         }
 
@@ -594,7 +645,7 @@ class Index extends Component
 
     public function openIfoodCancelModal(int $orderId): void
     {
-        abort_unless($this->canUpdate, 403);
+        abort_unless($this->canUpdate && ! $this->userStation, 403);
 
         $order = $this->findActionableOrder($orderId);
         try {
@@ -623,7 +674,7 @@ class Index extends Component
      */
     public function confirmIfoodCancel(): void
     {
-        abort_unless($this->canUpdate, 403);
+        abort_unless($this->canUpdate && ! $this->userStation, 403);
 
         if (! $this->ifoodCancelOrderId || $this->ifoodCancelReason === '') {
             return;
@@ -930,6 +981,7 @@ class Index extends Component
         return ($this->isSuperAdmin ? Order::withoutGlobalScope(CompanyScope::class) : Order::query())
             ->when($this->userBranchId, fn ($q) => $q->where('branch_id', $this->userBranchId))
             ->when(in_array($this->userStation, ['cozinha', 'bar'], true), fn ($q) => $q->forStation($this->userStation))
+            ->when($this->userStation === 'entrega', fn ($q) => $q->deliveryOnly())
             ->findOrFail($orderId);
     }
 
@@ -959,7 +1011,7 @@ class Index extends Component
     /** Some o aviso de um pedido do iFood que não entrou no painel (já resolvido no Gestor de Pedidos). */
     public function dismissIfoodNotImported(int $eventId): void
     {
-        abort_unless($this->canUpdate && $this->companyId, 403);
+        abort_unless($this->canUpdate && ! $this->userStation && $this->companyId, 403);
 
         IfoodOrderEvent::whereKey($eventId)
             ->where('status', 'failed')

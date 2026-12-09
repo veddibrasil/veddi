@@ -8,9 +8,11 @@ use App\Models\User;
 use App\Models\UserPermission;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Title;
 use Livewire\Component;
 
 #[Layout('layouts.app')]
+#[Title('Permissões do usuário')]
 class Permissions extends Component
 {
     public User $user;
@@ -19,9 +21,11 @@ class Permissions extends Component
 
     public function mount(User $user): void
     {
+        $company = app('current.company');
         // O binding de {user} não tem escopo de empresa: sem esta checagem, qualquer admin
         // abria (e gravava overrides para) usuários de outras empresas e o super admin.
-        abort_unless($user->companies()->whereKey(app('current.company')->id)->exists(), 404);
+        abort_unless($user->companies()->whereKey($company->id)->exists(), 404);
+        abort_if(! auth()->user()->isSuperAdmin() && $user->isSuperAdmin(), 403);
         $this->authorizeManage();
 
         $this->user = $user;
@@ -52,11 +56,21 @@ class Permissions extends Component
     {
         $this->authorizeManage();
         $company = app('current.company');
+        $actor = auth()->user();
+
+        abort_unless($this->user->companies()->whereKey($company->id)->exists(), 404);
+        abort_if(! $actor->isSuperAdmin() && ($this->user->isSuperAdmin() || $this->user->id === $actor->id), 403);
+
+        $targetIsCompanyAdmin = $this->user->isCompanyAdmin($company);
 
         foreach ($this->overrides as $permKey => $value) {
             $permName = str_replace('__', '.', $permKey);
             $permission = Permission::where('name', $permName)->first();
             if (! $permission) {
+                continue;
+            }
+
+            if (! $targetIsCompanyAdmin && $value === 'grant' && in_array($permName, Role::ADMIN_ONLY_PERMISSIONS, true)) {
                 continue;
             }
 

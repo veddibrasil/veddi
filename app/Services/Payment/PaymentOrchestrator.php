@@ -4,6 +4,7 @@ namespace App\Services\Payment;
 
 use App\Contracts\TransactionServiceInterface;
 use App\Contracts\WalletServiceInterface;
+use App\DTOs\CardPaymentDetails;
 use App\DTOs\CreditCardDTO;
 use App\DTOs\CreditCardHolderDTO;
 use App\Enums\CardBrand;
@@ -170,6 +171,7 @@ class PaymentOrchestrator
                     affiliatePercentual: $affiliatePercentual,
                     address: $this->vindiAddressFromOrder($order, $customer),
                     deliveryFee: (float) ($order->delivery_fee ?? 0),
+                    fallbackPhone: $order->branch?->phone,
                 );
             } catch (\Throwable $e) {
                 Log::channel('discord_pix')->error('PIX: falha ao criar cobrança via Vindi', [
@@ -586,8 +588,13 @@ class PaymentOrchestrator
      * O pedido nasceu 'awaiting_payment' sem Payment; aqui cria o Payment e marca 'paid'
      * (ou mantém o status, se o pedido já avançou no preparo antes do pagamento).
      */
-    public function confirmDeliveryPayment(Order $order): array
+    public function confirmDeliveryPayment(Order $order, ?string $receivedAs = null): array
     {
+        // Pedido do totem no caixa: quem recebe escolhe a forma real (dinheiro, cartão do PDV ou Pix manual).
+        if ($receivedAs !== null && in_array($receivedAs, ['cash', 'credit_card', 'pix'], true)) {
+            $order->update(['payment_method' => $receivedAs]);
+        }
+
         $gateway = match ($order->payment_method) {
             'cash' => 'cash',
             // 'card': cliente do chat que escolheu pagar na maquininha.
@@ -719,7 +726,7 @@ class PaymentOrchestrator
     /**
      * Maquininha física no PDV — operador cobrou no terminal externo, só registra.
      */
-    public function processCardMachine(Order $order, ?float $amount = null): array
+    public function processCardMachine(Order $order, ?float $amount = null, ?CardPaymentDetails $details = null): array
     {
         $chargeAmount = $amount ?? (float) $order->total;
 
@@ -731,11 +738,14 @@ class PaymentOrchestrator
             'status' => 'paid',
             'paid_at' => now(),
             'payment_token' => hash('sha256', 'card'.$order->id.now()->timestamp.Str::random(8)),
+            // Dados de conciliação (NSU, bandeira...) ficam só no banco: o log leva apenas o tipo.
+            ...($details?->toPaymentAttributes() ?? ['integration_type' => 'manual']),
         ]);
 
         Log::channel('payments')->info('Pagamento em cartão (maquininha PDV) registrado', [
             'order_id' => $order->id,
             'amount' => $chargeAmount,
+            'card_type' => $details?->type,
         ]);
 
         return [
@@ -810,14 +820,15 @@ class PaymentOrchestrator
      * A soma já foi validada na camada Livewire antes de abrir a transação — aqui é
      * defesa em profundidade, não a validação principal.
      *
-     * @param  array<int, array{method: string, amount: float, cash_received?: float}>  $parts
+     * @param  array<int, array{method: string, amount: float, cash_received?: float, card?: array<string, mixed>|null}>  $parts
+     * @param  float|null  $expected  saldo a registrar quando parte do pedido já foi paga (maquininha); null = total
      * @return array<int, array>
      */
-    public function processSplit(Order $order, array $parts): array
+    public function processSplit(Order $order, array $parts, ?float $expected = null): array
     {
         $sum = round(array_sum(array_column($parts, 'amount')), 2);
 
-        if (abs($sum - (float) $order->total) > 0.01) {
+        if (abs($sum - ($expected ?? (float) $order->total)) > 0.01) {
             throw new \RuntimeException('Soma das partes do pagamento não bate com o total do pedido.');
         }
 
@@ -825,7 +836,7 @@ class PaymentOrchestrator
         foreach ($parts as $part) {
             $results[] = match ($part['method']) {
                 'cash' => $this->processCash($order, (float) $part['amount'], $part['cash_received'] ?? null),
-                'credit_card' => $this->processCardMachine($order, (float) $part['amount']),
+                'credit_card' => $this->processCardMachine($order, (float) $part['amount'], CardPaymentDetails::fromArray($part['card'] ?? null)),
                 'pix' => $this->processPixManual($order, (float) $part['amount']),
                 default => throw new \RuntimeException("Método inválido no split: {$part['method']}"),
             };

@@ -8,7 +8,7 @@
                 @if($data['shop_id'] ?? null)
                     <flux:button size="xs" variant="ghost" icon="document-duplicate" aria-label="Copiar ID da loja"
                         x-on:click="navigator.clipboard.writeText(@js($data['shop_id'])); copied = true; setTimeout(() => copied = false, 2000)" />
-                    <span x-show="copied" x-cloak class="font-sans text-xs text-green-600 dark:text-green-400">Copiado</span>
+                    <span x-show="copied" x-cloak class="font-sans text-xs text-green-700 dark:text-green-400">Copiado</span>
                 @endif
             </dd>
         </div>
@@ -19,7 +19,7 @@
     </dl>
 
     <div class="overflow-x-auto">
-        <table class="w-full text-sm">
+        <table class="table-stack w-full text-sm">
             <thead>
                 <tr class="text-left text-xs uppercase tracking-wide text-neutral-500">
                     <th class="py-2 pr-3">Quando</th><th class="py-2 pr-3">Evento</th><th class="py-2 pr-3">Pedido</th><th class="py-2 pr-3">Situação</th><th class="py-2"></th>
@@ -28,10 +28,10 @@
             <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                 @forelse($this->recentEvents as $event)
                     <tr wire:key="food99-event-{{ $event->id }}">
-                        <td class="py-2 pr-3 whitespace-nowrap">{{ $event->created_at->timezone(config('app.timezone'))->format('d/m H:i:s') }}</td>
-                        <td class="py-2 pr-3 font-mono text-xs">{{ $event->event_type }}</td>
-                        <td class="py-2 pr-3 font-mono text-xs">{{ $event->external_order_id ?? '—' }}</td>
-                        <td class="py-2 pr-3">
+                        <td data-label="Quando" class="py-2 pr-3 whitespace-nowrap">{{ $event->created_at->timezone(config('app.timezone'))->format('d/m H:i:s') }}</td>
+                        <td data-label="Evento" class="py-2 pr-3 font-mono text-xs">{{ $event->event_type }}</td>
+                        <td data-label="Pedido" class="py-2 pr-3 font-mono text-xs">{{ $event->external_order_id ?? '—' }}</td>
+                        <td data-label="Situação" class="py-2 pr-3">
                             {{ $event->status }}{{ $event->attempts > 1 ? " ({$event->attempts}x)" : '' }}
                             @if($event->error) <p class="text-xs text-red-600 dark:text-red-400">{{ $event->error }}</p> @endif
                         </td>

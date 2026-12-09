@@ -22,6 +22,10 @@ yarn-error.log
 /.vscode
 /.zed
 
+# Ferramentas locais de desenvolvimento
+/.claudeignore
+/graphify-out/
+
 # 99Food: documentação do parceiro coberta por NDA (repositório público)
 /docs/plano-integracao99.md
 /docs/99food/

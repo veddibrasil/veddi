@@ -9,7 +9,7 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-new #[Title('Configurações de perfil')] class extends Component {
+new #[Title('Minha conta — Perfil')] class extends Component {
     use ProfileValidationRules;
 
     public string $name = '';
@@ -75,7 +75,7 @@ new #[Title('Configurações de perfil')] class extends Component {
         $user = Auth::user();
 
         if ($user->hasVerifiedEmail()) {
-            $this->redirectIntended(default: route('dashboard', absolute: false));
+            $this->redirectIntended(default: route($user->homeRouteName(), absolute: false));
 
             return;
         }
@@ -133,7 +133,7 @@ new #[Title('Configurações de perfil')] class extends Component {
             <div class="flex items-center gap-4">
                 <div class="flex items-center justify-end">
                     <flux:button variant="primary" type="submit" class="w-full" data-test="update-profile-button">
-                        {{ __('Salvar') }}
+                        {{ __('Salvar perfil') }}
                     </flux:button>
                 </div>
 

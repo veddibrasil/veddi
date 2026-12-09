@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Pdv\Concerns;
 
+use App\Enums\OrderChannel;
 use App\Livewire\Admin\Pdv\TabTerminal;
 use App\Models\Branch;
 
@@ -12,6 +13,12 @@ trait HasPaymentAvailability
         $company = app()->bound('current.company') ? app('current.company') : null;
         $branch = $company ? Branch::where('company_id', $company->id)->find($this->selectedBranchId) : null;
         $type = $this instanceof TabTerminal ? 'mesa' : $this->deliveryType;
+
+        // Pedido do totem recebido no caixa é venda de balcão: segue as formas do balcão, nunca
+        // as de mesa/comanda, e sem consumo de funcionário (preço e dono fixos no servidor).
+        if ($this instanceof TabTerminal && $this->closingTabOrder?->channel === OrderChannel::Totem->value) {
+            return array_values(array_diff($branch?->paymentMethodsFor('pdv', 'balcao') ?? [], ['staff']));
+        }
 
         return $branch?->paymentMethodsFor('pdv', $type) ?? [];
     }
@@ -34,7 +41,7 @@ trait HasPaymentAvailability
             $this->paymentMethod = $methods[0] ?? '';
             $this->cashReceivedInput = '';
         }
-        if (! $this->getCanSplitPaymentProperty()) {
+        if (! $this->getCanSplitPaymentProperty() && ! $this->hasApprovedSplitParts()) {
             $this->isSplitPayment = false;
             $this->splitPayments = [];
         }

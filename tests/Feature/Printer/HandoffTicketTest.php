@@ -112,8 +112,10 @@ test('cozinha: entrega do chat em dinheiro sai com tipo, horas, endereço, cobra
 
     $ticket = handoffTicket($order, 'cozinha');
 
-    expect($ticket)->toContain("Lancheria Rodape\n")
-        ->toContain('Coxinha')
+    expect($ticket)->not->toContain('Lancheria Rodape')
+        ->and(handoffTicket($order, 'entrega'))->toContain("Lancheria Rodape\n");
+
+    expect($ticket)->toContain('Coxinha')
         ->not->toContain('Suco')
         ->toContain('*** ENTREGA ***')
         ->toContain('Aceito 19:02')
@@ -276,4 +278,45 @@ test('PDF da cozinha de entrega abre pela rota', function () {
     $this->get(route('admin.orders.receipt', ['order' => $order, 'station' => 'cozinha']))
         ->assertOk()
         ->assertHeader('content-type', 'application/pdf');
+});
+
+/** Linhas de texto do cupom, sem os comandos ESC/POS. */
+function ticketRows(string $bytes): array
+{
+    return explode("\n", preg_replace('/\x1b@|\x1b[aEd].|\x1d[!B].|\x1dV../s', '', $bytes));
+}
+
+test('cupom usa a largura da bobina da impressora e não corta palavra', function (int $paper, int $columns) {
+    ['order' => $order] = handoffOrder(['payment_method' => 'cash', 'payment_on_delivery' => true, 'notes' => 'Troco para R$ 50,00']);
+    $order->items->first()->update(['product_name' => 'Combo família com coxinha de frango catupiry e refrigerante dois litros gelado', 'notes' => 'Sem cebola']);
+    $order->branch->printers()->create([
+        'company_id' => $order->company_id, 'name' => 'Balcão', 'station' => 'geral', 'connection_type' => 'usb',
+        'printer_name' => 'POS', 'paper_width' => $paper, 'active' => true,
+    ]);
+
+    foreach (['geral', 'cozinha', 'entrega'] as $station) {
+        $rows = ticketRows(handoffTicket($order->fresh(['items.product.category', 'branch', 'customer']), $station));
+
+        expect(max(array_map('strlen', $rows)))->toBeLessThanOrEqual($columns)
+            ->and($rows)->toContain(str_repeat('=', $columns))
+            ->and(implode(' ', array_map('trim', $rows)))->toContain('refrigerante');
+    }
+})->with([[58, 32], [80, 48]]);
+
+test('cupom geral alinha o valor à direita, mostra o adicional e esconde grupo só com símbolo', function () {
+    ['order' => $order] = handoffOrder(['payment_method' => 'cash', 'payment_on_delivery' => true]);
+    $order->items->first()->update(['options' => [['group_name' => '.', 'selections' => [['qty' => 1, 'name' => 'Catupiry', 'additional_price' => 3.5]]]]]);
+
+    $ticket = handoffTicket($order->fresh(['items.product.category', 'branch', 'customer']), 'geral');
+
+    expect($ticket)->toContain('1x Coxinha'.str_repeat(' ', 30).'R$ 20,00')
+        ->toContain('> 1x Catupiry (+R$ 3,50)')
+        ->not->toContain('.:')
+        ->toContain('NAO PAGO');
+});
+
+test('cozinha: número curto em destaque e contagem de itens', function () {
+    ['order' => $order] = handoffOrder();
+
+    expect(handoffTicket($order, 'cozinha'))->toContain('#'.substr($order->order_number, -4))->toContain('1 ITEM');
 });

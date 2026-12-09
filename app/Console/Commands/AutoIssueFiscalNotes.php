@@ -50,7 +50,7 @@ class AutoIssueFiscalNotes extends Command
                 // Pré-filtro em SQL do que FiscalAutoIssuePolicy::evaluate() espera (a decisão é
                 // dela): sem isso, pedidos esperando aceite ou pagamento ocupariam o teto da
                 // rodada e seriam reavaliados a cada 5 minutos.
-                ->where(fn ($query) => $query->where('order_type', 'pdv')->orWhereNotNull('chat_accepted_at')->orWhere('status', '!=', 'paid'))
+                ->where(fn ($query) => $query->where('order_type', 'pdv')->orWhere('channel', OrderChannel::Totem->value)->orWhereNotNull('chat_accepted_at')->orWhere('status', '!=', 'paid'))
                 ->where(fn ($query) => $query
                     ->where(fn ($query) => $query->where('order_type', '!=', 'pdv')->where(fn ($query) => $query->whereNull('payment_on_delivery')->orWhere('payment_on_delivery', false)))
                     ->orWhereHas('payments'))

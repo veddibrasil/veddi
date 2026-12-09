@@ -61,6 +61,8 @@ class CartOptionPricing
 
             $groupNormalized = $groupData;
             $groupNormalized['id'] = $groupId;
+            // Cozinha, cupom e acompanhamento leem os nomes daqui; o totem só manda ids e quantidades.
+            $groupNormalized['group_name'] ??= $group->name;
 
             $selections = $groupData['selections'] ?? [];
             if (! is_array($selections)) {
@@ -97,6 +99,7 @@ class CartOptionPricing
 
                 $selNorm = $sel;
                 $selNorm['id'] = $optionId;
+                $selNorm['name'] ??= $opt->name;
                 $selNorm['qty'] = $qty;
                 $selNorm['additional_price'] = $additional;
                 $normSelections[$optionId] = $selNorm;
@@ -147,6 +150,43 @@ class CartOptionPricing
                 throw new OrderPlacementException("Escolha ao menos {$group->min_qty} opção(ões) em \"{$group->name}\" para \"{$product->name}\".");
             }
         }
+    }
+
+    /**
+     * Menor preço que uma unidade do produto pode sair, com a mesma régua de resolve(): grupo obrigatório
+     * soma o mínimo de escolhas pelas opções mais baratas (2 sabores de R$ 29,95 = R$ 59,90, não R$ 29,95).
+     * Usa as opções ativas já carregadas no cardápio.
+     */
+    public function minimumUnitPrice(Product $product): float
+    {
+        $total = (float) $product->effective_price;
+
+        foreach ($product->optionGroups->values() as $index => $group) {
+            $isVariantPriceGroup = (bool) $product->is_variant && $index === 0;
+            $options = $group->activeOptions;
+
+            if ($group->fixed) {
+                if ($isVariantPriceGroup) {
+                    $total += (float) $options->sum(fn ($o) => (float) $o->additional_price * (int) $o->default_qty);
+                }
+
+                continue;
+            }
+
+            $remaining = $group->allow_skip ? 0 : (int) $group->min_qty;
+
+            foreach ($options->sortBy(fn ($o) => (float) $o->additional_price) as $option) {
+                if ($remaining <= 0) {
+                    break;
+                }
+
+                $take = $option->max_qty !== null ? min($remaining, (int) $option->max_qty) : $remaining;
+                $total += $take * (float) $option->additional_price;
+                $remaining -= $take;
+            }
+        }
+
+        return round($total, 2);
     }
 
     /**

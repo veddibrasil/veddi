@@ -5,8 +5,12 @@ namespace App\Services\SuperAdmin;
 use App\Enums\Plan;
 use App\Models\Company;
 use App\Models\Order;
+use App\Models\RecipeLine;
 use App\Models\RestaurantTable;
 use App\Models\Scopes\CompanyScope;
+use App\Models\StockCount;
+use App\Models\StockEntry;
+use App\Models\StockItem;
 use App\Services\Company\AddonModulePricing;
 use Illuminate\Support\Facades\Cache;
 
@@ -14,7 +18,7 @@ class CompanyCommercialInsights
 {
     public function forCompany(Company $company): array
     {
-        $usage = Cache::remember("superadmin:company:{$company->id}:commercial:v2", now()->addMinutes(5), function () use ($company) {
+        $usage = Cache::remember("superadmin:company:{$company->id}:commercial:v3", now()->addMinutes(5), function () use ($company) {
             $orders = Order::withoutGlobalScope(CompanyScope::class)->where('company_id', $company->id);
             $confirmed = (clone $orders)->excludingStaffConsumption()->whereIn('status', Order::CONFIRMED_STATUSES);
             $month = (clone $confirmed)->whereBetween('created_at', [now()->startOfMonth(), now()]);
@@ -33,6 +37,10 @@ class CompanyCommercialInsights
                 'food99_orders' => (clone $recent)->where('channel', '99food')->count(),
                 'tables' => RestaurantTable::where('company_id', $company->id)->where('active', true)->count(),
                 'branches' => $company->branches()->withoutGlobalScope(CompanyScope::class)->count(),
+                'stock_items' => StockItem::withoutGlobalScopes()->where('company_id', $company->id)->count(),
+                'stock_recipe_products' => RecipeLine::withoutGlobalScopes()->where('company_id', $company->id)->distinct('product_id')->count('product_id'),
+                'stock_entries' => StockEntry::withoutGlobalScopes()->where('company_id', $company->id)->where('status', 'posted')->count(),
+                'stock_counts' => StockCount::withoutGlobalScopes()->where('company_id', $company->id)->where('status', 'closed')->count(),
                 'updated_at' => now(),
             ];
         });
@@ -41,8 +49,10 @@ class CompanyCommercialInsights
         $modules = collect(AddonModulePricing::MODULES)->map(fn (array $definition, string $key) => [
             'key' => $key,
             'label' => $definition['label'],
-            'enabled' => (bool) $company->{$definition['column']},
-            'price' => AddonModulePricing::price($key),
+            'enabled' => AddonModulePricing::hasAccess($key, $company),
+            'active_flag' => $key === 'stock' ? (bool) $company->stock_module_enabled : AddonModulePricing::hasAccess($key, $company),
+            'included' => AddonModulePricing::isIncludedByBundle($key, $company),
+            'price' => AddonModulePricing::effectivePrice($key, $company),
         ])->all();
         $monthlyTotal = ($plan?->monthlyPrice() ?? 0) + AddonModulePricing::extraFor($company)['amount'];
         $growth = $usage['previous_orders'] > 0
@@ -94,6 +104,8 @@ class CompanyCommercialInsights
                 [$reason, $benefit, $priority] = match ($key) {
                     'pdv' => ['PDV não contratado. Confirmar se também há vendas no balcão ou atendimento presencial.', 'centralizar vendas de balcão, caixa e comandas', 'Explorar'],
                     'fiscal' => ["{$usage['recent_orders']} pedidos confirmados nos últimos 30 dias e módulo Fiscal não contratado. Confirmar como a emissão é feita hoje.", 'emitir documentos fiscais na rotina de vendas', 'Explorar'],
+                    'kiosk' => ["{$usage['recent_orders']} pedidos confirmados nos últimos 30 dias e módulo Totem não contratado. Confirmar se há fila no balcão nos horários de pico.", 'deixar o cliente pedir e pagar sozinho no totem, sem fila no caixa', 'Explorar'],
+                    'stock' => ["{$usage['recent_orders']} pedidos confirmados nos últimos 30 dias e módulo Estoque Geral não contratado. Grátis ao contratar PDV + Nota Fiscal.", 'controlar insumos, fichas técnicas, perdas e custo real (CMV)', 'Explorar'],
                     'waiter' => ["PDV ativo, {$usage['tables']} mesa(s) ativa(s) e {$usage['pdv_orders']} pedido(s) de PDV nos últimos 30 dias. Confirmar a rotina do salão.", 'registrar pedidos pelo garçom e organizar o atendimento das mesas', $usage['tables'] > 0 ? 'Alta' : 'Explorar'],
                 };
                 $add('Apresentar '.$module['label'], $priority, $reason, "Como vocês fazem para {$benefit} hoje? O {$module['label']} custa ".$this->money($module['price']).'/mês adicional. Posso apresentar como funciona e avaliar com vocês?', $module['price']);

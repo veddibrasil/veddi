@@ -18,6 +18,7 @@ trait HasPaymentState
         $this->paymentMethod = 'cash';
         $this->staffUserId = null;
         $this->cashReceivedInput = '';
+        $this->resetCardDetails();
         $this->manualDiscountAmount = 0.0;
         $this->manualDiscountInput = '';
         $this->manualDiscountType = 'fixed';

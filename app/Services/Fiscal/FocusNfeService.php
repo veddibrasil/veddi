@@ -258,6 +258,97 @@ class FocusNfeService implements FiscalNoteProviderInterface
     }
 
     /**
+     * Consulta NF-es emitidas contra o CNPJ (MD-e) com sincronização incremental por `versao`.
+     *
+     * @return array{items: array<int, array<string, mixed>>, max_version: int, total_count: int}
+     */
+    public function listReceivedNfes(string $cnpj, int $sinceVersion = 0): array
+    {
+        $query = ['cnpj' => preg_replace('/\D/', '', $cnpj)];
+        if ($sinceVersion > 0) {
+            $query['versao'] = $sinceVersion;
+        }
+
+        $response = $this->client()->get("{$this->baseUrl}/v2/nfes_recebidas", $query);
+
+        if (! $response->successful()) {
+            $body = $response->json() ?? [];
+
+            throw new FocusNfeCompanyRegistrationException(
+                message: $body['mensagem'] ?? 'Erro ao consultar NF-es recebidas na Focus NFe',
+                statusCode: $response->status(),
+                errors: $body['erros'] ?? [],
+                rawResponse: $body,
+            );
+        }
+
+        $items = $response->json();
+
+        return [
+            'items' => is_array($items) ? array_values(array_filter($items, 'is_array')) : [],
+            'max_version' => (int) ($response->header('X-Max-Version') ?: $sinceVersion),
+            'total_count' => (int) ($response->header('X-Total-Count') ?: 0),
+        ];
+    }
+
+    /**
+     * Baixa o XML completo de uma NF-e recebida pela chave de acesso (44 dígitos).
+     * Retorna null quando o XML completo ainda não está disponível (404).
+     */
+    public function getReceivedNfeXml(string $accessKey): ?string
+    {
+        $key = preg_replace('/\D/', '', $accessKey);
+        $response = $this->client()->get("{$this->baseUrl}/v2/nfes_recebidas/{$key}.xml");
+
+        if ($response->status() === 404) {
+            return null;
+        }
+
+        if (! $response->successful()) {
+            $body = $response->json() ?? [];
+
+            throw new FocusNfeCompanyRegistrationException(
+                message: $body['mensagem'] ?? 'Erro ao baixar XML da NF-e recebida na Focus NFe',
+                statusCode: $response->status(),
+                errors: $body['erros'] ?? [],
+                rawResponse: $body,
+            );
+        }
+
+        $xml = $response->body();
+
+        return str_contains($xml, '<') ? $xml : null;
+    }
+
+    /**
+     * Envia manifestação do destinatário (ex.: 'ciencia' para destravar o XML completo na SEFAZ).
+     *
+     * @return array<string, mixed>
+     */
+    public function manifestReceivedNfe(string $accessKey, string $type = 'ciencia', ?string $justification = null): array
+    {
+        $key = preg_replace('/\D/', '', $accessKey);
+        $payload = ['tipo' => $type];
+        if ($justification !== null && $justification !== '') {
+            $payload['justificativa'] = $justification;
+        }
+
+        $response = $this->client()->post("{$this->baseUrl}/v2/nfes_recebidas/{$key}/manifesto", $payload);
+        $body = $response->json() ?? [];
+
+        if (! $response->successful()) {
+            throw new FocusNfeCompanyRegistrationException(
+                message: $body['mensagem'] ?? 'Erro ao manifestar NF-e recebida na Focus NFe',
+                statusCode: $response->status(),
+                errors: $body['erros'] ?? [],
+                rawResponse: $body,
+            );
+        }
+
+        return $body;
+    }
+
+    /**
      * Focus NFe retorna caminho_danfe/caminho_xml_nota_fiscal como paths relativos
      * ao host da API (ex.: "/v2/nfce/xxx.pdf"), não URLs absolutas. Sem prefixar o
      * host, o link no navegador resolve contra o domínio do painel, não da Focus.
@@ -323,21 +414,21 @@ class FocusNfeService implements FiscalNoteProviderInterface
             'presenca_comprador' => $this->mapPresencaComprador($dto->orderType),
             'items' => $items,
             'formas_pagamento' => [
-                [
+                array_merge([
                     'forma_pagamento' => $this->mapPaymentMethod($dto->paymentMethod),
                     'valor_pagamento' => $dto->total,
-                ],
+                ], $this->nfceCardFields($dto, $this->mapPaymentMethod($dto->paymentMethod), null)),
             ],
         ];
 
         // Pagamento dividido (PDV) sai com uma forma por pagamento, na NF-e e na NFC-e. Só quando a
         // soma bate com o total; senão fica a forma do pedido.
         if ($dto->payments !== [] && round(array_sum(array_column($dto->payments, 'amount')) * 100) === round($dto->total * 100)) {
-            $payload['formas_pagamento'] = array_map(fn ($payment) => [
+            $payload['formas_pagamento'] = array_map(fn ($payment) => array_merge([
                 'forma_pagamento' => $this->mapPaymentMethod($payment['method']),
                 'valor_pagamento' => $payment['amount'],
                 'method' => $payment['method'],
-            ], $dto->payments);
+            ], $this->nfceCardFields($dto, $this->mapPaymentMethod($payment['method']), $payment['card'] ?? null)), $dto->payments);
         }
         // Forma 99 (Outros) exige a descrição do meio de pagamento (xPag) no XML.
         foreach ($payload['formas_pagamento'] as &$payment) {
@@ -440,6 +531,57 @@ class FocusNfeService implements FiscalNoteProviderInterface
         }
 
         return [$discount / 100, $otherExpenses / 100];
+    }
+
+    /**
+     * Campos de cartão da forma de pagamento na NFC-e (doc. Focus NFe, emitir NFC-e): tipo_integracao
+     * '1' = integrado (cobrado na maquininha; leva autorização, bandeira e credenciadora quando houver),
+     * '2' = não integrado. Só NFC-e: a NF-e segue como estava.
+     *
+     * @param  array{integrated?: bool, authorization?: ?string, brand?: ?string, acquirer?: ?string, acquirer_cnpj?: ?string}|null  $card
+     * @return array<string, string>
+     */
+    private function nfceCardFields(FiscalNoteDTO $dto, string $focusMethod, ?array $card): array
+    {
+        // Pix só leva o grupo quando foi cobrado na maquininha; o Pix registrado à mão segue sem ele.
+        $integratedPix = $focusMethod === '17' && ! empty($card['integrated']);
+
+        if ($dto->model !== '65' || (! in_array($focusMethod, ['03', '04'], true) && ! $integratedPix)) {
+            return [];
+        }
+
+        if (! is_array($card) || empty($card['integrated'])) {
+            return ['tipo_integracao' => '2'];
+        }
+
+        $fields = ['tipo_integracao' => '1'];
+
+        if (filled($card['authorization'] ?? null)) {
+            $fields['numero_autorizacao'] = (string) $card['authorization'];
+        }
+
+        if (filled($card['brand'] ?? null)) {
+            $fields['bandeira_operadora'] = $this->focusBrandCode((string) $card['brand']);
+        }
+
+        // Só o CNPJ: `nome_credenciadora` é opcional e a Focus recusa a nota inteira quando o nome não está na lista
+        // dela (visto com "Mercado Pago Instituição de Pagamento Ltda.": "Nome de credenciadora não conhecida").
+        if (filled($card['acquirer_cnpj'] ?? null)) {
+            $fields['cnpj_credenciadora'] = preg_replace('/\D/', '', (string) $card['acquirer_cnpj']);
+        }
+
+        return $fields;
+    }
+
+    /** Bandeira na Focus: 01 Visa, 02 Mastercard, 03 American Express, 99 Outros (demais). */
+    private function focusBrandCode(string $brand): string
+    {
+        return match (strtolower($brand)) {
+            'visa' => '01',
+            'mastercard' => '02',
+            'amex' => '03',
+            default => '99',
+        };
     }
 
     private function mapPaymentMethod(string $method): string

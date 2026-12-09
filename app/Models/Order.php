@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\OrderChannel;
 use App\Models\Concerns\BelongsToCompany;
+use App\Services\Kiosk\PickupCodeGenerator;
 use App\Support\Food99\Food99OrderDetails;
 use App\Support\Ifood\IfoodOrderDetails;
 use App\Support\Keeta\KeetaOrderDetails;
@@ -37,6 +38,13 @@ class Order extends Model
         'cash_received', 'cash_change',
         'manual_discount', 'service_fee', 'couvert_fee',
         'pdv_cash_session_id',
+        'kiosk_id',
+        'consumption',
+        'pickup_code',
+        'pickup_date',
+        'kiosk_released_at',
+        'kiosk_ticket_status',
+        'kiosk_ticket_ref',
         'attendant_id',
         'staff_user_id',
         'staff_settled_at',
@@ -46,6 +54,9 @@ class Order extends Model
         'cancellation_reason',
         'cancelled_by',
         'cancelled_at',
+        'supply_rules_applied_at',
+        'supply_kept_on_cancel',
+        'production_sent_at',
     ];
 
     protected $hidden = ['checkout_session_hash'];
@@ -65,6 +76,11 @@ class Order extends Model
         'cancelled_at' => 'datetime',
         'staff_settled_at' => 'datetime',
         'buyer_data' => 'array',
+        'pickup_date' => 'date',
+        'kiosk_released_at' => 'datetime',
+        'supply_rules_applied_at' => 'datetime',
+        'production_sent_at' => 'datetime',
+        'supply_kept_on_cancel' => 'boolean',
     ];
 
     protected static function booted(): void
@@ -349,6 +365,12 @@ class Order extends Model
             return false;
         }
 
+        // Totem: cobrança de cartão recusada/falha não conta como pagamento registrado (o cliente
+        // pode seguir para o caixa). Consulta direta: `payments_exists` não distingue o status.
+        if ($this->channel === OrderChannel::Totem->value) {
+            return ! $this->payments()->where('status', '!=', 'failed')->exists();
+        }
+
         $hasPayment = match (true) {
             array_key_exists('payments_exists', $this->getAttributes()) => (bool) $this->payments_exists,
             $this->relationLoaded('payments') => $this->payments->isNotEmpty(),
@@ -358,6 +380,51 @@ class Order extends Model
         return ! $hasPayment;
     }
 
+    /** Soma dos pagamentos confirmados. */
+    public function paidAmount(): float
+    {
+        return round((float) $this->payments()->where('status', 'paid')->sum('amount'), 2);
+    }
+
+    /** Falta zero: só então uma aprovação na maquininha pode fechar o pedido (venda dividida paga aos poucos). */
+    public function isCoveredByPayments(): bool
+    {
+        return $this->paidAmount() >= round((float) $this->total, 2) - 0.009;
+    }
+
+    /**
+     * Venda dividida com parte já recebida e o resto não: só o PDV ou a conciliação a concluem. Mudar o status
+     * ou cancelar por fora liberaria sem receber o saldo, ou deixaria o cartão cobrado sem estorno.
+     */
+    public function hasPartialSplitPayment(): bool
+    {
+        return $this->status === 'awaiting_payment'
+            && $this->payment_method === 'split'
+            && $this->payments()->where('status', 'paid')->exists();
+    }
+
+    /**
+     * A maquininha aprovou valor diferente do cobrado: o pedido não anda (cozinha, impressão, status) até o
+     * gerente liberar ou cancelar em Conciliar maquininha.
+     */
+    public function heldByTerminalAmount(): bool
+    {
+        return $this->status === 'awaiting_payment' && $this->payments()
+            ->where('payment_gateway', 'connecttef')
+            ->where('status', 'paid')
+            ->where('terminal_status', Payment::TERMINAL_AMOUNT_MISMATCH)
+            ->exists();
+    }
+
+    /** Pedido do totem que escolheu pagar no caixa e ainda não foi recebido: só o recebimento (PDV/Show) o libera. */
+    public function awaitingKioskCounterPayment(): bool
+    {
+        return $this->channel === OrderChannel::Totem->value
+            && $this->payment_on_delivery
+            && $this->status === 'awaiting_payment'
+            && $this->needsPdvPaymentConfirmation();
+    }
+
     /** Como o cliente do chat disse que vai pagar ao receber ("Cartão na entrega"); null nos demais pedidos. */
     public function paymentOnDeliveryLabel(): ?string
     {
@@ -365,8 +432,9 @@ class Order extends Model
             return null;
         }
 
+        // 'credit_card' vem do recebimento no caixa (totem pago no balcão).
         $method = match ($this->payment_method) {
-            'card' => 'Cartão',
+            'card', 'credit_card' => 'Cartão',
             'pix' => 'PIX',
             default => 'Dinheiro',
         };
@@ -447,6 +515,24 @@ class Order extends Model
         return static::statusLabel($this->status);
     }
 
+    /** Cor do selo de status, a mesma em toda tela (x-admin.order-status). */
+    public function statusTone(): string
+    {
+        if ($this->awaitingAcceptance()) {
+            return 'red';
+        }
+
+        return match ($this->status) {
+            'cancelled', 'refunded' => 'red',
+            'paid', 'delivered' => 'green',
+            'preparing', 'ready' => 'blue',
+            'out_for_delivery' => 'purple',
+            'awaiting_payment' => 'yellow',
+            'scheduled' => 'amber',
+            default => 'neutral',
+        };
+    }
+
     /** Snapshot e regras do pedido iFood; null pra pedidos de outros canais. */
     public function ifoodDetails(): ?IfoodOrderDetails
     {
@@ -475,6 +561,14 @@ class Order extends Model
     public function marketplaceDetails(): ?MarketplaceOrderDetails
     {
         return $this->ifoodDetails() ?? $this->food99Details() ?? $this->keetaDetails();
+    }
+
+    /** Senha de retirada do totem ("001"): é o que o cliente ouve chamar e vê na TV. Nulo nos outros canais. */
+    public function totemTicket(): ?string
+    {
+        return $this->channel === OrderChannel::Totem->value && $this->pickup_code
+            ? PickupCodeGenerator::format((int) $this->pickup_code)
+            : null;
     }
 
     /** Número pra exibir: "iFood #1234"/"99Food #12" no marketplace, order_number nos demais. */
@@ -524,6 +618,25 @@ class Order extends Model
     public function scopeExcludingStaffConsumption(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
     {
         return $query->whereNull($query->getModel()->qualifyColumn('staff_user_id'));
+    }
+
+    /** Filtro por forma de pagamento dos relatórios: o chat grava 'card' e o PDV 'credit_card'. */
+    public function scopeOfPaymentMethod(\Illuminate\Database\Eloquent\Builder $query, string $method): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query->whereIn('payment_method', $method === 'card' ? ['card', 'credit_card'] : [$method]);
+    }
+
+    /** Filtro "Tipo" dos relatórios (delivery, pickup, on_premises), mesmo critério de OrderFulfillment::kind(). */
+    public function scopeOfFulfillment(\Illuminate\Database\Eloquent\Builder $query, string $type): \Illuminate\Database\Eloquent\Builder
+    {
+        return match ($type) {
+            'delivery' => $query->handoff()->deliveryOnly(),
+            'pickup' => $query->handoff()->where(fn ($q) => $q
+                ->where('order_type', 'pickup')
+                ->orWhere(fn ($pdv) => $pdv->where('order_type', 'pdv')->whereNull('delivery_address_id'))),
+            'on_premises' => $query->onPremises(),
+            default => $query->where('order_type', $type),
+        };
     }
 
     public function scopeDeliveryOnly(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
@@ -583,6 +696,11 @@ class Order extends Model
     {
         if ($this->isMarketplaceOrder()) {
             return OrderChannel::from($this->channel)->label();
+        }
+
+        if ($this->channel === OrderChannel::Totem->value) {
+            // A senha é o que o operador procura no caixa: sai junto do canal.
+            return OrderChannel::Totem->label().($this->pickup_code ? ' · Senha '.str_pad((string) $this->pickup_code, 3, '0', STR_PAD_LEFT) : '');
         }
 
         if ($this->order_type === 'pdv') {

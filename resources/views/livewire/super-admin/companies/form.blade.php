@@ -1,10 +1,11 @@
 <div class="w-full space-y-6">
-    <div class="flex items-center gap-3">
-        <a href="{{ route('superadmin.companies.index') }}" class="text-neutral-400 hover:text-neutral-600 dark:text-neutral-500 dark:hover:text-neutral-300">←</a>
-        <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">
-            {{ $isEditing ? 'Editar Empresa' : 'Nova Empresa' }}
-        </h1>
-    </div>
+    <x-admin.unsaved-guard />
+    <x-admin.page-header
+        :back-route="route('superadmin.companies.index')"
+        back-label="Voltar para empresas"
+        :title="$isEditing ? 'Editar empresa' : 'Nova empresa'"
+        description="Identidade, plano, módulos e dados de contato da empresa."
+    />
 
     {{-- Identidade --}}
     <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
@@ -13,37 +14,32 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
                 <flux:input wire:model="name" label="Nome da empresa" placeholder="Ex: Minha Lanchonete" />
-                @error('name') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
-                <flux:input wire:model="slug" label="Slug" placeholder="minha-lanchonete" />
-                @error('slug') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                <flux:input wire:model="slug" label="Slug" placeholder="minha-lanchonete"
+                    description:trailing="Endereço do chat da loja. Mudar quebra os links já divulgados." />
             </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
                 <flux:input wire:model="tagline" label="Slogan" placeholder="O melhor da cidade!" />
-                @error('tagline') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
                 <flux:input wire:model="footer_text" label="Texto do rodapé" placeholder="© 2026 Minha Empresa" />
-                @error('footer_text') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-start">
             <div>
                 <flux:input wire:model="subdomain" label="Subdomínio (opcional)" placeholder="minha-lanchonete" />
-                <p class="text-xs text-neutral-400 mt-1 dark:text-neutral-500">Ex: empresa.seudominio.com.br</p>
-                @error('subdomain') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                <p class="text-xs text-neutral-500 mt-1 dark:text-neutral-400">Ex: empresa.seudominio.com.br</p>
             </div>
             <div>
-                <flux:input wire:model="order_prefix" label="Prefixo dos pedidos" placeholder="ORD" />
-                @error('order_prefix') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                <flux:input wire:model="order_prefix" label="Prefixo dos pedidos" placeholder="ORD" description:trailing="Aparece antes do número do pedido." />
             </div>
             <div class="flex items-end gap-4 pb-1">
-                <flux:checkbox wire:model="active" label="Empresa ativa" />
+                <flux:checkbox wire:model="active" label="Empresa ativa" description="Desmarcada, o chat público da loja sai do ar." />
             </div>
         </div>
 
@@ -54,7 +50,7 @@
                     <flux:select.option value="essencial">Essencial</flux:select.option>
                     <flux:select.option value="pro">PRO</flux:select.option>
                 </flux:select>
-                @error('plan') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                <p class="text-xs text-neutral-500 mt-1 dark:text-neutral-400">Define mensalidade, taxa por pedido e limites.</p>
             </div>
             @if($isEditing)
             <div>
@@ -63,7 +59,7 @@
                     <flux:select.option value="PENDING_PAYMENT">Aguardando pagamento</flux:select.option>
                     <flux:select.option value="BLOCKED">Bloqueado</flux:select.option>
                 </flux:select>
-                @error('status') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                <p class="text-xs text-neutral-500 mt-1 dark:text-neutral-400">Situação financeira do cadastro. Normalmente muda sozinha pelo pagamento.</p>
             </div>
             @endif
         </div>
@@ -114,7 +110,7 @@
 
         <div class="flex items-start gap-4 rounded-lg border border-neutral-100 dark:border-zinc-700 bg-neutral-50 dark:bg-zinc-700/40 px-4 py-3">
             <div class="pt-0.5">
-                <flux:checkbox wire:model="fiscal_notes_enabled" id="fiscal_notes_enabled" />
+                <flux:checkbox wire:model="fiscal_notes_enabled" id="fiscal_notes_enabled" aria-label="Nota Fiscal Eletrônica" />
             </div>
             <div>
                 <label for="fiscal_notes_enabled" class="text-sm font-medium text-neutral-800 dark:text-neutral-100 cursor-pointer">
@@ -128,7 +124,7 @@
 
         <div class="flex items-start gap-4 rounded-lg border border-neutral-100 dark:border-zinc-700 bg-neutral-50 dark:bg-zinc-700/40 px-4 py-3">
             <div class="pt-0.5">
-                <flux:checkbox wire:model="pdv_module_enabled" id="pdv_module_enabled" />
+                <flux:checkbox wire:model="pdv_module_enabled" id="pdv_module_enabled" aria-label="Módulo PDV" />
             </div>
             <div>
                 <label for="pdv_module_enabled" class="text-sm font-medium text-neutral-800 dark:text-neutral-100 cursor-pointer">
@@ -139,6 +135,43 @@
                 </p>
             </div>
         </div>
+
+        <div class="flex items-start gap-4 rounded-lg border border-neutral-100 dark:border-zinc-700 bg-neutral-50 dark:bg-zinc-700/40 px-4 py-3">
+            <div class="pt-0.5">
+                <flux:checkbox wire:model="kiosk_module_enabled" id="kiosk_module_enabled" aria-label="Módulo Totem" />
+            </div>
+            <div class="flex-1">
+                <label for="kiosk_module_enabled" class="text-sm font-medium text-neutral-800 dark:text-neutral-100 cursor-pointer">
+                    Módulo Totem
+                </label>
+                <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                    Libera os totens de autoatendimento (R$ 199/mês por empresa). Ativação manual aqui não gera cobrança. Cartão no totem ainda exige o módulo PDV (maquininha).
+                </p>
+                <div class="mt-2 max-w-48">
+                    <flux:input wire:model="kiosk_max_units" type="number" min="1" max="50" placeholder="Limite padrão ({{ config('kiosk.max_per_company') }})" label="Limite de totens" />
+                </div>
+            </div>
+        </div>
+
+        <div class="flex items-start gap-4 rounded-lg border border-neutral-100 dark:border-zinc-700 bg-neutral-50 dark:bg-zinc-700/40 px-4 py-3">
+            <div class="pt-0.5">
+                <flux:checkbox wire:model="stock_module_enabled" id="stock_module_enabled" aria-label="Módulo Estoque Geral" />
+            </div>
+            <div>
+                <label for="stock_module_enabled" class="text-sm font-medium text-neutral-800 dark:text-neutral-100 cursor-pointer">
+                    Módulo Estoque Geral
+                </label>
+                <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                    Libera o controle de estoque geral (R$ {{ number_format(\App\Services\Company\AddonModulePricing::price('stock'), 2, ',', '.') }}/mês avulso; grátis com PDV + Nota Fiscal). Ativação manual aqui não gera cobrança.
+                </p>
+                @if ($isEditing && $company && ! $company->canUseSupplyStock())
+                    <p class="text-xs text-yellow-800 dark:text-yellow-300 mt-1 font-medium">
+                        Atenção: o ambiente atual restringe o Estoque Geral via feature flag (<code>STOCK_ENABLED</code> / <code>STOCK_COMPANY_IDS</code>). Mesmo marcado aqui, as telas permanecerão bloqueadas até liberar a flag.
+                    </p>
+                @endif
+            </div>
+        </div>
+
     </div>
 
     {{-- Cores --}}
@@ -156,8 +189,8 @@
                 <div>
                     <label class="block text-sm font-medium text-neutral-700 mb-1 dark:text-neutral-300">{{ $label }}</label>
                     <div class="flex items-center gap-2">
-                        <input type="color" wire:model="{{ $field }}" class="h-9 w-14 cursor-pointer rounded border border-neutral-200 dark:border-zinc-600">
-                        <flux:input wire:model="{{ $field }}" placeholder="{{ $placeholder }}" class="font-mono text-sm" />
+                        <input type="color" aria-label="Escolher: {{ $label }}" wire:model="{{ $field }}" class="h-9 w-14 cursor-pointer rounded border border-neutral-200 dark:border-zinc-600">
+                        <flux:input aria-label="Código: {{ $label }}" wire:model="{{ $field }}" placeholder="{{ $placeholder }}" class="font-mono text-sm" />
                     </div>
                     @error($field) <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
@@ -177,8 +210,7 @@
                     placeholder="token_account da subconta"
                     class="font-mono text-sm"
                 />
-                <p class="text-xs text-neutral-400 mt-1 dark:text-neutral-500">Usado para saques e consultas de saldo.</p>
-                @error('vindi_affiliate_token') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                <p class="text-xs text-neutral-500 mt-1 dark:text-neutral-400">Usado para saques e consultas de saldo.</p>
             </div>
 
             <div>
@@ -188,8 +220,7 @@
                     type="email"
                     placeholder="empresa@exemplo.com"
                 />
-                <p class="text-xs text-neutral-400 mt-1 dark:text-neutral-500">Usado para split de pagamento em PIX e cartão.</p>
-                @error('email') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                <p class="text-xs text-neutral-500 mt-1 dark:text-neutral-400">Usado para split de pagamento em PIX e cartão.</p>
             </div>
         </div>
 
@@ -198,7 +229,7 @@
                 <label class="block text-sm font-medium text-neutral-700 mb-1 dark:text-neutral-300">ID Conta Parceira (Vindi Recorrência)</label>
                 <div class="flex items-center gap-2">
                     <flux:input
-                        wire:model="vindi_partner_id"
+                        aria-label="ID de parceiro Vindi" wire:model="vindi_partner_id"
                         placeholder="—"
                         class="font-mono text-sm"
                         readonly
@@ -207,7 +238,9 @@
                     <flux:button
                         wire:click="provisionVindiAccount"
                         wire:confirm="Isso vai despachar o job de criação de conta parceira Vindi para esta empresa. Continuar?"
-                        size="sm"
+                        data-confirm-title="Criar conta parceira Vindi?"
+                        data-confirm-action="Continuar"
+                        data-confirm-variant="primary"
                         variant="ghost"
                         title="Criar conta parceira Vindi Recorrência"
                     >
@@ -215,7 +248,7 @@
                     </flux:button>
                     @endif
                 </div>
-                <p class="text-xs text-neutral-400 mt-1 dark:text-neutral-500">Preenchido automaticamente após provisionamento.</p>
+                <p class="text-xs text-neutral-500 mt-1 dark:text-neutral-400">Preenchido automaticamente após provisionamento.</p>
             </div>
         </div>
 
@@ -236,11 +269,9 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
             <div class="sm:col-span-2">
                 <flux:input wire:model="manager_name" label="Nome completo" placeholder="João Silva" />
-                @error('manager_name') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
                 <flux:input wire:model="manager_email" label="E-mail" type="email" placeholder="joao@empresa.com" />
-                @error('manager_email') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div></div>
             <div class="sm:col-span-2">
@@ -249,7 +280,7 @@
                 </p>
             </div>
         </div>
-        <p class="text-xs text-neutral-400 dark:text-neutral-500">O usuário será criado com o papel de <strong>Administrador da Empresa</strong> e vinculado automaticamente.</p>
+        <p class="text-xs text-neutral-500 dark:text-neutral-400">O usuário será criado com o papel de <strong>Administrador da Empresa</strong> e vinculado automaticamente.</p>
         @endif
     </div>
     @endif

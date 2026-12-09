@@ -28,12 +28,13 @@ uses(RefreshDatabase::class);
 
 function matrixWorld(): array
 {
+    config(['stock.enabled' => true, 'stock.company_ids' => []]);
     test()->seed(PermissionSeeder::class);
 
     $company = Company::create([
         'name' => 'Matriz '.uniqid(), 'slug' => 'matriz-'.uniqid(), 'order_prefix' => 'MTZ',
         'active' => true, 'plan' => 'pro', 'pdv_module_enabled' => true,
-        'waiter_module_enabled' => true, 'fiscal_notes_enabled' => true,
+        'waiter_module_enabled' => true, 'fiscal_notes_enabled' => true, 'stock_module_enabled' => true,
     ]);
     $branch = Branch::withoutGlobalScopes()->create([
         'company_id' => $company->id, 'name' => 'Filial', 'address' => 'Rua A', 'city' => 'SP',
@@ -82,8 +83,10 @@ dataset('papeis e telas permitidas', function () {
     return [
         'branch_manager' => ['branch_manager', [
             'admin.dashboard', ...$orders, 'admin.orders.report', 'admin.orders.report.pdf', 'admin.orders.fiscal-receipt',
-            'admin.stock.index', 'admin.products.pauses', 'admin.categories.index',
-            'admin.products.index', 'admin.products.create', 'admin.products.edit',
+            'admin.stock.index', 'admin.stock.products', 'admin.stock.suppliers', 'admin.stock.coverage',
+            'admin.stock.entries', 'admin.stock.counts', 'admin.stock.losses', 'admin.stock.movements', 'admin.stock.shopping', 'admin.stock.cost-reports',
+            'admin.kiosks.counter', 'admin.categories.index',
+            'admin.products.index', 'admin.products.create', 'admin.products.edit', 'admin.products.recipe',
             'admin.fiscal.templates', 'admin.fiscal.control', 'admin.fiscal.notes',
             'admin.branches.index', 'admin.branches.edit', 'admin.branches.delivery',
             'admin.branches.payments', 'admin.branches.printer', 'admin.branches.service-charges',
@@ -92,16 +95,20 @@ dataset('papeis e telas permitidas', function () {
         ]],
         'cozinha' => ['cozinha', [
             ...$orders, 'admin.orders.fiscal-receipt', 'admin.products.pauses',
+            'admin.stock.counts', 'admin.stock.losses',
             'admin.pdv', 'admin.pdv.checkout', 'admin.pdv.qz-certificate',
             'admin.pdv.print.receipt', 'admin.pdv.print.fiscal-note',
         ]],
         'caixa' => ['caixa', [
-            ...$orders, 'admin.orders.fiscal-receipt', 'admin.products.pauses',
+            ...$orders, 'admin.orders.fiscal-receipt', 'admin.products.pauses', 'admin.kiosks.counter',
+            'admin.stock.movements',
             'admin.pdv', 'admin.pdv.checkout', 'admin.pdv.tabs', 'admin.pdv.report', 'admin.pdv.qz-certificate',
             'admin.pdv.print.receipt', 'admin.pdv.print.fiscal-note',
         ]],
         'bar' => ['bar', [
-            ...$orders, 'admin.orders.fiscal-receipt', 'admin.products.pauses', 'admin.pdv.qz-certificate',
+            ...$orders, 'admin.orders.fiscal-receipt', 'admin.products.pauses',
+            'admin.stock.counts', 'admin.stock.losses',
+            'admin.pdv.qz-certificate',
             'admin.pdv.print.receipt', 'admin.pdv.print.fiscal-note',
         ]],
         'entrega' => ['entrega', [
@@ -138,7 +145,8 @@ test('papel só abre as telas que tem; todas as outras respondem 403', function 
         ->and($blocked)->toBe([], 'telas do papel que deram 403');
 })->with('papeis e telas permitidas');
 
-test('company_admin não recebe 403 em nenhuma tela do painel', function () {
+// Exceção de produto: "Pausar produtos" é só de caixa, cozinha e bar.
+test('company_admin não recebe 403 em nenhuma tela do painel além da pausa de produtos', function () {
     $w = matrixWorld();
     $admin = matrixUser($w['company'], $w['branch'], 'company_admin');
 
@@ -149,7 +157,7 @@ test('company_admin não recebe 403 em nenhuma tela do painel', function () {
         }
     }
 
-    expect($forbidden)->toBe([]);
+    expect($forbidden)->toBe(['admin.products.pauses']);
 });
 
 test('visitante sem login é mandado ao login em toda tela do painel', function () {

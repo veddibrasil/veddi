@@ -87,7 +87,6 @@
                     </div>
                     <flux:button wire:click="linkShop" wire:target="linkShop" variant="primary">Já autorizei, conectar</flux:button>
                 </div>
-                @error('shopIdInput') <p role="alert" class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
                 <p class="text-xs text-neutral-500 dark:text-neutral-400">O ID aparece no app 99Food Loja e no portal da 99Food, nos dados da loja.</p>
 
                 @if($pendingShop)

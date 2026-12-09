@@ -2,8 +2,11 @@
 
 namespace App\Livewire\Admin\Pdv\Concerns;
 
+use App\DTOs\CardPaymentDetails;
 use App\Support\MoneyInput;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 
 /**
  * Estado e validação do split de pagamento — dividir o valor do pedido/comanda em
@@ -17,21 +20,171 @@ trait HasSplitPayment
 
     public bool $isSplitPayment = false;
 
-    /** @var array<int, array{method: string, amount: string, cash_received: string, paid: bool}> */
+    /**
+     * `key` identifica a parte (a posição muda ao remover); `auto` = o valor se ajusta sozinho até o operador
+     * digitar nela; `channel` só vale para cartão e `pix_channel` só para Pix; `paid` é a marcação "recebido"
+     * da comanda. Parte aprovada na maquininha é decidida pelo banco, nunca por aqui.
+     *
+     * @var array<int, array{key: string, auto: bool, method: string, channel: string, pix_channel: string, amount: string, cash_received: string, paid: bool, card: array<string, mixed>}>
+     */
     public array $splitPayments = [];
+
+    /** Total (em centavos) usado no último rateio: mudou (desconto, entrega, itens), as partes automáticas se ajustam. */
+    #[Locked]
+    public ?int $splitBalancedCents = null;
+
+    public function renderingHasSplitPayment(): void
+    {
+        if (! $this->isSplitPayment) {
+            return;
+        }
+
+        unset($this->cartTotalAfterDiscount);
+
+        if ($this->splitBalancedCents !== (int) round($this->cartTotalAfterDiscount * 100)) {
+            $this->balanceAutoSplitParts();
+        }
+    }
 
     /** Livewire chama automaticamente ao mudar $isSplitPayment (bound via wire:model.live no switch). */
     public function updatedIsSplitPayment(): void
     {
+        if ($this->hasApprovedSplitParts()) {
+            $this->isSplitPayment = true;
+
+            return;
+        }
+
         $methods = array_values(array_diff($this->availablePaymentMethods, ['staff']));
         $first = in_array('cash', $methods, true) ? 'cash' : ($methods[0] ?? '');
         $second = in_array('credit_card', $methods, true) ? 'credit_card' : (array_values(array_diff($methods, ['cash']))[0] ?? '');
         $this->splitPayments = $this->isSplitPayment
-            ? [
-                ['method' => $first, 'amount' => '', 'cash_received' => '', 'paid' => false],
-                ['method' => $second, 'amount' => '', 'cash_received' => '', 'paid' => false],
-            ]
+            ? [$this->newSplitPart($first), $this->newSplitPart($second)]
             : [];
+        $this->balanceAutoSplitParts();
+    }
+
+    /** Valor digitado pelo operador vira fixo; as partes automáticas absorvem a diferença. */
+    public function updatedSplitPayments(mixed $value, ?string $key = null): void
+    {
+        [$index, $field] = array_pad(explode('.', (string) $key), 2, null);
+
+        if ($field === 'amount' && isset($this->splitPayments[$index])) {
+            $this->splitPayments[$index]['auto'] = false;
+
+            // Com duas partes não há dúvida sobre quem absorve a diferença: é a outra, mesmo já digitada.
+            if (count($this->splitPayments) === 2) {
+                $other = (int) $index === 0 ? 1 : 0;
+
+                if (! $this->splitPartIsSettled($this->splitPayments[$other])) {
+                    $this->splitPayments[$other]['auto'] = true;
+                }
+            }
+
+            $this->balanceAutoSplitParts();
+        }
+    }
+
+    /**
+     * Valor que não muda mais sozinho: aprovado na maquininha ou marcado como "Recebido" na comanda.
+     *
+     * @param  array<string, mixed>  $part
+     */
+    private function splitPartIsSettled(array $part): bool
+    {
+        return ($part['paid'] ?? false) || $this->splitPartIsApproved($part);
+    }
+
+    /** Reparte entre as partes automáticas o que as fixas não cobrem (os centavos vão nas primeiras). */
+    private function balanceAutoSplitParts(): void
+    {
+        if (! $this->isSplitPayment) {
+            return;
+        }
+
+        $total = (int) round($this->cartTotalAfterDiscount * 100);
+        $this->splitBalancedCents = $total;
+        $auto = [];
+        $fixed = 0;
+
+        foreach ($this->splitPayments as $index => $part) {
+            if (($part['auto'] ?? false) && ! $this->splitPartIsSettled($part)) {
+                $auto[] = $index;
+            } else {
+                $fixed += (int) round(MoneyInput::toFloat($part['amount']) * 100);
+            }
+        }
+
+        if ($auto === []) {
+            return;
+        }
+
+        $cents = max(0, $total - $fixed);
+
+        foreach ($auto as $position => $index) {
+            $share = intdiv($cents, count($auto)) + ($position < $cents % count($auto) ? 1 : 0);
+            $this->splitPayments[$index]['amount'] = $share > 0 ? number_format($share / 100, 2, '.', '') : '';
+        }
+
+        $this->forgetSplitTotals();
+    }
+
+    /** @return array{key: string, auto: bool, method: string, channel: string, pix_channel: string, amount: string, cash_received: string, paid: bool, card: array<string, mixed>} */
+    private function newSplitPart(string $method, string $amount = '', string $cashReceived = ''): array
+    {
+        return [
+            'key' => Str::random(8),
+            'auto' => $amount === '',
+            'method' => $method,
+            'channel' => 'integrated',
+            'pix_channel' => 'integrated',
+            'amount' => $amount,
+            'cash_received' => $cashReceived,
+            'paid' => false,
+            'card' => CardPaymentDetails::defaultInput(),
+        ];
+    }
+
+    /** Divide o total em N partes iguais (centavos que sobram vão nas primeiras). */
+    public function splitEqually(int $people): void
+    {
+        if (! $this->isSplitPayment || $people < 2 || $people > 10 || $this->hasApprovedSplitParts()) {
+            return;
+        }
+
+        $methods = array_values(array_diff($this->availablePaymentMethods, ['staff']));
+        $nonCash = in_array('credit_card', $methods, true) ? 'credit_card' : (array_values(array_diff($methods, ['cash']))[0] ?? 'cash');
+        $this->splitPayments = array_map(function (int $index) use ($nonCash) {
+            $part = $this->splitPayments[$index] ?? $this->newSplitPart($nonCash);
+
+            return ['auto' => true, 'cash_received' => '', 'paid' => false] + $part;
+        }, range(0, $people - 1));
+
+        $this->balanceAutoSplitParts();
+    }
+
+    /** Joga nesta parte a diferença para o total: soma o que falta ou tira o que passou. */
+    public function fillSplitRemaining(int $index): void
+    {
+        if (! isset($this->splitPayments[$index]) || $this->splitPartIsApproved($this->splitPayments[$index])) {
+            return;
+        }
+
+        $this->forgetSplitTotals();
+        $others = $this->splitPaymentsTotal - round(MoneyInput::toFloat($this->splitPayments[$index]['amount']), 2);
+        $remaining = round($this->cartTotalAfterDiscount - $others, 2);
+
+        if ($remaining > 0) {
+            $this->splitPayments[$index]['auto'] = false;
+            $this->splitPayments[$index]['amount'] = number_format($remaining, 2, '.', '');
+        }
+
+        $this->forgetSplitTotals();
+    }
+
+    private function forgetSplitTotals(): void
+    {
+        unset($this->splitPaymentsTotal, $this->splitPaymentsRemaining, $this->splitPaymentsPaidAmount, $this->splitPaymentsRemainingToCollect);
     }
 
     /** Livewire chama automaticamente ao marcar/desmarcar isenção de taxa — redistribui o
@@ -50,7 +203,8 @@ trait HasSplitPayment
 
     private function rescaleSplitPaymentsToTotal(): void
     {
-        if (! $this->isSplitPayment || $this->splitPayments === []) {
+        // Com parte já aprovada na maquininha o total não muda mais (a venda é recusada se mudar).
+        if (! $this->isSplitPayment || $this->splitPayments === [] || $this->hasApprovedSplitParts()) {
             return;
         }
 
@@ -62,6 +216,7 @@ trait HasSplitPayment
         }
 
         $targetTotal = $this->cartTotalAfterDiscount;
+        $this->splitBalancedCents = (int) round($targetTotal * 100);
         $ratio = $targetTotal / $currentSum;
 
         $this->splitPayments = array_map(function ($part) use ($ratio) {
@@ -94,24 +249,29 @@ trait HasSplitPayment
     {
         $methods = array_values(array_diff($this->availablePaymentMethods, ['staff']));
         $method = in_array('credit_card', $methods, true) ? 'credit_card' : (array_values(array_diff($methods, ['cash']))[0] ?? 'cash');
-        $this->splitPayments[] = ['method' => $method, 'amount' => '', 'cash_received' => '', 'paid' => false];
+        $this->splitPayments[] = $this->newSplitPart($method);
+        $this->forgetSplitTotals();
+        $this->balanceAutoSplitParts();
     }
 
     public function removeSplitPart(int $index): void
     {
-        if (count($this->splitPayments) <= 2) {
+        if (count($this->splitPayments) <= 2 || ! isset($this->splitPayments[$index]) || $this->splitPartIsApproved($this->splitPayments[$index])) {
             return;
         }
 
         unset($this->splitPayments[$index]);
         $this->splitPayments = array_values($this->splitPayments);
+        $this->forgetSplitTotals();
+        $this->balanceAutoSplitParts();
     }
 
     #[Computed]
     public function splitPaymentsTotal(): float
     {
+        // Arredonda parte a parte, como será gravado: somar antes aceitaria "3,333" três vezes por R$ 10,00.
         return round(array_sum(array_map(
-            fn ($part) => MoneyInput::toFloat($part['amount']),
+            fn ($part) => round(MoneyInput::toFloat($part['amount']), 2),
             $this->splitPayments
         )), 2);
     }
@@ -153,7 +313,6 @@ trait HasSplitPayment
             return 'Split precisa de ao menos duas partes.';
         }
 
-        $cashCount = 0;
         foreach ($this->splitPayments as $part) {
             if (! in_array($part['method'], ['cash', 'credit_card', 'pix'], true)) {
                 return 'Método de pagamento inválido em uma das partes.';
@@ -165,7 +324,6 @@ trait HasSplitPayment
             }
 
             if ($part['method'] === 'cash') {
-                $cashCount++;
                 $received = (MoneyInput::parse($part['cash_received']) ?? $amount);
                 if ($received < $amount) {
                     return 'Valor recebido em dinheiro não pode ser menor que a parte em dinheiro.';
@@ -173,19 +331,19 @@ trait HasSplitPayment
             }
         }
 
-        if ($cashCount > 1) {
-            return 'Só é permitida uma parte em dinheiro por split.';
-        }
-
-        if (abs($this->splitPaymentsRemaining) > 0.01) {
+        // Centavo a centavo: 1 centavo a menos deixaria a venda paga pela metade (e a maquininha sem fechar).
+        if (abs($this->splitPaymentsRemaining) >= 0.005) {
             return 'A soma das partes precisa bater exatamente com o total do pedido.';
         }
 
         return null;
     }
 
-    /** @return array<int, array{method: string, amount: float, cash_received?: float}> */
-    private function buildSplitPartsForOrchestrator(): array
+    /**
+     * @param  array<int, array<string, mixed>>|null  $parts  null = todas
+     * @return array<int, array{method: string, amount: float, cash_received?: float}>
+     */
+    private function buildSplitPartsForOrchestrator(?array $parts = null): array
     {
         return array_map(function ($part) {
             $amount = round(MoneyInput::toFloat($part['amount']), 2);
@@ -195,7 +353,11 @@ trait HasSplitPayment
                 $result['cash_received'] = round((MoneyInput::parse($part['cash_received']) ?? $amount), 2);
             }
 
+            if ($part['method'] === 'credit_card') {
+                $result['card'] = $this->cardPartPayload($part['method'], $part['card'] ?? []);
+            }
+
             return $result;
-        }, $this->splitPayments);
+        }, array_values($parts ?? $this->splitPayments));
     }
 }

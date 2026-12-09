@@ -50,7 +50,7 @@ test('super admin vê as conexões de todas as empresas com número, status, qua
         ->assertSee('Pastelaria da Ana')
         ->assertSee('Erro')
         ->assertSee('A autorização do WhatsApp foi recusada pela Meta')
-        ->assertSee('RED')
+        ->assertSee('Baixa')
         ->assertSee('Lanches do Beto')
         ->assertSee('Aguardando templates')
         ->assertSee('Coexistência')

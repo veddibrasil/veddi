@@ -60,10 +60,10 @@
                 <p>O tratamento de dados pessoais realizado pela plataforma está descrito na nossa <a href="{{ route('legal.privacy') }}" class="text-[#7A00A3] hover:underline font-medium">Política de Privacidade</a>.</p>
             </div>
 
-            <p class="text-xs text-zinc-400 pt-4 border-t border-zinc-200">Em caso de dúvidas sobre estes Termos, entre em contato com nosso suporte.</p>
+            <p class="text-xs text-zinc-500 pt-4 border-t border-zinc-200">Em caso de dúvidas sobre estes Termos, entre em contato com nosso suporte.</p>
         </div>
 
-        <a href="{{ route('register.create') }}" class="inline-flex items-center gap-1.5 mt-10 text-sm font-medium text-[#7A00A3] hover:underline">
+        <a href="{{ route('register.create') }}" class="tap inline-flex items-center gap-1.5 mt-10 text-sm font-medium text-[#7A00A3] hover:underline">
             ← Voltar ao cadastro
         </a>
     </main>

@@ -10,6 +10,7 @@ use App\Services\Order\MenuCache;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -17,12 +18,16 @@ class Index extends Component
 {
     use WithPagination;
 
+    #[Url]
     public string $search = '';
 
+    #[Url]
     public string $categoryFilter = '';
 
+    #[Url]
     public string $companyFilter = '';
 
+    #[Url]
     public string $sort = 'menu';
 
     public ?int $deletingId = null;
@@ -62,6 +67,8 @@ class Index extends Component
 
         if (app()->bound('current.branch')) {
             $this->lockedBranchId = app('current.branch')->id;
+        } elseif (! $this->isSuperAdmin && app()->bound('current.company')) {
+            $this->lockedBranchId = $user->lockedBranchId(app('current.company'));
         }
     }
 
@@ -100,11 +107,19 @@ class Index extends Component
         $this->reorderMode = ! $this->reorderMode;
     }
 
+    private function authorizeLivePermission(string $permission): void
+    {
+        $user = auth()->user();
+        if ($user?->isSuperAdmin()) {
+            return;
+        }
+        $company = app()->bound('current.company') ? app('current.company') : null;
+        abort_unless($user && $company && $user->hasPermission($permission, $company), 403);
+    }
+
     public function updateOrder(int $categoryId, array $orderedIds): void
     {
-        if (! $this->canUpdate) {
-            abort(403);
-        }
+        $this->authorizeLivePermission('products.update');
 
         $category = auth()->user()->isSuperAdmin()
             ? ProductCategory::withoutGlobalScope(CompanyScope::class)->findOrFail($categoryId)
@@ -116,6 +131,7 @@ class Index extends Component
                     ->where('id', $productId)
                     ->where('product_category_id', $category->id)
                     ->where('company_id', $category->company_id)
+                    ->when($this->lockedBranchId, fn ($q) => $q->whereHas('branches', fn ($bq) => $bq->where('branches.id', $this->lockedBranchId)))
                     ->update(['sort_order' => $index]);
             }
         });
@@ -125,9 +141,7 @@ class Index extends Component
 
     public function updateCategoryOrder(array $orderedIds): void
     {
-        if (! $this->canUpdate) {
-            abort(403);
-        }
+        $this->authorizeLivePermission('categories.update');
 
         $categories = (auth()->user()->isSuperAdmin()
             ? ProductCategory::withoutGlobalScope(CompanyScope::class)
@@ -160,9 +174,7 @@ class Index extends Component
      */
     public function moveProduct(int $productId, string $direction): void
     {
-        if (! $this->canUpdate) {
-            abort(403);
-        }
+        $this->authorizeLivePermission('products.update');
 
         $product = auth()->user()->isSuperAdmin()
             ? Product::withoutGlobalScope(CompanyScope::class)->findOrFail($productId)
@@ -185,9 +197,7 @@ class Index extends Component
      */
     public function moveCategory(int $categoryId, string $direction): void
     {
-        if (! $this->canUpdate) {
-            abort(403);
-        }
+        $this->authorizeLivePermission('categories.update');
 
         $category = auth()->user()->isSuperAdmin()
             ? ProductCategory::withoutGlobalScope(CompanyScope::class)->findOrFail($categoryId)
@@ -231,6 +241,15 @@ class Index extends Component
         $product = Product::withoutGlobalScope(CompanyScope::class)->findOrFail($this->deletingId);
         $this->authorize('delete', $product);
 
+        $lockedBranchId = $this->lockedBranchId
+            ?? (app()->bound('current.company') ? auth()->user()?->lockedBranchId(app('current.company')) : null);
+
+        if ($lockedBranchId !== null
+            && $product->branches()->exists()
+            && ! $product->branches()->where('branches.id', $lockedBranchId)->exists()) {
+            abort(403, 'Acesso não autorizado.');
+        }
+
         $companyId = $product->company_id;
 
         $product->active = false;
@@ -240,6 +259,7 @@ class Index extends Component
             $product->delete();
             session()->flash('status', 'Produto desativado pois possui pedidos vinculados.');
         } else {
+            \App\Models\RecipeLine::withoutGlobalScopes()->where('product_id', $product->id)->delete();
             $product->forceDelete();
             session()->flash('status', 'Produto removido.');
         }
@@ -294,6 +314,14 @@ class Index extends Component
             )
             : collect();
 
+        $company = app()->bound('current.company') ? app('current.company') : null;
+        $user = auth()->user();
+        $hasSupplyModule = (bool) ($company && $company->canUseSupplyStock() && $company->stock_module_enabled);
+        $canManageRecipe = $hasSupplyModule
+            && ($user?->isSuperAdmin() || $user?->hasPermission('supplies.manage', $company));
+        $canViewStock = $user?->isSuperAdmin() || ($company && $user?->hasPermission('stock.view', $company));
+        $stockRouteName = $hasSupplyModule ? 'admin.stock.products' : 'admin.stock.index';
+
         return view('livewire.admin.products.index', [
             'products' => $products,
             'reorderGroups' => $reorderGroups,
@@ -301,6 +329,9 @@ class Index extends Component
             'categories' => $categoryQuery->get(),
             'companies' => $companies,
             'isSuperAdmin' => $this->isSuperAdmin,
+            'canManageRecipe' => $canManageRecipe,
+            'canViewStock' => $canViewStock,
+            'stockRouteName' => $stockRouteName,
         ])->layout('layouts.app', ['title' => 'Produtos']);
     }
 }

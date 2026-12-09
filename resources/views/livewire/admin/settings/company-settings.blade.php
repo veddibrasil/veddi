@@ -1,7 +1,7 @@
 <div class="w-full space-y-6">
     <x-admin.unsaved-guard :dirty-on="['addHighlight', 'removeHighlight']" />
 
-    <x-admin.page-header title="Configurações da Empresa" />
+    <x-admin.page-header title="Empresa" description="Identidade, atendimento e pagamento da sua loja." />
 
     <x-admin.flash-status />
 
@@ -22,22 +22,18 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
                 <flux:input wire:model="name" label="Nome da empresa" placeholder="Ex: Minha Lanchonete" />
-                @error('name') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
-                <flux:input wire:model="slug" label="Slug (URL)" placeholder="minha-lanchonete" disabled />
-                @error('slug') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                <flux:input wire:model="slug" label="Link da loja (não muda aqui)" placeholder="minha-lanchonete" disabled />
             </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
                 <flux:input wire:model="tagline" label="Slogan" placeholder="O melhor da cidade!" />
-                @error('tagline') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
                 <flux:input wire:model="footer_text" label="Texto do rodapé" placeholder="© 2026 Minha Empresa" />
-                @error('footer_text') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         </div>
 
@@ -45,27 +41,26 @@
             <div>
                 <flux:input wire:model="order_prefix" label="Prefixo dos pedidos" placeholder="ORD" />
                 <p class="text-xs text-neutral-600 mt-1 dark:text-neutral-400">Ex: MXC → pedido MXC-2026-00001. Somente letras e números maiúsculos.</p>
-                @error('order_prefix') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
                 <flux:input wire:model="email" type="email" label="E-mail da empresa" placeholder="empresa@exemplo.com" />
                 <p class="text-xs text-neutral-600 mt-1 dark:text-neutral-400">Necessário para o pagamento ser aplicado nos pedidos. Sem e-mail, o repasse fica retido.</p>
-                @error('email') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         </div>
 
-        <div class="flex items-start gap-3 p-4 bg-amber-50 border border-amber-200 rounded-lg dark:bg-amber-900/20 dark:border-amber-700">
+        {{-- No guia a explicação da Vindi já está acima do formulário. --}}
+        <div data-setup-hide class="flex items-start gap-3 p-4 bg-amber-50 border border-amber-200 rounded-lg dark:bg-amber-900/20 dark:border-amber-700">
             <svg class="w-5 h-5 text-amber-500 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3.75h.008v.008H12v-.008ZM21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
             </svg>
             <p class="text-sm font-semibold text-amber-800 dark:text-amber-300">
-                Atenção: o e-mail da empresa precisa ser <u>exatamente igual</u> ao e-mail cadastrado na sua conta Vindi. O Email é necessário para que o pagamento do pedido caia na sua conta vindi.
+                Atenção: o e-mail da empresa precisa ser <u>exatamente igual</u> ao e-mail cadastrado na sua conta Vindi. Sem isso, o dinheiro dos pedidos não cai na sua conta Vindi.
             </p>
         </div>
     </div>
 
         {{-- Pixels de Rastreamento --}}
-    <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
+    <div data-setup-hide class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
         <div>
             <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Pixels de Rastreamento</h2>
             <p class="text-xs text-neutral-600 mt-0.5 dark:text-neutral-400">Usados para medir tráfego e conversões no chat público da sua empresa. Deixe em branco o que não usar.</p>
@@ -75,22 +70,19 @@
             <div>
                 <flux:input wire:model="facebook_pixel_id" label="Meta / Facebook Pixel ID" placeholder="123456789012345" />
                 <p class="text-xs text-neutral-600 mt-1 dark:text-neutral-400">Somente números.</p>
-                @error('facebook_pixel_id') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
                 <flux:input wire:model="google_analytics_id" label="Google Analytics (GA4)" placeholder="G-XXXXXXXXXX" />
                 <p class="text-xs text-neutral-600 mt-1 dark:text-neutral-400">ID de medição, começa com "G-".</p>
-                @error('google_analytics_id') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
                 <flux:input wire:model="google_ads_id" label="Google Ads" placeholder="AW-XXXXXXXXX" />
                 <p class="text-xs text-neutral-600 mt-1 dark:text-neutral-400">ID de conversão, começa com "AW-".</p>
-                @error('google_ads_id') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         </div>
     </div>
     {{-- Cores da marca --}}
-    <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
+    <div data-setup-hide class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
         <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Cores da Marca</h2>
 
         @if($isFree)
@@ -137,15 +129,15 @@
     </div>
 
     {{-- Diferenciais do Chat --}}
-    <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
+    <div data-setup-hide class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
         <div class="flex items-center justify-between">
             <div>
                 <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Diferenciais do Chat</h2>
-                <p class="text-xs text-neutral-600 mt-0.5 dark:text-neutral-400">Exibidos no painel esquerdo do chat (desktop). Máximo 6 itens.</p>
+                <p class="text-xs text-neutral-600 mt-0.5 dark:text-neutral-400">Exibidos no chat pelo computador, no início da conversa. Máximo 6 itens.</p>
             </div>
             @if(!$isFree && count($chat_highlights) < 6)
-                <flux:button wire:click="addHighlight" size="sm" variant="ghost">
-                    + Adicionar
+                <flux:button wire:click="addHighlight" size="sm" variant="ghost" icon="plus">
+                    Adicionar destaque
                 </flux:button>
             @endif
         </div>
@@ -165,20 +157,20 @@
                 @foreach($chat_highlights as $i => $highlight)
                     <div class="flex items-start gap-3 p-3 bg-neutral-50 rounded-lg border border-neutral-100 dark:bg-zinc-700/50 dark:border-zinc-600">
                         <div class="w-20 shrink-0">
-                            <flux:input wire:model="chat_highlights.{{ $i }}.icon" placeholder="🥟" />
+                            <flux:input aria-label="Ícone do destaque" wire:model="chat_highlights.{{ $i }}.icon" placeholder="🥟" />
                             @error("chat_highlights.{$i}.icon") <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                         </div>
                         <div class="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2">
                             <div>
-                                <flux:input wire:model="chat_highlights.{{ $i }}.title" placeholder="Título" />
+                                <flux:input aria-label="Título do destaque" wire:model="chat_highlights.{{ $i }}.title" placeholder="Título" />
                                 @error("chat_highlights.{$i}.title") <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                             </div>
                             <div>
-                                <flux:input wire:model="chat_highlights.{{ $i }}.description" placeholder="Descrição curta" />
+                                <flux:input aria-label="Descrição do destaque" wire:model="chat_highlights.{{ $i }}.description" placeholder="Descrição curta" />
                                 @error("chat_highlights.{$i}.description") <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                             </div>
                         </div>
-                        <button wire:click="removeHighlight({{ $i }})" class="text-neutral-500 hover:text-red-500 transition-colors mt-1.5 shrink-0" title="Remover">
+                        <button wire:click="removeHighlight({{ $i }})" class="tap-icon text-neutral-500 hover:text-red-500 transition-colors mt-1.5 shrink-0" title="Remover">
                             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
                                 <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
                             </svg>
@@ -208,7 +200,7 @@
             <label class="relative inline-flex items-center cursor-pointer shrink-0 mt-1">
                 <flux:field variant="inline">
 
-                    <flux:switch wire:model.live="pixFeeAbsorbedByCompany" />
+                    <flux:switch aria-label="Empresa absorve a taxa do PIX" wire:model.live="pixFeeAbsorbedByCompany" />
 
                     <flux:error name="pixFeeAbsorbedByCompany" />
                 </flux:field>
@@ -239,7 +231,7 @@
             </div>
             <label class="relative inline-flex items-center cursor-pointer shrink-0 mt-1">
                 <flux:field variant="inline">
-                    <flux:switch wire:model.live="cardFeeAbsorbedByCompany" />
+                    <flux:switch aria-label="Empresa absorve a taxa do cartão" wire:model.live="cardFeeAbsorbedByCompany" />
                     <flux:error name="cardFeeAbsorbedByCompany" />
                 </flux:field>
             </label>
@@ -270,15 +262,23 @@
                 </div>
                 <label class="relative inline-flex items-center cursor-pointer shrink-0 mt-1">
                     <flux:field variant="inline">
-                        <flux:switch wire:model.live="pdvManualDiscountEnabled" />
+                        <flux:switch aria-label="Permitir desconto manual no PDV" wire:model.live="pdvManualDiscountEnabled" />
                         <flux:error name="pdvManualDiscountEnabled" />
                     </flux:field>
                 </label>
             </div>
+
+            <div class="space-y-2">
+                <flux:select wire:model.live="pdvCardDetailsMode" label="Dados do cartão no registro da venda" description="Quanto o operador preenche ao registrar uma venda no cartão da maquininha. Básico: tipo e parcelas. Bandeira: + bandeira. Completo: + NSU (obrigatório) e autorização, para conciliação e nota fiscal.">
+                    <flux:select.option value="basic">Básico (tipo e parcelas)</flux:select.option>
+                    <flux:select.option value="brand">Com bandeira</flux:select.option>
+                    <flux:select.option value="full">Completo (NSU obrigatório)</flux:select.option>
+                </flux:select>
+            </div>
         </div>
     @endif
 
-    <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
+    <div data-setup-hide class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
         <h2 class="font-semibold text-sm uppercase tracking-wide">Prazo para aceitar pedidos do chat</h2>
         <flux:switch wire:model.live="chatAcceptanceEnabled" label="Cancelar automaticamente pedidos não aceitos no prazo" />
         <p class="text-xs text-neutral-600 dark:text-neutral-400">Aceite o pedido passando para Preparando. O prazo começa após o pagamento online ou a criação de pedidos para pagar ao receber. Em pedidos agendados, começa no horário marcado. Sem aceite, o cliente é avisado do cancelamento e o pagamento online é estornado.</p>
@@ -288,7 +288,7 @@
     </div>
 
     {{-- Agendamento de Pedidos --}}
-    <div id="agendamento" class="bg-white border rounded-xl shadow-sm p-6 space-y-4 scroll-mt-4 dark:bg-zinc-800 dark:border-zinc-700">
+    <div data-setup-hide id="agendamento" class="bg-white border rounded-xl shadow-sm p-6 space-y-4 scroll-mt-4 dark:bg-zinc-800 dark:border-zinc-700">
         <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Agendamento de Pedidos</h2>
 
         <div class="flex items-start justify-between gap-4">
@@ -301,7 +301,7 @@
             </div>
             <label class="relative inline-flex items-center cursor-pointer shrink-0 mt-1">
                 <flux:field variant="inline">
-                    <flux:switch wire:model.live="schedulingEnabled" />
+                    <flux:switch aria-label="Permitir agendamento de pedidos" wire:model.live="schedulingEnabled" />
                     <flux:error name="schedulingEnabled" />
                 </flux:field>
             </label>
@@ -324,7 +324,6 @@
                         <a href="{{ route('admin.branches.index') }}" class="font-medium underline underline-offset-2">Filiais › Dados e horários</a>.
                     @endif
                 </p>
-                @error('scheduleMinAdvanceMinutes') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         @endif
     </div>
@@ -334,7 +333,7 @@
     {{-- Nota Fiscal --}}
     @php $fiscalCompany = app('current.company'); @endphp
     @unless($fiscalCompany?->canUseFiscalNotes())
-        <div class="bg-blue-50 border border-blue-200 rounded-xl p-5 dark:bg-blue-900/20 dark:border-blue-800">
+        <div data-setup-hide class="bg-blue-50 border border-blue-200 rounded-xl p-5 dark:bg-blue-900/20 dark:border-blue-800">
             <div class="flex items-start gap-3">
                 <svg class="w-5 h-5 text-blue-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>

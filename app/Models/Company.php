@@ -25,10 +25,39 @@ class Company extends Model
             }
         });
 
+        // Produto salvo sem o módulo nasce fora do PDV; sem isto o terminal abriria vazio na ativação.
+        static::updated(function (Company $company) {
+            if ($company->wasChanged('pdv_module_enabled') && $company->pdv_module_enabled) {
+                app(\App\Services\Company\PdvCatalogActivation::class)->handle($company);
+            }
+        });
+
         static::deleted(function (Company $company) {
             Cache::forget("company:slug:{$company->slug}");
             Cache::forget("company:subdomain:{$company->subdomain}");
         });
+    }
+
+    /** Diferenciais mostrados no chat enquanto a empresa não cadastra os próprios. */
+    public const DEFAULT_CHAT_HIGHLIGHTS = [
+        ['icon' => '🛍️', 'title' => 'Cardápio na mão',  'description' => 'Escolha os itens e monte seu pedido'],
+        ['icon' => '⚡', 'title' => 'Pedido rápido',     'description' => 'Faça seu pedido em poucos cliques pelo chat'],
+        ['icon' => '💳', 'title' => 'Pagamento simples', 'description' => 'Escolha como pagar ao finalizar'],
+    ];
+
+    /**
+     * Loja criada pelo cadastro público (só ele grava a chave `redirect`): o chat só vende em
+     * filial com endereço e horários confirmados. Lojas anteriores seguem como estavam.
+     */
+    public function requiresCompleteBranch(): bool
+    {
+        return array_key_exists('redirect', (array) $this->setup_state);
+    }
+
+    /** @return array<int, array{icon: string, title: string, description: string}> */
+    public function chatHighlights(): array
+    {
+        return $this->chat_highlights ?: self::DEFAULT_CHAT_HIGHLIGHTS;
     }
 
     protected $fillable = [
@@ -78,10 +107,16 @@ class Company extends Model
         'fiscal_addon_asaas_id',
         'pdv_module_enabled',
         'pdv_manual_discount_enabled',
+        'pdv_card_details_mode',
         'waiter_module_enabled',
+        'kiosk_module_enabled',
+        'kiosk_max_units',
+        'card_terminal_provisioned_at',
         'vindi_affiliate_token',
         'vindi_partner_id',
         'email',
+        'stock_module_enabled',
+        'stock_module_enabled_at',
     ];
 
     protected $attributes = [
@@ -91,16 +126,23 @@ class Company extends Model
 
     protected $casts = [
         'active' => 'boolean',
+        'setup_state' => 'array',
         'pix_fee_absorbed_by_company' => 'boolean',
         'card_fee_absorbed_by_company' => 'boolean',
         'fiscal_notes_enabled' => 'boolean',
         'pdv_module_enabled' => 'boolean',
         'pdv_manual_discount_enabled' => 'boolean',
         'waiter_module_enabled' => 'boolean',
+        'kiosk_module_enabled' => 'boolean',
+        'stock_module_enabled' => 'boolean',
+        'stock_module_enabled_at' => 'datetime',
+        'kiosk_max_units' => 'integer',
+        'card_terminal_provisioned_at' => 'datetime',
         'schedule_min_advance_minutes' => 'integer',
         'chat_acceptance_timeout_minutes' => 'integer',
         'chat_highlights' => 'array',
         'sales_notifications_state' => 'array',
+        'stock_notifications_state' => 'array',
         'plan' => Plan::class,
         'pending_plan' => Plan::class,
         'status' => 'string',
@@ -141,6 +183,23 @@ class Company extends Model
         return $this->hasMany(Branch::class);
     }
 
+    /** Alguma filial ativa oferece Pix ou cartão online no chat. Sem filial, assume que sim. */
+    public function offersOnlinePayment(): bool
+    {
+        $branches = Branch::withoutGlobalScopes()->where('company_id', $this->id)->where('active', true)->get();
+
+        return $branches->isEmpty() || $branches->contains(fn (Branch $branch) => array_intersect(['pix_online', 'card_online'], [
+            ...$branch->paymentMethodsFor('chat', 'delivery'),
+            ...$branch->paymentMethodsFor('chat', 'pickup'),
+        ]) !== []);
+    }
+
+    /** Pagamento online sem e-mail da conta Vindi não tem para onde repassar. */
+    public function lacksPayoutEmail(): bool
+    {
+        return blank($this->email) && $this->offersOnlinePayment();
+    }
+
     public function productCategories(): HasMany
     {
         return $this->hasMany(ProductCategory::class);
@@ -166,6 +225,11 @@ class Company extends Model
     public function subscriptions(): HasMany
     {
         return $this->hasMany(Subscription::class);
+    }
+
+    public function cardTerminalCustomer(): HasOne
+    {
+        return $this->hasOne(CardTerminalCustomer::class);
     }
 
     public function walletEntries(): HasMany
@@ -351,6 +415,29 @@ class Company extends Model
         return $this->status === 'BLOCKED';
     }
 
+    /** Módulo Totem de autoatendimento contratado (cartão ainda exige o módulo PDV: maquininha). */
+    public function statusLabel(): string
+    {
+        return match ($this->status) {
+            'ACTIVE' => 'Ativa',
+            'PENDING_PAYMENT' => 'Aguardando pagamento',
+            'OVERDUE' => 'Em atraso',
+            'BLOCKED' => 'Bloqueada',
+            default => (string) $this->status,
+        };
+    }
+
+    public function canUseKiosk(): bool
+    {
+        return (bool) $this->kiosk_module_enabled;
+    }
+
+    /** Limite de totens da empresa: sobrescrita do Super Admin ou o padrão de config('kiosk.max_per_company'). */
+    public function kioskLimit(): int
+    {
+        return (int) ($this->kiosk_max_units ?? config('kiosk.max_per_company', 3));
+    }
+
     public function canUseFiscalNotes(): bool
     {
         return (bool) $this->fiscal_notes_enabled;
@@ -397,6 +484,38 @@ class Company extends Model
     public function canUseIfoodIntegration(): bool
     {
         return $this->canUseMarketplaceIntegrations();
+    }
+
+    /**
+     * Verifica se a empresa ganha o módulo de estoque geral gratuitamente pelo combo PDV + Nota Fiscal.
+     */
+    public function hasStockIncludedByBundle(): bool
+    {
+        return (bool) $this->pdv_module_enabled && (bool) $this->fiscal_notes_enabled;
+    }
+
+    /**
+     * Verifica se a empresa possui direito ao módulo de estoque geral (contratado avulso ou incluso no combo).
+     */
+    public function hasSupplyStockModule(): bool
+    {
+        return (bool) $this->stock_module_enabled || $this->hasStockIncludedByBundle();
+    }
+
+    /**
+     * Verifica se a empresa pode acessar o módulo de estoque geral.
+     * Flag global STOCK_ENABLED + lista opcional STOCK_COMPANY_IDS (vazia = todas).
+     * A empresa ainda precisa ter stock_module_enabled = true para o módulo funcionar.
+     */
+    public function canUseSupplyStock(): bool
+    {
+        if (! config('stock.enabled')) {
+            return false;
+        }
+
+        $allowed = (array) config('stock.company_ids', []);
+
+        return $allowed === [] || in_array($this->id, $allowed, true);
     }
 
     /**

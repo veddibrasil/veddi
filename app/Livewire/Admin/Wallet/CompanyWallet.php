@@ -9,7 +9,7 @@ use Livewire\Component;
 use Livewire\WithPagination;
 
 // Histórico de lançamentos da carteira. Saldo e saque ficam no portal Vindi
-// (botão "Ver Saldo"); o saldo local está em BalanceService, usado no dashboard.
+// (botão "Ver saldo"); o saldo local está em BalanceService, usado no dashboard.
 // A view escuta o canal privado wallet.{companyId} (WalletBalanceUpdated) e chama
 // refreshWallet() via Livewire quando o saldo mudar em tempo real.
 class CompanyWallet extends Component

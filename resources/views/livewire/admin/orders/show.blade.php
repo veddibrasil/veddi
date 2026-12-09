@@ -1,5 +1,5 @@
 <div class="space-y-4 {{ $userStation === 'entrega' ? 'pb-24 lg:pb-4' : '' }}" x-data="stationPrintListener()">
-    <x-admin.page-header :back-route="route('admin.orders.index')" :title="$order->displayNumber()" title-class="font-mono whitespace-nowrap">
+    <x-admin.page-header :back-route="route('admin.orders.index')" :title="$order->displayNumber()" title-class="font-mono whitespace-nowrap" description="Itens, pagamento e andamento do pedido.">
         <x-slot:actions>
             <div class="flex flex-wrap items-center gap-1.5">
             @if (! $userStation)
@@ -93,7 +93,7 @@
 
     @if ($order->scheduled_at && ! $order->isMarketplaceOrder())
         <div class="flex items-center gap-3 bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 dark:bg-amber-900/20 dark:border-amber-700">
-            <span class="text-2xl shrink-0">🕐</span>
+            <flux:icon.clock class="size-6 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
             <div>
                 <p class="font-bold text-amber-800 dark:text-amber-300">Pedido Agendado</p>
                 <p class="text-sm text-amber-700 dark:text-amber-400">
@@ -113,7 +113,7 @@
             {{-- Customer + Branch --}}
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <x-admin.form-card padding="p-4">
-                    <p class="text-xs text-neutral-400 uppercase tracking-wide mb-2 dark:text-neutral-500">Cliente</p>
+                    <p class="text-xs text-neutral-500 uppercase tracking-wide mb-2 dark:text-neutral-400">Cliente</p>
                     <p class="font-semibold text-neutral-800 dark:text-neutral-100">{{ $order->customer?->name ?? 'Consumidor não identificado' }}</p>
                     @if ($marketplace = $order->marketplaceDetails())
                         {{-- O telefone do cadastro de marketplace é interno; o contato é o 0800/número virtual + localizador do pedido. --}}
@@ -129,15 +129,15 @@
                         @endif
                         @php $customerAddress = implode(', ', array_filter([$order->customer->address, $order->customer->neighborhood])); @endphp
                         @if ($customerAddress !== '')
-                            <p class="text-sm text-neutral-400 mt-1 dark:text-neutral-500">{{ $customerAddress }}</p>
+                            <p class="text-sm text-neutral-500 mt-1 dark:text-neutral-400">{{ $customerAddress }}</p>
                         @endif
                     @endif
                 </x-admin.form-card>
                 <x-admin.form-card padding="p-4">
-                    <p class="text-xs text-neutral-400 uppercase tracking-wide mb-2 dark:text-neutral-500">Filial</p>
+                    <p class="text-xs text-neutral-500 uppercase tracking-wide mb-2 dark:text-neutral-400">Filial</p>
                     <p class="font-semibold text-neutral-800 dark:text-neutral-100">{{ $order->branch->name }}</p>
-                    <p class="text-sm text-neutral-500 dark:text-neutral-400">{{ $order->branch->address }}</p>
-                    <p class="text-xs text-neutral-400 mt-2 dark:text-neutral-500">Pedido em {{ $order->created_at->format('d/m/Y \à\s H:i') }}</p>
+                    <p class="text-sm text-neutral-500 dark:text-neutral-400">{{ $order->branch->displayAddress() }}</p>
+                    <p class="text-xs text-neutral-500 mt-2 dark:text-neutral-400">Pedido em {{ $order->created_at->format('d/m/Y \à\s H:i') }}</p>
                 </x-admin.form-card>
             </div>
 
@@ -173,7 +173,7 @@
                 <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
                     <div class="flex items-center justify-between px-4 py-3 border-b dark:border-zinc-700">
                         <div class="flex items-center gap-2">
-                            <span class="text-lg">🛵</span>
+                            <flux:icon.truck class="size-5 text-neutral-500 dark:text-neutral-400" aria-hidden="true" />
                             <div>
                                 <p class="font-semibold text-sm text-neutral-800 dark:text-neutral-100">Entrega</p>
                                 @if ($addrFull)
@@ -184,7 +184,7 @@
                         <div class="flex items-center gap-3 shrink-0">
                             @if ($userStation === 'entrega')
                                 <div class="text-right">
-                                    <p class="text-[10px] uppercase tracking-wide text-neutral-400 dark:text-neutral-500">Taxa de frete</p>
+                                    <p class="text-[10px] uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Taxa de frete</p>
                                     <p class="text-sm font-bold text-neutral-800 dark:text-neutral-100">
                                         @if ($order->delivery_fee > 0)
                                             R$ {{ number_format($order->delivery_fee, 2, ',', '.') }}
@@ -196,7 +196,7 @@
                             @endif
                             @if ($canUpdate && $order->isEditable() && !$editingAddress)
                                 <button type="button" wire:click="startEditAddress"
-                                        class="text-xs font-medium text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300 transition-colors">
+                                        class="tap text-xs font-medium text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300 transition-colors">
                                     Editar endereço
                                 </button>
                             @endif
@@ -230,7 +230,7 @@
                                         <flux:input wire:model="editDeliveryCep" type="text" maxlength="9"
                                                     x-on:input.debounce.500ms="fetchCep($event.target.value)" />
                                         <span x-show="cepLoading"
-                                              class="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-neutral-400">
+                                              class="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-neutral-500 dark:text-neutral-400">
                                             Buscando...
                                         </span>
                                     </div>
@@ -270,7 +270,7 @@
                                 <button wire:click="saveAddress"
                                         wire:loading.attr="disabled"
                                         class="px-4 py-2 text-sm font-medium bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white rounded-lg transition-colors">
-                                    <span wire:loading.remove wire:target="saveAddress">Salvar</span>
+                                    <span wire:loading.remove wire:target="saveAddress">Salvar endereço</span>
                                     <span wire:loading wire:target="saveAddress">Salvando...</span>
                                 </button>
                             </div>
@@ -289,7 +289,7 @@
                                  data-address="{{ $addrFull }}"
                                  class="w-full h-full"></div>
                             <div id="customer-map-loader-{{ $order->id }}"
-                                 class="absolute inset-0 flex items-center justify-center text-sm text-neutral-400 dark:text-neutral-500 bg-neutral-100 dark:bg-zinc-700 pointer-events-none">
+                                 class="absolute inset-0 flex items-center justify-center text-sm text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-zinc-700 pointer-events-none">
                                 Carregando mapa...
                             </div>
                         </div>
@@ -337,10 +337,10 @@
             @else
                 <x-admin.form-card padding="p-4">
                     <div class="flex items-center gap-3">
-                        <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 text-lg">🏪</span>
+                        <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400"><flux:icon.building-storefront class="size-5" aria-hidden="true" /></span>
                         <div>
                             <p class="font-semibold text-neutral-800 dark:text-neutral-100">Retirada no local</p>
-                            <p class="text-sm text-neutral-500 dark:text-neutral-400">{{ $order->branch->name }} — {{ $order->branch->address }}</p>
+                            <p class="text-sm text-neutral-500 dark:text-neutral-400">{{ $order->branch->name }} — {{ $order->branch->displayAddress() }}</p>
                         </div>
                     </div>
                 </x-admin.form-card>
@@ -362,7 +362,7 @@
                     <div class="flex items-center gap-3">
                         @if ($canUpdate && $order->isEditable() && !$editingItems && !$userStation)
                             <button wire:click="startEditItems"
-                                    class="text-xs font-medium text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300 transition-colors">
+                                    class="tap text-xs font-medium text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300 transition-colors">
                                 Editar itens
                             </button>
                         @endif
@@ -379,7 +379,7 @@
                                         @if (!empty($group['selections']))
                                             <p class="text-xs font-medium text-neutral-500 mt-0.5 dark:text-neutral-400">{{ $group['group_name'] ?? 'Opções' }}:</p>
                                             @foreach ($group['selections'] as $sel)
-                                                <p class="text-xs text-neutral-400 leading-tight dark:text-neutral-500">{{ $sel['qty'] ?? 0 }}× {{ $sel['name'] ?? '-' }}</p>
+                                                <p class="text-xs text-neutral-500 leading-tight dark:text-neutral-400">{{ $sel['qty'] ?? 0 }}× {{ $sel['name'] ?? '-' }}</p>
                                             @endforeach
                                         @endif
                                     @endforeach
@@ -389,7 +389,7 @@
                                 </div>
                             </div>
                         @empty
-                            <div class="px-4 py-6 text-center text-sm text-neutral-400 dark:text-neutral-500">
+                            <div class="px-4 py-6 text-center text-sm text-neutral-500 dark:text-neutral-400">
                                 Nenhum item desta estação neste pedido.
                             </div>
                         @endforelse
@@ -405,13 +405,13 @@
                                         @foreach (($item['options'] ?? []) as $group)
                                             <p class="text-xs font-medium text-neutral-500 mt-0.5 dark:text-neutral-400">{{ $group['group_name'] ?? 'Opções' }}:</p>
                                             @foreach (($group['selections'] ?? []) as $sel)
-                                                <p class="text-xs text-neutral-400 leading-tight dark:text-neutral-500">
+                                                <p class="text-xs text-neutral-500 leading-tight dark:text-neutral-400">
                                                     {{ $sel['qty'] ?? 0 }}× {{ $sel['name'] ?? '-' }}@if ((float) ($sel['additional_price'] ?? 0) > 0) <span class="text-amber-600 dark:text-amber-400">(+R$ {{ number_format((float) ($sel['additional_price'] ?? 0), 2, ',', '.') }})</span>@endif
                                                 </p>
                                             @endforeach
                                         @endforeach
                                     @else
-                                        <p class="text-xs text-neutral-400 dark:text-neutral-500">R$ {{ number_format($item['unit_price'], 2, ',', '.') }} cada</p>
+                                        <p class="text-xs text-neutral-500 dark:text-neutral-400">R$ {{ number_format($item['unit_price'], 2, ',', '.') }} cada</p>
                                     @endif
                                 </div>
                                 <div class="flex items-center gap-2 shrink-0">
@@ -491,13 +491,13 @@
                                 </div>
                             @endif
                             @if ($order->discount > 0)
-                                <div class="flex items-center justify-between text-sm text-green-600 dark:text-green-400">
+                                <div class="flex items-center justify-between text-sm text-green-700 dark:text-green-400">
                                     <span>Desconto</span>
                                     <span>− R$ {{ number_format($order->discount, 2, ',', '.') }}</span>
                                 </div>
                             @endif
                             @if ($order->manual_discount > 0)
-                                <div class="flex items-center justify-between text-sm text-green-600 dark:text-green-400">
+                                <div class="flex items-center justify-between text-sm text-green-700 dark:text-green-400">
                                     <span>{{ $order->isMarketplaceOrder() ? 'Cupom/desconto '.$order->marketplaceDetails()->channelLabel() : 'Desconto manual' }}</span>
                                     <span>− R$ {{ number_format($order->manual_discount, 2, ',', '.') }}</span>
                                 </div>
@@ -532,13 +532,13 @@
                                         @foreach (($item->options ?? []) as $group)
                                             <p class="text-xs font-medium text-neutral-500 mt-0.5 dark:text-neutral-400">{{ $group['group_name'] ?? 'Opções' }}:</p>
                                             @foreach (($group['selections'] ?? []) as $sel)
-                                                <p class="text-xs text-neutral-400 leading-tight dark:text-neutral-500">
+                                                <p class="text-xs text-neutral-500 leading-tight dark:text-neutral-400">
                                                     {{ $sel['qty'] ?? 0 }}× {{ $sel['name'] ?? '-' }}@if ((float) ($sel['additional_price'] ?? 0) > 0) <span class="text-amber-600 dark:text-amber-400">(+R$ {{ number_format((float) ($sel['additional_price'] ?? 0), 2, ',', '.') }})</span>@endif
                                                 </p>
                                             @endforeach
                                         @endforeach
                                     @else
-                                        <p class="text-xs text-neutral-400 dark:text-neutral-500">{{ $item->quantity }}x R$ {{ number_format($item->unit_price, 2, ',', '.') }}</p>
+                                        <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $item->quantity }}x R$ {{ number_format($item->unit_price, 2, ',', '.') }}</p>
                                     @endif
                                     @if ($item->notes)
                                         <p class="mt-1 text-xs font-semibold text-amber-700 dark:text-amber-400">Obs: {{ $item->notes }}</p>
@@ -578,13 +578,13 @@
                                 </div>
                             @endif
                             @if ($order->discount > 0)
-                                <div class="flex items-center justify-between text-sm text-green-600 dark:text-green-400">
+                                <div class="flex items-center justify-between text-sm text-green-700 dark:text-green-400">
                                     <span>Desconto</span>
                                     <span>− R$ {{ number_format($order->discount, 2, ',', '.') }}</span>
                                 </div>
                             @endif
                             @if ($order->manual_discount > 0)
-                                <div class="flex items-center justify-between text-sm text-green-600 dark:text-green-400">
+                                <div class="flex items-center justify-between text-sm text-green-700 dark:text-green-400">
                                     <span>{{ $order->isMarketplaceOrder() ? 'Cupom/desconto '.$order->marketplaceDetails()->channelLabel() : 'Desconto manual' }}</span>
                                     <span>− R$ {{ number_format($order->manual_discount, 2, ',', '.') }}</span>
                                 </div>
@@ -751,7 +751,7 @@
                             </button>
                             <button wire:click="applySwapItem"
                                     @if (! $samePrice) disabled @endif
-                                    class="px-4 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-colors">
+                                    class="px-4 py-2 text-sm font-medium bg-amber-500 hover:bg-amber-600 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-colors">
                                 Aplicar troca
                             </button>
                         </div>
@@ -787,7 +787,7 @@
             <x-admin.form-card padding="p-4 space-y-3">
                 <div class="flex items-center justify-between">
                     <p class="font-semibold text-neutral-700 dark:text-neutral-200">Atualizar status</p>
-                    <p class="text-xs text-neutral-400 dark:text-neutral-500">
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400">
                         Atual: <span class="font-semibold text-neutral-700 dark:text-neutral-300">{{ $order->status_label }}</span>
                     </p>
                 </div>
@@ -796,12 +796,24 @@
                         {{ $order->awaitingChatAcceptance() ? 'Aceite o pedido para liberar o preparo.' : 'Aguardando pagamento online para liberar o aceite.' }}
                     </p>
                     @if ($canUpdate && ! $userStation && ! $order->awaitingAcceptance())
-                        <button wire:click="openCancelModal" class="text-sm font-medium text-red-600 hover:text-red-700 dark:text-red-400">Recusar pedido</button>
+                        <button wire:click="openCancelModal" class="tap text-sm font-medium text-red-600 hover:text-red-700 dark:text-red-400">Recusar pedido</button>
                     @endif
                 @else
                 <div class="flex flex-wrap gap-2">
                     @foreach ($this->visibleStatusMap as $status => $meta)
-                        <button wire:click="updateStatus('{{ $status }}')"
+                        {{-- Voltar etapa reabre a fila e avisa o cliente de novo: pede confirmação.
+                             "Pago" em pedido a receber é recebimento, não retrocesso. --}}
+                        @php
+                            $stepBack = $status !== 'cancelled' && $order->isStepBackTo($status)
+                                && ! ($status === 'paid' && $order->needsPdvPaymentConfirmation());
+                        @endphp
+                        <button wire:key="status-{{ $status }}-{{ $order->status }}" wire:click="updateStatus('{{ $status }}')"
+                            @if ($stepBack)
+                                wire:confirm="Este pedido já passou dessa etapa. Voltar para &quot;{{ $meta['label'] }}&quot;? Ele volta para a fila e o cliente pode ser avisado de novo."
+                                data-confirm-title="Voltar para &quot;{{ $meta['label'] }}&quot;?"
+                                data-confirm-action="Voltar etapa"
+                                data-confirm-variant="warning"
+                            @endif
                             class="px-4 py-2 rounded-lg text-sm font-medium transition-colors {{ $order->status === $status ? $meta['active'] : $meta['inactive'] }}">
                             {{ $meta['label'] }}
                         </button>
@@ -821,6 +833,7 @@
                         @if ($order->payment_on_delivery) {{ $order->paymentOnDeliveryLabel() }}
                         @elseif ($order->payment_method === 'pix') PIX
                         @elseif ($order->payment_method === 'card') Cartão de Crédito
+                        @elseif ($order->payment_method === 'credit_card') Cartão
                         @elseif ($order->payment_method === 'cash') Dinheiro
                         @elseif ($order->payment_method === 'split') Dividido
                         @elseif ($order->payment_method === 'ifood') iFood
@@ -844,6 +857,10 @@
                         @endif
                         <div class="text-neutral-500 dark:text-neutral-400">Valor</div>
                         <div class="font-bold text-neutral-800 dark:text-neutral-100">R$ {{ number_format($singlePayment->amount, 2, ',', '.') }}</div>
+                        @if ($cardSummary = $singlePayment->cardSummary())
+                            <div class="text-neutral-500 dark:text-neutral-400">Cartão</div>
+                            <div class="text-neutral-700 dark:text-neutral-300">{{ $cardSummary }}</div>
+                        @endif
                     @endif
                 </div>
 
@@ -854,15 +871,19 @@
                                 <span class="text-neutral-600 dark:text-neutral-300">
                                     @if ($partPayment->payment_gateway === 'cash') Dinheiro
                                     @elseif ($partPayment->payment_gateway === 'card_machine') Cartão
+                                    @elseif ($partPayment->payment_gateway === 'connecttef') Maquininha integrada
                                     @elseif ($partPayment->payment_gateway === 'pix_manual') PIX
                                     @elseif (\App\Enums\OrderChannel::isMarketplaceValue($partPayment->payment_gateway)) {{ \App\Enums\OrderChannel::from($partPayment->payment_gateway)->label() }} {{ $partPayment->status === 'paid' ? '(online)' : '(na entrega)' }}
                                     @else {{ $partPayment->payment_gateway }}
+                                    @endif
+                                    @if ($partCard = $partPayment->cardSummary())
+                                        <span class="block text-xs text-neutral-500 dark:text-neutral-400">{{ $partCard }}</span>
                                     @endif
                                 </span>
                                 <span class="flex items-center gap-2">
                                     <span class="px-2 py-0.5 rounded-full text-xs
                                         {{ $partPayment->status == 'paid' ? 'bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-400' : 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/50 dark:text-yellow-400' }}">
-                                        {{ $partPayment->status == 'paid' ? 'Pago' : ($partPayment->status == 'pending' ? 'Pendente' : ucfirst($partPayment->status)) }}
+                                        {{ match ($partPayment->status) { 'paid' => 'Pago', 'pending' => 'Pendente', 'failed' => 'Não aprovado', 'refunded' => 'Estornado', default => ucfirst($partPayment->status) } }}
                                     </span>
                                     <span class="font-bold text-neutral-800 dark:text-neutral-100">R$ {{ number_format($partPayment->amount, 2, ',', '.') }}</span>
                                 </span>
@@ -880,7 +901,88 @@
                         </button>
                     </div>
                 @endif
-                @if ($order->payments->where('status', 'paid')->isNotEmpty() && ! $order->isMarketplaceOrder())
+                @php
+                    $pendingTerminalRefunds = $order->refunds()->where('gateway', 'connecttef')->whereIn('status', ['requested', 'in_progress'])->get();
+                    [$overdueRefunds, $waitingRefunds] = $pendingTerminalRefunds->partition(fn ($refund) => $refund->terminalReturnOverdue());
+                @endphp
+                @foreach ($waitingRefunds as $waitingRefund)
+                    @php
+                        $waited = max(0, (int) $waitingRefund->requested_at?->diffInSeconds(now()));
+                        $limit = max(1, (int) config('connecttef.refund_stale_after_minutes', 7));
+                    @endphp
+                    <div class="mt-3 bg-blue-50 border border-blue-200 rounded-xl p-3 dark:bg-blue-900/20 dark:border-blue-700" role="status" wire:key="terminal-refund-waiting-{{ $waitingRefund->id }}" wire:poll.5s>
+                        <p class="flex items-center gap-2 text-sm font-semibold text-blue-800 dark:text-blue-300">
+                            <flux:icon.loading class="size-4" />
+                            Estorno aguardando a maquininha · R$ {{ number_format($waitingRefund->amount, 2, ',', '.') }} · {{ intdiv($waited, 60) }}min {{ str_pad((string) ($waited % 60), 2, '0', STR_PAD_LEFT) }}s
+                        </p>
+                        <p class="mt-1 text-xs text-blue-700 dark:text-blue-400">
+                            {{ $waitingRefund->external_status === \App\Models\PaymentRefund::TERMINAL_RECEIVED ? 'A maquininha recebeu o estorno.' : 'Estorno enviado.' }}
+                            Olhe a tela dela e conclua (senha e comprovante). O retorno pode levar alguns minutos; o pedido só muda quando ela confirmar.
+                            Se a máquina travar, reinicie, estorne pelo menu dela e confirme abaixo. Sem retorno em {{ $limit }} minutos, você também pode marcar como não devolvido. Não repita o estorno.
+                        </p>
+                        @if ($canUpdate && ! $userStation && ! $order->isMarketplaceOrder())
+                            <button type="button" wire:click="resolveTerminalRefund({{ $waitingRefund->id }}, true)"
+                                    wire:confirm="Você conferiu na maquininha que o valor FOI devolvido ao cliente? O pedido passa para estornado."
+                                    data-confirm-title="Confirmar valor devolvido?"
+                                    data-confirm-action="Confirmar estorno"
+                                    data-confirm-variant="primary"
+                                    wire:loading.attr="disabled"
+                                    class="mt-3 w-full text-sm bg-white text-blue-800 border border-blue-200 hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-700 px-4 py-2 rounded-lg transition-colors">
+                                Já estornei na máquina
+                            </button>
+                        @endif
+                    </div>
+                @endforeach
+                @php
+                    // Só o estorno mais recente de cada cobrança que continua paga: é o que pede ação.
+                    $unconfirmedRefunds = $order->refunds()->where('gateway', 'connecttef')->orderBy('id')->get()
+                        ->keyBy('payment_id')
+                        ->filter(fn ($refund) => in_array($refund->status, ['failed', 'canceled'], true)
+                            && $order->payments->contains(fn ($payment) => $payment->id === $refund->payment_id && $payment->status === 'paid'));
+                @endphp
+                @foreach ($unconfirmedRefunds as $unconfirmedRefund)
+                    <div class="mt-3 bg-red-50 border border-red-200 rounded-xl p-3 dark:bg-red-900/20 dark:border-red-700" role="alert" wire:key="terminal-refund-failed-{{ $unconfirmedRefund->id }}">
+                        <p class="text-sm font-semibold text-red-800 dark:text-red-300">Estorno de R$ {{ number_format($unconfirmedRefund->amount, 2, ',', '.') }} não confirmado</p>
+                        @if ($unconfirmedRefund->failure_message)
+                            <p class="mt-1 text-xs text-red-700 dark:text-red-400">{{ $unconfirmedRefund->failure_message }}</p>
+                        @endif
+                        <p class="mt-1 text-xs text-red-700 dark:text-red-400">
+                            Confira na maquininha (comprovante de estorno ou histórico de vendas) antes de qualquer coisa. Se o valor já saiu, use Iniciar Reembolso › offline (não aciona a máquina). Se não saiu, tente de novo na maquininha.
+                        </p>
+                    </div>
+                @endforeach
+                @foreach ($overdueRefunds as $overdueRefund)
+                    <div class="mt-3 bg-yellow-50 border border-yellow-200 rounded-xl p-3 dark:bg-yellow-900/20 dark:border-yellow-700" role="alert" wire:key="terminal-refund-overdue-{{ $overdueRefund->id }}">
+                        <p class="text-sm font-semibold text-yellow-800 dark:text-yellow-300">Sem retorno da maquininha no estorno de R$ {{ number_format($overdueRefund->amount, 2, ',', '.') }}</p>
+                        <p class="mt-1 text-xs text-yellow-700 dark:text-yellow-400">Confira na maquininha (comprovante de estorno ou histórico de vendas) se o valor foi devolvido antes de marcar o resultado.</p>
+                        @if ($canUpdate && ! $userStation && ! $order->isMarketplaceOrder())
+                            <div class="mt-3 flex flex-col gap-2">
+                                <button type="button" wire:click="resolveTerminalRefund({{ $overdueRefund->id }}, true)"
+                                        wire:confirm="Você conferiu que o valor FOI devolvido ao cliente? O pedido passa para estornado."
+                                        data-confirm-title="Confirmar valor devolvido?"
+                                        data-confirm-action="Confirmar estorno"
+                                        data-confirm-variant="primary"
+                                        wire:loading.attr="disabled"
+                                        class="w-full text-sm bg-green-100 text-green-700 hover:bg-green-200 dark:bg-green-900/30 dark:text-green-400 dark:hover:bg-green-900/50 px-4 py-2 rounded-lg transition-colors">
+                                    O valor foi devolvido
+                                </button>
+                                <button type="button" wire:click="resolveTerminalRefund({{ $overdueRefund->id }}, false)"
+                                        wire:confirm="Você conferiu que o valor NÃO foi devolvido? Cancele a operação na máquina antes de tentar de novo: se o primeiro estorno ainda sair, o cliente recebe em dobro."
+                                        data-confirm-title="Confirmar que não foi devolvido?"
+                                        data-confirm-action="Confirmar"
+                                        data-confirm-variant="danger"
+                                        wire:loading.attr="disabled"
+                                        class="w-full text-sm bg-red-100 text-red-700 hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400 dark:hover:bg-red-900/50 px-4 py-2 rounded-lg transition-colors">
+                                    Não foi devolvido
+                                </button>
+                                <button type="button" wire:click="$refresh" class="text-xs text-neutral-600 underline dark:text-neutral-400">
+                                    Verificar de novo
+                                </button>
+                            </div>
+                        @endif
+                    </div>
+                @endforeach
+                @if ($pendingTerminalRefunds->isEmpty() && $order->payments->where('status', 'paid')->isNotEmpty() && ! $order->isMarketplaceOrder())
                     <button wire:click="openManualRefundModal"
                             class="mt-3 w-full text-sm bg-red-100 text-red-700 hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400 dark:hover:bg-red-900/50 px-4 py-2 rounded-lg transition-colors">
                         Iniciar Reembolso
@@ -933,6 +1035,9 @@
                                     @if ($refund->failure_message)
                                         <span class="text-red-600 dark:text-red-400 col-span-2">{{ $refund->failure_message }}</span>
                                     @endif
+                                    @if (in_array($refund->status, ['failed', 'canceled'], true) && $refund->gateway === 'connecttef')
+                                        <span class="col-span-2">Confira na maquininha (comprovante de estorno ou histórico de vendas) se o valor foi devolvido antes de tentar de novo.</span>
+                                    @endif
                                 </div>
                             </div>
                         @endforeach
@@ -944,10 +1049,10 @@
             @if ($canViewHistory)
                 <x-admin.form-card padding="p-4">
                     <p class="font-semibold text-neutral-700 mb-1 dark:text-neutral-200">Histórico do Pedido</p>
-                    <p class="text-xs text-neutral-400 dark:text-neutral-500 mb-3">Auditoria completa das mudanças — visível apenas para administradores.</p>
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400 mb-3">Auditoria completa das mudanças — visível apenas para administradores.</p>
 
                     @if ($order->statusHistories->isEmpty())
-                        <p class="text-sm text-neutral-400 dark:text-neutral-500">Nenhum registro de auditoria ainda.</p>
+                        <p class="text-sm text-neutral-500 dark:text-neutral-400">Nenhum registro de auditoria ainda.</p>
                     @else
                         <div class="space-y-3 max-h-96 overflow-y-auto">
                             @foreach ($order->statusHistories as $history)
@@ -955,11 +1060,12 @@
                                     <div class="flex items-center justify-between gap-2 mb-1">
                                         <span class="text-sm font-medium text-neutral-800 dark:text-neutral-100">
                                             @if ($history->from_status)
-                                                {{ \App\Models\Order::statusLabel($history->from_status) }} →
+                                                {{-- Pagar ao receber nunca "aguardou pagamento" para a loja: aguardava o aceite. --}}
+                                                {{ $order->payment_on_delivery && $history->from_status === 'awaiting_payment' ? 'Aguardando aceite' : \App\Models\Order::statusLabel($history->from_status) }} →
                                             @endif
                                             {{ \App\Models\Order::statusLabel($history->to_status) }}
                                         </span>
-                                        <span class="text-xs text-neutral-400 dark:text-neutral-500 shrink-0">{{ $history->created_at->format('d/m/Y H:i') }}</span>
+                                        <span class="text-xs text-neutral-500 dark:text-neutral-400 shrink-0">{{ $history->created_at->format('d/m/Y H:i') }}</span>
                                     </div>
                                     <p class="text-xs text-neutral-500 dark:text-neutral-400">
                                         Por {{ $history->user->name ?? (match ($history->metadata['source'] ?? '') { 'ifood_event' => 'iFood', 'food99_event' => '99Food', 'keeta_event', 'keeta_reconcile' => 'Keeta', default => 'Cliente' }) }}
@@ -978,7 +1084,7 @@
             @if ($this->whatsappMessages->isNotEmpty())
                 <x-admin.form-card padding="p-4">
                     <p class="font-semibold text-neutral-700 mb-1 dark:text-neutral-200">Notificações WhatsApp</p>
-                    <p class="text-xs text-neutral-400 dark:text-neutral-500 mb-3">Avisos enviados ao cliente sobre este pedido.</p>
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400 mb-3">Avisos enviados ao cliente sobre este pedido.</p>
 
                     <div class="space-y-2">
                         @foreach ($this->whatsappMessages as $message)
@@ -999,7 +1105,7 @@
                                         {{ $message->statusLabel() }}
                                     </span>
                                 </div>
-                                <p class="text-xs text-neutral-400 dark:text-neutral-500 mt-1">{{ $messageAt->format('d/m/Y H:i') }}</p>
+                                <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">{{ $messageAt->format('d/m/Y H:i') }}</p>
                                 @if ($message->friendlyError())
                                     <p class="text-xs text-red-600 dark:text-red-400 mt-1">{{ $message->friendlyError() }}</p>
                                 @endif
@@ -1064,17 +1170,17 @@
                         @include('livewire.admin.fiscal._print-button', [
                             'note' => $activeFiscalNote,
                             'label' => 'Imprimir nota',
-                            'class' => 'inline-flex items-center text-xs font-medium bg-purple-100 text-purple-700 hover:bg-purple-200 dark:bg-purple-900/30 dark:text-purple-300 dark:hover:bg-purple-900/50 px-3 py-1.5 rounded-lg transition-colors',
+                            'class' => 'tap inline-flex items-center text-xs font-medium bg-purple-100 text-purple-700 hover:bg-purple-200 dark:bg-purple-900/30 dark:text-purple-300 dark:hover:bg-purple-900/50 px-3 py-1.5 rounded-lg transition-colors',
                         ])
                         @if($activeFiscalNote->danfe_url)
                             <a href="{{ route('admin.fiscal.document', ['note' => $activeFiscalNote->id, 'type' => 'danfe']) }}" target="_blank"
-                                class="text-xs text-blue-600 dark:text-blue-400 hover:underline font-medium">
+                                class="tap text-xs text-blue-600 dark:text-blue-400 hover:underline font-medium">
                                 {{ $activeFiscalNote->model === '55' ? 'Baixar DANFE' : 'Ver DANFE' }}
                             </a>
                         @endif
                         @if($activeFiscalNote->xml_url)
                             <a href="{{ route('admin.fiscal.document', ['note' => $activeFiscalNote->id, 'type' => 'xml']) }}" target="_blank"
-                                class="text-xs text-blue-600 dark:text-blue-400 hover:underline font-medium">
+                                class="tap text-xs text-blue-600 dark:text-blue-400 hover:underline font-medium">
                                 Baixar XML
                             </a>
                         @endif
@@ -1087,7 +1193,7 @@
                 @elseif($canShowFiscal && $canIssueFiscal)
                     @include('livewire.admin.orders._fiscal-card')
                 @elseif($canShowFiscal)
-                    <p class="text-sm text-neutral-400 dark:text-neutral-500">Nenhuma nota emitida.</p>
+                    <p class="text-sm text-neutral-500 dark:text-neutral-400">Nenhuma nota emitida.</p>
                 @endif
             </x-admin.form-card>
         </div>
@@ -1098,79 +1204,105 @@
         @include('livewire.admin.orders._fiscal-modal')
     @endif
 
-    {{-- Manual Refund Modal --}}
-    @if ($showConfirmPaymentModal)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-            <div class="bg-white dark:bg-zinc-800 rounded-xl shadow-xl p-6 w-full max-w-md mx-4 space-y-5">
-                <div class="flex items-start gap-4">
-                    <div class="w-10 h-10 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center shrink-0">
-                        <svg class="w-5 h-5 text-green-600 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
-                    </div>
-                    <div>
-                        <h3 class="text-lg font-semibold text-neutral-800 dark:text-neutral-100">Confirmar pagamento</h3>
-                        <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Confirmar que o pagamento foi recebido na entrega?</p>
-                    </div>
+    {{-- Confirm Payment Modal --}}
+    <flux:modal wire:model.self="showConfirmPaymentModal" class="max-w-md">
+        <div class="space-y-5">
+            <div class="flex items-start gap-4">
+                <div class="w-10 h-10 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5 text-green-600 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
                 </div>
-
-                <div class="flex justify-end gap-3 pt-1">
-                    <button wire:click="closeConfirmPaymentModal"
-                            class="px-4 py-2 text-sm text-neutral-600 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200">
-                        Cancelar
-                    </button>
-                    <button wire:click="confirmPayment"
-                            wire:loading.attr="disabled"
-                            class="px-4 py-2 text-sm font-medium bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white rounded-lg transition-colors">
-                        <span wire:loading.remove wire:target="confirmPayment">Confirmar pagamento</span>
-                        <span wire:loading wire:target="confirmPayment">Confirmando...</span>
-                    </button>
-                </div>
-            </div>
-        </div>
-    @endif
-
-    @if ($showCancelModal)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-            <div class="bg-white dark:bg-zinc-800 rounded-xl shadow-xl p-6 w-full max-w-md mx-4 space-y-5">
-                <div class="flex items-start gap-4">
-                    <div class="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center shrink-0">
-                        <svg class="w-5 h-5 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                    </div>
-                    <div>
-                        <h3 class="text-lg font-semibold text-neutral-800 dark:text-neutral-100">{{ $rejectingOrder ? 'Recusar pedido' : 'Cancelar pedido' }}</h3>
-                        <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Informe o motivo do cancelamento. Essa ação fica registrada no histórico do pedido com seu usuário como operador.</p>
-                    </div>
-                </div>
-
                 <div>
-                    <label class="text-sm font-medium text-neutral-700 dark:text-neutral-300">Motivo <span class="text-red-500">*</span></label>
-                    <textarea wire:model="cancelReason"
-                              rows="3"
-                              placeholder="Descreva o motivo do cancelamento..."
-                              class="mt-1 w-full text-sm border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-400 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-100 dark:placeholder-neutral-400"></textarea>
-                    @error('cancelReason')
-                        <p class="text-xs text-red-500 mt-1">{{ $message }}</p>
-                    @enderror
-                </div>
-
-                <div class="flex justify-end gap-3 pt-1">
-                    <button wire:click="closeCancelModal"
-                            class="px-4 py-2 text-sm text-neutral-600 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200">
-                        Voltar
-                    </button>
-                    <button wire:click="confirmCancel"
-                            wire:loading.attr="disabled"
-                            class="px-4 py-2 text-sm font-medium bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-lg transition-colors">
-                        <span wire:loading.remove wire:target="confirmCancel">Confirmar cancelamento</span>
-                        <span wire:loading wire:target="confirmCancel">Cancelando...</span>
-                    </button>
+                    <flux:heading size="lg">Confirmar pagamento</flux:heading>
+                    @if ($order->channel === 'totem')
+                        <p class="text-sm text-neutral-600 dark:text-neutral-300 mt-1">Senha <strong>{{ str_pad((string) $order->pickup_code, 3, '0', STR_PAD_LEFT) }}</strong> · {{ 'R$ '.number_format((float) $order->total, 2, ',', '.') }}. Como você recebeu?</p>
+                    @else
+                        <p class="text-sm text-neutral-600 dark:text-neutral-300 mt-1">Confirmar que o pagamento foi recebido {{ $order->order_type === 'pickup' ? 'na retirada' : 'na entrega' }}?</p>
+                    @endif
                 </div>
             </div>
+            @if ($order->channel === 'totem')
+                <flux:radio.group wire:model="receivedAs" label="Forma de recebimento">
+                    <flux:radio value="cash" label="Dinheiro" />
+                    <flux:radio value="credit_card" label="Cartão (maquininha do PDV)" />
+                    <flux:radio value="pix" label="Pix direto para a loja" />
+                </flux:radio.group>
+            @endif
+
+            <div class="flex justify-end gap-3 pt-1">
+                <flux:button variant="ghost" wire:click="closeConfirmPaymentModal">Cancelar</flux:button>
+                <x-admin.button wire:click="confirmPayment"
+                             wire:loading.attr="disabled"
+                             wire:target="confirmPayment">
+                    <span wire:loading.remove wire:target="confirmPayment">Confirmar pagamento</span>
+                    <span wire:loading wire:target="confirmPayment">Confirmando...</span>
+                </x-admin.button>
+            </div>
         </div>
-    @endif
+    </flux:modal>
+
+    <flux:modal wire:model.self="showCancelModal" class="max-w-md">
+        <div class="space-y-5">
+            <div class="flex items-start gap-4">
+                <div class="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </div>
+                <div>
+                    <flux:heading size="lg">{{ $rejectingOrder ? 'Recusar pedido' : 'Cancelar pedido' }}</flux:heading>
+                    <p class="text-sm text-neutral-600 dark:text-neutral-300 mt-1">Informe o motivo do cancelamento. Essa ação fica registrada no histórico do pedido com seu usuário como operador.</p>
+                </div>
+            </div>
+
+            <div>
+                <label for="order-show-cancel-reason" class="text-sm font-medium text-neutral-700 dark:text-neutral-300">Motivo <span class="text-red-500">*</span></label>
+                <textarea id="order-show-cancel-reason"
+                          wire:model="cancelReason"
+                          rows="3"
+                          placeholder="Descreva o motivo do cancelamento..."
+                          class="mt-1 w-full text-sm border rounded-lg px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-100 dark:placeholder-neutral-400"></textarea>
+                @error('cancelReason')
+                    <p role="alert" class="text-xs text-red-600 dark:text-red-400 mt-1">{{ $message }}</p>
+                @enderror
+            </div>
+
+            <div class="flex justify-end gap-3 pt-1">
+                <flux:button variant="ghost" wire:click="closeCancelModal">Voltar</flux:button>
+                <flux:button wire:click="confirmCancel"
+                             variant="danger"
+                             wire:loading.attr="disabled"
+                             wire:target="confirmCancel">
+                    <span wire:loading.remove wire:target="confirmCancel">Confirmar cancelamento</span>
+                    <span wire:loading wire:target="confirmCancel">Cancelando...</span>
+                </flux:button>
+            </div>
+        </div>
+    </flux:modal>
+
+    <flux:modal wire:model.self="showProductionKeptModal" class="max-w-md">
+        <div class="space-y-5">
+            <div>
+                <flux:heading size="lg">Já foi produzido?</flux:heading>
+                <p class="text-sm text-neutral-600 dark:text-neutral-300 mt-1">
+                    O pedido já foi enviado para produção. Os insumos já foram consumidos?
+                </p>
+            </div>
+            <p class="text-sm text-neutral-600 dark:text-neutral-300">
+                Responda para que o estoque seja ajustado corretamente ao cancelar.
+            </p>
+            <div class="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                <flux:button variant="ghost" wire:click="closeProductionKeptModal">Voltar</flux:button>
+                <flux:button wire:click="confirmCancelWithoutProductionKept" variant="filled">
+                    Não, devolver ao estoque
+                </flux:button>
+                <flux:button wire:click="confirmCancelWithProductionKept" variant="danger">
+                    Sim, já produziu (manter consumo)
+                </flux:button>
+            </div>
+        </div>
+    </flux:modal>
 
     @if ($food99CancelOrderId)
         @include('livewire.admin.orders.partials.food99-cancel-modal')
@@ -1184,66 +1316,90 @@
         @include('livewire.admin.orders.partials.ifood-cancel-modal', ['accepted' => ! $order->ifoodDetails()?->awaitingConfirmation()])
     @endif
 
-    @if ($showManualRefundModal)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-            <div class="bg-white dark:bg-zinc-800 rounded-xl shadow-xl p-6 w-full max-w-md mx-4 space-y-5">
-                <div class="flex items-start gap-4">
-                    <div class="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center shrink-0">
-                        <svg class="w-5 h-5 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
-                        </svg>
-                    </div>
-                    <div>
-                        <h3 class="text-lg font-semibold text-neutral-800 dark:text-neutral-100">Iniciar Reembolso</h3>
-                        <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Escolha como o reembolso será processado.</p>
-                    </div>
+    <flux:modal wire:model.self="showManualRefundModal" class="max-w-md">
+        @if ($showManualRefundModal)
+        <div class="space-y-5">
+            <div class="flex items-start gap-4">
+                <div class="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                    </svg>
                 </div>
-
-                <div class="space-y-3">
-                    <label class="flex items-start gap-3 p-3 border rounded-lg cursor-pointer {{ $manualRefundType === 'gateway' ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : 'dark:border-zinc-600' }}">
-                        <input type="radio" wire:model.live="manualRefundType" value="gateway" class="mt-0.5">
-                        <div>
-                            <p class="font-medium text-sm text-neutral-800 dark:text-neutral-100">Via gateway</p>
-                            <p class="text-xs text-neutral-500 dark:text-neutral-400">Solicita o estorno diretamente ao gateway de pagamento (Asaas/Vindi).</p>
-                        </div>
-                    </label>
-                    <label class="flex items-start gap-3 p-3 border rounded-lg cursor-pointer {{ $manualRefundType === 'offline' ? 'border-amber-500 bg-amber-50 dark:bg-amber-900/20' : 'dark:border-zinc-600' }}">
-                        <input type="radio" wire:model.live="manualRefundType" value="offline" class="mt-0.5">
-                        <div>
-                            <p class="font-medium text-sm text-neutral-800 dark:text-neutral-100">Reembolso offline</p>
-                            <p class="text-xs text-neutral-500 dark:text-neutral-400">Registra como reembolsado sem acionar o gateway (devolução manual, espécie, etc.).</p>
-                        </div>
-                    </label>
-                </div>
-
-                @if ($manualRefundType === 'offline')
-                    <div>
-                        <label class="text-sm font-medium text-neutral-700 dark:text-neutral-300">Justificativa <span class="text-red-500">*</span></label>
-                        <textarea wire:model="manualRefundJustification"
-                                  rows="3"
-                                  placeholder="Descreva como o reembolso foi realizado offline..."
-                                  class="mt-1 w-full text-sm border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-400 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-100 dark:placeholder-neutral-400"></textarea>
-                        @error('manualRefundJustification')
-                            <p class="text-xs text-red-500 mt-1">{{ $message }}</p>
-                        @enderror
-                    </div>
-                @endif
-
-                <div class="flex justify-end gap-3 pt-1">
-                    <button wire:click="closeManualRefundModal"
-                            class="px-4 py-2 text-sm text-neutral-600 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200">
-                        Cancelar
-                    </button>
-                    <button wire:click="manualRefund"
-                            wire:loading.attr="disabled"
-                            class="px-4 py-2 text-sm font-medium bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-lg transition-colors">
-                        <span wire:loading.remove wire:target="manualRefund">Confirmar reembolso</span>
-                        <span wire:loading wire:target="manualRefund">Processando...</span>
-                    </button>
+                <div>
+                    <flux:heading size="lg">Iniciar Reembolso</flux:heading>
+                    <p class="text-sm text-neutral-600 dark:text-neutral-300 mt-1">Escolha como o reembolso será processado.</p>
                 </div>
             </div>
+
+            {{-- Só dinheiro, PIX ou cartão passado por fora: não há o que pedir a gateway nem à máquina. --}}
+            @php $refundByGateway = $order->payments->where('status', 'paid')->whereNotIn('payment_gateway', \App\Models\Payment::OFFLINE_GATEWAYS)->isNotEmpty(); @endphp
+            <div class="space-y-3">
+                @if ($refundByGateway)
+                <label class="flex items-start gap-3 p-3 border rounded-lg cursor-pointer {{ $manualRefundType === 'gateway' ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : 'dark:border-zinc-600' }}">
+                    <input type="radio" wire:model.live="manualRefundType" value="gateway" class="mt-0.5">
+                    <div>
+                        @if ($order->payments->contains('payment_gateway', 'connecttef'))
+                            <p class="font-medium text-sm text-neutral-800 dark:text-neutral-100">Na maquininha</p>
+                            <p class="text-xs text-neutral-600 dark:text-neutral-400">Envia o estorno para a mesma maquininha da venda. A máquina pode pedir a senha do lojista; o resultado chega sozinho.</p>
+                        @else
+                            <p class="font-medium text-sm text-neutral-800 dark:text-neutral-100">Via gateway</p>
+                            <p class="text-xs text-neutral-600 dark:text-neutral-400">Solicita o estorno diretamente ao gateway de pagamento (Asaas/Vindi).</p>
+                        @endif
+                    </div>
+                </label>
+                @endif
+                <label class="flex items-start gap-3 p-3 border rounded-lg cursor-pointer {{ $manualRefundType === 'offline' ? 'border-amber-500 bg-amber-50 dark:bg-amber-900/20' : 'dark:border-zinc-600' }}">
+                    <input type="radio" wire:model.live="manualRefundType" value="offline" class="mt-0.5">
+                    <div>
+                        <p class="font-medium text-sm text-neutral-800 dark:text-neutral-100">Reembolso offline</p>
+                        <p class="text-xs text-neutral-600 dark:text-neutral-400">Registra como reembolsado sem acionar o gateway (devolução manual, espécie, etc.).</p>
+                    </div>
+                </label>
+            </div>
+
+            @if ($manualRefundType === 'offline')
+                <div>
+                    <label for="order-show-refund-justification" class="text-sm font-medium text-neutral-700 dark:text-neutral-300">Justificativa <span class="text-red-500">*</span></label>
+                    <textarea id="order-show-refund-justification"
+                              wire:model="manualRefundJustification"
+                              rows="3"
+                              placeholder="Descreva como o reembolso foi realizado offline..."
+                              class="mt-1 w-full text-sm border rounded-lg px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-100 dark:placeholder-neutral-400"></textarea>
+                    @error('manualRefundJustification')
+                        <p role="alert" class="text-xs text-red-600 dark:text-red-400 mt-1">{{ $message }}</p>
+                    @enderror
+                </div>
+            @endif
+
+            @if ($manualRefundAsksProduction)
+                <div class="rounded-lg border border-yellow-300 bg-yellow-50 p-3 dark:border-yellow-700 dark:bg-yellow-950/30">
+                    <p class="text-xs font-semibold text-yellow-900 dark:text-yellow-200 mb-2">Estoque de insumos — já foi produzido?</p>
+                    <div class="space-y-2 text-xs text-neutral-800 dark:text-neutral-200">
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="radio" wire:model.live="manualRefundProductionKept" value="1">
+                            <span>Sim, já produziu (manter consumo de insumos)</span>
+                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="radio" wire:model.live="manualRefundProductionKept" value="0">
+                            <span>Não, devolver insumos ao estoque</span>
+                        </label>
+                    </div>
+                </div>
+            @endif
+
+            <div class="flex justify-end gap-3 pt-1">
+                <flux:button variant="ghost" wire:click="closeManualRefundModal">Cancelar</flux:button>
+                <flux:button wire:click="manualRefund"
+                             variant="danger"
+                             wire:loading.attr="disabled"
+                             wire:target="manualRefund">
+                    <span wire:loading.remove wire:target="manualRefund">Confirmar reembolso</span>
+                    <span wire:loading wire:target="manualRefund">Processando...</span>
+                </flux:button>
+            </div>
         </div>
-    @endif
+        @endif
+    </flux:modal>
 
     {{-- Barra de status fixa embaixo (mobile) — ação principal sempre na zona do polegar --}}
     @if ($userStation === 'entrega')

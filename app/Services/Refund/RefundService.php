@@ -12,6 +12,9 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentRefund;
 use App\Services\Finance\BalanceService;
+use App\Services\Order\OrderService;
+use App\Services\Order\StockService;
+use App\Services\Supply\SupplyStockService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -141,19 +144,59 @@ class RefundService implements RefundServiceInterface
                 'processed_at' => now(),
             ]);
 
+            $previousStatus = $refund->order->status;
+            $closedBefore = $refund->order->isClosed();
+
             $refund->payment->update(['status' => 'refunded']);
-            $refund->order->update(['status' => 'refunded']);
 
-            app(WalletServiceInterface::class)->debitForRefund($refund->order, $refund->payment);
+            // Pagamento dividido em dois cartões na máquina: enquanto um seguir cobrado, o pedido não fecha como
+            // estornado nem devolve estoque (o outro estorno pode falhar).
+            if ($refund->gateway === 'connecttef' && $refund->order->payments()->where('payment_gateway', 'connecttef')->where('status', 'paid')->exists()) {
+                $this->settleRefundedPayment($refund);
 
-            // O saldo (BalanceService) sai de company_transactions: sem isto o pedido
-            // estornado continuava contando em "A receber"/disponível.
-            CompanyTransaction::withoutGlobalScopes()
-                ->where('payment_id', $refund->payment_id)
-                ->whereIn('status', ['pending', 'confirmed', 'released'])
-                ->update(['status' => 'refunded', 'updated_at' => now()]);
+                return;
+            }
 
-            app(BalanceService::class)->broadcastUpdate($refund->company_id ?? $refund->order->company_id);
+            $orderUpdate = ['status' => 'refunded'];
+            if ($refund->order->supply_kept_on_cancel === null) {
+                $orderUpdate['supply_kept_on_cancel'] = SupplyStockService::shouldKeepOnCancel($previousStatus, $refund->order);
+            }
+
+            if (! $closedBefore && $refund->gateway === 'connecttef') {
+                $pendingCancel = $refund->order->statusHistories()
+                    ->latest('id')
+                    ->get()
+                    ->first(fn ($history) => ($history->metadata['source'] ?? null) === 'admin_cancel_awaiting_terminal');
+
+                $orderUpdate['cancellation_reason'] = $refund->order->cancellation_reason
+                    ?: ($pendingCancel?->reason ?: 'Estorno confirmado pela maquininha.');
+                $orderUpdate['cancelled_by'] = $refund->order->cancelled_by
+                    ?? $pendingCancel?->user_id
+                    ?? $gatewayResponse['confirmed_by']
+                    ?? ($refund->requested_by_type === 'admin' ? $refund->requested_by_id : null);
+                $orderUpdate['cancelled_at'] = $refund->order->cancelled_at ?? now();
+            }
+
+            $refund->order->update($orderUpdate);
+
+            // Maquininha (ou estorno direto sem cancelamento prévio): restaura estoque aqui
+            // (restoreForOrder é idempotente e não devolve duas vezes se já foi cancelado antes).
+            if (! $closedBefore) {
+                app(StockService::class)->restoreForOrder($refund->order);
+
+                if ($refund->gateway === 'connecttef') {
+                    $byOperator = ($gatewayResponse['external_status'] ?? null) === PaymentRefund::CONFIRMED_BY_OPERATOR;
+                    $userId = $gatewayResponse['confirmed_by'] ?? ($refund->requested_by_type === 'admin' ? $refund->requested_by_id : null);
+                    $note = $byOperator ? 'Estorno conferido pelo operador, sem retorno da maquininha.' : 'Estorno confirmado pela maquininha.';
+
+                    app(OrderService::class)->recordStatusHistory($refund->order, $userId, $previousStatus, 'refunded', $note, [
+                        'source' => 'terminal_refund',
+                        'refund_id' => $refund->id,
+                    ]);
+                }
+            }
+
+            $this->settleRefundedPayment($refund);
 
             OrderStatusUpdated::dispatch($refund->order->fresh());
 
@@ -163,6 +206,21 @@ class RefundService implements RefundServiceInterface
                 'amount' => $refund->amount,
             ]);
         });
+    }
+
+    /** Efeito financeiro do estorno de um pagamento: carteira e saldo. */
+    private function settleRefundedPayment(PaymentRefund $refund): void
+    {
+        app(WalletServiceInterface::class)->debitForRefund($refund->order, $refund->payment);
+
+        // O saldo (BalanceService) sai de company_transactions: sem isto o pedido
+        // estornado continuava contando em "A receber"/disponível.
+        CompanyTransaction::withoutGlobalScopes()
+            ->where('payment_id', $refund->payment_id)
+            ->whereIn('status', ['pending', 'confirmed', 'released'])
+            ->update(['status' => 'refunded', 'updated_at' => now()]);
+
+        app(BalanceService::class)->broadcastUpdate($refund->company_id ?? $refund->order->company_id);
     }
 
     public function markFailed(PaymentRefund $refund, string $code, string $message): void
@@ -201,6 +259,7 @@ class RefundService implements RefundServiceInterface
         return match ($gateway) {
             'vindi' => app(VindiRefundGateway::class),
             'asaas' => app(AsaasRefundGateway::class),
+            'connecttef' => app(ConnectTefRefundGateway::class),
             default => app(OfflineRefundGateway::class),
         };
     }

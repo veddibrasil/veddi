@@ -23,9 +23,9 @@
             </flux:button>
         </form>
 
-        <div class="space-x-1 rtl:space-x-reverse text-center text-sm text-zinc-400">
+        <div class="space-x-1 rtl:space-x-reverse text-center text-sm text-zinc-500">
             <span>{{ __('Ou, voltar para') }}</span>
-            <flux:link :href="route('login')" wire:navigate>{{ __('entrar') }}</flux:link>
+            <flux:link class="tap" :href="route('login')" wire:navigate>{{ __('entrar') }}</flux:link>
         </div>
     </div>
 </x-layouts::auth>

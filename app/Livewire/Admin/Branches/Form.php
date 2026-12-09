@@ -15,6 +15,8 @@ use Livewire\Component;
 
 class Form extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
+
     public const STATES = [
         'AC' => 'Acre', 'AL' => 'Alagoas', 'AP' => 'Amapá', 'AM' => 'Amazonas', 'BA' => 'Bahia',
         'CE' => 'Ceará', 'DF' => 'Distrito Federal', 'ES' => 'Espírito Santo', 'GO' => 'Goiás',
@@ -77,6 +79,10 @@ class Form extends Component
     #[Locked]
     public bool $canSave = false;
 
+    /** Criação barrada pelo limite do plano (o motivo do bloqueio não é permissão). */
+    #[Locked]
+    public bool $planLimitReached = false;
+
     // Sem #[Locked]: o select de empresa do super admin grava aqui. Para os demais papéis o
     // valor é ignorado ao gravar (a filial fica sempre no tenant atual).
     public ?int $company_id = null;
@@ -91,13 +97,17 @@ class Form extends Component
             ? ['required', 'integer', 'exists:companies,id']
             : ['nullable'];
 
+        $effectiveCompanyId = $this->needsCompanySelect
+            ? $this->company_id
+            : (app()->bound('current.company') ? app('current.company')->id : $this->branch?->company_id);
+
         return [
             'company_id' => $companyRule,
             'name' => ['required', 'string', 'max:100'],
             'order_prefix' => [
                 'nullable', 'string', 'max:10', 'regex:/^[A-Z0-9]+$/',
                 Rule::unique('branches', 'order_prefix')
-                    ->where('company_id', $this->company_id)
+                    ->where('company_id', $effectiveCompanyId)
                     ->ignore($this->branch?->id),
             ],
             'address' => ['required', 'string', 'max:255'],
@@ -202,6 +212,13 @@ class Form extends Component
         Cache::forget("branches:company:{$companyId}");
         Cache::forget("open_branches:company:{$companyId}");
 
+        if ($this->setupStep !== null) {
+            session()->flash('status', 'Filial salva.');
+            $this->returnToSetup($branch->id);
+
+            return;
+        }
+
         if ($this->isEditing) {
             // Fica na tela: as abas da filial levam direto à próxima configuração.
             session()->flash('status', 'Filial atualizada.');
@@ -244,13 +261,16 @@ class Form extends Component
         $copySources = $this->copySourceBranches();
         $copySourceProductCounts = $this->productCountsByBranch($copySources);
 
-        // Prefixo da empresa, mostrado como fallback no campo da filial.
-        $companyOrderPrefix = $this->company_id
-            ? Company::withoutGlobalScope(CompanyScope::class)->whereKey($this->company_id)->value('order_prefix')
+        // Prefixo da empresa, mostrado como fallback no campo da filial (não confiar em $this->company_id fora do super admin).
+        $effectiveCompanyId = $this->needsCompanySelect
+            ? $this->company_id
+            : ($company?->id ?? $this->branch?->company_id);
+        $companyOrderPrefix = $effectiveCompanyId
+            ? Company::withoutGlobalScope(CompanyScope::class)->whereKey($effectiveCompanyId)->value('order_prefix')
             : null;
 
         return view('livewire.admin.branches.form', compact('companies', 'schedulingEnabled', 'canCompanySettings', 'copySources', 'copySourceProductCounts', 'companyOrderPrefix'))
-            ->layout('layouts.app', ['title' => $this->isEditing ? 'Editar Filial' : 'Nova Filial']);
+            ->layout('layouts.app', ['title' => $this->isEditing ? 'Editar filial' : 'Nova filial']);
     }
 
     /**
@@ -351,7 +371,7 @@ class Form extends Component
         // sem essa checagem aqui, a rota de criação continuava aceitando o POST direto.
         if (! $isEditing && $this->canSave && $company->branches()->count() >= $company->maxBranches()) {
             $this->canSave = false;
-            session()->flash('error', 'Limite de filiais do plano atual atingido. Faça upgrade de plano para criar mais filiais.');
+            $this->planLimitReached = true;
         }
     }
 
@@ -514,6 +534,7 @@ class Form extends Component
             return Branch::withoutGlobalScope(CompanyScope::class)->create($data);
         }
 
-        return Branch::create($data);
+        // Filial nova só oferece entrega depois de ter o frete configurado.
+        return Branch::create([...$data, 'requires_delivery_config' => true]);
     }
 }

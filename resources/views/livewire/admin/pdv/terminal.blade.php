@@ -57,7 +57,7 @@
          id/número e só fecha por ação explícita do operador (Voltar ou
          confirmar). Erro de validação/regra de negócio mantém o modal aberto. ══ --}}
     @if ($cancelModalOrderId)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4" data-pdv-blocking>
             <div class="bg-white dark:bg-zinc-800 rounded-xl shadow-xl p-6 w-full max-w-md space-y-5">
                 <div class="flex items-start gap-4">
                     <div class="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center shrink-0">
@@ -65,7 +65,27 @@
                     </div>
                     <div>
                         <h3 class="text-lg font-semibold text-neutral-800 dark:text-neutral-100">Cancelar pedido {{ $cancelModalOrderNumber }}</h3>
-                        <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Estoque será restaurado e sem reembolso automático. Informe o motivo — fica registrado com seu usuário como operador do cancelamento.</p>
+                        <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
+                            @switch($cancelModalTerminalMode)
+                                @case('paid')
+                                    Este pedido foi pago na maquininha integrada. Ao confirmar, o sistema envia o estorno para a maquininha — conclua na tela dela. O pedido só é cancelado e o estoque devolvido após a confirmação.
+                                    @break
+                                @case('open_charge')
+                                    Há uma cobrança em aberto na maquininha para este pedido. Cancele primeiro na própria máquina e tente de novo. Se ela não avisar, o gerente confirma em Financeiro › Conciliar maquininha.
+                                    @break
+                                @case('amount_mismatch')
+                                    A maquininha aprovou um valor diferente neste pedido. Resolva em Financeiro › Conciliar maquininha.
+                                    @break
+                                @case('pending_refund')
+                                    Já existe um estorno aguardando confirmação da maquininha. Conclua na máquina; o pedido será cancelado quando ela confirmar.
+                                    @break
+                                @case('failed_refund')
+                                    O último estorno na maquininha não foi confirmado. Confira na maquininha (comprovante de estorno ou histórico de vendas) e use Iniciar Reembolso na página do pedido.
+                                    @break
+                                @default
+                                    Estoque será restaurado e sem reembolso automático. Informe o motivo — fica registrado com seu usuário como operador do cancelamento.
+                            @endswitch
+                        </p>
                     </div>
                 </div>
 
@@ -101,6 +121,22 @@
                     @enderror
                 </div>
 
+                @if ($cancelAsksProduction)
+                    <div class="rounded-lg border border-yellow-300 bg-yellow-50 p-3 dark:border-yellow-700 dark:bg-yellow-950/30">
+                        <p class="text-xs font-semibold text-yellow-900 dark:text-yellow-200 mb-2">Estoque de insumos — já foi produzido?</p>
+                        <div class="space-y-2 text-xs text-neutral-800 dark:text-neutral-200">
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="radio" wire:model.live="cancelProductionKept" value="1">
+                                <span>Sim, já produziu (manter consumo de insumos)</span>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="radio" wire:model.live="cancelProductionKept" value="0">
+                                <span>Não, devolver insumos ao estoque</span>
+                            </label>
+                        </div>
+                    </div>
+                @endif
+
                 @error('cancel')
                     <p class="text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
                 @enderror
@@ -112,8 +148,12 @@
                                  size="sm"
                                  wire:loading.attr="disabled"
                                  wire:target="cancelPdvOrder({{ $cancelModalOrderId }})">
-                        <span wire:loading.remove wire:target="cancelPdvOrder({{ $cancelModalOrderId }})">Confirmar cancelamento</span>
-                        <span wire:loading wire:target="cancelPdvOrder({{ $cancelModalOrderId }})">Cancelando...</span>
+                        <span wire:loading.remove wire:target="cancelPdvOrder({{ $cancelModalOrderId }})">
+                            {{ $cancelModalTerminalMode === 'paid' ? 'Enviar estorno à maquininha' : 'Confirmar cancelamento' }}
+                        </span>
+                        <span wire:loading wire:target="cancelPdvOrder({{ $cancelModalOrderId }})">
+                            {{ $cancelModalTerminalMode === 'paid' ? 'Enviando estorno...' : 'Cancelando...' }}
+                        </span>
                     </flux:button>
                 </div>
             </div>
@@ -128,7 +168,7 @@
             </div>
             <div class="min-w-0">
                 <div class="flex items-center gap-2">
-                    <h1 class="text-base font-bold text-neutral-900 dark:text-neutral-100">Terminal PDV</h1>
+                    <h1 class="text-base font-bold text-neutral-900 dark:text-neutral-100">PDV</h1>
                     @if ($cashSessionId)
                         <span class="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
                             <span class="size-1.5 rounded-full bg-green-500"></span>
@@ -298,7 +338,10 @@
 
             {{-- ── Overlay: Histórico de sessão ── --}}
             @if ($showSessionHistory)
-                <div class="absolute inset-0 z-20 flex flex-col bg-white dark:bg-zinc-900">
+                @php
+                    $hasLiveTerminalActivity = $this->sessionOrders->contains(fn ($o) => $o->has_open_terminal_charge || $o->has_pending_terminal_refund);
+                @endphp
+                <div class="absolute inset-0 z-20 flex flex-col bg-white dark:bg-zinc-900" @if ($hasLiveTerminalActivity) wire:poll.5s @endif>
                     <div class="shrink-0 px-4 py-3 flex items-center gap-3 border-b dark:border-zinc-700 bg-white dark:bg-zinc-900">
                         <flux:button wire:click="backFromSessionHistory" variant="ghost" icon="arrow-left" size="sm" aria-label="Voltar para o catálogo" />
                         <h2 class="text-base font-bold text-neutral-800 dark:text-neutral-100">Pedidos da sessão</h2>
@@ -315,12 +358,24 @@
                                     @php
                                         $isCancelled = in_array($sessionOrder->status, ['cancelled', 'refunded']);
                                         $isAwaitingPayment = $sessionOrder->needsPdvPaymentConfirmation();
+                                        $isPendingTerminal = ! $isCancelled && $sessionOrder->status === 'awaiting_payment' && ! $isAwaitingPayment;
                                         $methodLabel = match(strtolower($sessionOrder->payment_method ?? '')) {
                                             'pix' => 'PIX',
                                             'credit_card' => 'Cartão',
                                             'cash' => 'Dinheiro',
+                                            'split' => 'Dividido',
                                             'staff' => 'Consumo de funcionário',
                                             default => $sessionOrder->payment_method,
+                                        };
+                                        [$badgeClass, $badgeText] = match (true) {
+                                            $sessionOrder->status === 'refunded' => ['bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400', 'Estornado'],
+                                            $isCancelled => ['bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400', 'Cancelado'],
+                                            (bool) $sessionOrder->has_pending_terminal_refund => ['bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400', 'Estorno na maquininha'],
+                                            (bool) $sessionOrder->has_amount_mismatch => ['bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300', 'Valor divergente'],
+                                            $isPendingTerminal && (bool) $sessionOrder->has_open_terminal_charge => ['bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300', 'Ag. maquininha'],
+                                            $isPendingTerminal => ['bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300', 'Em conciliação'],
+                                            $isAwaitingPayment => ['bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400', 'Ag. pagamento'],
+                                            default => ['bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400', 'Pago'],
                                         };
                                     @endphp
                                     <div class="bg-white border rounded-xl px-4 py-3 dark:bg-zinc-800 dark:border-zinc-700 {{ $isCancelled ? 'opacity-60' : '' }}">
@@ -328,10 +383,14 @@
                                             <div class="flex-1 min-w-0">
                                                 <div class="flex items-center gap-2 flex-wrap">
                                                     <span class="font-mono text-sm font-semibold text-amber-500 dark:text-amber-400">{{ $sessionOrder->order_number }}</span>
-                                                    <span class="text-xs px-1.5 py-0.5 rounded-full font-medium
-                                                        {{ $isCancelled ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' : ($isAwaitingPayment ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400' : 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400') }}">
-                                                        {{ $isCancelled ? 'Cancelado' : ($isAwaitingPayment ? 'Ag. pagamento' : 'Pago') }}
+                                                    <span class="text-xs px-1.5 py-0.5 rounded-full font-medium {{ $badgeClass }}">
+                                                        {{ $badgeText }}
                                                     </span>
+                                                    @if (! $isCancelled && ! $sessionOrder->has_pending_terminal_refund && $sessionOrder->has_failed_terminal_refund)
+                                                        <span class="text-xs px-1.5 py-0.5 rounded-full font-medium bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400">
+                                                            Estorno não confirmado
+                                                        </span>
+                                                    @endif
                                                 </div>
                                                 <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
                                                     {{ $sessionOrder->created_at->format('H:i') }}
@@ -341,7 +400,7 @@
                                                     @endif
                                                 </p>
                                                 @if (($sessionOrder->discount > 0 || $sessionOrder->manual_discount > 0) && !$isCancelled)
-                                                    <p class="text-xs text-green-600 dark:text-green-400 mt-0.5">
+                                                    <p class="text-xs text-green-700 dark:text-green-400 mt-0.5">
                                                         Desconto: R$ {{ number_format($sessionOrder->discount + $sessionOrder->manual_discount, 2, ',', '.') }}
                                                     </p>
                                                 @endif
@@ -354,12 +413,26 @@
                                                     <button
                                                         wire:click="confirmSessionOrderPayment({{ $sessionOrder->id }})"
                                                         wire:confirm="Confirmar que o pagamento deste pedido foi recebido?"
+                                                        data-confirm-title="Confirmar pagamento recebido?"
+                                                        data-confirm-action="Confirmar pagamento"
+                                                        data-confirm-variant="primary"
                                                         class="block text-xs text-emerald-600 hover:text-emerald-700 mt-1 font-medium"
                                                     >
                                                         Confirmar pagamento
                                                     </button>
                                                 @endif
                                                 @if (!$isCancelled)
+                                                    @php
+                                                        $canOpenOrderDetails = auth()->user()?->isSuperAdmin()
+                                                            || auth()->user()?->isCompanyAdmin(app('current.company'))
+                                                            || auth()->user()?->hasPermission('orders.view', app('current.company'));
+                                                    @endphp
+                                                    @if ($canOpenOrderDetails && ($sessionOrder->has_pending_terminal_refund || $sessionOrder->has_failed_terminal_refund))
+                                                        <a href="{{ route('admin.orders.show', $sessionOrder->id) }}" wire:navigate
+                                                           class="block text-xs text-blue-600 hover:underline mt-1 font-medium dark:text-blue-400">
+                                                            Acompanhar estorno
+                                                        </a>
+                                                    @endif
                                                     <button
                                                         wire:click="openCancelOrderModal({{ $sessionOrder->id }})"
                                                         class="text-xs text-red-400 hover:text-red-600 mt-1"
@@ -409,7 +482,7 @@
                     <div class="flex flex-col lg:flex-row gap-2">
                         <flux:input
                             id="pdv-product-search"
-                            wire:model.live.debounce.300ms="search"
+                            aria-label="Buscar produto" wire:model.live.debounce.300ms="search"
                             placeholder="Buscar produto por nome..."
                             icon="magnifying-glass"
                             class="flex-1"
@@ -581,7 +654,7 @@
                                                 </template>
                                                 <div>
                                                     <p class="font-bold text-sm text-neutral-800 dark:text-neutral-100" x-text="group.name"></p>
-                                                    <p class="text-xs text-neutral-400 mt-0.5">
+                                                    <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
                                                         <template x-if="group.min_qty > 0">
                                                             <span>Mín. <span class="font-semibold" x-text="group.min_qty"></span> ·</span>
                                                         </template>
@@ -744,7 +817,7 @@
                                         @foreach ($item['options'] as $group)
                                             <p class="text-xs font-medium text-neutral-500 mt-0.5">{{ $group['group_name'] }}:</p>
                                             @foreach ($group['selections'] as $sel)
-                                                <p class="text-xs text-neutral-400 leading-tight">
+                                                <p class="text-xs text-neutral-500 dark:text-neutral-400 leading-tight">
                                                     {{ $sel['qty'] }}× {{ $sel['name'] }}@if (($sel['additional_price'] ?? 0) > 0) <span class="text-amber-500">(+R$ {{ number_format($sel['additional_price'], 2, ',', '.') }})</span>@endif
                                                 </p>
                                             @endforeach
@@ -833,11 +906,21 @@
                                 </div>
                                 <div class="flex items-center gap-2 [@media(max-height:700px)]:gap-1.5">
                                     <flux:button id="pdv-proceed-payment-btn" wire:click="proceedToPayment" variant="primary" size="base" class="flex-1 [@media(max-height:700px)]:!py-1.5">
-                                        Ir para pagamento
+                                        Ir para pagamento <x-pdv.kbd>F2</x-pdv.kbd>
                                     </flux:button>
-                                    <flux:button wire:click="clearCart" wire:confirm="Limpar todos os itens do carrinho?" aria-label="Limpar carrinho" variant="ghost" size="sm" class="hidden [@media(max-height:700px)]:inline-flex shrink-0" icon="trash" title="Limpar carrinho" />
+                                    <flux:button wire:click="clearCart"
+                                        wire:confirm="Todos os itens adicionados ao carrinho serão removidos."
+                                        data-confirm-title="Limpar carrinho?"
+                                        data-confirm-action="Limpar carrinho"
+                                        data-confirm-variant="danger"
+                                        aria-label="Limpar carrinho" variant="ghost" size="sm" class="hidden [@media(max-height:700px)]:inline-flex shrink-0" icon="trash" title="Limpar carrinho" />
                                 </div>
-                                <flux:button wire:click="clearCart" wire:confirm="Limpar todos os itens do carrinho?" variant="ghost" size="sm" class="w-full text-red-500 hover:text-red-700 [@media(max-height:700px)]:hidden">
+                                <flux:button wire:click="clearCart"
+                                    wire:confirm="Todos os itens adicionados ao carrinho serão removidos."
+                                    data-confirm-title="Limpar carrinho?"
+                                    data-confirm-action="Limpar carrinho"
+                                    data-confirm-variant="danger"
+                                    variant="ghost" size="sm" class="w-full text-red-500 hover:text-red-700 [@media(max-height:700px)]:hidden">
                                     Limpar carrinho
                                 </flux:button>
                             </div>
@@ -869,6 +952,10 @@
 
             @if ($step === 'payment')
                 @include('livewire.admin.pdv._payment-modal')
+            @endif
+
+            @if ($step === 'awaiting_terminal')
+                @include('livewire.admin.pdv._awaiting-terminal')
             @endif
 
         </div>

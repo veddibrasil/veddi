@@ -3,7 +3,8 @@
      inteiro (select de filial incluso), senão ele fica clicável/focável
      por trás do modal e mudar de filial no meio do pagamento fecha o
      modal sozinho (updatedSelectedBranchId() zera $step). --}}
-<div class="pdv-checkout fixed inset-0 z-30 flex items-center justify-center bg-amber-950/70 p-3 lg:p-6">
+<div class="pdv-checkout fixed inset-0 z-30 flex items-center justify-center overscroll-contain bg-amber-950/70 p-3 outline-none lg:p-6"
+     x-trap.noautofocus="true" x-init="focusCheckout($el)" data-pdv-modal tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="pdv-checkout-title">
     <div class="flex max-h-full w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900">
         <div class="shrink-0 border-b border-neutral-100 px-4 py-3 dark:border-zinc-800">
             <div class="flex items-center justify-between gap-3">
@@ -11,11 +12,12 @@
                     <flux:button wire:click="backToCatalog" variant="ghost" icon="arrow-left" size="sm" aria-label="Voltar para o catálogo" />
                     <div class="min-w-0">
                         <p class="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Checkout</p>
-                        <h2 class="text-lg font-black text-neutral-900 dark:text-neutral-100">
+                        <h2 id="pdv-checkout-title" class="text-lg font-black text-neutral-900 dark:text-neutral-100">
                             Finalizar pedido
                         </h2>
                     </div>
                 </div>
+                @include('livewire.admin.pdv._shortcuts-help', ['orderType' => true])
                 <div class="text-right">
                     <p class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Total</p>
                     <p class="text-xl font-black text-neutral-900 dark:text-neutral-100">
@@ -31,9 +33,9 @@
                     <div class="space-y-1.5">
                         <flux:label class="text-xs font-semibold">Tipo de pedido</flux:label>
                         <flux:radio.group wire:model.live="deliveryType" variant="segmented" class="w-full">
-                            <flux:radio value="balcao" label="Balcão" />
-                            <flux:radio value="entrega" label="Entrega" />
-                            <flux:radio value="retirar" label="Retirar" />
+                            <flux:radio value="balcao" label="Balcão" data-pdv-order-type="balcao" />
+                            <flux:radio value="entrega" label="Entrega" data-pdv-order-type="entrega" />
+                            <flux:radio value="retirar" label="Retirar" data-pdv-order-type="retirar" />
                         </flux:radio.group>
                     </div>
 
@@ -54,6 +56,7 @@
                                         <flux:select.option value="percent">%</flux:select.option>
                                     </flux:select>
                                     <flux:input
+                                        data-pdv-field="discount"
                                         wire:model.live.debounce.500ms="manualDiscountInput"
                                         placeholder="{{ $manualDiscountType === 'percent' ? '0' : '0,00' }}"
                                         type="number"
@@ -127,7 +130,7 @@
                                     <flux:checkbox wire:model.live="serviceFeeWaived" aria-label="Isentar taxa de serviço" />
                                     <span class="text-sm">Remover taxa de serviço</span>
                                 </span>
-                                <span class="text-xs font-semibold {{ $serviceFeeWaived ? 'text-neutral-400 line-through' : 'text-neutral-600 dark:text-neutral-300' }}">
+                                <span class="text-xs font-semibold {{ $serviceFeeWaived ? 'text-neutral-500 line-through' : 'text-neutral-600 dark:text-neutral-300' }}">
                                     R$ {{ number_format($this->rawServiceFeeAmount, 2, ',', '.') }}
                                 </span>
                             </label>
@@ -138,7 +141,7 @@
                                     <flux:checkbox wire:model.live="couvertFeeWaived" aria-label="Isentar couvert" />
                                     <span class="text-sm">Remover couvert artístico</span>
                                 </span>
-                                <span class="text-xs font-semibold {{ $couvertFeeWaived ? 'text-neutral-400 line-through' : 'text-neutral-600 dark:text-neutral-300' }}">
+                                <span class="text-xs font-semibold {{ $couvertFeeWaived ? 'text-neutral-500 line-through' : 'text-neutral-600 dark:text-neutral-300' }}">
                                     R$ {{ number_format($this->rawCouvertFeeAmount, 2, ',', '.') }}
                                 </span>
                             </label>
@@ -185,7 +188,7 @@
                                         if ($event.target.value.replace(/\D/g,'').length === 8) fetchCep($event.target.value);
                                     " />
                                 <span x-show="cepLoading"
-                                      class="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-neutral-400">
+                                      class="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-neutral-500 dark:text-neutral-400">
                                     Buscando...
                                 </span>
                             </div>
@@ -204,7 +207,8 @@
                     </div>
                 @endif
 
-                <div class="grid gap-4 md:grid-cols-[1fr_2fr]">
+                {{-- Dividindo o pagamento, as fichas usam a largura toda. --}}
+                <div @class(['grid grid-cols-1 gap-4', 'md:grid-cols-[1fr_2fr]' => ! $isSplitPayment])>
                     @if ($deliveryType === 'entrega')
                         <div class="space-y-1.5">
                             <flux:label class="text-xs font-semibold">Pagamento na entrega</flux:label>
@@ -237,6 +241,7 @@
                 <div class="space-y-1.5">
                     <flux:label class="text-xs font-semibold">Observação (opcional)</flux:label>
                     <flux:textarea
+                        data-pdv-field="notes"
                         wire:model="notes"
                         placeholder="Ex: sem cebola, embrulhar separado..."
                         rows="3"
@@ -245,7 +250,10 @@
                 </div>
 
                 @error('order')
-                    <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                    {{-- A falha da maquininha já aparece em destaque junto da forma de pagamento. --}}
+                    @if (! in_array($paymentMethod, ['credit_card', 'pix'], true) || $message !== $this->failedTerminalCharge?->terminal_message)
+                        <p class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                    @endif
                 @enderror
             </div>
 
@@ -256,7 +264,7 @@
                      ou lista de itens longos. --}}
                 {{-- min-h abaixo de xl: com a coluna empilhada sob o formulário, a lista (flex-1, base 0)
                      não contribuía com altura nenhuma e o resumo sobrava com ~30px em tablet 1024x768. --}}
-                <div class="flex-1 min-h-[7.5rem] overflow-y-auto p-4 space-y-4 xl:min-h-0">
+                <div @class(['flex-1 min-h-[7.5rem] overflow-y-auto p-4 space-y-4 xl:min-h-0', 'max-xl:hidden' => $isSplitPayment])>
                     <div>
                         <p class="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Resumo do pedido</p>
                         <div class="mt-3 rounded-xl border border-neutral-200 bg-white divide-y divide-neutral-100 dark:border-zinc-800 dark:bg-zinc-900 dark:divide-zinc-800">
@@ -315,7 +323,7 @@
                 </div>
 
                 <div class="shrink-0 space-y-3 border-t border-neutral-100 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-[#0f1926]/70">
-                    <div class="rounded-xl border border-neutral-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
+                    <div @class(['rounded-xl border border-neutral-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900', 'max-xl:hidden' => $isSplitPayment])>
                         <div class="flex items-end justify-between gap-3">
                             <span class="text-sm font-semibold text-neutral-500 dark:text-neutral-400">Total</span>
                             <span class="text-2xl font-black text-neutral-900 dark:text-neutral-100">
@@ -331,6 +339,8 @@
                             <p class="px-3 py-2 border border-dashed rounded-xl text-xs text-neutral-500 dark:border-zinc-700 dark:text-neutral-400">
                                 @if (! $isSplitPayment && $paymentMethod === 'staff')
                                     Consumo de funcionário não é venda: não emite nota fiscal.
+                                @elseif ($fiscalAutoIssueOn && ($issueFiscalNote || ! ($this->isIntegratedSingleCharge() || $this->isIntegratedSplit())))
+                                    Nota fiscal: sai sozinha quando o pagamento for confirmado.
                                 @else
                                     Nota fiscal: emita pelo Controle de notas depois do pagamento.
                                 @endif
@@ -340,19 +350,9 @@
 
                     <div class="grid grid-cols-2 gap-2">
                         <flux:button wire:click="backToCatalog" variant="ghost" size="base">
-                            Voltar
+                            Voltar <x-pdv.kbd>Esc</x-pdv.kbd>
                         </flux:button>
-                        <flux:button
-                            id="pdv-confirm-order-btn"
-                            x-on:click="$wire.processOrder(document.getElementById('pdv-cash-received-input')?.value ?? null)"
-                            variant="primary"
-                            size="base"
-                            wire:loading.attr="disabled"
-                            :disabled="$isSplitPayment && abs($this->splitPaymentsRemaining) > 0.01"
-                        >
-                            <span wire:loading.remove>Confirmar</span>
-                            <span wire:loading>Processando...</span>
-                        </flux:button>
+                        @include('livewire.admin.pdv._checkout-action', ['action' => 'processOrder'])
                     </div>
                 </div>
             </div>

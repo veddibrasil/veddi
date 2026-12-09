@@ -2,6 +2,7 @@
 
 namespace App\Services\Fiscal;
 
+use App\Enums\OrderChannel;
 use App\Jobs\AutoIssueFiscalNote;
 use App\Jobs\CancelFiscalNotesOfCancelledOrder;
 use App\Models\FiscalNote;
@@ -27,8 +28,16 @@ class FiscalAutoIssueDispatcher
             }
 
             $orderId = $order->id;
-            $delay = max(0, (int) config('fiscal.auto_issue.delay_seconds', 15));
-            DB::afterCommit(fn () => $this->safely($order, fn () => AutoIssueFiscalNote::dispatch($orderId)->delay(now()->addSeconds($delay))));
+            // Totem: o cliente está na tela esperando o papel. Sai da fila 'low' e espera quase nada.
+            $kiosk = $order->channel === OrderChannel::Totem->value;
+            $delay = max(0, (int) config($kiosk ? 'fiscal.auto_issue.kiosk_delay_seconds' : 'fiscal.auto_issue.delay_seconds', $kiosk ? 3 : 15));
+            DB::afterCommit(fn () => $this->safely($order, function () use ($orderId, $delay, $kiosk) {
+                $pending = AutoIssueFiscalNote::dispatch($orderId)->delay(now()->addSeconds($delay));
+
+                if ($kiosk) {
+                    $pending->onQueue('default');
+                }
+            }));
         });
     }
 

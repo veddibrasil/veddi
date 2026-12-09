@@ -12,6 +12,7 @@ use App\Services\Order\DeliveryService;
 use App\Services\Order\GeocodingService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 
 trait HasOrderFlow
 {
@@ -44,6 +45,16 @@ trait HasOrderFlow
 
         if ($code === '') {
             $this->couponError = 'Informe um código de cupom.';
+
+            return;
+        }
+
+        // Chat público: limita só as tentativas que erram, para o código de cupom não ser
+        // adivinhado por tentativa e erro. Quem acerta de primeira nunca é afetado.
+        $failKey = "chat-coupon-fail:{$this->companyId}:".request()->ip();
+
+        if (RateLimiter::tooManyAttempts($failKey, 10)) {
+            $this->couponError = 'Muitas tentativas de cupom. Aguarde alguns minutos e tente novamente.';
 
             return;
         }
@@ -103,6 +114,7 @@ trait HasOrderFlow
                 'cart_total' => $this->cartTotal,
             ]);
         } catch (CouponException $e) {
+            RateLimiter::hit($failKey, 600);
             $this->couponError = $e->getMessage();
 
             Log::channel('chat')->info('Cupom rejeitado', [
@@ -145,15 +157,42 @@ trait HasOrderFlow
     public function selectOrderType(string $type): void
     {
         abort_unless(in_array($type, ['delivery', 'pickup'], true), 422);
+
+        if ($type === 'delivery' && ! $this->deliveryOffered) {
+            $this->refuseDelivery();
+
+            return;
+        }
+
         $this->orderType = $type;
         $this->orderTypeChosen = true;
         $this->addMessage('user', $type === 'pickup' ? 'Retirada no local' : 'Entrega');
         $this->continueWithOrderType();
     }
 
+    /** Filial que não faz entrega (ou ainda sem frete) só oferece retirada. */
+    public function getDeliveryOfferedProperty(): bool
+    {
+        return Branch::find($this->selectedBranchId)?->canDeliver() ?? true;
+    }
+
+    private function refuseDelivery(): void
+    {
+        $this->orderTypeChosen = false;
+        $this->addMessage('bot', 'Esta loja não faz entrega no momento. Você pode retirar no local.');
+        $this->transitionTo('CHECKOUT_ORDER_TYPE');
+    }
+
     /** Segue para a próxima etapa do tipo já escolhido, sem repetir a escolha no histórico. */
     private function continueWithOrderType(): void
     {
+        // Entrega escolhida antes (sessão ou outra filial) numa filial que não entrega.
+        if ($this->orderType === 'delivery' && ! $this->deliveryOffered) {
+            $this->refuseDelivery();
+
+            return;
+        }
+
         if (! $this->checkoutReady) {
             $this->addMessage('bot', 'Qual é o seu telefone com DDD?');
             $this->transitionTo('IDENTIFY_PHONE');
@@ -407,6 +446,31 @@ trait HasOrderFlow
 
     public function backToMenu(): void
     {
+        $this->transitionTo('MENU_BROWSE');
+    }
+
+    /**
+     * Voltar ao cardápio no meio do fechamento. Só antes de existir pedido: depois disso há cobrança,
+     * estoque e cozinha envolvidos. Os dados digitados ficam; cupom, entrega e frete são refeitos
+     * em confirmCart(), porque dependem do carrinho.
+     */
+    public function getCanAddMoreItemsProperty(): bool
+    {
+        return $this->orderId === null && ! $this->submitting && in_array($this->step, [
+            'IDENTIFY_PHONE', 'CUSTOMER_OPTIONS', 'VERIFY_PHONE', 'REGISTER_NAME', 'REGISTER_EMAIL', 'REGISTER_ADDRESS',
+            'CHECKOUT_COUPON', 'CHECKOUT_ORDER_TYPE', 'CHECKOUT_DELIVERY_ADDRESS', 'CHECKOUT_DELIVERY_FEE',
+            'CHECKOUT_SCHEDULE', 'CHECKOUT_NOTES', 'CHECKOUT_CPF', 'CHECKOUT_PAYMENT_METHOD', 'CHECKOUT_CONFIRM',
+        ], true);
+    }
+
+    public function addMoreItems(): void
+    {
+        if (! $this->canAddMoreItems) {
+            return;
+        }
+
+        $this->addMessage('user', 'Quero adicionar mais itens');
+        $this->addMessage('bot', 'Claro! Escolha no cardápio e depois toque em "Ver carrinho".');
         $this->transitionTo('MENU_BROWSE');
     }
 

@@ -60,11 +60,20 @@ class PermissionSeeder extends Seeder
             ['name' => 'pdv.operate', 'group' => 'pdv', 'label' => 'Operar terminal PDV'],
             ['name' => 'pdv.waiter_operate', 'group' => 'pdv', 'label' => 'Operar PDV (garçom — mesas e comandas)'],
             ['name' => 'pdv.sell', 'group' => 'pdv', 'label' => 'Venda direta no PDV (sem relatórios nem fechamento)'],
+            ['name' => 'pdv.card_terminal_reconcile', 'group' => 'pdv', 'label' => 'Conciliar cobranças da maquininha integrada'],
 
             // Fiscal
             ['name' => 'fiscal.view',     'group' => 'fiscal', 'label' => 'Visualizar notas fiscais'],
             ['name' => 'fiscal.issue',    'group' => 'fiscal', 'label' => 'Emitir/cancelar notas fiscais'],
             ['name' => 'fiscal.settings', 'group' => 'fiscal', 'label' => 'Configurações fiscais'],
+
+            // Estoque Geral (Insumos)
+            ['name' => 'supplies.view',    'group' => 'supplies', 'label' => 'Visualizar estoque de insumos'],
+            ['name' => 'supplies.manage',  'group' => 'supplies', 'label' => 'Gerenciar insumos, fichas e regras'],
+            ['name' => 'supplies.receive', 'group' => 'supplies', 'label' => 'Registrar entradas de compra e NF-e'],
+            ['name' => 'supplies.count',   'group' => 'supplies', 'label' => 'Realizar contagens de estoque'],
+            ['name' => 'supplies.loss',    'group' => 'supplies', 'label' => 'Registrar perdas e uso interno'],
+            ['name' => 'suppliers.manage', 'group' => 'supplies', 'label' => 'Gerenciar fornecedores'],
         ];
 
         foreach ($permissions as $data) {
@@ -82,7 +91,9 @@ class PermissionSeeder extends Seeder
             'stock.view', 'stock.adjust', 'stock.toggle',
             'coupons.view', 'coupons.create', 'coupons.update', 'coupons.delete',
             'pdv.operate',
+            'pdv.card_terminal_reconcile',
             'fiscal.view', 'fiscal.issue', 'fiscal.settings',
+            'supplies.view', 'supplies.manage', 'supplies.receive', 'supplies.count', 'supplies.loss', 'suppliers.manage',
         ];
 
         $branchManagerPermissions = [
@@ -92,6 +103,7 @@ class PermissionSeeder extends Seeder
             'branches.view',
             'stock.view', 'stock.adjust', 'stock.toggle',
             'fiscal.view',
+            'supplies.view', 'supplies.manage', 'supplies.receive', 'supplies.count', 'supplies.loss', 'suppliers.manage',
         ];
 
         $roles = [
@@ -114,21 +126,21 @@ class PermissionSeeder extends Seeder
                 'slug' => 'cozinha',
                 'company_id' => null,
                 'is_system' => true,
-                'permissions' => ['orders.view', 'orders.update', 'pdv.sell', 'products.pause'],
+                'permissions' => ['orders.view', 'orders.update', 'pdv.sell', 'products.pause', 'supplies.view', 'supplies.count', 'supplies.loss'],
             ],
             [
                 'name' => 'Caixa',
                 'slug' => 'caixa',
                 'company_id' => null,
                 'is_system' => true,
-                'permissions' => ['orders.view', 'orders.update', 'pdv.operate', 'products.pause'],
+                'permissions' => ['orders.view', 'orders.update', 'pdv.operate', 'products.pause', 'supplies.view'],
             ],
             [
                 'name' => 'Bar',
                 'slug' => 'bar',
                 'company_id' => null,
                 'is_system' => true,
-                'permissions' => ['orders.view', 'orders.update', 'products.pause'],
+                'permissions' => ['orders.view', 'orders.update', 'products.pause', 'supplies.view', 'supplies.count', 'supplies.loss'],
             ],
             [
                 'name' => 'Entrega',

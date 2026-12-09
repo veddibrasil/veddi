@@ -5,6 +5,7 @@ use App\Http\Controllers\AsaasSimulatePaymentController;
 use App\Http\Controllers\AsaasWebhookController;
 use App\Http\Controllers\EmailProviderWebhookController;
 use App\Http\Controllers\FiscalWebhookController;
+use App\Http\Controllers\FocusReceivedNfeWebhookController;
 use App\Http\Controllers\Food99WebhookController;
 use App\Http\Controllers\IfoodWebhookController;
 use App\Http\Controllers\KeetaAuthorizationWebhookController;
@@ -57,6 +58,11 @@ Route::post('/webhooks/fiscal', FiscalWebhookController::class)
     ->middleware('throttle:60,1')
     ->name('webhook.fiscal');
 
+// --- Webhook Focus NFe MD-e: NF-es recebidas → rascunho de entrada no estoque (E6) ---
+Route::post('/webhooks/fiscal/received', FocusReceivedNfeWebhookController::class)
+    ->middleware('throttle:60,1')
+    ->name('webhook.fiscal.received');
+
 // --- Webhook iFood (sem auth, sem CSRF — coberto por webhooks/* em bootstrap/app.php) ---
 Route::post('/webhooks/ifood', IfoodWebhookController::class)
     ->middleware('throttle:120,1')
@@ -67,6 +73,11 @@ Route::post('/webhooks/ifood', IfoodWebhookController::class)
 Route::post('/webhooks/99food', Food99WebhookController::class)
     ->middleware('throttle:600,1')
     ->name('webhook.99food');
+
+// --- Webhook ConnectTEF (Maquininha Integrada; sem auth, sem CSRF — coberto por webhooks/*) ---
+Route::post('/webhooks/connecttef', \App\Http\Controllers\ConnectTefWebhookController::class)
+    ->middleware('throttle:600,1')
+    ->name('webhook.connecttef');
 
 // --- Webhooks Keeta (sem auth, sem CSRF — coberto por webhooks/* em bootstrap/app.php) ---
 // Hub único: eventos de pedido de todas as lojas (X-App-MerchantId) e autorizações 1301/1302.
@@ -125,6 +136,48 @@ Route::view('/termos-de-uso', 'legal.terms')->name('legal.terms');
 Route::view('/politica-de-privacidade', 'legal.privacy')->name('legal.privacy');
 
 // --- Chat Público ---
+// --- Totem de autoatendimento (aparelho pareado; tenant vem do token, nunca da URL) ---
+// Antes de /{company}: 'totem' e 'painel-senhas' são slugs reservados (ReservedSlug).
+Route::prefix('totem')->name('kiosk.')->group(function () {
+    Route::get('/parear', [\App\Http\Controllers\Kiosk\PairKioskController::class, 'show'])->name('pair');
+    Route::post('/parear', [\App\Http\Controllers\Kiosk\PairKioskController::class, 'store'])->middleware('throttle:30,1')->name('pair.store');
+
+    // Totem instalável (PWA): sem dados da empresa, abre antes do pareamento.
+    Route::get('/manifest.webmanifest', [\App\Http\Controllers\Kiosk\PwaController::class, 'manifest'])->name('manifest');
+    Route::get('/sw.js', [\App\Http\Controllers\Kiosk\PwaController::class, 'serviceWorker'])->name('sw');
+    Route::get('/offline', [\App\Http\Controllers\Kiosk\PwaController::class, 'offline'])->name('offline');
+
+    // O app fica em /totem/app: /totem (sem barra) ficaria fora do escopo /totem/ do PWA.
+    Route::redirect('/', '/totem/app')->name('entry');
+    // Endereço antigo do painel de senhas (TVs já configuradas).
+    Route::get('/painel/{token}', fn (string $token) => redirect()->route('kiosk.board', ['token' => $token]))->where('token', '[A-Za-z0-9]{40}')->name('board.legacy');
+
+    // Fora do throttle por IP abaixo: totens da mesma rede somariam impressões e levariam 429 no pico. O
+    // controller limita a assinatura por totem.
+    Route::middleware('kiosk.device')->group(function () {
+        Route::get('/api/qz-certificate', [\App\Http\Controllers\Kiosk\QzSignatureController::class, 'certificate'])->name('qz-certificate');
+        Route::post('/api/qz-sign', [\App\Http\Controllers\Kiosk\QzSignatureController::class, 'sign'])->name('qz-sign');
+    });
+
+    Route::middleware(['kiosk.device', 'throttle:60,1'])->group(function () {
+        Route::get('/app', \App\Livewire\Kiosk\KioskApp::class)->name('app');
+        Route::post('/api/heartbeat', \App\Http\Controllers\Kiosk\HeartbeatController::class)->name('heartbeat');
+    });
+});
+
+// Painel de senhas da TV: sem login, link secreto por filial (token), só mostra senhas. É um PWA separado
+// do totem, por isso fora do prefixo /totem.
+Route::prefix('painel-senhas')->name('kiosk.board')->group(function () {
+    Route::get('/sw.js', [\App\Http\Controllers\Kiosk\PwaController::class, 'boardServiceWorker'])->name('.sw');
+    Route::get('/offline', [\App\Http\Controllers\Kiosk\PwaController::class, 'boardOffline'])->name('.offline');
+
+    Route::middleware('throttle:300,1')->group(function () {
+        Route::get('/{token}', [\App\Http\Controllers\Kiosk\QueueBoardController::class, 'show'])->name('');
+        Route::get('/{token}/dados', [\App\Http\Controllers\Kiosk\QueueBoardController::class, 'data'])->name('.data');
+        Route::get('/{token}/manifest.webmanifest', [\App\Http\Controllers\Kiosk\PwaController::class, 'boardManifest'])->name('.manifest');
+    });
+});
+
 Route::get('/{company}/acompanhar', \App\Livewire\Chat\OrderChat::class)->name('chat.tracking');
 Route::get('/{company}', \App\Livewire\Chat\OrderChat::class)->name('chat.company');
 
@@ -168,25 +221,52 @@ Route::middleware(['auth', 'verified', 'company.active'])
         Route::middleware('company.role:company_admin,branch_manager,cozinha,caixa,bar,entrega')->group(function () {
             Route::get('/orders', \App\Livewire\Admin\Orders\Index::class)->name('orders.index');
             Route::get('/orders/report', \App\Livewire\Admin\Orders\Report::class)->name('orders.report');
+            Route::get('/kiosks/caixa', \App\Livewire\Admin\Kiosks\CounterQueue::class)->name('kiosks.counter');
             Route::get('/orders/report/pdf', \App\Http\Controllers\Admin\Orders\ReportPdfController::class)->name('orders.report.pdf');
             Route::get('/orders/closing/pdf', \App\Http\Controllers\Admin\Orders\OrderClosingPdfController::class)->name('orders.closing.pdf');
             Route::get('/orders/{order}/receipt/{station?}', \App\Http\Controllers\Admin\Orders\ReceiptPdfController::class)->name('orders.receipt');
             Route::get('/orders/{order}/fiscal-note/print', \App\Http\Controllers\Admin\Orders\FiscalNoteReceiptController::class)->name('orders.fiscal-receipt');
             Route::get('/orders/{order}', \App\Livewire\Admin\Orders\Show::class)->name('orders.show');
-            Route::get('/stock', \App\Livewire\Admin\Stock\Index::class)->name('stock.index');
             // Caixa, cozinha e bar pausam item da própria filial (permissão products.pause no mount).
             Route::get('/products/pauses', \App\Livewire\Admin\Products\Pauses::class)->name('products.pauses');
         });
 
-        // Cardápio: company_admin + branch_manager
+        // Cardápio e estoque de insumos: company_admin + branch_manager
         Route::middleware('company.role:company_admin,branch_manager')->group(function () {
             Route::get('/categories', \App\Livewire\Admin\Categories\Index::class)->name('categories.index');
 
             Route::get('/products', \App\Livewire\Admin\Products\Index::class)->name('products.index');
             Route::get('/products/create', \App\Livewire\Admin\Products\Form::class)->name('products.create');
             Route::get('/products/{product}/edit', \App\Livewire\Admin\Products\Form::class)->name('products.edit');
+            Route::get('/products/{product}/recipe', \App\Livewire\Admin\Products\Recipe::class)
+                ->middleware('stock.supply')
+                ->name('products.recipe');
             // Tributação em lote mexe no cadastro fiscal do produto: mesmo papel do cardápio.
             Route::get('/fiscal/tributacao', \App\Livewire\Admin\Fiscal\Templates::class)->name('fiscal.templates');
+
+            // Estoque: ponto de entrada adapta conforme stock_module_enabled (Itens ou Produtos de revenda)
+            Route::get('/stock', \App\Http\Controllers\Admin\StockEntrypointController::class)->name('stock.index');
+            Route::get('/stock/products', \App\Livewire\Admin\Stock\Index::class)->name('stock.products');
+            Route::middleware('stock.supply')->group(function () {
+                Route::get('/stock/suppliers', \App\Livewire\Admin\Stock\Suppliers::class)->name('stock.suppliers');
+                Route::get('/stock/coverage', \App\Livewire\Admin\Stock\Coverage::class)->name('stock.coverage');
+                // E2: entradas (supplies.receive verificado no mount)
+                Route::get('/stock/entries', \App\Livewire\Admin\Stock\Entries::class)->name('stock.entries');
+                // E3: lista de compras (supplies.view verificado no mount)
+                Route::get('/stock/comprar', \App\Livewire\Admin\Stock\ShoppingList::class)->name('stock.shopping');
+                Route::get('/stock/relatorios', \App\Livewire\Admin\Stock\CostReports::class)->name('stock.cost-reports');
+            });
+        });
+
+        // Estoque E2: contagem e perdas (cozinha e bar também têm acesso)
+        Route::middleware(['company.role:company_admin,branch_manager,cozinha,bar', 'stock.supply'])->group(function () {
+            Route::get('/stock/counts', \App\Livewire\Admin\Stock\Count::class)->name('stock.counts');
+            Route::get('/stock/losses', \App\Livewire\Admin\Stock\Losses::class)->name('stock.losses');
+        });
+
+        // Estoque E2: extrato (caixa também tem acesso)
+        Route::middleware(['company.role:company_admin,branch_manager,caixa', 'stock.supply'])->group(function () {
+            Route::get('/stock/movements', \App\Livewire\Admin\Stock\Movements::class)->name('stock.movements');
         });
 
         // Fiscal — company_admin + branch_manager + caixa (com permissão)
@@ -201,7 +281,13 @@ Route::middleware(['auth', 'verified', 'company.active'])
         // Gestão completa: só company_admin
         Route::middleware('company.role:company_admin')->group(function () {
             Route::get('/settings', \App\Livewire\Admin\Settings\CompanySettings::class)->name('settings');
+            Route::get('/stock/settings', \App\Livewire\Admin\Stock\Settings::class)->name('stock.settings');
+            Route::get('/primeiros-passos', \App\Livewire\Admin\Setup\Wizard::class)->name('setup');
             Route::get('/settings/whatsapp', \App\Livewire\Admin\Settings\WhatsAppSettings::class)->name('settings.whatsapp');
+            Route::get('/kiosks', \App\Livewire\Admin\Kiosks\Index::class)->name('kiosks.index');
+            // Links antigos e Assinatura levam à escolha da filial; o vínculo sempre pertence a ela.
+            Route::get('/settings/maquininhas', fn () => redirect()->route('admin.branches.index'))->name('settings.card-terminals');
+            Route::get('/branches/{branch}/maquininhas', \App\Livewire\Admin\Settings\CardTerminalSettings::class)->name('branches.card-terminals');
             Route::get('/settings/ifood', \App\Livewire\Admin\Settings\IfoodIntegrationSettings::class)->name('settings.ifood');
             Route::get('/settings/99food', \App\Livewire\Admin\Settings\Food99IntegrationSettings::class)->name('settings.99food');
             Route::get('/settings/keeta', \App\Livewire\Admin\Settings\KeetaIntegrationSettings::class)->name('settings.keeta');
@@ -236,6 +322,7 @@ Route::middleware(['auth', 'verified', 'company.active'])
         Route::get('/pdv/impressao', \App\Livewire\Admin\Pdv\Terminal::class)->name('pdv.checkout');
         Route::get('/pdv/comandas', \App\Livewire\Admin\Pdv\TabTerminal::class)->name('pdv.tabs');
         Route::get('/pdv/report', \App\Livewire\Admin\Pdv\Report::class)->name('pdv.report');
+        Route::get('/pdv/conciliacao-maquininha', \App\Livewire\Admin\Pdv\CardChargeReconciliation::class)->name('pdv.card-reconcile');
         Route::get('/pdv/cash-sessions/{cashSession}/print', \App\Http\Controllers\Admin\Pdv\CashClosingReportController::class)->name('pdv.cash-session.print');
         Route::get('/pdv/print/receipt/{order}/{station?}', [\App\Http\Controllers\Admin\Pdv\PrintPayloadController::class, 'receipt'])->name('pdv.print.receipt');
         Route::get('/pdv/print/closing', [\App\Http\Controllers\Admin\Pdv\PrintPayloadController::class, 'closing'])->name('pdv.print.closing');

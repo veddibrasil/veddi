@@ -13,7 +13,12 @@ use App\Models\Coupon;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderStatusHistory;
+use App\Models\Payment;
+use App\Models\PaymentRefund;
 use App\Models\Product;
+use App\Services\Kiosk\KioskOrderService;
+use App\Services\Payment\Terminal\CardTerminalPaymentService;
+use App\Services\Supply\SupplyStockService;
 use App\Support\BranchPaymentMethods;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -95,7 +100,7 @@ class OrderService implements OrderServiceInterface
             $optionPricing = app(CartOptionPricing::class);
             // Pedido do cliente no chat público: o servidor não confia que a UI travou item sem escolha
             // obrigatória ou sem preço. PDV (atendente) e iFood têm o próprio fluxo e ficam fora.
-            $enforceSelfServiceRules = $orderType !== 'pdv' && $channel === OrderChannel::Chat->value;
+            $enforceSelfServiceRules = $orderType !== 'pdv' && in_array($channel, [OrderChannel::Chat->value, OrderChannel::Totem->value], true);
             foreach ($cart as $cartKey => $item) {
                 if (self::isUnlinkedMarketplaceItem($item, $channel)) {
                     $subtotal += self::unlinkedItemLine($item, $channel)['subtotal'];
@@ -630,18 +635,26 @@ class OrderService implements OrderServiceInterface
 
         $previousStatus = $order->status;
 
-        $order->update($order->channel === 'chat' ? [
-            'status' => 'cancelled',
-            'cancellation_reason' => $reason ?: 'Cancelado pelo cliente.',
-            'cancelled_at' => now(),
-        ] : ['status' => 'cancelled']);
+        DB::transaction(function () use ($order, $customerId, $reason, $previousStatus) {
+            $update = $order->channel === 'chat' ? [
+                'status' => 'cancelled',
+                'cancellation_reason' => $reason ?: 'Cancelado pelo cliente.',
+                'cancelled_at' => now(),
+            ] : ['status' => 'cancelled'];
 
-        app(StockService::class)->restoreForOrder($order);
+            if ($order->supply_kept_on_cancel === null) {
+                $update['supply_kept_on_cancel'] = SupplyStockService::shouldKeepOnCancel($previousStatus, $order);
+            }
 
-        $this->recordStatusHistory($order, null, $previousStatus, 'cancelled', $reason, [
-            'source' => 'customer_cancel',
-            'customer_id' => $customerId,
-        ]);
+            $order->update($update);
+
+            app(StockService::class)->restoreForOrder($order);
+
+            $this->recordStatusHistory($order, null, $previousStatus, 'cancelled', $reason, [
+                'source' => 'customer_cancel',
+                'customer_id' => $customerId,
+            ]);
+        });
 
         Log::channel('orders')->info('Pedido cancelado pelo cliente', [
             'order_id' => $order->id,
@@ -649,7 +662,7 @@ class OrderService implements OrderServiceInterface
         ]);
 
         if ($policy->requiresRefund($order)) {
-            foreach ($order->payments()->where('status', 'paid')->whereNotIn('payment_gateway', \App\Models\Payment::OFFLINE_GATEWAYS)->get() as $payment) {
+            foreach ($order->payments()->where('status', 'paid')->whereNotIn('payment_gateway', Payment::OFFLINE_GATEWAYS)->get() as $payment) {
                 Log::channel('orders')->info('Cancelamento do cliente disparando reembolso', [
                     'order_id' => $order->id,
                     'customer_id' => $customerId,
@@ -675,25 +688,39 @@ class OrderService implements OrderServiceInterface
      * pelo cliente — cancelar não pode deixar um pagamento capturado sem estorno).
      * O motivo é obrigatório e fica registrado no pedido e no histórico de auditoria.
      */
-    public function cancelOrderAsAdmin(Order $order, ?int $adminUserId, string $reason): void
+    public function cancelOrderAsAdmin(Order $order, ?int $adminUserId, string $reason, ?bool $supplyKeptOnCancel = null): bool
     {
         $policy = app(OrderCancellationPolicy::class);
         $policy->authorizeAdminCancel($order);
 
+        if ($this->settleTerminalBeforeCancel($order, $adminUserId, $reason, $supplyKeptOnCancel)) {
+            return false;
+        }
+
         $previousStatus = $order->status;
 
-        $order->update([
-            'status' => 'cancelled',
-            'cancellation_reason' => $reason,
-            'cancelled_by' => $adminUserId,
-            'cancelled_at' => now(),
-        ]);
+        DB::transaction(function () use ($order, $adminUserId, $reason, $previousStatus, $supplyKeptOnCancel) {
+            $update = [
+                'status' => 'cancelled',
+                'cancellation_reason' => $reason,
+                'cancelled_by' => $adminUserId,
+                'cancelled_at' => now(),
+            ];
 
-        app(StockService::class)->restoreForOrder($order);
+            if ($supplyKeptOnCancel !== null) {
+                $update['supply_kept_on_cancel'] = $supplyKeptOnCancel;
+            } elseif ($order->supply_kept_on_cancel === null) {
+                $update['supply_kept_on_cancel'] = SupplyStockService::shouldKeepOnCancel($previousStatus, $order);
+            }
 
-        $this->recordStatusHistory($order, $adminUserId, $previousStatus, 'cancelled', $reason, [
-            'source' => 'admin_cancel',
-        ]);
+            $order->update($update);
+
+            app(StockService::class)->restoreForOrder($order);
+
+            $this->recordStatusHistory($order, $adminUserId, $previousStatus, 'cancelled', $reason, [
+                'source' => 'admin_cancel',
+            ]);
+        });
 
         Log::channel('orders')->info('Pedido cancelado pelo admin', [
             'order_id' => $order->id,
@@ -701,7 +728,7 @@ class OrderService implements OrderServiceInterface
         ]);
 
         if ($policy->requiresRefund($order)) {
-            foreach ($order->payments()->where('status', 'paid')->whereNotIn('payment_gateway', \App\Models\Payment::OFFLINE_GATEWAYS)->get() as $payment) {
+            foreach ($order->payments()->where('status', 'paid')->whereNotIn('payment_gateway', Payment::OFFLINE_GATEWAYS)->get() as $payment) {
                 Log::channel('orders')->info('Cancelamento do admin disparando reembolso', [
                     'order_id' => $order->id,
                     'admin_id' => $adminUserId,
@@ -719,6 +746,83 @@ class OrderService implements OrderServiceInterface
                 );
             }
         }
+
+        return true;
+    }
+
+    /**
+     * Maquininha integrada antes de cancelar um pedido: o cancelamento nunca passa na frente dela.
+     *
+     * - cobrança em aberto: bloqueia, porque o cliente ainda pode pagar (a remoção da fila só vai quando alcança a máquina);
+     * - cobrança aprovada: pede o estorno e mantém o pedido como está; quem o encerra é
+     *   RefundService::markSucceeded, quando a máquina (ou o operador) confirmar a devolução.
+     *
+     * @return bool true quando o estorno foi pedido e o pedido ainda NÃO está cancelado
+     *
+     * @throws RuntimeException quando o cancelamento precisa ser resolvido antes
+     */
+    public function settleTerminalBeforeCancel(Order $order, ?int $userId, string $reason, ?bool $supplyKeptOnCancel = null): bool
+    {
+        $open = $order->payments()
+            ->where('payment_gateway', 'connecttef')
+            ->where('status', 'pending')
+            ->whereIn('terminal_status', KioskOrderService::OPEN_CHARGE_STATES)
+            ->get();
+
+        if ($open->isNotEmpty()) {
+            $terminalService = app(CardTerminalPaymentService::class);
+
+            $open->whereIn('terminal_status', ['sending', 'sent', 'queued', Payment::TERMINAL_RECEIVED])
+                ->filter(fn (Payment $payment) => $terminalService->removalReachesTerminal($payment))
+                ->each(fn (Payment $payment) => $terminalService->requestCancel($payment));
+
+            throw new RuntimeException('Há uma cobrança em aberto na maquininha. Cancele primeiro na própria máquina e tente de novo em alguns segundos. Se ela não avisar, o gerente confirma em Financeiro › Conciliar maquininha.');
+        }
+
+        $charged = $order->payments()->where('payment_gateway', 'connecttef')->where('status', 'paid')->get();
+
+        if ($charged->isEmpty()) {
+            return false;
+        }
+
+        if ($order->heldByTerminalAmount()) {
+            throw new RuntimeException('A maquininha aprovou um valor diferente neste pedido. Resolva em Financeiro › Conciliar maquininha.');
+        }
+
+        $refunds = PaymentRefund::withoutGlobalScopes()
+            ->where('company_id', $order->company_id)
+            ->whereIn('payment_id', $charged->pluck('id'))
+            ->get();
+
+        if ($refunds->contains(fn (PaymentRefund $refund) => in_array($refund->status, ['requested', 'in_progress'], true))) {
+            throw new RuntimeException('Já há um estorno aguardando a maquininha neste pedido. Ele é cancelado quando a máquina confirmar.');
+        }
+
+        // A máquina pode responder "falhou" mesmo tendo devolvido: reenviar sozinho arrisca devolver em dobro.
+        if ($refunds->isNotEmpty()) {
+            throw new RuntimeException('O último estorno não foi confirmado. Confira na maquininha (comprovante de estorno ou histórico de vendas) e use Iniciar Reembolso na página do pedido: offline se o valor já saiu, na maquininha para tentar de novo.');
+        }
+
+        // Guarda a escolha de insumos ("Já foi produzido?") agora para que RefundService::markSucceeded
+        // respeite exatamente o que o operador escolheu quando a maquininha confirmar o estorno.
+        if ($supplyKeptOnCancel !== null) {
+            $order->update(['supply_kept_on_cancel' => $supplyKeptOnCancel]);
+        }
+
+        $this->recordStatusHistory($order, $userId, $order->status, $order->status, $reason, [
+            'source' => 'admin_cancel_awaiting_terminal',
+        ]);
+
+        foreach ($order->payments()->where('status', 'paid')->whereNotIn('payment_gateway', Payment::OFFLINE_GATEWAYS)->get() as $payment) {
+            app(RefundServiceInterface::class)->initiateRefund($order, $payment, (float) $payment->amount, 'admin', $userId, 'admin_cancel');
+        }
+
+        Log::channel('orders')->info('Cancelamento aguardando estorno da maquininha', [
+            'order_id' => $order->id,
+            'admin_id' => $userId,
+        ]);
+
+        return true;
     }
 
     /**
@@ -798,7 +902,7 @@ class OrderService implements OrderServiceInterface
             $locked->update(['status' => 'cancelled', 'cancellation_reason' => $reason, 'cancelled_at' => now()]);
             app(StockService::class)->restoreForOrder($locked);
             $this->recordStatusHistory($locked, null, $previous, 'cancelled', $reason, ['source' => 'chat_acceptance_timeout']);
-            foreach ($locked->payments()->where('status', 'paid')->whereNotIn('payment_gateway', \App\Models\Payment::OFFLINE_GATEWAYS)->get() as $payment) {
+            foreach ($locked->payments()->where('status', 'paid')->whereNotIn('payment_gateway', Payment::OFFLINE_GATEWAYS)->get() as $payment) {
                 app(RefundServiceInterface::class)->initiateRefund($locked, $payment, (float) $payment->amount, 'system', null, 'chat_acceptance_timeout');
             }
 

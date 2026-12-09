@@ -18,6 +18,12 @@ trait HasBranchContext
      */
     private function resolveInitialBranch(Company $company, User $user): ?Branch
     {
+        $lockedBranchId = $user->lockedBranchId($company);
+
+        if ($lockedBranchId !== null) {
+            return Branch::where('company_id', $company->id)->where('active', true)->find($lockedBranchId);
+        }
+
         $userBranchId = $user->branchIdForCompany($company);
 
         if ($userBranchId) {

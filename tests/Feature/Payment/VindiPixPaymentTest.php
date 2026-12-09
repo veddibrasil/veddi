@@ -106,6 +106,99 @@ test('VindiService.createPixCharge retorna transaction_token e pix_copy_paste', 
         ->and($result['pix_qr_code'])->toBe('data:image/png;base64,abc');
 });
 
+test('VindiService manda url_notification do APP_URL mesmo com o app aberto por localhost ou IP', function () {
+    config()->set('payments.vindi_token_account', 'tok_test');
+    config()->set('app.url', 'https://app.exemplo.com.br');
+
+    $capturedPayload = null;
+
+    Http::fake([
+        '*/transactions/payment' => function ($request) use (&$capturedPayload) {
+            $capturedPayload = $request->data();
+
+            return Http::response([
+                'data_response' => ['transaction' => [
+                    'token_transaction' => 'tok_notif',
+                    'status_name' => 'Aguardando Pagamento',
+                    'payment' => ['qrcode_original_path' => '00020126abc', 'qrcode_path' => null],
+                ]],
+                'message_response' => ['message' => 'success'],
+            ], 200);
+        },
+    ]);
+
+    $ctx = vindiPixContext();
+
+    // O totem aberto por localhost/IP da rede: o host da requisição nunca vai para a Vindi (403 do WAF).
+    app('url')->forceRootUrl('http://192.168.0.50:8000');
+
+    app(VindiService::class)->createPixCharge(amount: 10.0, externalRef: 'ref-notif', customer: $ctx['customer']);
+
+    expect($capturedPayload['transaction']['url_notification'])->toBe('https://app.exemplo.com.br/webhooks/vindi');
+});
+
+test('Pix de comprador sem telefone (totem) manda o telefone da filial como contato', function () {
+    config()->set('payments.vindi_token_account', 'tok_test');
+
+    $captured = [];
+
+    Http::fake([
+        '*/transactions/payment' => function ($request) use (&$captured) {
+            $captured[] = $request->data();
+
+            return Http::response([
+                'data_response' => ['transaction' => [
+                    'token_transaction' => 'tok_phone',
+                    'status_name' => 'Aguardando Pagamento',
+                    'payment' => ['qrcode_original_path' => '00020126abc', 'qrcode_path' => null],
+                ]],
+                'message_response' => ['message' => 'success'],
+            ], 200);
+        },
+    ]);
+
+    $ctx = vindiPixContext();
+    $ctx['customer']->phone = null;
+    $service = app(VindiService::class);
+
+    $service->createPixCharge(amount: 10.0, externalRef: 'ref-fone-1', customer: $ctx['customer'], fallbackPhone: '(11) 94000-1234');
+    $service->createPixCharge(amount: 10.0, externalRef: 'ref-fone-2', customer: $ctx['customer'], fallbackPhone: '123');
+    $service->createPixCharge(amount: 10.0, externalRef: 'ref-fone-3', customer: $ctx['customer']);
+
+    expect($captured[0]['customer']['contacts'])->toBe([['type_contact' => 'M', 'number_contact' => '11940001234']])
+        ->and($captured[1]['customer'])->not->toHaveKey('contacts')   // telefone inválido da filial não é enviado
+        ->and($captured[2]['customer'])->not->toHaveKey('contacts');
+});
+
+test('PaymentOrchestrator.processPix repassa o telefone da filial quando o comprador não tem', function () {
+    config()->set('payments.vindi_token_account', 'tok_test');
+
+    $captured = null;
+
+    Http::fake([
+        '*/transactions/payment' => function ($request) use (&$captured) {
+            $captured = $request->data();
+
+            return Http::response([
+                'data_response' => ['transaction' => [
+                    'token_transaction' => 'tok_orch_phone',
+                    'status_name' => 'Aguardando Pagamento',
+                    'payment' => ['qrcode_original_path' => '00020126abc', 'qrcode_path' => null],
+                ]],
+                'message_response' => ['message' => 'success'],
+            ], 200);
+        },
+    ]);
+
+    $ctx = vindiPixContext();
+    $ctx['branch']->forceFill(['phone' => '(44) 3333-4444'])->save();
+    $ctx['customer']->forceFill(['phone' => ''])->save();
+
+    app(PaymentOrchestrator::class)->processPix($ctx['order']->fresh(), $ctx['customer']->fresh(), $ctx['company']);
+
+    expect($captured['customer']['contacts'][0]['number_contact'])->toBe('4433334444');
+});
+
 test('VindiService envia contato móvel e person_addresses para PIX', function () {
     config()->set('payments.vindi_token_account', 'tok_test');
     config()->set('payments.vindi_reseller_token', 'res_test');

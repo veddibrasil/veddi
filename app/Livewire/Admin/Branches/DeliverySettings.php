@@ -12,6 +12,8 @@ use Livewire\Component;
 
 class DeliverySettings extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
+
     public Branch $branch;
 
     #[Locked]
@@ -32,6 +34,9 @@ class DeliverySettings extends Component
     public string $branch_longitude = '';
 
     public bool $active = true;
+
+    /** Desligado: o chat desta filial só oferece retirada. */
+    public bool $offers_delivery = true;
 
     public array $neighborhoods = [];
 
@@ -76,6 +81,7 @@ class DeliverySettings extends Component
     public function mount(Branch $branch): void
     {
         $this->branch = $branch;
+        $this->offers_delivery = $branch->offers_delivery ?? true;
 
         $user = auth()->user();
         if ($user->isSuperAdmin()) {
@@ -268,6 +274,19 @@ class DeliverySettings extends Component
     {
         $this->authorizeSave();
 
+        // Sem entrega não há o que calcular: grava só a escolha e preserva o frete já cadastrado.
+        if (! $this->offers_delivery) {
+            $this->branch->update(['offers_delivery' => false, 'requires_delivery_config' => true]);
+            Cache::forget("branches:company:{$this->branch->company_id}");
+            session()->flash('status', 'Filial marcada como sem entrega: o chat oferece só retirada.');
+
+            if (! $this->returnToSetup($this->branch->id)) {
+                $this->redirect(route('admin.branches.delivery', $this->branch));
+            }
+
+            return;
+        }
+
         $this->validate($this->rules(), $this->messages());
 
         if ($this->fee_type === 'zone') {
@@ -288,6 +307,9 @@ class DeliverySettings extends Component
 
         $settings = null;
         DB::transaction(function () use ($companyId, &$settings) {
+            // Quem salva esta tela passa a valer pela regra atual: desativado, o chat não oferece entrega.
+            $this->branch->update(['offers_delivery' => true, 'requires_delivery_config' => true]);
+
             $settings = DeliverySetting::updateOrCreate(
                 ['branch_id' => $this->branch->id],
                 [
@@ -335,7 +357,10 @@ class DeliverySettings extends Component
         }
 
         session()->flash('status', 'Configurações de entrega salvas.');
-        $this->redirect(route('admin.branches.delivery', $this->branch));
+
+        if (! $this->returnToSetup($this->branch->id)) {
+            $this->redirect(route('admin.branches.delivery', $this->branch));
+        }
     }
 
     /**
@@ -365,6 +390,6 @@ class DeliverySettings extends Component
     public function render()
     {
         return view('livewire.admin.branches.delivery-settings')
-            ->layout('layouts.app', ['title' => 'Configurar Entrega — '.$this->branch->name]);
+            ->layout('layouts.app', ['title' => 'Entrega — '.$this->branch->name]);
     }
 }

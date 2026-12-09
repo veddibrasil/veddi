@@ -8,13 +8,13 @@
 
     @include('livewire.super-admin.marketing.partials.notice')
 
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <flux:input wire:model.live.debounce.300ms="search" placeholder="Buscar template..." class="max-w-sm" icon="magnifying-glass" />
+    <div class="flex flex-wrap items-end justify-between gap-3">
+        <flux:input label="Buscar template" wire:model.live.debounce.300ms="search" placeholder="Nome do template" class="max-w-sm" icon="magnifying-glass" />
         <flux:button icon="sparkles" wire:click="installDefaults">Adicionar modelos padrão</flux:button>
     </div>
 
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
-        <table class="w-full text-sm">
+        <table class="table-stack w-full text-sm">
             <thead class="bg-neutral-50 text-neutral-500 text-xs uppercase tracking-wide dark:bg-zinc-700/50 dark:text-neutral-400">
                 <tr>
                     <th class="px-4 py-3 text-left">Template</th>
@@ -27,15 +27,15 @@
             <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                 @forelse($templates as $template)
                     <tr wire:key="template-{{ $template->id }}" class="hover:bg-neutral-50 transition dark:hover:bg-zinc-700/50">
-                        <td class="px-4 py-3">
+                        <td data-label="Template" class="px-4 py-3">
                             <a href="{{ route('superadmin.marketing.templates.edit', $template) }}" wire:navigate class="font-medium text-neutral-800 hover:text-amber-600 dark:text-neutral-100 dark:hover:text-amber-400">{{ $template->name }}</a>
                             @if($template->subject_default)
-                                <p class="text-xs text-neutral-400 dark:text-neutral-500">{{ $template->subject_default }}</p>
+                                <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $template->subject_default }}</p>
                             @endif
                         </td>
-                        <td class="px-4 py-3 text-right tabular-nums">{{ count($template->blocks ?? []) }}</td>
-                        <td class="px-4 py-3 text-right tabular-nums">{{ $template->campaigns_count }}</td>
-                        <td class="px-4 py-3 text-xs text-neutral-500 dark:text-neutral-400">{{ $template->updated_at->timezone('America/Sao_Paulo')->format('d/m/Y H:i') }}</td>
+                        <td data-label="Blocos" class="px-4 py-3 text-right tabular-nums">{{ count($template->blocks ?? []) }}</td>
+                        <td data-label="Campanhas" class="px-4 py-3 text-right tabular-nums">{{ $template->campaigns_count }}</td>
+                        <td data-label="Atualizado" class="px-4 py-3 text-xs text-neutral-500 dark:text-neutral-400">{{ $template->updated_at->timezone('America/Sao_Paulo')->format('d/m/Y H:i') }}</td>
                         <td class="px-4 py-3 text-right whitespace-nowrap">
                             <flux:button size="sm" variant="ghost" icon="pencil-square" :href="route('superadmin.marketing.templates.edit', $template)" wire:navigate aria-label="Editar" />
                             <flux:button size="sm" variant="ghost" icon="document-duplicate" wire:click="duplicate({{ $template->id }})" aria-label="Duplicar" />
@@ -43,7 +43,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="px-4 py-10 text-center text-neutral-400 dark:text-neutral-500">Nenhum template ainda. Use “Adicionar modelos padrão” para começar com modelos prontos.</td></tr>
+                    <tr><td colspan="5" class="px-4 py-10 text-center text-neutral-500 dark:text-neutral-400">Nenhum template ainda. Use “Adicionar modelos padrão” para começar com modelos prontos.</td></tr>
                 @endforelse
             </tbody>
         </table>

@@ -4,6 +4,7 @@ namespace App\Services\Sales;
 
 use App\DTOs\SalesInsight;
 use App\DTOs\SoldItemsFilters;
+use App\Models\BranchStockItem;
 use App\Models\Company;
 use App\Models\CompanyNotification;
 use App\Models\Order;
@@ -174,6 +175,167 @@ class SalesNotifier
         $branch = collect($insight->actions)->pluck('params.filial')->filter()->first();
 
         return $insight->type.'|'.$insight->productKey.'|'.$branch;
+    }
+
+    /**
+     * Empresas ativas com o módulo de estoque geral ligado (independente de vendas recentes).
+     *
+     * @return Collection<int, Company>
+     */
+    public function stockCompanies(?int $companyId = null): Collection
+    {
+        return Company::query()
+            ->where('active', true)
+            ->where('stock_module_enabled', true)
+            ->when($companyId, fn ($q) => $q->whereKey($companyId))
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * Alertas de insumo/embalagem abaixo do mínimo no sino do admin.
+     * Máximo de 5 por empresa por dia; deduplica por item+filial com janela de REMINDER_DAYS.
+     * Devolve quantas notificações foram criadas.
+     */
+    public function stockLow(Company $company): int
+    {
+        if (! $company->canUseSupplyStock() || ! $company->stock_module_enabled) {
+            return 0;
+        }
+
+        $today = CarbonImmutable::today();
+        $reminderFrom = $today->subDays(self::REMINDER_DAYS);
+        $state = (array) ($company->stock_notifications_state ?? []);
+        $sent = (array) ($state['low'] ?? []);
+
+        $low = BranchStockItem::query()
+            ->join('stock_items', 'stock_items.id', '=', 'branch_stock_item.stock_item_id')
+            ->join('branches', 'branches.id', '=', 'branch_stock_item.branch_id')
+            ->where('branch_stock_item.company_id', $company->id)
+            ->whereNull('stock_items.deleted_at')
+            ->where('stock_items.active', true)
+            ->where('branches.active', true)
+            ->whereNotNull('branch_stock_item.min_quantity')
+            ->whereRaw('branch_stock_item.quantity <= branch_stock_item.min_quantity')
+            ->select(
+                'branch_stock_item.stock_item_id',
+                'branch_stock_item.branch_id',
+                'branch_stock_item.quantity',
+                'branch_stock_item.min_quantity',
+                'stock_items.name as item_name',
+                'stock_items.unit',
+                'branches.name as branch_name',
+            )
+            ->orderBy('stock_items.name')
+            ->get();
+
+        $created = 0;
+
+        foreach ($low as $row) {
+            if ($created >= self::MAX_DAILY) {
+                break;
+            }
+
+            $key = $row->stock_item_id.'|'.$row->branch_id;
+
+            if (isset($sent[$key]) && CarbonImmutable::parse($sent[$key])->greaterThan($reminderFrom)) {
+                continue;
+            }
+
+            $qty = rtrim(rtrim(number_format((float) $row->quantity, 3, ',', '.'), '0'), ',');
+
+            CompanyNotification::create([
+                'company_id' => $company->id,
+                'type' => 'stock_low',
+                'is_admin_only' => true,
+                'title' => Str::limit('Estoque baixo: '.$row->item_name, 250),
+                'subtitle' => Str::limit($row->branch_name.' — '.$qty.' '.$row->unit.' (mín. '.rtrim(rtrim(number_format((float) $row->min_quantity, 3, ',', '.'), '0'), ',').')', 250),
+                'link' => route('admin.stock.shopping', absolute: false),
+            ]);
+
+            $sent[$key] = $today->toDateString();
+            $created++;
+        }
+
+        // Remove chaves de itens que voltaram acima do mínimo
+        $activeKeys = $low->map(fn ($r) => $r->stock_item_id.'|'.$r->branch_id)->flip()->all();
+        $sent = array_intersect_key($sent, $activeKeys);
+
+        // Alertas de saldo negativo há mais de 3 dias ("conte este item").
+        $sentNegative = (array) ($state['negative'] ?? []);
+        $negativeFrom = $today->subDays(3);
+
+        $negative = BranchStockItem::query()
+            ->join('stock_items', 'stock_items.id', '=', 'branch_stock_item.stock_item_id')
+            ->join('branches', 'branches.id', '=', 'branch_stock_item.branch_id')
+            ->where('branch_stock_item.company_id', $company->id)
+            ->whereNull('stock_items.deleted_at')
+            ->where('stock_items.active', true)
+            ->where('branches.active', true)
+            ->where('branch_stock_item.quantity', '<', 0)
+            ->where('branch_stock_item.updated_at', '<=', $negativeFrom)
+            ->select(
+                'branch_stock_item.stock_item_id',
+                'branch_stock_item.branch_id',
+                'branch_stock_item.quantity',
+                'stock_items.name as item_name',
+                'stock_items.unit',
+                'branches.name as branch_name',
+            )
+            ->orderBy('stock_items.name')
+            ->get();
+
+        $activeNegativeKeys = $negative->map(fn ($r) => $r->stock_item_id.'|'.$r->branch_id)->flip()->all();
+
+        foreach ($negative as $row) {
+            if ($created >= self::MAX_DAILY) {
+                break;
+            }
+
+            $key = $row->stock_item_id.'|'.$row->branch_id;
+
+            if (isset($sentNegative[$key]) && CarbonImmutable::parse($sentNegative[$key])->greaterThan($reminderFrom)) {
+                continue;
+            }
+
+            $qty = rtrim(rtrim(number_format((float) $row->quantity, 3, ',', '.'), '0'), ',');
+
+            CompanyNotification::create([
+                'company_id' => $company->id,
+                'type' => 'stock_negative',
+                'is_admin_only' => true,
+                'title' => Str::limit('Saldo negativo: '.$row->item_name, 250),
+                'subtitle' => Str::limit($row->branch_name.' — '.$qty.' '.$row->unit.'. Faça uma contagem para corrigir.', 250),
+                'link' => route('admin.stock.counts', absolute: false),
+            ]);
+
+            $sentNegative[$key] = $today->toDateString();
+            $created++;
+        }
+
+        $sentNegative = array_intersect_key($sentNegative, $activeNegativeKeys);
+
+        $this->saveStockState($company, ['low' => $sent, 'negative' => $sentNegative] + $state);
+
+        if ($created > 0) {
+            Log::info('Estoque: alertas de item abaixo do mínimo no sino do admin', [
+                'company_id' => $company->id,
+                'alerts' => $created,
+            ]);
+        }
+
+        return $created;
+    }
+
+    private function saveStockState(Company $company, array $state): void
+    {
+        if ($state === (array) ($company->stock_notifications_state ?? [])) {
+            return;
+        }
+
+        Company::query()->whereKey($company->id)->update(['stock_notifications_state' => json_encode($state)]);
+        $company->stock_notifications_state = $state;
+        $company->syncOriginalAttribute('stock_notifications_state');
     }
 
     private function saveState(Company $company, array $state): void

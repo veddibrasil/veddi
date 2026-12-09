@@ -60,10 +60,10 @@
                 <p>Podemos atualizar esta Política periodicamente. Alterações relevantes serão comunicadas por e-mail com antecedência mínima de 15 dias.</p>
             </div>
 
-            <p class="text-xs text-zinc-400 pt-4 border-t border-zinc-200">Em caso de dúvidas sobre o tratamento dos seus dados, entre em contato com nosso suporte.</p>
+            <p class="text-xs text-zinc-500 pt-4 border-t border-zinc-200">Em caso de dúvidas sobre o tratamento dos seus dados, entre em contato com nosso suporte.</p>
         </div>
 
-        <a href="{{ route('register.create') }}" class="inline-flex items-center gap-1.5 mt-10 text-sm font-medium text-[#7A00A3] hover:underline">
+        <a href="{{ route('register.create') }}" class="tap inline-flex items-center gap-1.5 mt-10 text-sm font-medium text-[#7A00A3] hover:underline">
             ← Voltar ao cadastro
         </a>
     </main>

@@ -14,7 +14,7 @@
         'delivery' => ['label' => '🛵 Entregas', 'count' => $stationCounts['delivery'], 'active' => 'bg-violet-600 text-white'],
         'counter' => ['label' => '🍽️ Balcão e mesas', 'count' => $stationCounts['counter'], 'active' => 'bg-neutral-700 text-white dark:bg-zinc-200 dark:text-zinc-900'],
         'scheduled' => ['label' => '⏰ Agendados', 'count' => $stationCounts['scheduled'], 'active' => 'bg-amber-600 text-white'],
-        'ready' => ['label' => '✅ Prontos', 'count' => $stationCounts['ready'], 'active' => 'bg-emerald-600 text-white'],
+        'ready' => ['label' => '✅ Prontos', 'count' => $stationCounts['ready'], 'active' => 'bg-emerald-700 text-white'],
     ];
     $sectionTitle = match ($stationTab) {
         'scheduled' => 'Agendados para mais tarde',
@@ -23,11 +23,9 @@
     };
 @endphp
 <div class="space-y-4" wire:poll.30s>
-    <div class="flex items-center justify-between">
-        <h1 class="text-xl font-bold text-neutral-800 dark:text-neutral-100">{{ $stationEmoji }} Minha fila · {{ $stationLabel }}</h1>
-    </div>
+    <x-admin.page-header :title="'Minha fila · '.$stationLabel" description="Pedidos para preparar agora, do mais urgente ao mais novo." />
 
-    <flux:input wire:model.live.debounce.400ms="search" icon="magnifying-glass" clearable placeholder="Buscar nº do pedido, iFood/99/Keeta, cliente ou telefone" />
+    <flux:input aria-label="Buscar pedido" wire:model.live.debounce.400ms="search" icon="magnifying-glass" clearable placeholder="Buscar nº do pedido, iFood/99/Keeta, cliente ou telefone" />
 
     @unless ($searching)
         <div class="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label="Filtrar pedidos">

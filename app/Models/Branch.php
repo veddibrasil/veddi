@@ -20,6 +20,7 @@ class Branch extends Model
         'name',
         'order_prefix',
         'cnpj',
+        'card_terminal_document',
         'address_id',
         // virtual address fields (persisted on addresses table)
         'address',
@@ -38,10 +39,20 @@ class Branch extends Model
         'business_hours',
         'scheduling_slots',
         'payment_methods',
+        'offers_delivery',
+        'requires_delivery_config',
     ];
+
+    /**
+     * O token do painel de senhas só sai pela tela de Totens (company_admin), nunca em serialização.
+     * O documento das maquininhas pode ser um CPF.
+     */
+    protected $hidden = ['queue_display_token', 'card_terminal_document'];
 
     protected $casts = [
         'active' => 'boolean',
+        'offers_delivery' => 'boolean',
+        'requires_delivery_config' => 'boolean',
         'available_days' => 'array',
         'business_hours' => 'array',
         'scheduling_slots' => 'array',
@@ -131,6 +142,15 @@ class Branch extends Model
         $this->pendingAddressData['complement'] = $value;
     }
 
+    /** Endereço para o cliente achar a loja: "Rua, número — Bairro, Cidade". */
+    public function displayAddress(): string
+    {
+        $street = implode(', ', array_filter([$this->address, $this->number], 'filled'));
+        $area = implode(', ', array_filter([$this->neighborhood, $this->city], 'filled'));
+
+        return implode(' — ', array_filter([$street, $area], 'filled'));
+    }
+
     public function getNeighborhoodAttribute(): ?string
     {
         return $this->addressRecord?->neighborhood;
@@ -193,9 +213,50 @@ class Branch extends Model
         return $this->hasMany(Order::class);
     }
 
+    /**
+     * O que falta para o cliente saber onde e quando a loja atende.
+     *
+     * @return array<int, string>
+     */
+    public function missingStoreData(): array
+    {
+        return array_values(array_filter([
+            blank($this->address) ? 'Rua' : null,
+            blank($this->city) ? 'Cidade' : null,
+            blank($this->state) ? 'UF' : null,
+            blank($this->cep) ? 'CEP' : null,
+            // O cadastro cria a filial sem horários: só passam a existir quando alguém salva a tela.
+            empty($this->business_hours) ? 'Confirmar dias e horários de funcionamento' : null,
+        ]));
+    }
+
+    /** Se o chat pode receber pedido nesta filial (ver Company::requiresCompleteBranch). */
+    public function canReceiveChatOrders(Company $company): bool
+    {
+        return ! $company->requiresCompleteBranch() || $this->missingStoreData() === [];
+    }
+
     public function deliverySetting(): HasOne
     {
         return $this->hasOne(DeliverySetting::class);
+    }
+
+    /**
+     * Se o chat pode oferecer entrega. Filial com `requires_delivery_config` só entrega com frete
+     * configurado e ativo; as anteriores a essa regra seguem entregando (frete R$ 0,00 sem configuração).
+     */
+    public function canDeliver(): bool
+    {
+        if ($this->offers_delivery === false) {
+            return false;
+        }
+
+        return ! $this->requires_delivery_config || $this->hasActiveDeliverySetting();
+    }
+
+    public function hasActiveDeliverySetting(): bool
+    {
+        return $this->deliverySetting()->withoutGlobalScope(\App\Models\Scopes\CompanyScope::class)->where('active', true)->exists();
     }
 
     public function paymentMethodsFor(string $channel, string $orderType): array

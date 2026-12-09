@@ -16,6 +16,7 @@ trait HasPaymentFlow
     use HasAutoPrint;
     use HasCheckoutFiscalNote;
     use HasPaymentSettlement;
+    use HasTerminalCharge;
 
     // Guarda contra double-submit: se duas chamadas a processOrder() caírem na mesma
     // requisição (ex.: F10 e clique no botão disparados no mesmo tick, que o Livewire
@@ -28,6 +29,13 @@ trait HasPaymentFlow
     public function proceedToPayment(): void
     {
         abort_unless(! $this->isWaiter, 403);
+
+        // Voltou ao catálogo com parte já aprovada: reabre o checkout sem zerar as partes.
+        if ($this->blockedByPartialSplit()) {
+            $this->step = 'payment';
+
+            return;
+        }
 
         if (empty($this->cart) || ! $this->selectedBranchId) {
             return;
@@ -43,6 +51,10 @@ trait HasPaymentFlow
 
     public function backToCatalog(): void
     {
+        if ($this->blockedByPartialSplit()) {
+            return;
+        }
+
         $this->step = 'catalog';
         $this->resetPaymentState();
         $this->resetDeliveryState();
@@ -81,7 +93,19 @@ trait HasPaymentFlow
 
     private function doProcessOrder(): void
     {
+        // Pedido aguardando a maquininha: mesma forma e carrinho tentam de novo no mesmo pedido; outra
+        // forma (dinheiro, PIX, manual, split) ou carrinho mudado cancelam o pedido e refazem a venda.
+        if ($this->terminalOrderId && ! $this->resumeOrAbandonTerminalOrder()) {
+            return;
+        }
+
         if ($error = $this->paymentAvailabilityError()) {
+            $this->addError('order', $error);
+
+            return;
+        }
+
+        if ($error = $this->cardPaymentsError()) {
             $this->addError('order', $error);
 
             return;
@@ -175,6 +199,11 @@ trait HasPaymentFlow
             ? ($scheduledAt ? 'scheduled' : 'paid')
             : 'awaiting_payment';
 
+        // Antes de criar o pedido: máquina ocupada não pode deixar pedido nem estoque presos.
+        if ($this->usesCardTerminal() && $this->blockedByBusyTerminal()) {
+            return;
+        }
+
         $fiscalRecipient = $staff ? null : $this->checkoutFiscalRecipient();
         try {
             $order = DB::transaction(function () use ($customerId, $orderCart, $status, $scheduledAt, $isPaidOnCreate, $fiscalRecipient, $staff) {
@@ -197,6 +226,10 @@ trait HasPaymentFlow
                 $order->delivery_type = $this->deliveryType;
                 $order->fiscal_document_preference = $staff ? null : $this->checkoutFiscalPreference();
                 $order->fill($this->checkoutFiscalAutoAttributes($status));
+
+                if ($this->usesCardTerminal()) {
+                    $order->fill($this->integratedChargeFiscalAttributes());
+                }
 
                 if ($staff) {
                     // Débito do funcionário, não venda: sem taxa da plataforma e sem nota fiscal.
@@ -245,6 +278,14 @@ trait HasPaymentFlow
             return;
         }
 
+        // Maquininha integrada: o pedido fica aguardando o resultado da máquina (webhook). Cozinha e
+        // cupom saem só depois da aprovação, e o carrinho segue na tela até lá.
+        if ($this->usesCardTerminal()) {
+            $this->beginIntegratedCharge($order);
+
+            return;
+        }
+
         // Fora da transação: pedido nasce 'paid' aqui (à vista/cartão/pix no PDV, quando não
         // agendado) e nunca passa por outra transição depois — sem isso os listeners de status
         // (WhatsApp, e-mail) nunca disparam. Se agendado, status é 'scheduled'.
@@ -274,10 +315,17 @@ trait HasPaymentFlow
         $this->resetCartForNextOrder();
     }
 
+    /** Alguma cobrança desta venda vai para a maquininha (forma única ou parte do split). */
+    private function usesCardTerminal(): bool
+    {
+        return $this->isIntegratedSingleCharge() || $this->isIntegratedSplit();
+    }
+
     /** Pagamento recebido agora no balcão (não "receber na entrega/retirada"). */
     private function checkoutSettlesNow(): bool
     {
         return ($this->isSplitPayment || in_array($this->paymentMethod, ['cash', 'credit_card', 'pix', BranchPaymentMethods::STAFF]))
+            && ! $this->usesCardTerminal()
             && ! ($this->deliveryType === 'entrega' && $this->deliveryPaymentStatus === 'on_delivery')
             && ! ($this->deliveryType === 'retirar' && $this->pickupPaymentStatus === 'on_pickup');
     }

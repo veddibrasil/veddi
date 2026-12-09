@@ -112,6 +112,8 @@ class TabTerminal extends Component
 
     public ?int $lastOrderId = null;
 
+    public bool $lastOrderWasKiosk = false;
+
     // ── Cliente novo (criação inline) ─────────────────────────────────────────
     public bool $showCreateCustomer = false;
 
@@ -166,8 +168,10 @@ class TabTerminal extends Component
     public bool $isWaiter = false;
 
     // ── Atalho: adicionar garçom (só pra quem gerencia usuários, com o módulo Garçom ativo) ──
+    #[Locked]
     public bool $canManageUsers = false;
 
+    #[Locked]
     public bool $waiterModuleEnabled = false;
 
     public bool $showQuickWaiterForm = false;
@@ -322,16 +326,23 @@ class TabTerminal extends Component
         abort_unless($company->waiter_module_enabled, 403, 'Módulo Garçom não está habilitado para esta empresa.');
         abort_unless($user?->hasPermission('users.manage', $company), 403);
 
+        $lockedBranchId = $user->lockedBranchId($company);
+        $allowedBranchIds = $lockedBranchId !== null
+            ? [$lockedBranchId]
+            : [0, ...\App\Models\Branch::where('company_id', $company->id)->pluck('id')->all()];
+
         $this->validate([
             'quickWaiterName' => 'required|string|max:255',
             'quickWaiterEmail' => 'required|email|unique:users,email',
+            'quickWaiterBranchId' => ['integer', \Illuminate\Validation\Rule::in($allowedBranchIds)],
         ], [
             'quickWaiterName.required' => 'Informe o nome.',
             'quickWaiterEmail.required' => 'Informe o e-mail.',
             'quickWaiterEmail.unique' => 'Este e-mail já está em uso.',
         ]);
 
-        $waiter = UserCreationService::create($company, $this->quickWaiterName, $this->quickWaiterEmail, 'garcom', $this->quickWaiterBranchId);
+        $targetBranchId = $lockedBranchId ?? ($this->quickWaiterBranchId ?: null);
+        $waiter = UserCreationService::create($company, $this->quickWaiterName, $this->quickWaiterEmail, 'garcom', $targetBranchId);
 
         $this->reset(['quickWaiterName', 'quickWaiterEmail', 'quickWaiterBranchId', 'showQuickWaiterForm']);
         $this->waiterCreatedMessage = "Garçom {$waiter->name} criado e e-mail de boas-vindas enviado.";
@@ -342,14 +353,18 @@ class TabTerminal extends Component
     public function waiters(): \Illuminate\Support\Collection
     {
         $company = app()->bound('current.company') ? app('current.company') : null;
+        $user = auth()->user();
 
-        if (! $company) {
+        if (! $company || ! $this->canManageUsers || ! $this->waiterModuleEnabled || ! $user?->hasPermission('users.manage', $company)) {
             return collect();
         }
+
+        $lockedBranchId = $user->lockedBranchId($company);
 
         return User::whereHas('companies', fn ($q) => $q
             ->where('companies.id', $company->id)
             ->where('company_user.role', 'garcom')
+            ->when($lockedBranchId !== null, fn ($bq) => $bq->where('company_user.branch_id', $lockedBranchId))
         )
             ->with(['companies' => fn ($q) => $q->where('companies.id', $company->id)])
             ->orderBy('name')
@@ -412,6 +427,7 @@ class TabTerminal extends Component
         $this->lastOrderNumber = null;
         $this->lastOrderTotal = null;
         $this->lastOrderId = null;
+        $this->lastOrderWasKiosk = false;
         $this->changeAmount = 0.0;
         $this->notes = '';
         $this->step = 'catalog';
@@ -448,7 +464,10 @@ class TabTerminal extends Component
 
     public function render()
     {
+        // Total mudou (desconto, taxa, entrega): as partes automáticas acompanham.
+        $this->balanceAutoSplitParts();
+
         return view('livewire.admin.pdv.tab-terminal')
-            ->layout('layouts.app.pdv');
+            ->layout('layouts.app.pdv', ['title' => 'Mesas e comandas']);
     }
 }

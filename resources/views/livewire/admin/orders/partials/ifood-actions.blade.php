@@ -52,19 +52,19 @@
         <div class="flex flex-wrap gap-2">
             @if ($ifood->canStartPreparation() && in_array('preparing', $allowed, true))
                 <button wire:click="updateStatus('preparing')" wire:loading.attr="disabled" wire:target="updateStatus"
-                        class="{{ $buttonBase }} flex-1 bg-blue-600 text-white hover:bg-blue-700">
+                        class="{{ $buttonBase }} flex-1 bg-amber-500 text-white hover:bg-amber-600">
                     Iniciar preparo
                 </button>
             @endif
             @if ($ifood->canMarkReady() && in_array('ready', $allowed, true))
                 <button wire:click="updateStatus('ready')" wire:loading.attr="disabled" wire:target="updateStatus"
-                        class="{{ $buttonBase }} flex-1 bg-indigo-600 text-white hover:bg-indigo-700">
+                        class="{{ $buttonBase }} flex-1 bg-amber-500 text-white hover:bg-amber-600">
                     Pedido pronto
                 </button>
             @endif
             @if ($ifood->canDispatch() && in_array('out_for_delivery', $allowed, true))
                 <button wire:click="updateStatus('out_for_delivery')" wire:loading.attr="disabled" wire:target="updateStatus"
-                        class="{{ $buttonBase }} flex-1 bg-purple-600 text-white hover:bg-purple-700">
+                        class="{{ $buttonBase }} flex-1 bg-amber-500 text-white hover:bg-amber-600">
                     Despachar (saiu para entrega)
                 </button>
             @endif

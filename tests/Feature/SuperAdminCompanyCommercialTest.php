@@ -113,13 +113,13 @@ test('pendencias e falta de uso priorizam acompanhamento em vez de venda', funct
 
 test('modulos respeitam contratacao dependencia do PDV e precos configurados', function () {
     config(['waiter.addon_monthly_price' => 135]);
-    $company = commercialCompany(['plan' => 'pro', 'pdv_module_enabled' => true, 'fiscal_notes_enabled' => true]);
+    $company = commercialCompany(['plan' => 'pro', 'pdv_module_enabled' => true, 'fiscal_notes_enabled' => true, 'kiosk_module_enabled' => true]);
     $order = commercialOrder($company, ['order_type' => 'pdv']);
     RestaurantTable::create(['company_id' => $company->id, 'branch_id' => $order->branch_id, 'number' => '1', 'active' => true]);
 
     $insights = app(CompanyCommercialInsights::class)->forCompany($company);
 
-    expect($insights['monthlyTotal'])->toBe(367.0)
+    expect($insights['monthlyTotal'])->toBe(367.0 + 199.0) // + Módulo Totem contratado
         ->and($insights['opportunities'])->toHaveCount(1)
         ->and($insights['opportunities'][0]['title'])->toBe('Apresentar Módulo Garçom')
         ->and($insights['opportunities'][0]['priority'])->toBe('Alta')
@@ -127,7 +127,10 @@ test('modulos respeitam contratacao dependencia do PDV e precos configurados', f
 
     $company->update(['pdv_module_enabled' => false]);
     $insights = app(CompanyCommercialInsights::class)->forCompany($company);
-    expect(array_column($insights['opportunities'], 'title'))->toBe(['Apresentar Módulo PDV']);
+    expect(array_column($insights['opportunities'], 'title'))->toBe([
+        'Apresentar Módulo PDV',
+        'Apresentar Módulo Estoque Geral',
+    ]);
 });
 
 test('comparacao de periodos e cache mantem os dados isolados mesmo com outro tenant no contexto', function () {

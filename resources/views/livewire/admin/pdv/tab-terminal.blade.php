@@ -32,7 +32,7 @@
                         <flux:icon.check class="size-4 text-green-600 dark:text-green-400" />
                     </div>
                     <div class="min-w-0 flex-1">
-                        <h2 class="font-bold text-neutral-800 dark:text-neutral-100 text-sm">Comanda {{ $lastOrderNumber }} fechada</h2>
+                        <h2 class="font-bold text-neutral-800 dark:text-neutral-100 text-sm">{{ $lastOrderWasKiosk ? 'Pedido do totem '.$lastOrderNumber.' recebido' : 'Comanda '.$lastOrderNumber.' fechada' }}</h2>
                         @if ($lastOrderTotal)
                             <p class="text-xs text-neutral-500 dark:text-neutral-400">Total: R$ {{ number_format($lastOrderTotal, 2, ',', '.') }}</p>
                         @endif
@@ -110,7 +110,7 @@
                     wire:click="$set('showQuickWaiterForm', true)"
                     class="inline-flex items-center gap-1 text-sm font-medium px-3 py-2 rounded-lg border border-amber-500 text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20 transition-colors"
                 >
-                    🙋 <span class="hidden sm:inline">+ Adicionar Garçom</span>
+                    <flux:icon.user-plus class="size-4" /> <span class="sr-only sm:not-sr-only">Adicionar garçom</span>
                 </button>
             @endif
 
@@ -191,6 +191,38 @@
                                 </p>
                             </div>
                         @endif
+
+                        {{-- Totem: pedidos que o cliente vai pagar no caixa entram aqui, na mesma tela das comandas.
+                             O poll fica sempre montado (mesmo com a fila vazia) pra a senha nova aparecer sozinha. --}}
+                        @unless ($isWaiter)
+                            <div @if ($step !== 'payment') wire:poll.10s.visible @endif>
+                                @if ($this->kioskCounterOrders->isNotEmpty())
+                                    <p class="flex items-center gap-1.5 text-xs font-bold text-amber-800 dark:text-amber-300 mb-2">
+                                        <flux:icon.device-tablet class="size-3.5" />
+                                        Totem — aguardando pagamento no caixa ({{ $this->kioskCounterOrders->count() }})
+                                    </p>
+                                    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
+                                        @foreach ($this->kioskCounterOrders as $kioskOrder)
+                                            <button
+                                                type="button"
+                                                wire:key="kiosk-order-{{ $kioskOrder->id }}"
+                                                wire:click="proceedToCloseTab({{ $kioskOrder->id }})"
+                                                title="Receber o pedido do totem"
+                                                class="rounded-xl border-2 border-emerald-300 bg-emerald-50 p-3 text-left transition-all hover:border-emerald-500 hover:shadow-md dark:border-emerald-800/60 dark:bg-emerald-900/10 flex flex-col gap-0.5"
+                                            >
+                                                <span class="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Senha</span>
+                                                <span class="text-3xl font-black text-neutral-900 dark:text-neutral-100">{{ str_pad((string) $kioskOrder->pickup_code, 3, '0', STR_PAD_LEFT) }}</span>
+                                                <span class="text-sm font-bold text-emerald-700 dark:text-emerald-400">R$ {{ number_format($kioskOrder->total, 2, ',', '.') }}</span>
+                                                <span class="text-[11px] text-neutral-500 dark:text-neutral-400">
+                                                    {{ $kioskOrder->consumption === 'to_go' ? 'Para levar' : ($kioskOrder->consumption === 'here' ? 'Comer aqui' : 'Totem') }}
+                                                    · {{ $kioskOrder->created_at->diffForHumans(short: true) }}
+                                                </span>
+                                            </button>
+                                        @endforeach
+                                    </div>
+                                @endif
+                            </div>
+                        @endunless
 
                         @if ($this->availableTables->isNotEmpty())
                             <div>
@@ -349,7 +381,7 @@
                         {{-- Mobile: tabela --}}
                         <div class="md:hidden overflow-hidden rounded-xl border border-neutral-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
                             <table class="w-full table-fixed text-sm">
-                                <thead class="bg-neutral-50 text-left text-[11px] uppercase tracking-wider text-neutral-400 dark:bg-zinc-800/60 dark:text-neutral-500">
+                                <thead class="bg-neutral-50 text-left text-[11px] uppercase tracking-wider text-neutral-500 dark:bg-zinc-800/60 dark:text-neutral-400">
                                     <tr>
                                         <th class="w-20 px-3 py-2 font-semibold"></th>
                                         <th class="px-1 py-2 font-semibold">Produto</th>
@@ -621,7 +653,7 @@
                                                 </template>
                                                 <div>
                                                     <p class="font-bold text-sm text-neutral-800 dark:text-neutral-100" x-text="group.name"></p>
-                                                    <p class="text-xs text-neutral-400 mt-0.5">
+                                                    <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
                                                         <template x-if="group.min_qty > 0">
                                                             <span>Mín. <span class="font-semibold" x-text="group.min_qty"></span> ·</span>
                                                         </template>
@@ -827,8 +859,13 @@
                                                 <button
                                                     type="button"
                                                     wire:click="removeTabItem({{ $tabItem->id }})"
+                                                    wire:confirm="{{ $tabItem->product_name }} sai da comanda agora."
+                                                    data-confirm-title="Remover item da comanda?"
+                                                    data-confirm-action="Remover"
+                                                    data-confirm-variant="danger"
                                                     class="size-11 rounded-full flex items-center justify-center text-neutral-300 hover:bg-red-50 hover:text-red-600 dark:text-neutral-600 dark:hover:bg-red-900/20 dark:hover:text-red-400 transition-colors"
                                                     title="Remover item"
+                                                    aria-label="Remover {{ $tabItem->product_name }}"
                                                 >
                                                     <flux:icon.x-mark class="size-5" />
                                                 </button>
@@ -840,7 +877,7 @@
                                         <div class="text-center">
                                             <flux:icon.shopping-cart class="size-10 mx-auto mb-2 opacity-40" />
                                             <p class="text-sm">Nenhum item ainda</p>
-                                            <p class="text-xs mt-1 text-neutral-300 dark:text-neutral-600">Toque num produto do catálogo pra lançar na comanda</p>
+                                            <p class="text-xs mt-1 text-neutral-500 dark:text-neutral-400">Toque num produto do catálogo pra lançar na comanda</p>
                                         </div>
                                     </div>
                                 @endforelse
@@ -887,8 +924,8 @@
                                         Finalizar Pedido
                                     </flux:button>
                                     @unless ($isWaiter)
-                                        <flux:button wire:click="proceedToCloseTab({{ $openTabOrderId }})" variant="primary" size="base" class="w-full h-14 text-base">
-                                            Fechar comanda
+                                        <flux:button id="pdv-proceed-payment-btn" wire:click="proceedToCloseTab({{ $openTabOrderId }})" variant="primary" size="base" class="w-full h-14 text-base">
+                                            Fechar comanda <x-pdv.kbd>F2</x-pdv.kbd>
                                         </flux:button>
                                     @endunless
                                 </div>
@@ -932,13 +969,15 @@
             @endif
 
             @if ($step === 'payment')
+                @php $isKioskClosing = ! $closingTableId && $this->closingTabOrder?->channel === \App\Enums\OrderChannel::Totem->value; @endphp
                 {{-- fixed (não absolute): o container relative é só a área abaixo do header —
                      um "absolute inset-0" aqui deixa o header (com o select de filial) fora da
                      sobreposição, ainda clicável/focável por trás do modal. Mudar filial durante
                      o pagamento dispara updatedSelectedBranchId(), que zera $step pra 'catalog'
                      e fecha o modal na hora, descartando forma de pagamento/desconto já
                      preenchidos — daí o fechamento "sozinho" e intermitente. --}}
-                <div class="pdv-checkout fixed inset-0 z-30 flex items-center justify-center bg-amber-950/70 p-3 lg:p-6">
+                <div class="pdv-checkout fixed inset-0 z-30 flex items-center justify-center overscroll-contain bg-amber-950/70 p-3 outline-none lg:p-6"
+                     x-trap.noautofocus="true" x-init="focusCheckout($el)" data-pdv-modal tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="pdv-checkout-title">
                     <div class="flex max-h-full w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900">
                         <div class="shrink-0 border-b border-neutral-100 px-4 py-3 dark:border-zinc-800">
                             <div class="flex items-center justify-between gap-3">
@@ -946,15 +985,18 @@
                                     <flux:button wire:click="backToCatalog" variant="ghost" icon="arrow-left" size="sm" aria-label="Voltar para o catálogo" />
                                     <div class="min-w-0">
                                         <p class="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Checkout</p>
-                                        <h2 class="text-lg font-black text-neutral-900 dark:text-neutral-100">
+                                        <h2 id="pdv-checkout-title" class="text-lg font-black text-neutral-900 dark:text-neutral-100">
                                             @if ($closingTableId)
                                                 Pagar mesa: {{ $this->closingTableOrders->count() }} comanda(s)
+                                            @elseif ($isKioskClosing)
+                                                Receber pedido do totem: senha {{ str_pad((string) $this->closingTabOrder?->pickup_code, 3, '0', STR_PAD_LEFT) }}
                                             @else
                                                 Fechar comanda: {{ $this->openTabs->firstWhere('id', $closingTabOrderId)?->table_label }}
                                             @endif
                                         </h2>
                                     </div>
                                 </div>
+                                @include('livewire.admin.pdv._shortcuts-help')
                                 <div class="text-right">
                                     <p class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Total</p>
                                     <p class="text-xl font-black text-neutral-900 dark:text-neutral-100">
@@ -966,6 +1008,20 @@
 
                         <div class="flex min-h-0 flex-1 flex-col overflow-hidden xl:flex-row">
                             <div class="flex-1 min-h-0 overflow-y-auto space-y-5 p-4 lg:p-5">
+                                @if ($isKioskClosing)
+                                    <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 dark:border-emerald-800 dark:bg-emerald-900/20">
+                                        <p class="text-xs text-emerald-800 dark:text-emerald-300">
+                                            Pedido do totem: o cliente pediu para pagar no caixa. Ao confirmar, o pedido vai para a cozinha e a senha é liberada. Valor fixado pelo totem, sem desconto manual.
+                                        </p>
+                                        @if ($kioskCoupon = $this->closingTabOrder?->coupon)
+                                            <p class="mt-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+                                                Cupom {{ $kioskCoupon->code }}{{ (float) $this->closingTabOrder->discount > 0 ? ': − R$ '.number_format((float) $this->closingTabOrder->discount, 2, ',', '.').' já descontado do total' : '' }}.
+                                                @if ($kioskCoupon->payment_method) Vale só no {{ $kioskCoupon->paymentMethodLabel() }}. @endif
+                                            </p>
+                                        @endif
+                                    </div>
+                                @endif
+
                                 @if ($closingTableId)
                                     <div class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 dark:border-amber-800 dark:bg-amber-900/20">
                                         <p class="text-xs text-amber-800 dark:text-amber-300">
@@ -975,7 +1031,7 @@
                                 @endif
 
                                 <div class="grid gap-4 md:grid-cols-2">
-                                    @if ($manualDiscountAllowed && ! $closingTableId)
+                                    @if ($manualDiscountAllowed && ! $closingTableId && ! $isKioskClosing)
                                         <div class="space-y-1.5">
                                             <flux:label class="text-xs font-semibold">Desconto manual (opcional)</flux:label>
                                             @if ($manualDiscountAmount > 0)
@@ -992,6 +1048,7 @@
                                                         <flux:select.option value="percent">%</flux:select.option>
                                                     </flux:select>
                                                     <flux:input
+                                                        data-pdv-field="discount"
                                                         wire:model.live.debounce.500ms="manualDiscountInput"
                                                         placeholder="{{ $manualDiscountType === 'percent' ? '0' : '0,00' }}"
                                                         type="number"
@@ -1016,7 +1073,7 @@
                                                     <flux:checkbox wire:model.live="serviceFeeWaived" aria-label="Isentar taxa de serviço" />
                                                     <span class="text-sm">Remover taxa de serviço</span>
                                                 </span>
-                                                <span class="text-xs font-semibold {{ $serviceFeeWaived ? 'text-neutral-400 line-through' : 'text-neutral-600 dark:text-neutral-300' }}">
+                                                <span class="text-xs font-semibold {{ $serviceFeeWaived ? 'text-neutral-500 line-through' : 'text-neutral-600 dark:text-neutral-300' }}">
                                                     R$ {{ number_format($this->rawServiceFeeAmount, 2, ',', '.') }}
                                                 </span>
                                             </label>
@@ -1027,7 +1084,7 @@
                                                     <flux:checkbox wire:model.live="couvertFeeWaived" aria-label="Isentar couvert" />
                                                     <span class="text-sm">Remover couvert artístico</span>
                                                 </span>
-                                                <span class="text-xs font-semibold {{ $couvertFeeWaived ? 'text-neutral-400 line-through' : 'text-neutral-600 dark:text-neutral-300' }}">
+                                                <span class="text-xs font-semibold {{ $couvertFeeWaived ? 'text-neutral-500 line-through' : 'text-neutral-600 dark:text-neutral-300' }}">
                                                     R$ {{ number_format($this->rawCouvertFeeAmount, 2, ',', '.') }}
                                                 </span>
                                             </label>
@@ -1035,21 +1092,22 @@
                                     </div>
                                 @endif
 
-                                <div class="grid gap-4 md:grid-cols-[1fr_2fr]">
+                                <div @class(['grid grid-cols-1 gap-4', 'md:grid-cols-[1fr_2fr]' => ! $isSplitPayment])>
                                     <div class="space-y-1.5">
                                         @include('livewire.admin.pdv._customer-search')
                                     </div>
 
-                                    @include('livewire.admin.pdv._split-payment')
+                                    @include('livewire.admin.pdv._split-payment', ['hideStaff' => $isKioskClosing])
                                 </div>
 
                                 <div class="text-xs text-neutral-500 dark:text-neutral-400">
                                     Atendente: <span class="font-medium text-neutral-700 dark:text-neutral-200">{{ auth()->user()->name }}</span>
                                 </div>
 
-                                <div class="space-y-1.5">
+                                <div class="space-y-1.5" @if ($isKioskClosing) hidden @endif>
                                     <flux:label class="text-xs font-semibold">Observação (opcional)</flux:label>
                                     <flux:textarea
+                                        data-pdv-field="notes"
                                         wire:model="notes"
                                         placeholder="Ex: sem cebola, embrulhar separado..."
                                         rows="3"
@@ -1160,19 +1218,9 @@
 
                                     <div class="grid grid-cols-2 gap-2">
                                         <flux:button wire:click="backToCatalog" variant="ghost" size="base">
-                                            Voltar
+                                            Voltar <x-pdv.kbd>Esc</x-pdv.kbd>
                                         </flux:button>
-                                        <flux:button
-                                            id="pdv-confirm-order-btn"
-                                            x-on:click="$wire.{{ $closingTableId ? 'confirmCloseTableTabs' : 'confirmCloseTab' }}(document.getElementById('pdv-cash-received-input')?.value ?? null)"
-                                            variant="primary"
-                                            size="base"
-                                            wire:loading.attr="disabled"
-                                            :disabled="$isSplitPayment && abs($this->splitPaymentsRemaining) > 0.01"
-                                        >
-                                            <span wire:loading.remove>Confirmar</span>
-                                            <span wire:loading>Processando...</span>
-                                        </flux:button>
+                                        @include('livewire.admin.pdv._checkout-action', ['action' => $closingTableId ? 'confirmCloseTableTabs' : 'confirmCloseTab'])
                                     </div>
                                 </div>
                             </div>
@@ -1185,6 +1233,7 @@
         {{-- fim 3 colunas --}}
 
     {{-- Modal: Adicionar Garçom (só quando o módulo Garçom está ativo) --}}
+    @if ($canManageUsers && $waiterModuleEnabled)
     <flux:modal name="quick-waiter-form" class="max-w-2xl">
         <div class="space-y-6">
             <div>
@@ -1195,11 +1244,9 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <flux:input wire:model="quickWaiterName" label="Nome" placeholder="Nome completo" />
-                    @error('quickWaiterName') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <flux:input wire:model="quickWaiterEmail" label="E-mail" type="email" placeholder="garcom@empresa.com" />
-                    @error('quickWaiterEmail') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <flux:select wire:model="quickWaiterBranchId" label="Filial">
@@ -1249,5 +1296,6 @@
             </div>
         </div>
     </flux:modal>
+    @endif
 
 </div>

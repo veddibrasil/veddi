@@ -57,6 +57,9 @@ class OnboardingService
                 'owner_cpf_cnpj' => preg_replace('/\D/', '', $dto->asaasCpfCnpj),
             ]);
 
+            // Leva o administrador ao guia de configuração no primeiro acesso (Dashboard).
+            $company->forceFill(['setup_state' => ['redirect' => true]])->save();
+
             // withoutGlobalScopes() prevents CompanyScope from filtering the create call,
             // since app('current.company') is null during onboarding.
             Branch::withoutGlobalScopes()->create([
@@ -66,6 +69,7 @@ class OnboardingService
                 'address' => '',
                 'city' => '',
                 'active' => true,
+                'requires_delivery_config' => true,
             ]);
 
             $user = User::create([
@@ -85,6 +89,14 @@ class OnboardingService
             ]);
 
             UserPermissionService::assignRolePermissions($user, $company, 'company_admin');
+
+            if ($dto->termsAccepted) {
+                $company->forceFill([
+                    'terms_accepted_at' => now(),
+                    'terms_accepted_by_user_id' => $user->id,
+                    'terms_version' => now()->format('Y-m-d'),
+                ])->save();
+            }
 
             return $company;
         });

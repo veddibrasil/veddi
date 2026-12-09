@@ -18,6 +18,8 @@ class ReservedSlug implements ValidationRule
         'webhooks',
         'api',
         'payment',
+        'totem',
+        'painel-senhas',
         // GET de um segmento registrados antes de /{company} (ver routes/web.php): o slug igual
         // abriria a rota fixa no lugar do chat da empresa.
         'health',

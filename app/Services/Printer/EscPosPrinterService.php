@@ -7,10 +7,11 @@ use App\Models\BranchPrinter;
 use App\Models\Company;
 use App\Models\FiscalNote;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Support\Orders\OrderFulfillment;
+use App\Support\Printing\ThermalWriter;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Str;
 use Mike42\Escpos\PrintConnectors\MemoryPrintConnector;
 use Mike42\Escpos\Printer;
 
@@ -48,63 +49,59 @@ class EscPosPrinterService implements PrinterServiceInterface
     {
         $connector = new MemoryPrintConnector;
         $printer = new Printer($connector);
+        $paper = new ThermalWriter($printer, ThermalWriter::columnsFor($order->branch->receiptPaperWidth($station)));
 
-        $printer->setJustification(Printer::JUSTIFY_CENTER);
-        $printer->setEmphasis(true);
-        $printer->text(($company?->name ?? config('app.name'))."\n");
-        $printer->setEmphasis(false);
-        $printer->text($order->branch->name."\n");
+        $isGeneralReceipt = $station === 'geral';
+        // Cozinha/bar não levam cabeçalho da loja: a primeira coisa do papel é o tipo e o número do pedido.
+        $isProductionTicket = in_array($station, ['cozinha', 'bar'], true);
+        $marketplace = $order->marketplaceDetails();
+        $ticket = $order->totemTicket();
+
+        if (! $isProductionTicket) {
+            $this->printHeader($paper, $order, $company, $isGeneralReceipt);
+        }
+
+        $fulfillment = OrderFulfillment::for($order);
+        $paper->banner($fulfillment->isHandoff() ? '*** '.$fulfillment->banner().' ***' : $fulfillment->banner());
 
         $label = self::STATION_LABELS[$station] ?? null;
 
         if ($label !== null) {
-            $printer->feed();
-            $printer->setEmphasis(true);
-            $printer->text($itemsOverride !== null ? "== {$label} - ITEM NOVO ==\n" : "== {$label} ==\n");
-            $printer->setEmphasis(false);
+            $paper->line($itemsOverride !== null ? "== {$label} - ITEM NOVO ==" : "== {$label} ==", bold: true, center: true);
         }
-
-        $printer->setJustification(Printer::JUSTIFY_LEFT);
-        $this->divider($printer);
-
-        if ($order->isDeliveryOrder()) {
-            $printer->setJustification(Printer::JUSTIFY_CENTER);
-            $printer->setEmphasis(true);
-            $printer->text("*** ENTREGA ***\n");
-            $printer->setEmphasis(false);
-            $printer->setJustification(Printer::JUSTIFY_LEFT);
-        }
-
-        $marketplace = $order->marketplaceDetails();
 
         if ($order->scheduled_at && ! $marketplace) {
-            $printer->setJustification(Printer::JUSTIFY_CENTER);
-            $printer->setEmphasis(true);
-            $printer->text('*** AGENDADO: '.$order->scheduled_at->setTimezone(config('app.timezone'))->format('d/m/Y H:i')." ***\n");
-            $printer->setEmphasis(false);
-            $printer->setJustification(Printer::JUSTIFY_LEFT);
+            $paper->line('*** AGENDADO: '.$order->scheduled_at->setTimezone(config('app.timezone'))->format('d/m/Y H:i').' ***', bold: true, center: true, tall: true);
         }
 
-        $printer->text($marketplace ? "Pedido: {$marketplace->channelLabel()} #{$marketplace->displayId()} ({$order->order_number})\n" : "Pedido: {$order->order_number}\n");
+        if (! $isGeneralReceipt) {
+            $paper->large($this->shortNumber($order), 3);
+        }
+
+        $paper->line($marketplace ? "Pedido: {$marketplace->channelLabel()} #{$marketplace->displayId()} ({$order->order_number})" : "Pedido: {$order->order_number}");
+
+        if ($ticket) {
+            $paper->line("Senha: {$ticket}", bold: true, tall: true);
+        }
 
         if ($order->table_label) {
-            $printer->text("Mesa/Comanda: {$order->table_label}\n");
+            $paper->line("Mesa/Comanda: {$order->table_label}", bold: true);
         }
 
-        $printer->text('Data: '.$order->created_at->format('d/m/Y H:i')."\n");
+        $paper->line('Data: '.$order->created_at->format('d/m/Y H:i'));
 
-        $isGeneralReceipt = $station === 'geral';
+        if ($isGeneralReceipt && $order->attendant) {
+            $paper->line("Atendente: {$order->attendant->name}");
+        }
 
         if ($marketplace) {
-            $this->divider($printer);
+            $paper->divider();
             foreach ($marketplace->receiptLines($station) as $line) {
-                $printer->setEmphasis($line['bold']);
-                $printer->text($line['text']."\n");
+                $paper->line($line['text'], bold: $line['bold']);
             }
-            $printer->setEmphasis(false);
         }
 
-        $this->divider($printer);
+        $paper->divider('=');
 
         $items = match (true) {
             $itemsOverride !== null => $itemsOverride,
@@ -116,74 +113,60 @@ class EscPosPrinterService implements PrinterServiceInterface
         };
 
         if ($items->isEmpty()) {
-            $printer->setJustification(Printer::JUSTIFY_CENTER);
-            $printer->text("Nenhum item desta estacao neste pedido.\n");
-            $printer->setJustification(Printer::JUSTIFY_LEFT);
-        }
-
-        foreach ($items as $item) {
-            $printer->setEmphasis(true);
-            $printer->text("{$item->quantity}x {$item->product_name}\n");
-            $printer->setEmphasis(false);
-
-            if ($isGeneralReceipt) {
-                $printer->text('  R$ '.number_format((float) $item->unit_price, 2, ',', '.')." / un.\n");
-            }
-
-            foreach ($item->options ?? [] as $group) {
-                if (empty($group['selections'])) {
-                    continue;
-                }
-
-                $printer->text('  '.($group['group_name'] ?? 'Opcoes').":\n");
-
-                foreach ($group['selections'] as $selection) {
-                    $printer->text("    - {$selection['qty']}x {$selection['name']}\n");
-                }
-            }
-
-            if ($item->notes) {
-                $printer->setEmphasis(true);
-                $printer->text("  Obs: {$item->notes}\n");
-                $printer->setEmphasis(false);
-            }
-
-            if ($isGeneralReceipt) {
-                $printer->setJustification(Printer::JUSTIFY_RIGHT);
-                $printer->text('R$ '.number_format((float) $item->subtotal, 2, ',', '.')."\n");
-                $printer->setJustification(Printer::JUSTIFY_LEFT);
-            }
+            $paper->line('Nenhum item desta estacao neste pedido.', center: true);
         }
 
         if ($isGeneralReceipt) {
-            $this->divider($printer);
-            $this->printTotals($printer, $order);
-            // Pedido de marketplace: forma de pagamento, troco e valor a cobrar já saíram no bloco da plataforma.
-            if (! $marketplace) {
-                $this->divider($printer);
-                $this->printPayment($printer, $order);
+            foreach ($items as $item) {
+                $this->printPricedItem($paper, $item);
             }
-            $this->divider($printer);
-            $this->printCustomerAndAddress($printer, $order);
+        } else {
+            $this->printProductionItems($paper, $items->values());
+        }
+
+        if ($isGeneralReceipt) {
+            $paper->divider();
+            $this->printTotals($paper, $order);
+
+            if ((float) $order->delivery_fee <= 0 && $order->isDeliveryOrder()) {
+                $paper->row('Frete', 'Gratis');
+            }
+
+            $paper->total('TOTAL', $this->money($order->total));
+            $paper->divider();
+
+            // Pedido de marketplace: forma de pagamento e troco já saíram no bloco da plataforma.
+            if ($marketplace) {
+                $paper->banner($marketplace->pendingAmount() > 0
+                    ? 'COBRAR '.$this->money($marketplace->pendingAmount())
+                    : 'PAGO NO '.mb_strtoupper($marketplace->channelLabel()));
+            } else {
+                $this->printPayment($paper, $order, highlightUnpaid: true);
+            }
+
+            $paper->divider();
+            $this->printCustomerAndAddress($paper, $order);
         }
 
         if ($order->notes) {
-            $this->divider($printer);
-            $printer->setEmphasis(true);
-            $printer->text("Obs. do pedido: {$order->notes}\n");
-            $printer->setEmphasis(false);
+            $paper->divider();
+            $paper->line("Obs. do pedido: {$order->notes}", bold: true, tall: ! $isGeneralReceipt);
         }
 
         $handoffFooter = self::handoffFooterLines($order, $station);
         if ($handoffFooter !== []) {
-            $this->divider($printer);
-            $this->printFooterLines($printer, $handoffFooter);
+            $paper->divider();
+            $this->printFooterLines($paper, $handoffFooter);
         }
 
         if ($isGeneralReceipt) {
-            $this->divider($printer);
-            $printer->setJustification(Printer::JUSTIFY_CENTER);
-            $printer->text("Obrigado pela preferencia!\n");
+            if ($company?->canUseFiscalNotes() && $order->activeFiscalNote) {
+                $paper->divider();
+                $paper->line($order->activeFiscalNote->status === 'authorized' ? 'NFC-e autorizada' : 'NFC-e em processamento', center: true);
+            }
+
+            $paper->divider();
+            $paper->line('Obrigado pela preferencia!', center: true);
         }
 
         $printer->feed(2);
@@ -195,79 +178,74 @@ class EscPosPrinterService implements PrinterServiceInterface
         return $data;
     }
 
-    public function buildFiscalNoteReceipt(FiscalNote $note, Order $order, ?Company $company = null): string
+    public function buildFiscalNoteReceipt(FiscalNote $note, Order $order, ?Company $company = null, ?int $columns = null): string
     {
         $connector = new MemoryPrintConnector;
         $printer = new Printer($connector);
+        $paper = new ThermalWriter($printer, $columns ?? ThermalWriter::columnsFor($order->branch->receiptPaperWidth('geral')));
         $issuer = $note->issuerDetails();
         $raw = $note->raw_response;
 
-        $printer->setJustification(Printer::JUSTIFY_CENTER);
-        $printer->setEmphasis(true);
-        $printer->text($issuer['name']."\n");
-        $printer->setEmphasis(false);
+        $paper->line($issuer['name'], bold: true, center: true);
 
         if ($issuer['cnpj']) {
-            $printer->text('CNPJ: '.$issuer['cnpj']."\n");
+            $paper->line('CNPJ: '.$issuer['cnpj'], center: true);
         }
 
         if ($issuer['street']) {
-            $printer->text($issuer['street'].($issuer['number'] ? ', '.$issuer['number'] : '')."\n");
-            $printer->text($issuer['neighborhood'].($issuer['city'] ? ' - '.$issuer['city'] : '').($issuer['state'] ? '/'.$issuer['state'] : '')."\n");
+            $paper->line($issuer['street'].($issuer['number'] ? ', '.$issuer['number'] : ''), center: true);
+            $paper->line($issuer['neighborhood'].($issuer['city'] ? ' - '.$issuer['city'] : '').($issuer['state'] ? '/'.$issuer['state'] : ''), center: true);
         }
 
         $printer->feed();
-        $printer->setEmphasis(true);
-        $printer->text("DANFE NFC-e\n");
-        $printer->setEmphasis(false);
-        $printer->text("Documento Auxiliar da Nota Fiscal\nde Consumidor Eletronica\n");
+        $paper->line('DANFE NFC-e', bold: true, center: true);
+        $paper->line("Documento Auxiliar da Nota Fiscal\nde Consumidor Eletronica", center: true);
         if ($note->environment === 'homologacao') {
-            $printer->text("EMITIDA EM AMBIENTE DE HOMOLOGACAO\nSEM VALOR FISCAL\n");
+            $paper->line("EMITIDA EM AMBIENTE DE HOMOLOGACAO\nSEM VALOR FISCAL", bold: true, center: true);
         }
-        $printer->setJustification(Printer::JUSTIFY_LEFT);
 
-        $this->divider($printer);
-        $printer->text("Pedido: {$order->order_number}\n");
-        $printer->text('Data: '.$order->created_at->format('d/m/Y H:i')."\n");
-        $this->divider($printer);
+        $paper->divider();
+        $paper->line("Pedido: {$order->order_number}");
+        $paper->line('Data: '.$order->created_at->format('d/m/Y H:i'));
+        $paper->divider();
 
         foreach ($order->items as $item) {
-            $printer->setEmphasis(true);
-            $printer->text("{$item->quantity}x {$item->product_name}\n");
-            $printer->setEmphasis(false);
-            $printer->text('  R$ '.number_format((float) $item->unit_price, 2, ',', '.')." / un.\n");
+            $paper->row("{$item->quantity}x {$item->product_name}", $this->money($item->subtotal));
 
-            $printer->setJustification(Printer::JUSTIFY_RIGHT);
-            $printer->text('R$ '.number_format((float) $item->subtotal, 2, ',', '.')."\n");
-            $printer->setJustification(Printer::JUSTIFY_LEFT);
+            if ($item->quantity > 1) {
+                $paper->line('   '.$this->money($item->unit_price).' / un.');
+            }
         }
 
-        $this->divider($printer);
-        $this->printTotals($printer, $order);
-        $this->divider($printer);
-        $this->printPayment($printer, $order);
-        $this->divider($printer);
+        $paper->divider();
+        $this->printTotals($paper, $order);
+        $paper->total('TOTAL', $this->money($order->total));
+        $paper->divider();
+        $this->printPayment($paper, $order);
+        $paper->divider();
 
         $customerDocument = $note->data['customer_cpf_cnpj'] ?? null;
 
         if ($customerDocument) {
-            $printer->text("CPF/CNPJ do consumidor:\n{$customerDocument}\n");
+            $paper->line("CPF/CNPJ do consumidor:\n{$customerDocument}");
         } else {
-            $printer->text("CONSUMIDOR NAO IDENTIFICADO\n");
+            $paper->line('CONSUMIDOR NAO IDENTIFICADO');
         }
 
-        $this->divider($printer);
+        $paper->divider();
 
         if (! empty($raw['numero'])) {
-            $printer->text('NFC-e no '.$raw['numero'].' Serie '.($raw['serie'] ?? '')."\n");
+            $paper->line('NFC-e no '.$raw['numero'].' Serie '.($raw['serie'] ?? ''));
         }
 
-        if (! empty($raw['protocolo_autorizacao'])) {
-            $printer->text("Protocolo de autorizacao:\n{$raw['protocolo_autorizacao']}\n");
+        $protocol = $note->protocol ?? ($raw['protocolo'] ?? ($raw['protocolo_autorizacao'] ?? null));
+
+        if (filled($protocol)) {
+            $paper->line("Protocolo de autorizacao:\n{$protocol}");
         }
 
         if (! empty($raw['data_autorizacao'])) {
-            $printer->text('Autorizada em: '.$raw['data_autorizacao']."\n");
+            $paper->line('Autorizada em: '.$raw['data_autorizacao']);
         }
 
         if ($note->access_key) {
@@ -276,13 +254,20 @@ class EscPosPrinterService implements PrinterServiceInterface
             $accessKey = \App\Support\Fiscal\AccessKey::normalize($note->access_key);
 
             $printer->feed();
+            $paper->line('Chave de acesso', center: true);
+            // Blocos de 4 dígitos, quantos couberem inteiros em cada linha.
+            foreach (array_chunk(str_split($accessKey, 4), intdiv($paper->columns() + 1, 5)) as $groups) {
+                $paper->line(implode(' ', $groups), center: true);
+            }
             $printer->setJustification(Printer::JUSTIFY_CENTER);
-            $printer->text("Chave de acesso\n");
-            $printer->text(chunk_split($accessKey, 4, ' ')."\n");
             $printer->feed();
             $printer->qrCode($raw['qrcode_url'] ?? $accessKey, Printer::QR_ECLEVEL_L, 6);
             $printer->feed();
-            $printer->text("Consulte pela Chave de Acesso em\n".($raw['url_consulta_nf'] ?? 'www.nfce.fazenda.gov.br')."\n");
+            // Endereço sem quebra por palavra: partido no meio ele fica ilegível para quem digita.
+            $paper->line('Consulte pela Chave de Acesso em', center: true);
+            $printer->setJustification(Printer::JUSTIFY_CENTER);
+            $printer->text(($raw['url_consulta_nf'] ?? 'www.nfce.fazenda.gov.br')."\n");
+            $printer->setJustification(Printer::JUSTIFY_LEFT);
         }
 
         $printer->feed(2);
@@ -294,59 +279,51 @@ class EscPosPrinterService implements PrinterServiceInterface
         return $data;
     }
 
-    public function buildClosingReceipt(array $report, ?Company $company = null): string
+    public function buildClosingReceipt(array $report, ?Company $company = null, ?int $columns = null): string
     {
         $connector = new MemoryPrintConnector;
         $printer = new Printer($connector);
+        $paper = new ThermalWriter($printer, $columns ?? ThermalWriter::columnsFor(80));
 
-        $printer->setJustification(Printer::JUSTIFY_CENTER);
-        $printer->setEmphasis(true);
-        $printer->text(($company?->name ?? config('app.name'))."\n");
-        $printer->setEmphasis(false);
-
+        $paper->line($company?->name ?? config('app.name'), bold: true, center: true);
         $printer->feed();
-        $printer->setEmphasis(true);
-        $printer->text("== FECHAMENTO DE PEDIDOS ==\n");
-        $printer->setEmphasis(false);
-        $printer->setJustification(Printer::JUSTIFY_LEFT);
+        $paper->line('== FECHAMENTO DE PEDIDOS ==', bold: true, center: true);
 
-        $this->divider($printer);
-        $printer->text('Data: '.$report['date']->format('d/m/Y')."\n");
-        $printer->text('Emitido em: '.now()->format('d/m/Y H:i:s')."\n");
+        $paper->divider();
+        $paper->row('Data', $report['date']->format('d/m/Y'));
+        $paper->row('Emitido em', now()->format('d/m/Y H:i:s'));
 
         foreach (['delivery' => 'DELIVERY', 'pdv' => 'PDV', 'geral' => 'GERAL'] as $key => $label) {
             $channel = $report[$key];
 
-            $this->divider($printer);
-            $printer->setEmphasis(true);
-            $printer->text("{$label}\n");
-            $printer->setEmphasis(false);
+            $paper->divider('=');
+            $paper->line($label, bold: true);
 
-            $printer->text("Pedidos: {$channel['count']}\n");
-            $printer->text("Cancelados/reembolsados: {$channel['cancelled_count']}\n");
-            $printer->text('Descontos: R$ '.number_format((float) $channel['discounts'], 2, ',', '.')."\n");
-            $printer->text('Dinheiro: R$ '.number_format((float) $channel['payments']['cash'], 2, ',', '.')."\n");
-            $printer->text('PIX: R$ '.number_format((float) $channel['payments']['pix'], 2, ',', '.')."\n");
-            $printer->text('Cartao: R$ '.number_format((float) $channel['payments']['card'], 2, ',', '.')."\n");
+            $paper->row('Pedidos', (string) $channel['count']);
+            $paper->row('Cancelados/reembolsados', (string) $channel['cancelled_count']);
+            if (($channel['pending_count'] ?? 0) > 0) {
+                $paper->row('Aguardando pagamento', (string) $channel['pending_count']);
+            }
+            $paper->row('Descontos', $this->money($channel['discounts']));
+            $paper->row('Dinheiro', $this->money($channel['payments']['cash']));
+            $paper->row('PIX', $this->money($channel['payments']['pix']));
+            $paper->row('Cartao', $this->money($channel['payments']['card']));
             if (($channel['payments']['split'] ?? 0) > 0) {
-                $printer->text('Dividido: R$ '.number_format((float) $channel['payments']['split'], 2, ',', '.')."\n");
+                $paper->row('Dividido', $this->money($channel['payments']['split']));
             }
             if (($channel['payments']['other'] ?? 0) > 0) {
-                $printer->text('Outros: R$ '.number_format((float) $channel['payments']['other'], 2, ',', '.')."\n");
+                $paper->row('Outros', $this->money($channel['payments']['other']));
             }
 
-            $printer->setEmphasis(true);
-            $printer->text("TOTAL {$label}: R$ ".number_format((float) $channel['revenue'], 2, ',', '.')."\n");
-            $printer->setEmphasis(false);
+            $paper->row("TOTAL {$label}", $this->money($channel['revenue']), bold: true, tall: true);
 
             if (($channel['staff']['count'] ?? 0) > 0) {
-                $printer->text("Consumo funcionarios ({$channel['staff']['count']}), fora do total: R$ ".number_format((float) $channel['staff']['total'], 2, ',', '.')."\n");
+                $paper->row("Consumo funcionarios ({$channel['staff']['count']}), fora do total", $this->money($channel['staff']['total']));
             }
         }
 
-        $this->divider($printer);
-        $printer->setJustification(Printer::JUSTIFY_CENTER);
-        $printer->text('Fim do fechamento de pedidos - '.$report['date']->format('d/m/Y')."\n");
+        $paper->divider();
+        $paper->line('Fim do fechamento de pedidos - '.$report['date']->format('d/m/Y'), center: true);
 
         $printer->feed(2);
         $printer->cut();
@@ -357,60 +334,142 @@ class EscPosPrinterService implements PrinterServiceInterface
         return $data;
     }
 
-    private function divider(Printer $printer): void
+    private function printHeader(ThermalWriter $paper, Order $order, ?Company $company, bool $withAddress): void
     {
-        $printer->text(str_repeat('-', 32)."\n");
+        $companyName = (string) ($company?->name ?? config('app.name'));
+        $paper->line($companyName, bold: true, center: true);
+
+        // Filial com o mesmo nome da empresa sairia como linha repetida.
+        if (mb_strtolower(trim($order->branch->name)) !== mb_strtolower(trim($companyName))) {
+            $paper->line($order->branch->name, center: true);
+        }
+
+        if ($withAddress && $order->branch->address) {
+            $paper->line(str_replace(' — ', ' - ', $order->branch->displayAddress()), center: true);
+        }
     }
 
-    private function printTotals(Printer $printer, Order $order): void
+    /** Número que a cozinha chama: senha do totem, número do marketplace ou o final do pedido. */
+    private function shortNumber(Order $order): string
     {
-        $printer->text('Subtotal: R$ '.number_format((float) $order->subtotal, 2, ',', '.')."\n");
+        if ($ticket = $order->totemTicket()) {
+            return $ticket;
+        }
+
+        if ($marketplace = $order->marketplaceDetails()) {
+            return '#'.$marketplace->displayId();
+        }
+
+        return preg_match('/(\d+)\s*$/', (string) $order->order_number, $match) ? '#'.$match[1] : (string) $order->order_number;
+    }
+
+    private function printProductionItems(ThermalWriter $paper, Collection $items): void
+    {
+        foreach ($items as $index => $item) {
+            if ($index > 0) {
+                $paper->divider();
+            }
+
+            $paper->line("{$item->quantity}x {$item->product_name}", bold: true, tall: true);
+            $this->printOptions($paper, $item, priced: false);
+
+            if ($item->notes) {
+                $paper->line("  Obs: {$item->notes}", bold: true, tall: true);
+            }
+        }
+
+        if ($items->isNotEmpty()) {
+            $count = (int) $items->sum('quantity');
+
+            $paper->divider('=');
+            $paper->line($count === 1 ? '1 ITEM' : "{$count} ITENS", bold: true, center: true);
+        }
+    }
+
+    private function printPricedItem(ThermalWriter $paper, OrderItem $item): void
+    {
+        $paper->row("{$item->quantity}x {$item->product_name}", $this->money($item->subtotal), bold: true);
+
+        if ($item->quantity > 1) {
+            $paper->line('   '.$this->money($item->unit_price).' / un.');
+        }
+
+        $this->printOptions($paper, $item, priced: true);
+
+        if ($item->notes) {
+            $paper->line("   Obs: {$item->notes}", bold: true);
+        }
+    }
+
+    private function printOptions(ThermalWriter $paper, OrderItem $item, bool $priced): void
+    {
+        foreach ($item->options ?? [] as $group) {
+            if (empty($group['selections'])) {
+                continue;
+            }
+
+            $title = (string) ($group['group_name'] ?? 'Opcoes');
+
+            // Grupo cadastrado só com ponto ou símbolo não vira linha no papel.
+            if (preg_match('/[\p{L}\p{N}]/u', $title)) {
+                $paper->line("  {$title}:");
+            }
+
+            foreach ($group['selections'] as $selection) {
+                $additional = (float) ($selection['additional_price'] ?? 0);
+                $price = $priced && $additional > 0 ? ' (+'.$this->money($additional).')' : '';
+
+                $paper->line("   > {$selection['qty']}x {$selection['name']}{$price}", bold: ! $priced, tall: ! $priced);
+            }
+        }
+    }
+
+    private function money(mixed $value): string
+    {
+        return OrderFulfillment::money((float) $value);
+    }
+
+    /** Linhas até o total, sem ele: cada cupom põe o que precisa antes de fechar a conta. */
+    private function printTotals(ThermalWriter $paper, Order $order): void
+    {
+        $paper->row('Subtotal', $this->money($order->subtotal));
 
         if ((float) $order->delivery_fee > 0) {
-            $printer->text('Frete: R$ '.number_format((float) $order->delivery_fee, 2, ',', '.')."\n");
+            $paper->row('Frete', $this->money($order->delivery_fee));
         }
 
         if ((float) $order->service_fee > 0) {
-            $printer->text('Taxa de servico: R$ '.number_format((float) $order->service_fee, 2, ',', '.')."\n");
+            $paper->row('Taxa de servico', $this->money($order->service_fee));
         }
 
         if ((float) $order->couvert_fee > 0) {
-            $printer->text('Couvert artistico: R$ '.number_format((float) $order->couvert_fee, 2, ',', '.')."\n");
+            $paper->row('Couvert artistico', $this->money($order->couvert_fee));
         }
 
         if ((float) $order->discount > 0) {
             $couponLabel = $order->coupon ? ' ('.$order->coupon->code.')' : '';
-            $printer->text("Desconto{$couponLabel}: - R$ ".number_format((float) $order->discount, 2, ',', '.')."\n");
+            $paper->row("Desconto{$couponLabel}", '- '.$this->money($order->discount));
         }
 
         if ((float) ($order->manual_discount ?? 0) > 0) {
-            $printer->text(($order->marketplaceDetails() ? 'Cupom '.$order->marketplaceDetails()->channelLabel() : 'Desconto operador').': - R$ '.number_format((float) $order->manual_discount, 2, ',', '.')."\n");
+            $paper->row($order->marketplaceDetails() ? 'Cupom '.$order->marketplaceDetails()->channelLabel() : 'Desconto operador', '- '.$this->money($order->manual_discount));
         }
-
-        $printer->setEmphasis(true);
-        $printer->text('TOTAL: R$ '.number_format((float) $order->total, 2, ',', '.')."\n");
-        $printer->setEmphasis(false);
     }
 
-    private function printPayment(Printer $printer, Order $order): void
+    private function printPayment(ThermalWriter $paper, Order $order, bool $highlightUnpaid = false): void
     {
         if ($order->payment_method === 'split') {
-            $printer->text("Pagamento: Dividido\n");
+            $paper->row('Pagamento', 'Dividido');
 
             foreach ($order->payments as $partPayment) {
                 $partLabel = match ($partPayment->payment_gateway) {
                     'cash' => 'Dinheiro',
-                    'card_machine' => 'Cartao',
+                    'card_machine', 'connecttef' => $partPayment->card_type === 'pix' ? 'PIX' : 'Cartao',
                     'pix_manual' => 'PIX',
                     default => $partPayment->payment_gateway,
                 };
 
-                $printer->text("  {$partLabel}: R$ ".number_format((float) $partPayment->amount, 2, ',', '.')."\n");
-            }
-
-            if ((float) $order->cash_received > 0) {
-                $printer->text('Recebido: R$ '.number_format((float) $order->cash_received, 2, ',', '.')."\n");
-                $printer->text('Troco: R$ '.number_format((float) ($order->cash_change ?? 0), 2, ',', '.')."\n");
+                $paper->row("  {$partLabel}", $this->money($partPayment->amount));
             }
         } else {
             $method = match (true) {
@@ -418,21 +477,24 @@ class EscPosPrinterService implements PrinterServiceInterface
                 in_array($order->payment_method, ['card', 'credit_card'], true) => 'Cartao',
                 $order->payment_method === 'cash' => 'Dinheiro',
                 $order->payment_method === 'staff' => 'Consumo de funcionario'.($order->staffUser ? ': '.$order->staffUser->name : ''),
-                default => $order->payment_method,
+                default => (string) $order->payment_method,
             };
 
-            $printer->text("Pagamento: {$method}\n");
-
-            if ($order->payment_method === 'cash' && (float) $order->cash_received > 0) {
-                $printer->text('Recebido: R$ '.number_format((float) $order->cash_received, 2, ',', '.')."\n");
-                $printer->text('Troco: R$ '.number_format((float) ($order->cash_change ?? 0), 2, ',', '.')."\n");
-            }
+            $paper->row('Pagamento', $method);
         }
 
-        $isPaid = $order->payment?->status === 'paid';
-        $printer->setEmphasis(true);
-        $printer->text($isPaid ? "Status: PAGO\n" : "Status: NAO PAGO\n");
-        $printer->setEmphasis(false);
+        if (in_array($order->payment_method, ['cash', 'split'], true) && (float) $order->cash_received > 0) {
+            $paper->row('Recebido', $this->money($order->cash_received));
+            $paper->row('Troco', $this->money($order->cash_change ?? 0), bold: true);
+        }
+
+        if ($order->payment?->status === 'paid') {
+            $paper->line('Status: PAGO', bold: true);
+        } elseif ($highlightUnpaid && $order->payment_method !== 'staff') {
+            $paper->banner('NAO PAGO');
+        } else {
+            $paper->line('Status: NAO PAGO', bold: true);
+        }
     }
 
     /**
@@ -471,7 +533,7 @@ class EscPosPrinterService implements PrinterServiceInterface
         $now = now()->setTimezone($timezone);
         $clock = fn (CarbonInterface $at) => $at->isSameDay($now) ? $at->format('H:i') : $at->format('d/m H:i');
 
-        $lines = [$line('*** '.mb_strtoupper($fulfillment->label()).' ***', true, true, 'big')];
+        $lines = [];
 
         if ($dueAt = $fulfillment->dueAt()) {
             $lines[] = $line('AGENDADO PARA '.$dueAt->format('d/m H:i'), true, true, 'tall');
@@ -536,10 +598,11 @@ class EscPosPrinterService implements PrinterServiceInterface
         $lines[] = $divider;
 
         if (! $marketplace) {
-            $lines[] = $line(mb_strtoupper(str_replace(' · ', ' - ', $fulfillment->paymentHeadline())), true);
+            $size = $fulfillment->payment()['state'] === OrderFulfillment::PAYMENT_COLLECT ? 'tall' : 'normal';
+            $lines[] = $line(mb_strtoupper(str_replace(' · ', ' - ', $fulfillment->paymentHeadline())), true, false, $size);
 
             if ($changeLine = $fulfillment->changeLine()) {
-                $lines[] = $line(mb_strtoupper($changeLine), true);
+                $lines[] = $line(mb_strtoupper($changeLine), true, false, 'tall');
             }
         }
 
@@ -552,64 +615,43 @@ class EscPosPrinterService implements PrinterServiceInterface
         return $lines;
     }
 
-    /**
-     * Térmico em ASCII, como os blocos de marketplace: o perfil padrão do escpos-php troca a
-     * página de código sozinho, mas a numeração varia entre fabricantes e acento vira lixo.
-     *
-     * @param  array<int, array{text: string, bold: bool, center: bool, size: string, divider: bool}>  $lines
-     */
-    private function printFooterLines(Printer $printer, array $lines): void
+    /** @param  array<int, array{text: string, bold: bool, center: bool, size: string, divider: bool}>  $lines */
+    private function printFooterLines(ThermalWriter $paper, array $lines): void
     {
         foreach ($lines as $line) {
             if ($line['divider']) {
-                $this->divider($printer);
+                $paper->divider();
 
                 continue;
             }
 
-            $printer->setJustification($line['center'] ? Printer::JUSTIFY_CENTER : Printer::JUSTIFY_LEFT);
-            match ($line['size']) {
-                'big' => $printer->setTextSize(2, 2),
-                'tall' => $printer->setTextSize(1, 2),
-                default => null,
-            };
-            $printer->setEmphasis($line['bold']);
-            $printer->text(Str::ascii($line['text'])."\n");
-            $printer->setEmphasis(false);
-
-            if ($line['size'] !== 'normal') {
-                $printer->setTextSize(1, 1);
-            }
+            $paper->line($line['text'], bold: $line['bold'], center: $line['center'], tall: $line['size'] === 'tall');
         }
-
-        $printer->setJustification(Printer::JUSTIFY_LEFT);
     }
 
-    private function printCustomerAndAddress(Printer $printer, Order $order): void
+    private function printCustomerAndAddress(ThermalWriter $paper, Order $order): void
     {
         $isGuestCustomer = $order->customer?->phone === 'pdv-guest';
 
         if (! $isGuestCustomer && $order->customer) {
-            $printer->setEmphasis(true);
-            $printer->text($order->customer->name."\n");
-            $printer->setEmphasis(false);
+            $paper->line($order->customer->name, bold: true);
 
             // Cadastro de marketplace guarda um marcador interno no telefone; o contato
             // (0800/virtual + localizador) já saiu no bloco da plataforma.
             if (! $order->isMarketplaceOrder()) {
-                $printer->text($order->customer->phone."\n");
+                $paper->line((string) $order->customer->phone);
             }
         }
 
         if ($order->delivery_address_id) {
-            $printer->text("ENDERECO DE ENTREGA\n");
-            $printer->text($order->delivery_address.($order->delivery_number ? ', '.$order->delivery_number : '')."\n");
+            $paper->line('ENDERECO DE ENTREGA', bold: true);
+            $paper->line($order->delivery_address.($order->delivery_number ? ', '.$order->delivery_number : ''), bold: true);
 
             if ($order->delivery_complement) {
-                $printer->text($order->delivery_complement."\n");
+                $paper->line($order->delivery_complement);
             }
 
-            $printer->text($order->delivery_neighborhood.($order->delivery_city ? ' - '.$order->delivery_city : '')."\n");
+            $paper->line($order->delivery_neighborhood.($order->delivery_city ? ' - '.$order->delivery_city : ''));
         }
     }
 }

@@ -1,13 +1,11 @@
 <div class="space-y-6">
-    <div class="flex flex-wrap items-start justify-between gap-3">
-        <div>
-            <flux:heading size="xl">Tributação em lote</flux:heading>
-            <flux:text class="mt-1 max-w-3xl">Cadastre modelos com os valores aprovados pela contabilidade e aplique nos produtos com prévia. A aplicação copia os valores para o produto; editar o modelo depois não muda produto nenhum. Nada aqui emite nota.</flux:text>
-        </div>
+    <x-admin.page-header title="Tributação em lote" description="Cadastre modelos com os valores aprovados pela contabilidade e aplique nos produtos com prévia. A aplicação copia os valores para o produto; editar o modelo depois não muda produto nenhum. Nada aqui emite nota.">
         @unless($lockedBranchId)
-            <flux:button wire:click="newTemplate" variant="primary" icon="plus">Novo modelo</flux:button>
+            <x-slot:actions>
+                <x-admin.button wire:click="newTemplate" icon="plus">Novo modelo</x-admin.button>
+            </x-slot:actions>
         @endunless
-    </div>
+    </x-admin.page-header>
 
     @if($returnTo)
         @php
@@ -60,7 +58,11 @@
                             </flux:button>
                         @unless($lockedBranchId)
                                 <flux:button size="sm" variant="ghost" wire:click="editTemplate({{ $template->id }})">Editar</flux:button>
-                                <flux:button size="sm" variant="ghost" wire:click="deleteTemplate({{ $template->id }})" wire:confirm="Excluir o modelo {{ $template->name }}? Produtos já alterados continuam como estão.">Excluir</flux:button>
+                                <flux:button size="sm" variant="ghost" wire:click="deleteTemplate({{ $template->id }})"
+                                    wire:confirm="Produtos já alterados continuam como estão."
+                                    data-confirm-title="Excluir modelo “{{ $template->name }}”?"
+                                    data-confirm-action="Excluir"
+                                    data-confirm-variant="danger">Excluir</flux:button>
                         @endunless
                         </div>
                     </li>
@@ -134,7 +136,6 @@
             <details class="rounded-lg border p-3 dark:border-zinc-700">
                 <summary class="cursor-pointer text-sm font-medium">Campos adicionais (avançado)</summary>
                 <flux:textarea wire:model="taxes" rows="3" class="mt-2" label="JSON da Focus NFe" placeholder='{"icms_aliquota": 18}' />
-                @error('taxes') <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
             </details>
             <flux:textarea wire:model="notes" rows="3" label="Observações (fonte, quem aprovou)" />
             <div class="flex justify-end gap-2">
@@ -270,7 +271,7 @@
                     <p class="text-xs text-amber-700 dark:text-amber-400">{{ $warning }}</p>
                 @endforeach
                 <div class="overflow-x-auto">
-                    <table class="min-w-full text-sm">
+                    <table class="table-stack min-w-full text-sm">
                         <thead>
                             <tr class="text-left text-xs uppercase text-neutral-500">
                                 <th class="px-2 py-2">Produto</th>
@@ -281,11 +282,11 @@
                         <tbody class="divide-y dark:divide-zinc-700">
                             @foreach($preview['rows'] as $row)
                                 <tr wire:key="preview-{{ $row['product_id'] }}" class="align-top">
-                                    <td class="px-2 py-2">
+                                    <td data-label="Produto" class="px-2 py-2">
                                         <p class="font-medium">{{ $row['name'] }}</p>
                                         <p class="text-xs text-neutral-500">#{{ $row['product_id'] }}</p>
                                     </td>
-                                    <td class="px-2 py-2">
+                                    <td data-label="Alterações (atual → proposto)" class="px-2 py-2">
                                         @if($row['skipped'])
                                             <span class="text-xs text-neutral-500">{{ $row['skipped'] }}</span>
                                         @elseif($row['changed'] === [])
@@ -305,7 +306,7 @@
                                             <p class="mt-1 text-xs text-amber-700 dark:text-amber-400">{{ $warning }}</p>
                                         @endforeach
                                     </td>
-                                    <td class="px-2 py-2 text-xs">
+                                    <td data-label="Pendências NF-e depois" class="px-2 py-2 text-xs">
                                         @if($row['skipped'])
                                             —
                                         @elseif($row['missing_after'] === [])
@@ -349,7 +350,11 @@
                             </p>
                         </div>
                         @unless($application->reverted_at)
-                            <flux:button size="sm" variant="ghost" wire:click="revert({{ $application->id }})" wire:confirm="Desfazer esta aplicação? Produtos alterados depois dela ficam como estão.">Desfazer</flux:button>
+                            <flux:button size="sm" variant="ghost" wire:click="revert({{ $application->id }})"
+                                wire:confirm="Produtos alterados depois dela ficam como estão."
+                                data-confirm-title="Desfazer esta aplicação?"
+                                data-confirm-action="Desfazer"
+                                data-confirm-variant="warning">Desfazer</flux:button>
                         @endunless
                     </li>
                 @endforeach

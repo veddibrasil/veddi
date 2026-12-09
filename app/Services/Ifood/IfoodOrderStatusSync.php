@@ -7,6 +7,7 @@ use App\Events\OrderStatusUpdated;
 use App\Models\Order;
 use App\Services\Order\OrderService;
 use App\Services\Order\StockService;
+use App\Services\Supply\SupplyStockService;
 use App\Support\Ifood\IfoodOrderDetails;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -139,7 +140,10 @@ class IfoodOrderStatusSync
                 'external_metadata' => $metadata,
                 'cancellation_reason' => mb_substr($reason, 0, 500),
                 'cancelled_at' => now(),
+                'supply_kept_on_cancel' => $locked->supply_kept_on_cancel ?? SupplyStockService::shouldKeepOnCancel($previousStatus, $locked),
             ]);
+
+            app(StockService::class)->restoreForOrder($locked);
 
             app(OrderService::class)->recordStatusHistory(
                 $locked, null, $previousStatus, 'cancelled', $reason,
@@ -154,7 +158,6 @@ class IfoodOrderStatusSync
         }
 
         $order->setRawAttributes($changed->getAttributes(), true);
-        app(StockService::class)->restoreForOrder($order);
         OrderStatusUpdated::dispatch($order);
 
         return true;

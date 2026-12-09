@@ -20,9 +20,25 @@ Broadcast::channel('wallet.{companyId}', function ($user, $companyId) {
 });
 
 // Painel admin (equipe da empresa): atualizações de pedido em tempo real
-// (Kanban, sino de notificação, auto-print PDV). Sem guest — só staff logado.
+// (Kanban, sino de notificação, auto-print PDV). Sem guest — só staff com acesso a pedidos/PDV.
 Broadcast::channel('orders.{companyId}', function ($user, $companyId) {
-    return $user && $user->companies()->where('companies.id', (int) $companyId)->exists();
+    if (! $user) {
+        return false;
+    }
+
+    if ($user->isSuperAdmin()) {
+        return true;
+    }
+
+    $company = \App\Models\Company::withoutGlobalScopes()->find((int) $companyId);
+
+    return $company
+        && $user->companies()->where('companies.id', $company->id)->exists()
+        && ($user->hasPermission('orders.view', $company)
+            || $user->hasPermission('pdv.operate', $company)
+            || $user->hasPermission('pdv.sell', $company)
+            // Garçom: a tela de mesas/comandas assina o canal para a impressão automática.
+            || ($company->waiter_module_enabled && $user->hasPermission('pdv.waiter_operate', $company)));
 });
 
 // Painel admin (Orders\Show, impressão automática de nota fiscal no PDV) —
@@ -33,9 +49,28 @@ Broadcast::channel('orders.{companyId}', function ($user, $companyId) {
 // também é publicado num Channel público separado com payload mínimo
 // (status + order_number) — ver App\Events\OrderStatusUpdated::broadcastOn().
 Broadcast::channel('order.{orderId}', function ($user, $orderId) {
+    if (! $user) {
+        return false;
+    }
+
     $order = Order::withoutGlobalScopes()->find($orderId);
 
-    return $order && $user->companies()->where('companies.id', $order->company_id)->exists();
+    if (! $order) {
+        return false;
+    }
+
+    if ($user->isSuperAdmin()) {
+        return true;
+    }
+
+    $company = \App\Models\Company::withoutGlobalScopes()->find($order->company_id);
+
+    return $company
+        && $user->companies()->where('companies.id', $company->id)->exists()
+        && $user->canAccessBranch($company, $order->branch_id)
+        && ($user->hasPermission('orders.view', $company)
+            || $user->hasPermission('pdv.operate', $company)
+            || $user->hasPermission('pdv.sell', $company));
 });
 
 // Progresso das campanhas de e-mail marketing (telas /superadmin/marketing).

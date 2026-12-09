@@ -1,9 +1,13 @@
 import QRCode from 'qrcode';
 window.QRCode = QRCode;
 
+import './admin/confirm-modal.js';
+import './admin/flux-label-click.js';
 import './admin/order-show.js';
 import './admin/report-tooltip.js';
 import './admin/pdv-app.js';
+import './admin/stock-scanner.js';
+import './admin/camera-scanner.js';
 import './admin/orders-kanban.js';
 import './admin/ifood-countdown.js';
 import './admin/order-notification-sound.js';

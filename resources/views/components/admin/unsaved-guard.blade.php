@@ -1,4 +1,4 @@
-@props(['save' => ['save'], 'dirtyOn' => []])
+@props(['save' => ['save'], 'dirtyOn' => [], 'ignore' => []])
 
 {{--
     Avisa antes de descartar edições não salvas ao sair da tela (link do menu, recarregar, fechar a aba).
@@ -7,6 +7,7 @@
     - dirtyOn: ações que mudam o formulário sem passar por um campo (ex.: adicionar uma linha).
       Campos sincronizados com o servidor (wire:model.live, $wire.set) já contam sozinhos.
     - data-unsaved-ignore: marque o que não faz parte do formulário (busca, filtros).
+    - ignore: propriedades sincronizadas que não são dado do formulário (ex.: empresa do preview).
 --}}
 <div
     hidden
@@ -14,6 +15,7 @@
         dirty: false,
         resets: @js(array_values((array) $save)),
         marks: @js(array_values((array) $dirtyOn)),
+        ignored: @js(array_values((array) $ignore)),
         root: null,
         handlers: null,
         offCommit: null,
@@ -26,7 +28,33 @@
                     if (! e.target.closest('[data-unsaved-ignore]')) this.dirty = true;
                 },
                 navigate: (e) => {
-                    if (this.dirty && ! window.confirm(message)) e.preventDefault();
+                    if (! this.dirty) return;
+                    e.preventDefault();
+
+                    const destination = e.detail?.url?.href || (typeof e.detail?.url === 'string' ? e.detail.url : null);
+                    const confirmFn = window.veddiConfirm;
+
+                    if (typeof confirmFn !== 'function') {
+                        return;
+                    }
+
+                    confirmFn({
+                        title: 'Descartar alterações não salvas?',
+                        message,
+                        confirmLabel: 'Sair sem salvar',
+                        cancelLabel: 'Continuar editando',
+                        variant: 'warning',
+                    }).then((confirmed) => {
+                        if (! confirmed) return;
+                        this.dirty = false;
+                        if (destination) {
+                            if (window.Livewire && typeof window.Livewire.navigate === 'function') {
+                                window.Livewire.navigate(destination);
+                            } else {
+                                window.location.assign(destination);
+                            }
+                        }
+                    });
                 },
                 unload: (e) => {
                     if (! this.dirty) return;
@@ -47,7 +75,7 @@
 
                 if (! calls.some((method) => this.resets.includes(method))) {
                     // Campo sincronizado (wire:model.live, $wire.set) ou ação que mexe no formulário.
-                    if (calls.some((method) => this.marks.includes(method)) || Object.keys(commit.updates || {}).length) this.dirty = true;
+                    if (calls.some((method) => this.marks.includes(method)) || Object.keys(commit.updates || {}).some((key) => ! this.ignored.includes(key))) this.dirty = true;
                     return;
                 }
 

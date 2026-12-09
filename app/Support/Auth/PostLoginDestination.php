@@ -69,6 +69,12 @@ class PostLoginDestination
                 return false;
             }
 
+            if ($middleware === 'stock.supply') {
+                if (! $company || ! $company->canUseSupplyStock() || ! $company->stock_module_enabled) {
+                    return false;
+                }
+            }
+
             if (str_starts_with($middleware, 'company.role:')) {
                 $roles = explode(',', substr($middleware, strlen('company.role:')));
 
@@ -78,10 +84,70 @@ class PostLoginDestination
             }
         }
 
-        if ($route->getName() === 'admin.dashboard' && (! $company || ! $user->canAccessDashboard($company))) {
-            return false;
+        $routeName = (string) $route->getName();
+
+        if (! $company) {
+            return ! str_starts_with($routeName, 'admin.');
         }
 
-        return true;
+        // Pausar produtos é só de caixa, cozinha e bar: o grupo de rotas é mais largo que a tela.
+        if ($routeName === 'admin.products.pauses') {
+            return $user->canPauseProducts($company);
+        }
+
+        if ($routeName === 'admin.dashboard') {
+            return $user->canAccessDashboard($company);
+        }
+
+        // Rotas de PDV não usam company.role; checa módulo e permissão fina.
+        if (str_starts_with($routeName, 'admin.pdv')) {
+            if (! $company->pdv_module_enabled) {
+                return false;
+            }
+
+            return match ($routeName) {
+                'admin.pdv' => $user->hasPermission('pdv.operate', $company)
+                    || $user->hasPermission('pdv.sell', $company)
+                    || ($company->waiter_module_enabled && $user->hasPermission('pdv.waiter_operate', $company)),
+                'admin.pdv.checkout' => $user->hasPermission('pdv.operate', $company)
+                    || $user->hasPermission('pdv.sell', $company),
+                'admin.pdv.tabs' => $user->hasPermission('pdv.operate', $company)
+                    || ($company->waiter_module_enabled && $user->hasPermission('pdv.waiter_operate', $company)),
+                'admin.pdv.report' => $user->hasPermission('pdv.operate', $company),
+                'admin.pdv.card-reconcile' => $user->isCompanyAdmin($company)
+                    || $user->hasPermission('pdv.card_terminal_reconcile', $company),
+                default => false,
+            };
+        }
+
+        // Permissões finas dentro de grupos amplos: evita cair direto em 403 pós-login.
+        $roleSlug = $user->roleForCompany($company);
+
+        return match ($routeName) {
+            'admin.orders.index', 'admin.orders.show' => $user->hasPermission('orders.view', $company),
+            'admin.orders.report' => $user->hasPermission('orders.report', $company),
+            'admin.kiosks.counter' => ! in_array($roleSlug, ['cozinha', 'bar', 'entrega'], true)
+                && $user->hasPermission('orders.update', $company),
+            'admin.categories.index' => $user->hasPermission('categories.view', $company),
+            'admin.products.index', 'admin.products.edit' => $user->hasPermission('products.view', $company),
+            'admin.products.create' => $user->hasPermission('products.create', $company),
+            'admin.products.recipe' => $user->hasPermission('supplies.manage', $company),
+            'admin.branches.index', 'admin.branches.edit' => $user->hasPermission('branches.view', $company),
+            'admin.branches.create' => $user->hasPermission('branches.create', $company),
+            'admin.coupons.index' => $user->hasPermission('coupons.view', $company),
+            'admin.fiscal.control' => $company->canUseFiscalNotes() && $user->hasPermission('fiscal.view', $company),
+            'admin.fiscal.notes' => $company->canUseFiscalNotes()
+                && ($user->hasPermission('fiscal.view', $company) || $user->hasPermission('fiscal.issue', $company)),
+            'admin.fiscal.config' => $company->canUseFiscalNotes() && $user->hasPermission('fiscal.settings', $company),
+            'admin.fiscal.templates' => $company->canUseFiscalNotes()
+                && \App\Support\Fiscal\FiscalCorrectionLinks::canEditProducts($user, $company),
+            'admin.stock.products' => $user->hasPermission('stock.view', $company),
+            'admin.stock.suppliers', 'admin.stock.coverage', 'admin.stock.shopping', 'admin.stock.movements' => $user->hasPermission('supplies.view', $company),
+            'admin.stock.entries' => $user->hasPermission('supplies.receive', $company) || $user->hasPermission('supplies.view', $company),
+            'admin.stock.counts' => $user->hasPermission('supplies.count', $company) || $user->hasPermission('supplies.view', $company),
+            'admin.stock.losses' => $user->hasPermission('supplies.loss', $company) || $user->hasPermission('supplies.view', $company),
+            'admin.stock.cost-reports' => \App\Support\Stock\StockNavigation::canViewCostReports($user, $company),
+            default => true,
+        };
     }
 }

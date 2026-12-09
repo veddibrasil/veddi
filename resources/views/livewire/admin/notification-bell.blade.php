@@ -54,7 +54,7 @@
                 <span class="text-sm font-semibold text-neutral-800 dark:text-neutral-100">
                     Notificações
                     @if($unreadCount > 0)
-                        <span class="ml-1.5 text-xs font-normal text-neutral-400">({{ $unreadCount }} não lidas)</span>
+                        <span class="ml-1.5 text-xs font-normal text-neutral-500 dark:text-neutral-400">({{ $unreadCount }} não lidas)</span>
                     @endif
                 </span>
                 <div class="flex items-center gap-2">
@@ -73,7 +73,7 @@
                             type="button"
                             wire:click="confirmClearAll"
                             x-on:click="open = false"
-                            class="text-xs text-neutral-400 hover:text-red-500 dark:hover:text-red-400 transition-colors"
+                            class="text-xs text-neutral-500 dark:text-neutral-400 hover:text-red-500 dark:hover:text-red-400 transition-colors"
                             title="Limpar todas"
                         >
                             Limpar
@@ -92,16 +92,22 @@
                         'hover:bg-blue-50 dark:hover:bg-blue-900/20' => ! $notif->isRead(),
                     ])>
                         {{-- Icon --}}
-                        @php($isError = in_array($notif->type, ['refund_failed', 'fiscal_note_failed', 'order_failed', 'whatsapp_alert', 'ifood_alert', 'food99_alert', 'food99_request'], true))
+                        @php($isError = in_array($notif->type, ['refund_failed', 'card_amount_mismatch', 'fiscal_note_failed', 'order_failed', 'whatsapp_alert', 'ifood_alert', 'food99_alert', 'food99_request', 'stock_negative'], true))
+                        @php($isStockWarning = $notif->type === 'stock_low')
                         @php($isSales = in_array($notif->type, ['sales_alert', 'sales_summary'], true))
                         <div @class([
                             'w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5',
                             'bg-green-100 dark:bg-green-900/40' => $notif->type === 'order',
                             'bg-red-100 dark:bg-red-900/40' => $isError,
+                            'bg-yellow-100 dark:bg-yellow-900/40' => $isStockWarning,
                             'bg-amber-100 dark:bg-amber-900/40' => $isSales,
-                            'bg-neutral-100 dark:bg-zinc-700/60' => $notif->type !== 'order' && ! $isError && ! $isSales,
+                            'bg-neutral-100 dark:bg-zinc-700/60' => $notif->type !== 'order' && ! $isError && ! $isSales && ! $isStockWarning,
                         ])>
-                            @if($isSales)
+                            @if($isStockWarning)
+                                <svg class="w-4 h-4 text-yellow-700 dark:text-yellow-400" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+                                </svg>
+                            @elseif($isSales)
                                 <svg class="w-4 h-4 text-amber-600 dark:text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3v18h18M7 15l4-4 3 3 5-6"/>
                                 </svg>
@@ -139,7 +145,7 @@
                             <p class="text-xs text-neutral-500 dark:text-neutral-400 truncate">
                                 {{ $notif->subtitle }}
                             </p>
-                            <p class="text-xs text-neutral-400 dark:text-neutral-500 mt-0.5">
+                            <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
                                 {{ $notif->created_at->diffForHumans() }}
                             </p>
                         </a>

@@ -267,6 +267,6 @@ class Pauses extends Component
     public function render()
     {
         return view('livewire.admin.branches.pauses')
-            ->layout('layouts.app', ['title' => 'Pausas e Feriados — '.$this->branch->name]);
+            ->layout('layouts.app', ['title' => 'Pausas e feriados — '.$this->branch->name]);
     }
 }

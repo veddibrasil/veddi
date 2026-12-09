@@ -29,6 +29,7 @@ use Livewire\WithFileUploads;
 
 class Form extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
     use WithFileUploads;
 
     public ?Product $product = null;
@@ -61,6 +62,8 @@ class Form extends Component
 
     public string $name = '';
 
+    public string $barcode = '';
+
     public string $description = '';
 
     public string $price = '';
@@ -82,6 +85,11 @@ class Form extends Component
     public bool $available_in_99food = true;
 
     public bool $available_in_keeta = true;
+
+    /** Totem exige foto e nome curto bons: nasce desligado, a liberação é manual. */
+    public bool $available_in_totem = false;
+
+    public bool $suggest_in_totem = false;
 
     public bool $keeta_schedule_enabled = false;
 
@@ -150,6 +158,7 @@ class Form extends Component
             'company_id' => $this->isSuperAdmin ? ['required', 'integer', 'exists:companies,id'] : ['nullable'],
             'product_category_id' => ['required', 'integer', Rule::exists('product_categories', 'id')->where('company_id', $this->targetCompanyId())],
             'name' => ['required', 'string', $this->appliesIfoodRules() ? 'max:100' : 'max:150'],
+            'barcode' => ['nullable', 'string', 'max:60'],
             'description' => ['nullable', 'string', 'max:5000'],
             'price' => $this->isVariant ? ['nullable', 'numeric', 'min:0'] : ['required', 'numeric', 'min:0.01'],
             'promo_price_enabled' => $this->isVariant ? ['boolean'] : ['boolean'],
@@ -161,6 +170,8 @@ class Form extends Component
             'available_in_ifood' => ['boolean'],
             'available_in_99food' => ['boolean'],
             'available_in_keeta' => ['boolean'],
+            'available_in_totem' => ['boolean'],
+            'suggest_in_totem' => ['boolean'],
             'keeta_schedule_enabled' => ['boolean'],
             'keeta_available_days' => ['exclude_unless:keeta_schedule_enabled,true', 'required', 'array', 'min:1', 'max:7'],
             'keeta_available_days.*' => ['integer', 'between:0,6', 'distinct'],
@@ -195,7 +206,7 @@ class Form extends Component
         return [
             'company_id.required' => 'Selecione uma empresa.',
             'product_category_id.required' => 'Selecione uma categoria.',
-            'product_category_id.exists' => 'Categoria inválida.',
+            'product_category_id.exists' => 'Selecione uma categoria.',
             'name.required' => 'Informe o nome do produto.',
             'price.required' => 'Informe o preço base do produto.',
             'price.numeric' => 'Preço inválido.',
@@ -227,6 +238,16 @@ class Form extends Component
         return app()->bound('current.company') ? (bool) app('current.company')->pdv_module_enabled : false;
     }
 
+    /** Dados fiscais só com o módulo de nota; o link de correção de pendência sempre abre a seção. */
+    public function getShowsFiscalDataProperty(): bool
+    {
+        $company = $this->isSuperAdmin
+            ? Company::find($this->company_id)
+            : (app()->bound('current.company') ? app('current.company') : null);
+
+        return $this->returnTo !== null || (bool) $company?->canUseFiscalNotes();
+    }
+
     /** Canal iFood só aparece (e só restringe nome/foto) para empresa com o módulo de integrações. */
     public function getIfoodEnabledProperty(): bool
     {
@@ -244,6 +265,16 @@ class Form extends Component
 
         return config('food99.enabled') && $companyId && $this->ifoodEnabled
             && Food99Integration::withoutGlobalScopes()->where('company_id', $companyId)->whereNotNull('shop_id')->exists();
+    }
+
+    /** Canal Totem só aparece com o módulo contratado (super admin edita qualquer empresa). */
+    public function getTotemEnabledProperty(): bool
+    {
+        if ($this->isSuperAdmin) {
+            return (bool) \App\Models\Company::find($this->company_id)?->canUseKiosk();
+        }
+
+        return app()->bound('current.company') && app('current.company')->canUseKiosk();
     }
 
     /** Canal Keeta só aparece com a integração ligada na plataforma e conectada em alguma filial da empresa. */
@@ -347,15 +378,24 @@ class Form extends Component
         $this->returnTo = \App\Support\Fiscal\FiscalCorrectionLinks::safeReturnPath(request()->query('voltar'));
 
         if ($product?->exists) {
+            if ($this->branchManagerBranchId !== null
+                && $product->branches()->exists()
+                && ! $product->branches()->where('branches.id', $this->branchManagerBranchId)->exists()) {
+                abort(403, 'Acesso não autorizado.');
+            }
+
             $this->product = $product;
             $this->fiscalData = $product->fiscal_data ?? [];
             $this->fiscalTaxes = empty($this->fiscalData['taxes']) ? '' : json_encode($this->fiscalData['taxes'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
             $this->isEditing = true;
             $this->company_id = $product->company_id;
             $this->fill($product->only('product_category_id', 'name', 'active', 'available_in_pdv', 'available_in_delivery', 'sort_order'));
+            $this->barcode = (string) ($product->barcode ?? '');
             $this->available_in_ifood = (bool) ($product->available_in_ifood ?? true);
             $this->available_in_99food = (bool) ($product->available_in_99food ?? true);
             $this->available_in_keeta = (bool) ($product->available_in_keeta ?? true);
+            $this->available_in_totem = (bool) $product->available_in_totem;
+            $this->suggest_in_totem = (bool) $product->suggest_in_totem;
             if ($product->keeta_availability) {
                 $this->keeta_schedule_enabled = true;
                 $this->keeta_available_days = $product->keeta_availability['days'];
@@ -485,6 +525,9 @@ class Form extends Component
 
     public function saveCategory(): void
     {
+        abort_unless($this->canSave, 403);
+        $this->authorize('create', ProductCategory::class);
+
         $this->validate(['newCategoryName' => ['required', 'string', 'max:100']], [
             'newCategoryName.required' => 'Informe o nome da categoria.',
             'newCategoryName.max' => 'O nome deve ter no máximo 100 caracteres.',
@@ -843,7 +886,12 @@ class Form extends Component
 
     public function save(): void
     {
-        abort_unless($this->canSave, 403);
+        $user = auth()->user();
+        if (! $user?->isSuperAdmin()) {
+            $company = app()->bound('current.company') ? app('current.company') : null;
+            $requiredPerm = $this->isEditing ? 'products.update' : 'products.create';
+            abort_unless($this->canSave && $company && $user?->hasPermission($requiredPerm, $company), 403);
+        }
 
         $validated = $this->validate($this->rules(), $this->messages());
 
@@ -930,9 +978,21 @@ class Form extends Component
         $isVariantProduct = $this->isVariant;
         $branchIds = $this->branchIdsToSync();
 
+        $normalizedBarcode = \App\Services\Supply\BarcodeResolver::normalize((string) ($validated['barcode'] ?? ''));
+
+        if ($normalizedBarcode !== '') {
+            $companyIdForBarcode = $this->targetCompanyId();
+            if ($companyIdForBarcode && app(\App\Services\Supply\BarcodeResolver::class)->isProductBarcodeTakenInCompany((int) $companyIdForBarcode, $normalizedBarcode, $this->product?->id)) {
+                $this->addError('barcode', 'Este código de barras já está em uso em outro produto ou insumo desta empresa.');
+
+                return;
+            }
+        }
+
         $data = [
             'product_category_id' => $validated['product_category_id'],
             'name' => $validated['name'],
+            'barcode' => $normalizedBarcode !== '' ? $normalizedBarcode : null,
             'description' => $validated['description'] ?? null,
             'price' => $isVariantProduct ? 0 : $validated['price'],
             'is_variant' => $isVariantProduct,
@@ -945,6 +1005,8 @@ class Form extends Component
             'available_in_ifood' => $validated['available_in_ifood'],
             'available_in_99food' => $validated['available_in_99food'],
             'available_in_keeta' => $validated['available_in_keeta'],
+            'available_in_totem' => $this->totemEnabled ? $validated['available_in_totem'] : false,
+            'suggest_in_totem' => $this->totemEnabled ? $validated['suggest_in_totem'] : false,
             'keeta_availability' => $validated['keeta_schedule_enabled'] ? [
                 'days' => array_map('intval', $validated['keeta_available_days']),
                 'start' => $validated['keeta_available_start'],
@@ -1013,7 +1075,7 @@ class Form extends Component
         } else {
             foreach ($branchIds as $branchId) {
                 $branchSync[$branchId] = [
-                    'available' => true,
+                    'available' => ! $this->trackStock || (int) $this->initialQuantity > 0,
                     'track_stock' => $this->trackStock,
                     'min_quantity' => (int) $this->minQuantity,
                     'quantity' => 0,
@@ -1084,9 +1146,16 @@ class Form extends Component
             ]);
 
             $keptOptionIds = collect($groupData['options'])->pluck('id')->filter()->values();
-            ProductOption::where('product_option_group_id', $group->id)
+            $removedOptionIds = ProductOption::where('product_option_group_id', $group->id)
                 ->whereNotIn('id', $keptOptionIds)
-                ->delete();
+                ->pluck('id')
+                ->all();
+            if ($removedOptionIds !== []) {
+                \App\Models\RecipeLine::withoutGlobalScopes()
+                    ->whereIn('product_option_id', $removedOptionIds)
+                    ->delete();
+                ProductOption::whereIn('id', $removedOptionIds)->delete();
+            }
 
             foreach ($groupData['options'] as $optData) {
                 // Só opção do próprio grupo (já validado acima); id de outro grupo vira opção nova.
@@ -1173,6 +1242,13 @@ class Form extends Component
         $mergedNotice = $mergedNames === [] ? '' : ' Sem diferença do cadastro geral, '.implode(', ', $mergedNames).' ficou sem perfil fiscal próprio e usa o cadastro geral.';
         if ($mergedNotice !== '') {
             session()->flash('status', session('status').$mergedNotice);
+        }
+
+        if ($this->setupStep !== null) {
+            session()->flash('status', 'Produto salvo.'.$mergedNotice);
+            $this->returnToSetup();
+
+            return;
         }
 
         if ($this->returnTo) {
@@ -1341,6 +1417,6 @@ class Form extends Component
         }
 
         return view('livewire.admin.products.form', compact('categories', 'branches', 'companies', 'availableGroups', 'importableProducts'))
-            ->layout('layouts.app', ['title' => $this->isEditing ? 'Editar Produto' : 'Novo Produto']);
+            ->layout('layouts.app', ['title' => $this->isEditing ? 'Editar produto' : 'Novo produto']);
     }
 }

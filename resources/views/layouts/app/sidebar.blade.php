@@ -1,8 +1,8 @@
-@props(['bodyClass' => 'min-h-screen', 'orderNotifications' => true])
+@props(['bodyClass' => 'min-h-screen', 'orderNotifications' => true, 'title' => null])
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>
-        @include('partials.head')
+        @include('partials.head', ['title' => $title])
     </head>
     @php
         $company = app()->bound('current.company') ? app('current.company') : null;
@@ -20,12 +20,17 @@
         $isStationOnly = in_array($roleSlug, ['cozinha', 'bar'], true);
         // Caixa não precisa de notificações de pedido — opera o PDV diretamente.
         $isCashier = $roleSlug === 'caixa';
+        // Guia de primeiros passos: só enquanto setup_state existe e ainda não tem completed_at.
+        $showSetupGuide = $company && is_array($company->setup_state) && ! isset($company->setup_state['completed_at']);
+        $canPauseProducts = $company && $user?->canPauseProducts($company);
         // Sino, toasts e alarme abrem o pedido: sem orders.view (ex.: tipo só de garçom) cada clique dava 403.
         $showOrderNotifications = $orderNotifications && !$isWaiterOnly && !$isCashier && ($user?->isSuperAdmin() || $can('orders.view')) && !request()->routeIs('admin.pdv*');
-        // Botão de suporte via WhatsApp só aparece pros papéis administrativos.
-        $isAdmin = in_array($roleSlug, ['company_admin', 'branch_manager'], true);
     @endphp
     <body class="{{ $bodyClass }} bg-[#f8f8fb] dark:bg-[#0d1825]">
+        <a href="#main-content"
+           class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[#7A00A3] focus:shadow-lg focus:ring-2 focus:ring-[#7A00A3]">
+            Pular para o conteúdo principal
+        </a>
         <flux:sidebar sticky collapsible="mobile" class="veddi-sidebar border-e border-[#5c0079]">
             <flux:sidebar.header>
                 <x-app-logo :sidebar="true" href="{{ $user ? route($user->homeRouteName()) : route('admin.dashboard') }}" wire:navigate />
@@ -86,6 +91,9 @@
                         <flux:sidebar.item icon="users" :href="route('superadmin.users.index')" :current="request()->routeIs('superadmin.users.*')" wire:navigate>
                             Usuários
                         </flux:sidebar.item>
+                        <flux:sidebar.item icon="key" :href="route('superadmin.permissions.index')" :current="request()->routeIs('superadmin.permissions.*')" wire:navigate>
+                            Permissões
+                        </flux:sidebar.item>
                         <flux:sidebar.item icon="chat-bubble-left-ellipsis" :href="route('superadmin.whatsapp.index')" :current="request()->routeIs('superadmin.whatsapp.*')" wire:navigate>
                             WhatsApp
                         </flux:sidebar.item>
@@ -98,11 +106,13 @@
                     </flux:sidebar.group>
                 @else
                     @if($isWaiterOnly)
-                        <flux:sidebar.group heading="PDV" class="grid">
-                            <flux:sidebar.item icon="table-cells" :href="route('admin.pdv.tabs')" :current="request()->routeIs('admin.pdv.tabs')" wire:navigate>
-                                Mesas / Comandas
-                            </flux:sidebar.item>
-                        </flux:sidebar.group>
+                        @if($company?->pdv_module_enabled && $company?->waiter_module_enabled)
+                            <flux:sidebar.group heading="PDV" class="grid">
+                                <flux:sidebar.item icon="table-cells" :href="route('admin.pdv.tabs')" :current="request()->routeIs('admin.pdv.tabs')" wire:navigate>
+                                    Mesas / Comandas
+                                </flux:sidebar.item>
+                            </flux:sidebar.group>
+                        @endif
                     @elseif($isDeliveryOnly)
                         <flux:sidebar.group heading="Entregas" class="grid">
                             <flux:sidebar.item icon="truck" :href="route('admin.orders.index')" :current="request()->routeIs('admin.orders.*')" wire:navigate>
@@ -122,10 +132,18 @@
                                 </flux:sidebar.item>
                             </flux:sidebar.group>
                         @endif
-                        @if($can('products.pause'))
+                        @if($canPauseProducts)
                             <flux:sidebar.group heading="Cardápio" class="grid">
                                 <flux:sidebar.item icon="pause-circle" :href="route('admin.products.pauses')" :current="request()->routeIs('admin.products.pauses')" wire:navigate>
                                     Pausar produtos
+                                </flux:sidebar.item>
+                            </flux:sidebar.group>
+                        @endif
+                        @php $stationStockRoute = \App\Support\Stock\StockNavigation::primaryRoute($user, $company); @endphp
+                        @if($stationStockRoute)
+                            <flux:sidebar.group heading="Estoque" class="grid">
+                                <flux:sidebar.item icon="archive-box" :href="route($stationStockRoute)" :current="request()->routeIs('admin.stock.*')" wire:navigate>
+                                    Estoque
                                 </flux:sidebar.item>
                             </flux:sidebar.group>
                         @endif
@@ -137,37 +155,43 @@
                             <flux:sidebar.item icon="home" :href="route('admin.dashboard')" :current="request()->routeIs('admin.dashboard')" wire:navigate>
                                 {{ __('Dashboard') }}
                             </flux:sidebar.item>
+                            @if($showSetupGuide && $user?->isCompanyAdmin($company) && $can('company.settings'))
+                                <flux:sidebar.item icon="flag" :href="route('admin.setup')" :current="request()->routeIs('admin.setup')">
+                                    {{ __('Primeiros passos') }}
+                                </flux:sidebar.item>
+                            @endif
                         </flux:sidebar.group>
                     @endif
 
-                    @if($can('orders.view') || $can('pdv.operate'))
+                    {{-- Pedido do totem "pagar no caixa" é recebido em PDV › Comandas; não há item de menu próprio. --}}
+                    @php
+                        // Itens vendidos é só de company_admin, sem chave de permissão: papel customizado nunca vê nem acessa.
+                        $showSoldItems = $company && $user?->isCompanyAdmin($company);
+                    @endphp
+                    @if($can('orders.view') || $can('orders.report') || $showSoldItems)
                         <flux:sidebar.group heading="Pedidos" class="grid">
                             @if($can('orders.view'))
                                 <flux:sidebar.item icon="list-bullet" :href="route('admin.orders.index')" :current="request()->routeIs('admin.orders.index') || request()->routeIs('admin.orders.show')" wire:navigate>
                                     Pedidos
                                 </flux:sidebar.item>
                             @endif
-    
+                            @if($can('orders.report'))
+                                <flux:sidebar.item icon="chart-bar" :href="route('admin.orders.report')" :current="request()->routeIs('admin.orders.report')" wire:navigate>
+                                    Relatório de pedidos
+                                </flux:sidebar.item>
+                            @endif
+                            @if($showSoldItems)
+                                <flux:sidebar.item icon="presentation-chart-line" :href="route('admin.reports.sold-items')" :current="request()->routeIs('admin.reports.sold-items')" wire:navigate>
+                                    Itens vendidos
+                                </flux:sidebar.item>
+                            @endif
                         </flux:sidebar.group>
-                    @endif
-
-                    @if ($can('orders.report'))
-                        <flux:sidebar.item icon="chart-bar" :href="route('admin.orders.report')" :current="request()->routeIs('admin.orders.report')" wire:navigate>
-                            Relatório
-                        </flux:sidebar.item>
-                    @endif
-
-                    {{-- Rota só de company_admin, sem chave de permissão: papel customizado nunca vê nem acessa. --}}
-                    @if($company && $user?->isCompanyAdmin($company))
-                        <flux:sidebar.item icon="presentation-chart-line" :href="route('admin.reports.sold-items')" :current="request()->routeIs('admin.reports.sold-items')" wire:navigate>
-                            Itens vendidos
-                        </flux:sidebar.item>
                     @endif
 
                     @if(($can('pdv.operate') || $can('pdv.sell') || $canWaiterPdv) && $company?->pdv_module_enabled)
                         <flux:sidebar.group heading="PDV" class="grid">
                                 <flux:sidebar.item icon="computer-desktop" :href="route('admin.pdv')" :current="request()->routeIs('admin.pdv') || request()->routeIs('admin.pdv.checkout') || request()->routeIs('admin.pdv.tabs')" wire:navigate>
-                                    Terminal PDV
+                                    PDV
                                 </flux:sidebar.item>
                                 @if($can('pdv.operate'))
                                     <flux:sidebar.item icon="chart-bar" :href="route('admin.pdv.report')" :current="request()->routeIs('admin.pdv.report')" wire:navigate>
@@ -181,14 +205,17 @@
                         // Gerente (papel travado numa filial) vê só a própria: "Minha filial" em vez de "Filiais".
                         $isBranchManager = $company && $user?->isBranchManager($company);
                         $isBranchScoped = $company && $user?->isBranchScoped($company);
-                        // A rota /branches só aceita admin, gerente e papéis customizados; caixa/cozinha/bar levariam 403.
-                        $showBranches   = $can('branches.view') && (!$isBranchScoped || $isBranchManager);
-                        $showCategories = $can('categories.view');
-                        $showProducts   = $can('products.view');
-                        $showStock      = $can('stock.view');
-                        $showCoupons    = $can('coupons.view');
-                        $showPauses     = $can('products.pause');
-                        $showCardapio   = $showCategories || $showProducts || $showStock || $showCoupons || $showPauses;
+                        // As rotas de filiais/cardápio/cupons só aceitam admin, gerente e papéis customizados; caixa/cozinha/bar levariam 403.
+                        $canAdminOrManagerRoutes = ! $isBranchScoped || $isBranchManager;
+                        $showBranches   = $can('branches.view') && $canAdminOrManagerRoutes;
+                        $showCategories = $can('categories.view') && $canAdminOrManagerRoutes;
+                        $showProducts   = $can('products.view') && $canAdminOrManagerRoutes;
+                        $stockPrimaryRoute = \App\Support\Stock\StockNavigation::primaryRoute($user, $company);
+                        $showCostReports = \App\Support\Stock\StockNavigation::canViewCostReports($user, $company);
+                        $showStock      = $stockPrimaryRoute !== null || $showCostReports;
+                        $showCoupons    = $can('coupons.view') && $canAdminOrManagerRoutes;
+                        $showPauses     = $canPauseProducts;
+                        $showCardapio   = $showCategories || $showProducts || $showCoupons || $showPauses;
                     @endphp
 
                     {{-- Filial é a loja (endereço, horários, entrega, impressoras), não item de cardápio: grupo próprio, antes do cardápio. --}}
@@ -217,14 +244,24 @@
                                     Pausar produtos
                                 </flux:sidebar.item>
                             @endif
-                            @if($showStock)
-                                <flux:sidebar.item icon="archive-box" :href="route('admin.stock.index')" :current="request()->routeIs('admin.stock.*')" wire:navigate>
-                                    Estoque
-                                </flux:sidebar.item>
-                            @endif
                             @if($showCoupons)
                                 <flux:sidebar.item icon="ticket" :href="route('admin.coupons.index')" :current="request()->routeIs('admin.coupons.*')" wire:navigate>
                                     Cupons
+                                </flux:sidebar.item>
+                            @endif
+                        </flux:sidebar.group>
+                    @endif
+
+                    @if($showStock)
+                        <flux:sidebar.group heading="Estoque" class="grid">
+                            @if($stockPrimaryRoute)
+                                <flux:sidebar.item icon="archive-box" :href="route($stockPrimaryRoute)" :current="request()->routeIs('admin.stock.*') && ! request()->routeIs('admin.stock.cost-reports')" wire:navigate>
+                                    Estoque
+                                </flux:sidebar.item>
+                            @endif
+                            @if($showCostReports)
+                                <flux:sidebar.item icon="chart-bar" :href="route('admin.stock.cost-reports')" :current="request()->routeIs('admin.stock.cost-reports')" wire:navigate>
+                                    Relatórios de custo
                                 </flux:sidebar.item>
                             @endif
                         </flux:sidebar.group>
@@ -262,6 +299,7 @@
                         $showUsers = $isCompanyAdmin && ($can('users.view') || $can('users.manage'));
                         $showRoles = $isCompanyAdmin && $can('roles.manage');
                         $showSettings = $isCompanyAdmin && $can('company.settings');
+                        $showCardReconciliation = $company?->pdv_module_enabled && ($isCompanyAdmin || $can('pdv.card_terminal_reconcile'));
                     @endphp
 
                     @if($showUsers || $showRoles)
@@ -279,25 +317,40 @@
                         </flux:sidebar.group>
                     @endif
 
-                    {{-- Assinatura e carteira são dinheiro, não configuração: grupo próprio, antes de Configurações. --}}
-                    @if($showSettings)
+                    {{-- Conciliação é financeira e tem permissão própria, independente das configurações. --}}
+                    @if($showSettings || $showCardReconciliation)
                         <flux:sidebar.group heading="Financeiro" class="grid">
-                            <flux:sidebar.item icon="credit-card" :href="route('admin.billing')" :current="request()->routeIs('admin.billing')" wire:navigate>
-                                Assinatura
-                            </flux:sidebar.item>
-                            <flux:sidebar.item icon="banknotes" :href="route('admin.wallet')" :current="request()->routeIs('admin.wallet')" wire:navigate>
-                                Carteira
-                            </flux:sidebar.item>
+                            @if($showSettings)
+                                <flux:sidebar.item icon="credit-card" :href="route('admin.billing')" :current="request()->routeIs('admin.billing')" wire:navigate>
+                                    Assinatura
+                                </flux:sidebar.item>
+                                <flux:sidebar.item icon="banknotes" :href="route('admin.wallet')" :current="request()->routeIs('admin.wallet')" wire:navigate>
+                                    Carteira
+                                </flux:sidebar.item>
+                            @endif
+                            @if($showCardReconciliation)
+                                @php $pendingReconcileCount = \App\Support\CardTerminal\PendingReconciliationCount::for($company, $user); @endphp
+                                <flux:sidebar.item icon="check-badge" :href="route('admin.pdv.card-reconcile')" :current="request()->routeIs('admin.pdv.card-reconcile')" :badge="$pendingReconcileCount > 0 ? $pendingReconcileCount : null" badge:color="amber" wire:navigate>
+                                    Conciliar maquininha
+                                </flux:sidebar.item>
+                            @endif
                         </flux:sidebar.group>
+                    @endif
 
+                    @if($showSettings)
                         <flux:sidebar.group heading="Configurações" class="grid">
                             <flux:sidebar.item icon="cog-6-tooth" :href="route('admin.settings')" :current="request()->routeIs('admin.settings')" wire:navigate>
                                 Empresa
                             </flux:sidebar.item>
                             {{-- Rota só de company_admin, como a do WhatsApp: papel customizado com company.settings levaria 403. --}}
                             @if($company?->canUseIfoodIntegration() && $user?->isCompanyAdmin($company))
-                                <flux:sidebar.item icon="link" :href="route('admin.integrations.index')" :current="request()->routeIs('admin.integrations.*') || request()->routeIs('admin.settings.ifood') || request()->routeIs('admin.settings.99food')" wire:navigate>
+                                <flux:sidebar.item icon="link" :href="route('admin.integrations.index')" :current="request()->routeIs('admin.integrations.*') || request()->routeIs('admin.settings.ifood') || request()->routeIs('admin.settings.99food') || request()->routeIs('admin.settings.keeta*')" wire:navigate>
                                     Integrações
+                                </flux:sidebar.item>
+                            @endif
+                            @if($company?->canUseKiosk() && $user?->isCompanyAdmin($company))
+                                <flux:sidebar.item icon="computer-desktop" :href="route('admin.kiosks.index')" :current="request()->routeIs('admin.kiosks.*')" wire:navigate>
+                                    Totens
                                 </flux:sidebar.item>
                             @endif
                             @if (!app()->environment('production'))
@@ -318,12 +371,21 @@
 
             <flux:spacer />
 
+            {{-- Suporte fica só no menu: um botão flutuante cobria linhas, campos e chaves. --}}
+            @if(in_array($roleSlug, ['company_admin', 'branch_manager'], true) && config('services.support.whatsapp_number'))
+                <flux:sidebar.nav>
+                    <flux:sidebar.item icon="chat-bubble-left-right" href="https://wa.me/{{ config('services.support.whatsapp_number') }}" target="_blank" rel="noopener noreferrer">
+                        Suporte via WhatsApp
+                    </flux:sidebar.item>
+                </flux:sidebar.nav>
+            @endif
+
             {{-- Theme toggle --}}
             <div x-data class="px-3 pb-2">
-                <flux:radio.group variant="segmented" x-model="$flux.appearance" class="w-full">
-                    <flux:radio value="light" icon="sun" />
-                    <flux:radio value="dark" icon="moon" />
-                    <flux:radio value="system" icon="computer-desktop" />
+                <flux:radio.group variant="segmented" x-model="$flux.appearance" class="w-full" aria-label="Aparência do painel">
+                    <flux:radio value="light" icon="sun" aria-label="Tema claro" />
+                    <flux:radio value="dark" icon="moon" aria-label="Tema escuro" />
+                    <flux:radio value="system" icon="computer-desktop" aria-label="Tema do sistema" />
                 </flux:radio.group>
             </div>
 
@@ -332,7 +394,7 @@
 
         <!-- Mobile User Menu -->
         <flux:header class="lg:hidden bg-[#7A00A3] border-b border-[#5c0079]">
-            <flux:sidebar.toggle class="lg:hidden" icon="bars-2" inset="left" />
+            <flux:sidebar.toggle class="lg:hidden !text-white" icon="bars-2" inset="left" aria-label="Abrir menu" />
 
             <flux:spacer />
 
@@ -401,10 +463,9 @@
                 <livewire:admin.order-acceptance-alarm />
             @endif
             <livewire:admin.profile-modal />
-            @if($isAdmin)
-                @include('partials.support-whatsapp-button')
-            @endif
         @endauth
+
+        <x-admin.confirm-modal />
 
         @fluxScripts
     </body>

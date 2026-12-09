@@ -96,7 +96,7 @@ class Pauses extends Component
         $user = auth()->user();
         $company = app()->bound('current.company') ? app('current.company') : null;
 
-        abort_unless($user->isSuperAdmin() || ($company && $user->hasPermission('products.pause', $company)), 403);
+        abort_unless($company && $user?->canPauseProducts($company), 403);
     }
 
     /** @return Collection<int, Branch> */
@@ -118,6 +118,8 @@ class Pauses extends Component
 
     public function render()
     {
+        $this->authorizePause();
+
         $branches = $this->branches();
         $branch = $branches->firstWhere('id', $this->branchId);
 
@@ -130,8 +132,8 @@ class Pauses extends Component
             ->where('products.active', true)
             ->whereNull('products.deleted_at')
             ->when($this->search !== '', fn ($q) => $q->where('products.name', 'like', '%'.$this->search.'%'))
-            ->when($this->filter === 'paused', fn ($q) => $q->whereNotNull('branch_product.paused_at'))
-            ->orderByRaw('branch_product.paused_at is null')
+            ->when($this->filter === 'paused', fn ($q) => $q->where(fn ($w) => $w->whereNotNull('branch_product.paused_at')->orWhereNotNull('branch_product.supply_blocked_at')))
+            ->orderByRaw('branch_product.paused_at is null and branch_product.supply_blocked_at is null')
             ->orderBy('product_categories.name')
             ->orderBy('products.name')
             ->select([
@@ -142,18 +144,48 @@ class Pauses extends Component
                 'branch_product.track_stock',
                 'branch_product.quantity',
                 'branch_product.paused_at',
+                'branch_product.supply_blocked_at',
                 'users.name as paused_by_name',
             ])
             ->paginate(40);
 
-        $items->getCollection()->transform(function ($item) {
+        $supplyBlockedProductIds = $items->getCollection()
+            ->filter(fn ($i) => $i->supply_blocked_at !== null)
+            ->pluck('product_id')
+            ->all();
+
+        $depletedByProduct = [];
+        if ($branch && $supplyBlockedProductIds !== []) {
+            $depletedRows = DB::table('recipe_lines')
+                ->join('stock_items', 'stock_items.id', '=', 'recipe_lines.stock_item_id')
+                ->join('branch_stock_item', function ($j) use ($branch) {
+                    $j->on('branch_stock_item.stock_item_id', '=', 'recipe_lines.stock_item_id')
+                        ->where('branch_stock_item.branch_id', '=', $branch->id);
+                })
+                ->whereIn('recipe_lines.product_id', $supplyBlockedProductIds)
+                ->whereNull('recipe_lines.product_option_id')
+                ->where('branch_stock_item.pause_products_when_empty', true)
+                ->where('branch_stock_item.quantity', '<=', 0)
+                ->get(['recipe_lines.product_id', 'stock_items.name']);
+
+            foreach ($depletedRows as $row) {
+                $depletedByProduct[(int) $row->product_id][] = $row->name;
+            }
+        }
+
+        $items->getCollection()->transform(function ($item) use ($depletedByProduct) {
             $item->paused_at = $item->paused_at ? Carbon::parse($item->paused_at) : null;
+            $item->supply_blocked_at = $item->supply_blocked_at ? Carbon::parse($item->supply_blocked_at) : null;
+            $item->depleted_supplies = array_values(array_unique($depletedByProduct[(int) $item->product_id] ?? []));
 
             return $item;
         });
 
         $pausedCount = $branch
-            ? DB::table('branch_product')->where('branch_id', $branch->id)->whereNotNull('paused_at')->count()
+            ? DB::table('branch_product')
+                ->where('branch_id', $branch->id)
+                ->where(fn ($w) => $w->whereNotNull('paused_at')->orWhereNotNull('supply_blocked_at'))
+                ->count()
             : 0;
 
         return view('livewire.admin.products.pauses', compact('branches', 'branch', 'items', 'pausedCount'))

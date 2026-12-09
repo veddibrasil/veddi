@@ -24,7 +24,7 @@
 @endphp
 
 <div class="w-full space-y-6">
-    <x-admin.page-header title="Notificações WhatsApp" />
+    <x-admin.page-header title="WhatsApp" description="Avise o cliente a cada etapa do pedido pelo número da sua loja." />
 
     <x-admin.flash-status />
 
@@ -239,7 +239,7 @@
                 <h2 class="font-semibold text-neutral-700 dark:text-neutral-300">Ativar notificações automáticas</h2>
                 <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Envie atualizações de status do pedido para os clientes via WhatsApp. Só recebe quem aceitar no chat do pedido.</p>
             </div>
-            <flux:switch wire:model="enabled" :disabled="! $canConfigure" />
+            <flux:switch aria-label="Ativar notificações automáticas" wire:model="enabled" :disabled="! $canConfigure" />
         </div>
     </div>
 
@@ -272,9 +272,9 @@
                     </div>
                     {{-- Evento ainda sem template nem gatilho: o toggle aparece desligado, sem efeito. --}}
                     @if($item['soon'] ?? false)
-                        <flux:switch :checked="false" disabled />
+                        <flux:switch aria-label="Avisar: {{ $item['title'] }} (em breve)" :checked="false" disabled />
                     @else
-                        <flux:switch wire:model="{{ $item['model'] }}" :disabled="! $canConfigure" />
+                        <flux:switch aria-label="Avisar: {{ $item['title'] }}" wire:model="{{ $item['model'] }}" :disabled="! $canConfigure" />
                     @endif
                 </div>
             @endforeach

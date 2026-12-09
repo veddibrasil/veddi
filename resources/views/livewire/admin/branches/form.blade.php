@@ -10,7 +10,8 @@
     <x-admin.page-header
         :back-route="$isEditing ? null : route('admin.branches.index')"
         back-label="Voltar para filiais"
-        :title="$isEditing ? 'Editar Filial' : 'Nova Filial'"
+        :title="$isEditing ? 'Editar filial' : 'Nova filial'"
+        description="Nome, endereço, contato e horários de funcionamento da loja."
     />
 
     @if ($isEditing && $branch)
@@ -18,6 +19,17 @@
     @endif
 
     <x-admin.flash-status />
+
+    @if ($planLimitReached)
+        <x-admin.alert variant="warning" heading="Limite de filiais do plano atual atingido" role="alert">
+            Para criar mais filiais, mude de plano.
+            @if (app()->bound('current.company') && auth()->user()?->isCompanyAdmin(app('current.company')))
+                <a href="{{ route('admin.billing') }}" wire:navigate class="font-semibold underline">Ver planos</a>
+            @else
+                Peça ao administrador da empresa.
+            @endif
+        </x-admin.alert>
+    @endif
 
     <fieldset @disabled(! $canSave) class="min-w-0 space-y-6">
         <legend class="sr-only">Dados da filial</legend>
@@ -31,14 +43,12 @@
                             <flux:select.option value="{{ $company->id }}">{{ $company->name }}</flux:select.option>
                         @endforeach
                     </flux:select>
-                    @error('company_id') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
             @endif
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <flux:input wire:model="name" label="Nome da filial" placeholder="Ex: Filial Centro" />
-                    @error('name') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <flux:input
@@ -47,7 +57,6 @@
                         label="Telefone (opcional)"
                         placeholder="(44) 99999-9999"
                     />
-                    @error('phone') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
             </div>
 
@@ -63,7 +72,6 @@
                     Ex.: pedido <strong>{{ $order_prefix ?: ($companyOrderPrefix ?: 'ORD') }}-{{ now()->year }}-0001</strong>.
                     Vazio usa o prefixo da empresa{{ $companyOrderPrefix ? " ({$companyOrderPrefix})" : '' }}.
                 </p>
-                @error('order_prefix') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
 
             <div>
@@ -111,15 +119,12 @@
                             placeholder="00000-000"
                             x-on:input.debounce.400ms="lookupCep($event.target.value)"
                         />
-                        @error('cep') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div class="sm:col-span-2">
                         <flux:input wire:model="address" label="Rua" placeholder="Ex: Av. Brasil" />
-                        @error('address') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <flux:input wire:model="number" label="Número" placeholder="123" />
-                        @error('number') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                 </div>
 
@@ -129,11 +134,9 @@
                 <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
                     <div class="sm:col-span-2">
                         <flux:input wire:model="neighborhood" label="Bairro" placeholder="Centro" />
-                        @error('neighborhood') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <flux:input wire:model="city" label="Cidade" placeholder="Maringá" />
-                        @error('city') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <flux:select wire:model="state" label="UF" placeholder="Selecione">
@@ -141,13 +144,11 @@
                                 <flux:select.option value="{{ $uf }}">{{ $uf }} — {{ $stateName }}</flux:select.option>
                             @endforeach
                         </flux:select>
-                        @error('state') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                     </div>
                 </div>
 
                 <div>
                     <flux:input wire:model="complement" label="Complemento (opcional)" placeholder="Apto 12, Bloco B..." />
-                    @error('complement') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
             </div>
         </x-admin.form-card>
@@ -178,7 +179,6 @@
                             </flux:select.option>
                         @endforeach
                     </flux:select>
-                    @error('copyMenuFromBranchId') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
 
                 <p class="text-xs text-neutral-600 dark:text-neutral-400">
@@ -250,6 +250,7 @@
         :cancel-route="route('admin.branches.index')"
         :cancel-label="$isEditing ? 'Voltar à lista' : 'Cancelar'"
         :can-save="$canSave"
+        :readonly-reason="$planLimitReached ? 'Não é possível criar: o plano atual não permite mais filiais.' : null"
         sticky
     />
 </div>

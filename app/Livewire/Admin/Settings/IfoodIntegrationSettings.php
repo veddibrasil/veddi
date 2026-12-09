@@ -525,7 +525,7 @@ class IfoodIntegrationSettings extends Component
         $user = auth()->user();
         $company = app('current.company');
 
-        abort_unless($user && ($user->isSuperAdmin() || $user->isCompanyAdmin($company)), 403);
+        abort_unless($user && ($user->isSuperAdmin() || ($user->isCompanyAdmin($company) && $company->canUseIfoodIntegration())), 403);
     }
 
     private function currentBranch(Company $company): ?Branch

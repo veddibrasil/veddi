@@ -60,10 +60,17 @@ class Index extends Component
 
     public function confirmDelete(int $id): void
     {
+        $user = auth()->user();
+        $company = app()->bound('current.company') ? app('current.company') : null;
+        abort_unless($user && ($user->isSuperAdmin() || ($company && $user->hasPermission('branches.delete', $company))), 403);
+
+        $lockedBranchId = $company ? $user->lockedBranchId($company) : null;
+        abort_if($lockedBranchId !== null && $lockedBranchId !== $id, 403);
+
         $this->deletingId = $id;
 
         // Só o nome, para o modal dizer o que será removido; a autorização real fica em delete().
-        $query = auth()->user()->isSuperAdmin()
+        $query = $user->isSuperAdmin()
             ? Branch::withoutGlobalScope(CompanyScope::class)
             : Branch::query();
         $this->deletingName = (string) $query->whereKey($id)->value('name');

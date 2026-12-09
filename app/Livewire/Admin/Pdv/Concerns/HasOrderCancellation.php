@@ -7,11 +7,16 @@ use App\Models\Order;
 use App\Services\Order\OrderCancellationPolicy;
 use App\Services\Order\OrderService;
 use App\Services\Order\StockService;
+use App\Services\Supply\SupplyStockService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 
 trait HasOrderCancellation
 {
+    /** Situação da maquininha no pedido aberto no modal de cancelamento (none | paid | open_charge | amount_mismatch | pending_refund | failed_refund). */
+    public string $cancelModalTerminalMode = 'none';
+
     /**
      * Abre o modal de cancelamento pra um pedido específico. O modal guarda seu
      * próprio id/número (não depende de `$lastOrderId`) e só fecha por ação
@@ -26,10 +31,21 @@ trait HasOrderCancellation
         $this->cancelModalOrderId = $orderId;
         // Mesmo filtro do cancelPdvOrder(): o id vem do cliente, só por id expunha o número de
         // pedido de qualquer empresa.
-        $this->cancelModalOrderNumber = Order::withoutGlobalScopes()
-            ->where('company_id', app('current.company')->id)
+        $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+
+        $order = Order::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
+            ->when($this->selectedBranchId, fn ($q) => $q->where('branch_id', $this->selectedBranchId))
             ->where('order_type', 'pdv')
-            ->find($orderId)?->order_number ?? '';
+            ->find($orderId);
+        $this->cancelModalOrderNumber = $order?->order_number ?? '';
+        $this->cancelAsksProduction = $order
+            ? \App\Support\Stock\OrderSupplyCancelPolicy::requiresProductionPrompt($order)
+            : false;
+        $this->cancelProductionKept = true;
+        $this->cancelModalTerminalMode = $order ? $this->detectCancelModalTerminalMode($order) : 'none';
         $this->resetCancelReasonFields();
     }
 
@@ -37,7 +53,48 @@ trait HasOrderCancellation
     {
         $this->cancelModalOrderId = null;
         $this->cancelModalOrderNumber = '';
+        $this->cancelAsksProduction = false;
+        $this->cancelProductionKept = true;
+        $this->cancelModalTerminalMode = 'none';
         $this->resetCancelReasonFields();
+    }
+
+    private function detectCancelModalTerminalMode(Order $order): string
+    {
+        $payments = $order->payments()->where('payment_gateway', 'connecttef')->get();
+
+        if ($payments->isEmpty()) {
+            return 'none';
+        }
+
+        if ($payments->contains(fn ($p) => $p->status === 'pending' && in_array($p->terminal_status, \App\Services\Kiosk\KioskOrderService::OPEN_CHARGE_STATES, true))) {
+            return 'open_charge';
+        }
+
+        if ($order->heldByTerminalAmount()) {
+            return 'amount_mismatch';
+        }
+
+        $paidIds = $payments->where('status', 'paid')->pluck('id');
+
+        if ($paidIds->isEmpty()) {
+            return 'none';
+        }
+
+        $refunds = \App\Models\PaymentRefund::withoutGlobalScopes()
+            ->where('company_id', $order->company_id)
+            ->whereIn('payment_id', $paidIds)
+            ->get();
+
+        if ($refunds->contains(fn ($r) => in_array($r->status, ['requested', 'in_progress'], true))) {
+            return 'pending_refund';
+        }
+
+        if ($refunds->isNotEmpty()) {
+            return 'failed_refund';
+        }
+
+        return 'paid';
     }
 
     public function cancelLastOrder(): void
@@ -94,31 +151,64 @@ trait HasOrderCancellation
             return;
         }
 
+        $reasonOption = OrderCancellationReason::from($this->cancelReasonCode);
+        $reasonText = trim($this->cancelReasonDescription) !== ''
+            ? "{$reasonOption->label()}: {$this->cancelReasonDescription}"
+            : $reasonOption->label();
+
+        $supplyDecision = $this->cancelAsksProduction
+            ? $this->cancelProductionKept
+            : ($order->supply_kept_on_cancel ?? SupplyStockService::shouldKeepOnCancel($order->status, $order));
+
         try {
             app(OrderCancellationPolicy::class)->authorizeAdminCancel($order);
+            $awaitsTerminal = app(OrderService::class)->settleTerminalBeforeCancel($order, auth()->id(), $reasonText, $supplyDecision);
         } catch (\RuntimeException $e) {
             $this->failCancel($e->getMessage());
 
             return;
         }
 
+        // Venda paga na maquininha: o estorno foi enviado e o pedido só muda quando ela confirmar.
+        if ($awaitsTerminal) {
+            $this->audit('order_cancel_refund_requested', [
+                'order_id' => $order->id,
+                'amount' => (float) $order->total,
+                'reason' => $reasonText,
+                'metadata' => ['order_number' => $order->order_number],
+            ]);
+            $this->closeCancelOrderModal();
+            $this->dispatch('pdv-toast',
+                message: "Estorno de {$order->order_number} enviado à maquininha. Conclua nela; a venda só é cancelada quando ela confirmar.",
+                duration: 8000,
+            );
+
+            return;
+        }
+
         $previousStatus = $order->status;
-        $reasonOption = OrderCancellationReason::from($this->cancelReasonCode);
-        $reasonText = trim($this->cancelReasonDescription) !== ''
-            ? "{$reasonOption->label()}: {$this->cancelReasonDescription}"
-            : $reasonOption->label();
 
-        $order->update([
-            'status' => 'cancelled',
-            'cancellation_reason' => $reasonText,
-            'cancelled_by' => auth()->id(),
-            'cancelled_at' => now(),
-        ]);
-        app(StockService::class)->restoreForOrder($order);
+        DB::transaction(function () use ($order, $previousStatus, $reasonText) {
+            $update = [
+                'status' => 'cancelled',
+                'cancellation_reason' => $reasonText,
+                'cancelled_by' => auth()->id(),
+                'cancelled_at' => now(),
+            ];
 
-        app(OrderService::class)->recordStatusHistory($order, auth()->id(), $previousStatus, 'cancelled', $reasonText, [
-            'source' => 'pdv_cancel',
-        ]);
+            if ($this->cancelAsksProduction) {
+                $update['supply_kept_on_cancel'] = $this->cancelProductionKept;
+            } elseif ($order->supply_kept_on_cancel === null) {
+                $update['supply_kept_on_cancel'] = SupplyStockService::shouldKeepOnCancel($previousStatus, $order);
+            }
+
+            $order->update($update);
+            app(StockService::class)->restoreForOrder($order);
+
+            app(OrderService::class)->recordStatusHistory($order, auth()->id(), $previousStatus, 'cancelled', $reasonText, [
+                'source' => 'pdv_cancel',
+            ]);
+        });
 
         $this->dispatch('pdv-toast', message: "Pedido {$order->order_number} cancelado.");
 

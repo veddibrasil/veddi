@@ -7,6 +7,7 @@ use App\Events\OrderStatusUpdated;
 use App\Models\Order;
 use App\Services\Order\OrderService;
 use App\Services\Order\StockService;
+use App\Services\Supply\SupplyStockService;
 use App\Support\Food99\Food99OrderDetails;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -140,6 +141,7 @@ class Food99OrderStatusSync
                 'external_metadata' => $metadata,
                 'cancellation_reason' => mb_substr($reason, 0, 500),
                 'cancelled_at' => now(),
+                'supply_kept_on_cancel' => $locked->supply_kept_on_cancel ?? SupplyStockService::shouldKeepOnCancel($previousStatus),
             ]);
 
             app(OrderService::class)->recordStatusHistory(

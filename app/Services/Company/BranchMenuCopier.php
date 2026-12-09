@@ -51,14 +51,15 @@ class BranchMenuCopier
                 'branch_product.product_id',
                 'branch_product.available',
                 'branch_product.paused_at',
+                'branch_product.supply_blocked_at',
                 'branch_product.track_stock',
                 'branch_product.min_quantity',
             ])
             ->map(fn ($row) => [
                 'branch_id' => $target->id,
                 'product_id' => $row->product_id,
-                // Pausa é da operação da filial de origem (acabou lá): a nova começa vendendo.
-                'available' => $row->track_stock ? false : ((bool) $row->available || $row->paused_at !== null),
+                // Pausa manual ou por insumo é da operação da filial de origem: a nova começa vendendo.
+                'available' => $row->track_stock ? false : ((bool) $row->available || $row->paused_at !== null || $row->supply_blocked_at !== null),
                 'track_stock' => (bool) $row->track_stock,
                 'min_quantity' => (int) $row->min_quantity,
                 'quantity' => 0,

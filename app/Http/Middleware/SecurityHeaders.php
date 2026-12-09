@@ -24,8 +24,14 @@ class SecurityHeaders
 
         $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
-        $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
-        $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
+        // Rotas com token na URL (painel de senhas) definem a própria política: não sobrescrever.
+        if (! $response->headers->has('Referrer-Policy')) {
+            $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        }
+        // wire:navigate mantém o Permissions-Policy do primeiro documento carregado; liberar
+        // camera=(self) em /admin/* garante que o leitor de câmera funcione ao navegar do Dashboard.
+        $cameraPolicy = $request->is('admin', 'admin/*') ? 'camera=(self)' : 'camera=()';
+        $response->headers->set('Permissions-Policy', "{$cameraPolicy}, microphone=(), geolocation=(self)");
 
         // HSTS só em produção e sobre HTTPS (atrás do proxy, isSecure() vem do X-Forwarded-Proto):
         // em local/HTTP fixaria HTTPS no navegador para o host de desenvolvimento. Sem
@@ -39,7 +45,7 @@ class SecurityHeaders
         $response->headers->set(
             'Content-Security-Policy',
             "default-src 'self'; ".
-            "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://unpkg.com https://api.mapbox.com https://www.googletagmanager.com https://connect.facebook.net{$devSources}; ".
+            "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://unpkg.com https://api.mapbox.com https://www.googletagmanager.com https://connect.facebook.net{$devSources}; ".
             "worker-src 'self' blob:; ".
             // Embedded Signup do WhatsApp: o SDK da Meta abre iframes/popup em facebook.com.
             "child-src 'self' blob: https://www.facebook.com https://web.facebook.com; ".

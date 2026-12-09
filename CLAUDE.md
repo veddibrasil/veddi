@@ -18,6 +18,7 @@ Tambem ha integracoes de pagamento e webhook:
 - carteira (historico e saldo interno por empresa) e conciliacao; saque e antecipacao sao feitos no portal Vindi. O split do pagamento e calculado uma vez em `PaymentSplitCalculator`, gravado no `Payment` (`platform_fee`, `company_net_amount`) e reusado pela carteira e pelas transacoes;
 - WhatsApp Cloud API (Meta) para avisar o cliente a cada etapa do pedido, com numero proprio de cada empresa (detalhes na secao "Notificacoes por WhatsApp");
 - marketplaces iFood, 99Food e Keeta recebendo pedidos no painel (detalhes nas secoes "Integracao 99Food" e "Integracao Keeta");
+- totem de autoatendimento (pedido e pagamento sem atendente, detalhes na secao "Totem de autoatendimento");
 - e-mail marketing da plataforma para os usuarios das empresas, com provedor atras de Contract (detalhes na secao "E-mail marketing").
 
 ## Stack principal
@@ -31,6 +32,10 @@ Tambem ha integracoes de pagamento e webhook:
 - Pest 3 para testes
 - Laravel Pint com preset `laravel`
 - Reverb para eventos em tempo real
+
+## Navegacao no codigo (Graphify)
+
+@AGENTS.md
 
 ## Como o produto esta organizado
 
@@ -71,6 +76,7 @@ Principais modulos:
 - whatsapp (conexao do numero e notificacoes de pedido)
 - integracoes (iFood, 99Food e Keeta, por filial)
 - usuarios e papeis
+- totens (`/admin/kiosks`, modulo pago)
 
 ### Painel super admin
 
@@ -103,6 +109,9 @@ Principais modulos:
 - `app/Jobs`: processamento assincrono e integracoes
 - `app/Http/Controllers`: endpoints HTTP, webhooks e acoes de entrada
 - `app/Policies`, `app/Rules`, `app/Exceptions`: autorizacao e regras transversais
+- `app/Http/Middleware/EnsureSupplyStockEnabled.php` (`stock.supply`): protege rotas do modulo pago Estoque Geral (exige `canUseSupplyStock() && stock_module_enabled`)
+- `app/Support/Stock/OrderSupplyCancelPolicy.php`: politica unificada de prompt "Ja foi produzido?" e decisao de manter/devolver insumos no cancelamento (Pedidos, PDV, Totem, Comandas, iFood)
+- `app/Services/Supply/StockTransferService.php`: transferencia atomica de insumos entre filiais com preservacao/recalculo de custo medio ponderado e impacto no CMV (`StockCostReport`)
 - `routes/web.php`: fluxo principal do produto
 - `routes/settings.php`: rotas auxiliares de configuracao
 - `resources/views`: Blade, layouts e views de Livewire
@@ -264,6 +273,23 @@ Regras que nao podem quebrar:
 - ids da Keeta sao int64: colunas string, `JSON_BIGINT_AS_STRING`; valores do pedido vem em reais, metadata de reembolso em centavos;
 - token, `client_secret`, `menu_api_key` e corpo das chamadas nunca vao pro log; consultas fora de request usam `withoutGlobalScopes()` com `company_id` explicito.
 
+### Totem de autoatendimento
+
+O cliente pede e paga sozinho num aparelho preso a uma filial (`OrderChannel::Totem`, `order_type=pickup`), com senha de retirada por filial e dia. Guia, implantação e pendências: `docs/totem.md`; plano completo e decisoes de produto: `docs/plano-totem-autoatendimento.md`.
+
+Onde esta cada coisa: `app/Services/Kiosk` (`KioskOrderService`, `KioskPaidHandler`, `KioskPairingService`, `KioskCatalog`, `KioskTheme`, `PickupCodeGenerator`, `KioskConfigPayload`, `KioskOrderStatus`), `app/Models/Kiosk*`, `app/Livewire/Kiosk/KioskApp` (tela do cliente) e `app/Livewire/Admin/Kiosks/Index` (painel, `/admin/kiosks`), `EnsureKioskDevice` (middleware persistente do Livewire), `ExpireKioskOrdersJob`, `kiosk:report-offline`, `config/kiosk.php`. Rotas `/totem/*` (slug `totem` reservado). Dois PWAs separados (`PwaController`): totem (escopo `/totem/`, abre em `/totem/app`) e fila de senhas da TV (escopo `/painel-senhas/`, slug reservado), cada um com manifest, ícone, service worker e offline próprios; os escopos nunca se cruzam e `start_url` fica dentro do escopo. Painel de senhas: `QueueBoard`, `QueueBoardController`, link secreto por filial em `/painel-senhas/{token}`, só senha, 404 para token inválido. Modulo pago em `AddonModulePricing::MODULES['kiosk']`.
+
+Regras que nao podem quebrar:
+
+- preco e total so no servidor; o aparelho nunca escolhe maquininha, filial nem canal (estado da tela e `#[Locked]`, o carrinho vai ao `OrderService` sem preco);
+- `OrderChannel::isMarketplace()` nunca inclui o totem; chat, marketplaces e relatorios tem filtro proprio "Totem";
+- pedido do totem so vai a cozinha/impressao/NFC-e depois de pago e uma vez so (`KioskPaidHandler`, `orders.kiosk_released_at`); cartao, Pix (webhook e polling) e recebimento no caixa chamam o mesmo ponto;
+- quem cancela e a maquininha: a espera nao tem botao de cancelar (a remocao pelo sistema cala o aviso da maquina); troca de forma fica no mesmo pedido;
+- desistencia no cartao nunca vira "nao pagou" sozinha (`cancel_requested`/`needs_review`); cobranca de cartao aberta nunca e cancelada por job; uma cobranca aberta por totem, menos a cancelada pelo cliente com remocao aceita (o totem libera sozinho, a cobranca fica na conciliacao e aprovacao tardia avisa o admin); sem parcelamento;
+- Pix vai para a maquininha do totem quando ha uma conectada (`KioskOrderService::pixOnTerminal`, sem CPF); o QR na tela (exige CPF) so existe em totem sem maquininha conectada, nunca como saida de maquina ocupada ou que recusou o envio; QR vencido cancela o pedido (estoque volta) e abre outro com a mesma senha; pagamento tardio cai no estorno automatico de pedido encerrado;
+- uma maquininha por totem (unique), que o PDV tambem pode usar; `CardTerminalPaymentService::open` trava o terminal e recusa segunda cobranca em andamento (`needs_review` e remocao aceita nao bloqueiam), e quem abre dentro de transacao propria chama `lockTerminal` antes de qualquer leitura; produto novo nasce `available_in_totem=false`;
+- token do aparelho (so o sha256 no banco), PIN, codigo de pareamento, CPF e telefone nunca vao para log; consultas fora de request usam `withoutGlobalScopes()` com `company_id` explicito.
+
 ### E-mail marketing
 
 Campanhas do super admin para os usuarios das empresas (`company_admin` e `branch_manager`); o `company_admin` entra em todo segmento e `companies.email` soma ao publico quando `MARKETING_REQUIRE_OPT_IN=false`; clientes finais dos restaurantes nunca entram. Guia completo (fluxo, filas, provedor, variaveis de ambiente, entregabilidade): `docs/email-marketing.md`.
@@ -285,6 +311,16 @@ Regras que nao podem quebrar:
 - logs do canal `marketing` so levam ids e contagens: nunca e-mail de destinatario, chave ou segredo do provedor.
 
 Comandos: `marketing:dispatch-scheduled` (a cada minuto), `marketing:run-automations` (a cada 15 min) e `marketing:prune-events` (diario), agendados em `routes/console.php`.
+
+### Relatorios de custo do estoque
+
+`Admin/Stock/CostReports` consulta uma filial permitida por vez, com o estoque geral ativo e permissao `supplies.manage` ou `supplies.receive`. `StockCostReport` cruza movimentos, fotos de consumo e vendas confirmadas. A margem bruta usa o subtotal dos itens, custo historico de insumos e, na revenda, estimativa pelo custo da ultima entrada lancada ate a venda. Perdas por cancelamento com consumo mantido aparecem pelo periodo dos movimentos.
+
+O CMV real por insumo exige duas contagens fechadas no periodo. O calculo usa os saldos conciliados no fechamento mais compras liquidas entre as contagens, e compara com o custo das baixas liquidas de vendas no mesmo intervalo. A revenda tem CMV estimado pelas vendas do periodo, pois a contagem cobre insumos.
+
+### Notas recebidas via Focus NFe (MD-e / E6)
+
+`FocusReceivedNfeService` integra `/v2/nfes_recebidas` (listagem incremental por `versao`/`X-Max-Version`, download `.xml` e manifestacao `ciencia`). Ativacao e opt-in por filial/CNPJ em `Admin/Stock/Settings` (`company_fiscal_configs.received_nfe_enabled`), habilitando `habilita_manifestacao` na Focus NFe e registrando webhook `nfe_recebida` em `POST /webhooks/fiscal/received` (`FocusReceivedNfeWebhookController`, autenticado por `x-focus-nfe-token`). Cada nota completa entra como rascunho (`source = 'focus'`) via `NfeXmlParser` + `StockEntryService::importFromXml`, idempotente por `access_key`. Fallback agendado: `stock:sync-focus-nfes` a cada 30 min em `routes/console.php`.
 
 ## Boas praticas para contribuir neste projeto
 

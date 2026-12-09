@@ -1,12 +1,28 @@
 
+@php
+    // Desktop (>= 1024px): loja fechada segue como hoje; acompanhamento usa uma coluna só.
+    $deskMode = ! in_array($step, ['CLOSED', 'UNAVAILABLE']);
+    // Acompanhamento tem tela própria; o cancelamento no link também fica nela.
+    $trackingView = in_array($step, ['TRACKING_LINK', 'ORDER_TRACKING']) || ($trackingOnly && $step === 'ORDER_CANCELLED');
+    $deskSolo = $trackingView;
+    $deskBrowsing = in_array($step, ['BRANCH_SELECT', 'MENU_BROWSE', 'CART_REVIEW']);
+    // Fotos do carrinho saem do cardápio já em cache, sem consulta extra.
+    $cartImages = $cart && $selectedBranchId
+        ? $this->menu->flatMap->products->mapWithKeys(fn ($p) => [$p->id => $p->image_path ? $p->image_url : null])
+        : collect();
+@endphp
 <div
     class="
+        {{ $deskMode ? 'mc-desk' : '' }} {{ $deskSolo ? 'mc-solo' : '' }} {{ $deskBrowsing ? 'mc-browsing' : 'mc-checkout' }}
         relative flex flex-col bg-white overflow-hidden
         w-full h-full
         sm:w-[420px] sm:h-[90vh] sm:max-h-[820px] sm:rounded-2xl sm:shadow-2xl
     "
-    x-data="{ ...chatApp(), snakeOpen: false, productSidebarOpen: false, productSidebarSide: 'right', selectingProduct: null, pendingSelections: {}, productSearch: '' }"
+    x-data="{ ...chatApp(), snakeOpen: false, isDesk: false, productSidebarOpen: false, productSidebarSide: 'right', selectingProduct: null, pendingSelections: {}, productSearch: '' }"
     x-init="
+        const deskMq = window.matchMedia('(min-width: 1024px)');
+        isDesk = deskMq.matches;
+        deskMq.addEventListener('change', e => isDesk = e.matches);
         if (window.chatTrackingToken) {
             const token = window.chatTrackingToken;
             delete window.chatTrackingToken;
@@ -17,8 +33,521 @@
     "
 >
 
+    {{-- Lateral vem antes no HTML: no desktop o Tab segue a ordem da tela (esquerda, depois conversa). --}}
+    {{-- ═══════════════════════ PRODUCT SIDEBAR ═══════════════════════ --}}
+    {{-- Sidebar panel --}}
+    <div
+        wire:key="menu-panel"
+        x-show="productSidebarOpen"
+        x-transition:enter="transition ease-out duration-300"
+        x-transition:enter-start="opacity-0 translate-y-full"
+        x-transition:enter-end="opacity-100 translate-y-0"
+        x-transition:leave="transition ease-in duration-200"
+        x-transition:leave-start="opacity-100 translate-y-0"
+        x-transition:leave-end="opacity-0 translate-y-full"
+        class="mc-menu-panel absolute inset-0 z-40 bg-white shadow-2xl flex flex-col overflow-hidden"
+        style="display:none"
+        :role="isDesk ? 'region' : 'dialog'" :aria-modal="isDesk ? null : 'true'" aria-label="Cardápio"
+        x-on:keydown.escape.window="if (productSidebarOpen) { repeatPrompt ? (repeatPrompt = null) : selectingProduct ? (selectingProduct = null, pendingSelections = {}) : (productSidebarOpen = false) }"
+    >
+        {{-- Sidebar header --}}
+        <div class="mc-panel-head shrink-0 px-4 py-3 flex items-center justify-between" style="background: linear-gradient(135deg, var(--mc-red-dark) 0%, var(--mc-red) 60%, var(--mc-red-light) 100%);">
+            <p class="text-white font-bold text-sm">Cardápio</p>
+            <button
+                @click="productSidebarOpen = false"
+                class="mc-menu-close text-white/70 hover:text-white transition-colors p-3 -mr-2 rounded-lg hover:bg-white/10"
+                title="Fechar"
+                aria-label="Fechar cardápio"
+            >
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+        </div>
+
+        {{-- Search --}}
+        <div class="shrink-0 px-3 pt-3">
+            <div class="relative">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 10.5A6.5 6.5 0 114 10.5a6.5 6.5 0 0113 0z" />
+                </svg>
+                <input
+                    type="search"
+                    x-model="productSearch"
+                    placeholder="Buscar produto..."
+                    aria-label="Buscar produto no cardápio"
+                    autocomplete="off"
+                    enterkeyhint="search"
+                    class="w-full text-sm bg-gray-100 border border-gray-200 rounded-xl pl-9 pr-8 py-3 focus:outline-none focus:ring-2 focus:ring-red-200"
+                >
+                <button
+                    type="button"
+                    x-show="productSearch"
+                    x-cloak
+                    @click="productSearch = ''"
+                    class="absolute right-1 top-1/2 -translate-y-1/2 p-2 text-gray-400 hover:text-gray-600"
+                    title="Limpar"
+                    aria-label="Limpar busca"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        {{-- Erro de carrinho (produto esgotado, opção obrigatória...) — o painel cobre o rodapé do chat --}}
+        @if ($cartError)
+            <p role="alert" class="shrink-0 mx-3 mt-2 text-red-600 text-xs flex items-start gap-1.5 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
+                <span aria-hidden="true">⚠</span> <span>{{ $cartError }}</span>
+            </p>
+        @endif
+
+        @php
+            $menuCategories = $this->menu->filter(fn ($c) => $c->products->isNotEmpty())->values();
+            $menuSearchIndex = $menuCategories->flatMap(fn ($c) => $c->products->map(fn ($p) => [$c->name, $p->name]))->values();
+        @endphp
+
+        {{-- Atalhos de categoria: com muitas categorias, rolar a lista inteira é lento --}}
+        @if ($menuCategories->count() > 1)
+            <nav x-show="!productSearch.trim()" aria-label="Categorias do cardápio"
+                class="shrink-0 px-3 pt-2 flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                @foreach ($menuCategories as $category)
+                    <button type="button"
+                        @click="document.getElementById('menu-cat-{{ $category->id }}')?.scrollIntoView({ behavior: 'smooth', block: 'start' })"
+                        class="shrink-0 whitespace-nowrap inline-flex items-center min-h-10 text-xs font-bold px-3.5 rounded-full mc-bg-primary-light mc-text-primary active:scale-95 transition-transform">
+                        {{ $category->name }}
+                    </button>
+                @endforeach
+            </nav>
+        @endif
+
+        {{-- Product list --}}
+        <div class="flex-1 overflow-y-auto px-3 py-3 space-y-3 mc-scrollbar"
+            x-data="{ menuSearchIndex: @js($menuSearchIndex), get noSearchResults() { const q = productSearch.trim(); return q !== '' && !this.menuSearchIndex.some(([c, p]) => mcMatches(c, q) || mcMatches(p, q)); } }">
+            <div x-show="noSearchResults" x-cloak class="text-center py-10">
+                <p class="text-3xl mb-2" aria-hidden="true">🔎</p>
+                <p class="text-sm text-gray-500">Nenhum produto encontrado para "<span class="font-semibold" x-text="productSearch.trim()"></span>".</p>
+                <button type="button" @click="productSearch = ''" class="mt-3 text-xs font-bold mc-text-primary px-3 py-2 rounded-lg hover:bg-gray-100">Limpar busca</button>
+            </div>
+            @forelse ($menuCategories as $category)
+                @if ($category->products->isNotEmpty())
+                    <div
+                        id="menu-cat-{{ $category->id }}"
+                        x-data="{ categoryName: @js($category->name), categoryProductNames: @js($category->products->pluck('name')) }"
+                        x-show="!productSearch.trim() || mcMatches(categoryName, productSearch) || categoryProductNames.some(n => mcMatches(n, productSearch))"
+                    >
+                        <div class="mc-cat flex items-center gap-2 mb-2">
+                            <p class="text-xs font-black mc-text-primary uppercase tracking-widest">{{ $category->name }}</p>
+                            <div class="flex-1 h-px mc-bg-primary-light"></div>
+                        </div>
+                        <div class="space-y-1.5">
+                            @foreach ($category->products as $product)
+                                @php
+                                    $sbOutOfStock = $product->track_stock && ($product->quantity <= 0 || !$product->available);
+                                    // Soma qty de todas as entradas do cart que pertencem a este produto
+                                    $sbCartQty = 0;
+                                    foreach ($cart as $__key => $__item) {
+                                        $__pid = (int) ($__item['product_id'] ?? $__key);
+                                        if ($__pid === $product->id) {
+                                            $sbCartQty += $__item['qty'];
+                                        }
+                                    }
+                                    $sbInsufficientStock = !$sbOutOfStock && $product->track_stock && $sbCartQty > 0 && $sbCartQty >= $product->quantity;
+                                    $sbDisabled = $sbOutOfStock || $sbInsufficientStock;
+                                @endphp
+                                <div
+                                    x-show="!productSearch.trim() || mcMatches(categoryName, productSearch) || mcMatches(@js($product->name), productSearch)"
+                                    class="mc-product flex items-center gap-3 rounded-xl p-2.5 border {{ $sbDisabled ? 'bg-gray-100 border-gray-200 opacity-70' : 'bg-gray-50 border-gray-100' }}">
+                                    {{-- Image --}}
+                                    <div class="mc-thumb w-16 h-16 rounded-xl overflow-hidden shrink-0">
+                                        @if ($product->image_path)
+                                            <img src="{{ $product->image_url }}" alt="" loading="lazy" decoding="async" class="w-full h-full object-cover {{ $sbDisabled ? 'grayscale' : '' }}" />
+                                        @else
+                                            <div class="w-full h-full bg-linear-to-br from-red-100 to-amber-100 flex items-center justify-center text-2xl">🥟</div>
+                                        @endif
+                                    </div>
+                                    {{-- Info --}}
+                                    <div class="flex-1 min-w-0" x-data="{ expanded: false }">
+                                        <div class="flex items-center gap-1 cursor-pointer" @click="expanded = !expanded">
+                                            <p class="font-semibold text-sm {{ $sbDisabled ? 'text-gray-400' : 'text-gray-800' }} leading-tight break-words" :class="expanded ? '' : 'line-clamp-2'">{{ $product->name }}</p>
+                                            @if ($sbOutOfStock)
+                                                <span class="shrink-0 text-[9px] font-bold px-1 py-0.5 rounded-full bg-gray-200 text-gray-500 uppercase">Esgotado</span>
+                                            @elseif ($sbInsufficientStock)
+                                                <span class="shrink-0 text-[9px] font-bold px-1 py-0.5 rounded-full bg-amber-100 text-amber-600 uppercase">Insuf.</span>
+                                            @endif
+                                        </div>
+                                        @if ($product->description)
+                                            <p class="text-[11px] text-gray-400 leading-snug mt-0.5 cursor-pointer" :class="expanded ? '' : 'line-clamp-2'" @click="expanded = !expanded">{!! $product->description_html !!}</p>
+                                        @endif
+                                     
+                                        @if ($product->is_variant && $product->optionGroups->isNotEmpty())
+                                            @php $variantMinPrice = app(\App\Services\Order\CartOptionPricing::class)->minimumUnitPrice($product); @endphp
+                                            <p class="text-sm font-black {{ $sbDisabled ? 'text-gray-400' : 'mc-text-primary' }} mt-0.5">
+                                                A partir de R$ {{ number_format($variantMinPrice, 2, ',', '.') }}
+                                            </p>
+                                        @elseif ($product->promo_price_enabled && $product->promo_price_value !== null)
+                                            <div class="flex items-center gap-2 mt-0.5">
+                                                <p class="text-[11px] text-gray-400 line-through">
+                                                    R$ {{ number_format($product->price, 2, ',', '.') }}
+                                                </p>
+                                                <p class="text-sm font-black {{ $sbDisabled ? 'text-gray-400' : 'mc-text-primary' }}">
+                                                    R$ {{ number_format($product->effective_price, 2, ',', '.') }}
+                                                </p>
+                                            </div>
+                                        @else
+                                            <p class="text-sm font-black {{ $sbDisabled ? 'text-gray-400' : 'mc-text-primary' }} mt-0.5">
+                                                R$ {{ number_format($product->price, 2, ',', '.') }}
+                                            </p>
+                                        @endif
+                                        @if ($sbInsufficientStock)
+                                            <p class="text-[10px] text-amber-500 mt-0.5">Máx. disponível: {{ $product->quantity }}</p>
+                                        @endif
+                                        @if ($product->optionGroups->isNotEmpty())
+                                            @php $hasPausedOptions = $product->optionGroups->some(fn ($g) => $g->inactiveOptions->isNotEmpty()); @endphp
+                                            <div class="flex flex-wrap gap-1 mt-1">
+                                                @foreach ($product->optionGroups as $optGroup)
+                                                    <span class="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full {{ $sbDisabled ? 'bg-gray-100 text-gray-400' : 'mc-bg-primary-light mc-text-primary' }}">
+                                                        {{ $optGroup->name }}
+                                                    </span>
+                                                @endforeach
+                                            </div>
+                                            @if ($hasPausedOptions && ! $sbDisabled)
+                                                <p class="text-[10px] text-amber-500 mt-0.5 flex items-center gap-0.5">
+                                                    <svg class="w-3 h-3 shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd"/></svg>
+                                                    Alguns itens em pausa
+                                                </p>
+                                            @endif
+                                        @endif
+                                    </div>
+                                    {{-- Qty controls --}}
+                                    @php
+                                        $productData = $this->buildProductDataForSidebar($product);
+                                        $hasOptions = $productData !== null;
+                                    @endphp
+                                    <div class="flex items-center gap-0.5 shrink-0">
+                                        @if (! $sbOutOfStock)
+	                                            @if ($hasOptions)
+	                                                {{-- Produtos com opções: mesmos controles visuais dos produtos simples --}}
+	                                                @if ($sbCartQty > 0)
+	                                                    <button type="button" wire:click="decrementProductFromCart({{ $product->id }})"
+	                                                        aria-label="Remover uma unidade de {{ $product->name }}"
+	                                                        class="w-11 h-11 rounded-full mc-bg-primary-light mc-text-primary font-bold text-lg flex items-center justify-center">−</button>
+	                                                    <span class="w-6 text-center text-xs font-bold text-gray-800" aria-live="polite">{{ $sbCartQty }}</span>
+	                                                @endif
+	                                                @if ($sbCartQty > 0)
+                                                    <button
+                                                        @if (! $sbInsufficientStock)
+                                                            @click="addOrOpenOptionSelector(@js($productData), $wire)"
+                                                        @endif
+                                                        @disabled($sbInsufficientStock)
+                                                        aria-label="Adicionar mais uma unidade de {{ $product->name }}" class="w-11 h-11 rounded-full font-bold text-lg flex items-center justify-center transition-colors {{ $sbInsufficientStock ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'mc-bg-primary text-white active:scale-90' }}"
+                                                    >+</button>
+                                                @else
+                                                    <button
+                                                        @if (! $sbInsufficientStock)
+                                                            @click="addOrOpenOptionSelector(@js($productData), $wire)"
+                                                        @endif
+                                                        @disabled($sbInsufficientStock)
+                                                        aria-label="Adicionar {{ $product->name }}" class="px-3.5 h-11 rounded-full font-bold text-xs flex items-center justify-center gap-1 transition-colors {{ $sbInsufficientStock ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'mc-bg-primary text-white active:scale-95' }}"
+                                                    >
+                                                        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                                                        </svg>
+                                                        Adicionar
+                                                    </button>
+                                                @endif
+                                            @else
+                                                {{-- Produtos simples: controles de quantidade normais --}}
+                                                @if ($sbCartQty > 0)
+                                                    <button type="button" wire:click="updateCartQty('{{ $product->id }}', {{ $sbCartQty - 1 }})"
+                                                        aria-label="Remover uma unidade de {{ $product->name }}"
+                                                        class="w-11 h-11 rounded-full mc-bg-primary-light mc-text-primary font-bold text-lg flex items-center justify-center">−</button>
+                                                    <span class="w-6 text-center text-xs font-bold text-gray-800" aria-live="polite">{{ $sbCartQty }}</span>
+                                                @endif
+                                                <button
+                                                    @if (! $sbInsufficientStock)
+                                                        wire:click="addToCart({{ $product->id }})"
+                                                    @endif
+                                                    @disabled($sbInsufficientStock)
+                                                    aria-label="Adicionar mais uma unidade de {{ $product->name }}" class="w-11 h-11 rounded-full font-bold text-lg flex items-center justify-center transition-colors {{ $sbInsufficientStock ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'mc-bg-primary text-white active:scale-90' }}"
+                                                >+</button>
+                                            @endif
+                                        @else
+                                            <div class="w-6 h-6 rounded-full bg-gray-200 flex items-center justify-center">
+                                                <svg class="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                                                </svg>
+                                            </div>
+                                        @endif
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+            @empty
+                <div class="text-center py-8">
+                    <p class="text-3xl mb-2" aria-hidden="true">{{ $selectedBranchId ? '😔' : '🏪' }}</p>
+                    <p class="text-sm text-gray-600">{{ $selectedBranchId ? 'Nenhum produto disponível.' : 'Escolha a filial na conversa para ver o cardápio.' }}</p>
+                </div>
+            @endforelse
+        </div>
+
+        {{-- ── Painel de seleção de opções ── --}}
+        <div
+            x-show="selectingProduct !== null"
+            x-transition:enter="transition ease-out duration-200"
+            x-transition:enter-start="translate-x-full opacity-0"
+            x-transition:enter-end="translate-x-0 opacity-100"
+            x-transition:leave="transition ease-in duration-150"
+            x-transition:leave-start="translate-x-0 opacity-100"
+            x-transition:leave-end="translate-x-full opacity-0"
+            class="absolute inset-0 z-50 bg-white flex flex-col overflow-hidden"
+            style="display:none"
+            role="dialog" aria-modal="true" :aria-label="'Opções de ' + (selectingProduct?.name || 'produto')"
+        >
+            {{-- Header --}}
+            <div class="mc-panel-head shrink-0 px-4 py-3 flex items-center gap-3" style="background: linear-gradient(135deg, var(--mc-red-dark) 0%, var(--mc-red) 60%, var(--mc-red-light) 100%);">
+                <button @click="selectingProduct = null; pendingSelections = {}"
+                    aria-label="Voltar"
+                    class="flex flex-col items-center gap-0.5 shrink-0 -ml-1.5 px-2.5 py-1.5 rounded-lg text-white/90 hover:text-white hover:bg-white/10 active:scale-95 transition-all">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+                    </svg>
+                    <span class="text-[10px] font-bold leading-none">Voltar</span>
+                </button>
+                <div class="flex-1 min-w-0">
+                    <p class="text-white font-bold text-sm truncate" x-text="selectingProduct?.name"></p>
+                    <p class="text-white/70 text-xs" x-text="getTotalWithOptions() > 0 ? 'R$ ' + getTotalWithOptions().toFixed(2).replace('.', ',') : 'Escolha as opções'"></p>
+                </div>
+            </div>
+
+            {{-- Grupos --}}
+            <div class="flex-1 overflow-y-auto px-4 py-4 space-y-5 mc-scrollbar">
+                <template x-if="selectingProduct">
+                    <div class="space-y-5">
+                        <template x-for="group in selectingProduct.groups" :key="group.id">
+                            <div :id="'option-group-' + group.id">
+                                {{-- Cabeçalho do grupo --}}
+                                <div class="flex items-center justify-between mb-3">
+                                    <div class="flex items-center gap-2.5 min-w-0">
+                                        <template x-if="group.image_url">
+                                            <img :src="group.image_url" alt="" loading="lazy" class="w-10 h-10 rounded-lg object-cover shrink-0" />
+                                        </template>
+                                        <div>
+                                            <p class="font-bold text-sm text-gray-800" x-text="group.name"></p>
+                                            <p class="text-xs text-gray-400 mt-0.5">
+                                                <template x-if="group.min_qty > 0">
+                                                    <span>Mín. <span class="font-semibold" x-text="group.min_qty"></span> ·</span>
+                                                </template>
+                                                Máximo <span class="font-semibold" x-text="group.total_qty"></span> unidades
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <span class="text-xs font-bold px-2 py-1 rounded-full"
+                                        :class="getGroupTotal(group.id) > group.total_qty
+                                            ? 'bg-red-100 text-red-700'
+                                            : getGroupTotal(group.id) >= (group.min_qty || 0)
+                                                ? 'bg-green-100 text-green-700'
+                                                : 'bg-gray-100 text-gray-500'">
+                                        <span x-text="getGroupTotal(group.id)"></span>/<span x-text="group.total_qty"></span>
+                                    </span>
+                                </div>
+
+                                {{-- Não quero (habilitado pelo restaurante no cadastro do produto) --}}
+                                <template x-if="!group.fixed && group.allow_skip">
+                                    <button type="button"
+                                        @click="clearGroup(group)"
+                                        class="w-full flex items-center gap-2.5 p-2.5 rounded-xl border mb-1.5 text-left transition-colors"
+                                        :class="getGroupTotal(group.id) === 0 ? 'mc-border-primary mc-bg-primary-light mc-text-primary' : 'border-gray-100 bg-gray-50 text-gray-500'">
+                                        <span class="w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0"
+                                            :class="getGroupTotal(group.id) === 0 ? 'border-current' : 'border-gray-300'">
+                                            <span x-show="getGroupTotal(group.id) === 0" class="w-2.5 h-2.5 rounded-full bg-current"></span>
+                                        </span>
+                                        <span class="text-sm font-semibold">Não quero</span>
+                                    </button>
+                                </template>
+
+                                {{-- Opções --}}
+                                <div class="space-y-1">
+                                    <template x-for="option in group.options" :key="option.id">
+                                        <div class="flex items-center gap-3 p-2.5 rounded-xl border transition-colors"
+                                            :class="option.paused ? 'border-amber-100 bg-amber-50' : 'border-gray-100 bg-gray-50'">
+                                            <template x-if="option.image_url">
+                                                <img :src="option.image_url" alt="" loading="lazy"
+                                                     class="w-12 h-12 rounded-xl object-cover shrink-0"
+                                                     :class="option.paused ? 'grayscale opacity-50' : ''" />
+                                            </template>
+                                            <div class="flex-1 min-w-0">
+                                                <div class="flex items-center gap-1.5 flex-wrap">
+                                                    <p class="text-sm font-medium"
+                                                        :class="option.paused ? 'text-gray-400' : 'text-gray-800'"
+                                                        x-text="option.name"></p>
+                                                    <span x-show="option.paused"
+                                                        class="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-600">
+                                                        <svg class="w-2.5 h-2.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd"/></svg>
+                                                        Em pausa
+                                                    </span>
+                                                </div>
+                                                <p class="text-xs text-gray-500 mt-0.5 leading-snug"
+                                                    x-show="option.description && !option.paused"
+                                                    x-html="option.description"></p>
+                                                <p class="text-xs text-gray-400 mt-0.5"
+                                                    x-show="option.additional_price > 0 && !option.paused"
+                                                    x-text="'+R$ ' + option.additional_price.toFixed(2).replace('.', ',')"></p>
+                                            </div>
+                                            <div class="flex items-center gap-1.5 shrink-0">
+                                                <template x-if="!option.paused && group.fixed">
+                                                    {{-- Fixo: apenas exibe a quantidade --}}
+                                                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 text-xs font-semibold">
+                                                        <span x-text="option.prefilledQty"></span> un.
+                                                    </span>
+                                                </template>
+                                                <template x-if="!option.paused && !group.fixed">
+                                                    {{-- Variável: controles de quantidade --}}
+                                                    <div class="flex items-center gap-1.5">
+                                                        <button type="button"
+                                                            @click="decrementOption(group, option)"
+                                                            :aria-label="'Remover ' + option.name"
+                                                            class="w-11 h-11 rounded-full mc-bg-primary-light mc-text-primary font-bold text-lg flex items-center justify-center">−</button>
+                                                        <span class="w-7 text-center text-sm font-bold text-gray-800" aria-live="polite"
+                                                            x-text="pendingSelections[group.id]?.[option.id] || 0"></span>
+                                                        <button type="button"
+                                                            @click="incrementOption(group, option)"
+                                                            :aria-label="'Adicionar ' + option.name"
+                                                            :disabled="getGroupTotal(group.id) >= group.total_qty || (option.max_qty && (pendingSelections[group.id]?.[option.id] || 0) >= option.max_qty)"
+                                                            :class="(getGroupTotal(group.id) >= group.total_qty || (option.max_qty && (pendingSelections[group.id]?.[option.id] || 0) >= option.max_qty)) ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'mc-bg-primary text-white'"
+                                                            class="w-11 h-11 rounded-full font-bold text-lg flex items-center justify-center">+</button>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </template>
+            </div>
+
+            {{-- Footer --}}
+            <div class="shrink-0 border-t border-gray-100 px-4 py-3">
+                <p x-show="!canConfirm()" x-text="confirmHint()" role="status" class="text-xs text-center text-amber-600 font-medium mb-2"></p>
+                <div class="flex items-center gap-3">
+                    <div class="flex items-center gap-1 shrink-0" role="group" aria-label="Quantidade com esta escolha">
+                        <button type="button" @click="changeOptionQty(-1)" :disabled="optionQty <= 1"
+                            aria-label="Diminuir quantidade"
+                            class="w-11 h-11 rounded-full mc-bg-primary-light mc-text-primary font-bold text-lg flex items-center justify-center disabled:opacity-40">−</button>
+                        <span class="w-7 text-center text-base font-bold text-gray-800" aria-live="polite" x-text="optionQty"></span>
+                        <button type="button" @click="changeOptionQty(1)" :disabled="optionQty >= 99"
+                            aria-label="Aumentar quantidade"
+                            class="w-11 h-11 rounded-full mc-bg-primary-light mc-text-primary font-bold text-lg flex items-center justify-center disabled:opacity-40">+</button>
+                    </div>
+                    <button
+                        @click="confirmOptions($wire)"
+                        :disabled="!canConfirm()"
+                        class="mc-btn-primary flex-1"
+                        :class="!canConfirm() ? 'opacity-50 cursor-not-allowed' : ''">
+                        <span x-text="canConfirm() ? 'Adicionar ' + optionQty + ' · R$ ' + (getTotalWithOptions() * optionQty).toFixed(2).replace('.', ',') : 'Adicionar'"></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        {{-- ── Repetir a última escolha ou escolher outra ── --}}
+        <div
+            x-show="repeatPrompt !== null"
+            x-transition.opacity
+            class="absolute inset-0 z-50 bg-black/40 flex items-end"
+            style="display:none"
+            @click.self="repeatPrompt = null"
+        >
+            <div class="w-full bg-white rounded-t-2xl px-4 pt-4 pb-5 space-y-3"
+                role="dialog" aria-modal="true" :aria-label="'Adicionar mais ' + (repeatPrompt?.name || '')">
+                <p class="font-bold text-sm text-gray-800" x-text="repeatPrompt?.name"></p>
+                <button type="button" @click="repeatLastChoice($wire)" class="mc-btn-primary w-full text-left">
+                    <span class="block text-sm font-bold">Repetir a mesma escolha</span>
+                    <span class="block text-xs font-normal opacity-90" x-text="repeatPrompt?.lastChoice"></span>
+                </button>
+                <button type="button" @click="openOptionSelector(repeatPrompt)"
+                    class="w-full h-11 rounded-xl border mc-border-primary mc-text-primary text-sm font-bold">
+                    Escolher outros sabores
+                </button>
+                <button type="button" @click="repeatPrompt = null" class="w-full h-11 text-sm text-gray-500 font-medium">Cancelar</button>
+            </div>
+        </div>
+
+        {{-- Sidebar footer: go to cart --}}
+        @if ($step === 'MENU_BROWSE')
+            <div class="mc-menu-foot shrink-0 border-t border-gray-100 px-3 py-3">
+                @if ($this->cartCount === 0)
+                    <p class="text-sm text-center text-gray-600 mb-2">Toque em <strong>+</strong> para adicionar itens ao carrinho.</p>
+                @endif
+                <button wire:click="proceedToCheckout" @click="productSidebarOpen = false" @disabled($this->cartCount === 0) class="mc-btn-primary flex items-center justify-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+                    </svg>
+                    Ver carrinho
+                    @if ($this->cartCount > 0)
+                        <span class="ml-1 bg-white mc-text-primary text-xs font-black rounded-full w-5 h-5 flex items-center justify-center">
+                            {{ $this->cartCount }}
+                        </span>
+                        <span class="text-xs font-bold opacity-90">· R$ {{ number_format($this->cartTotal, 2, ',', '.') }}</span>
+                    @endif
+                </button>
+            </div>
+        @endif
+    </div>
+
+    {{-- Desktop, depois do carrinho: a lateral troca o cardápio pelo resumo do pedido. --}}
+    @if ($deskMode && ! $deskBrowsing && ! $deskSolo)
+        <aside wire:key="desk-summary" class="mc-summary" aria-label="Seu pedido">
+            <div class="mc-panel-head shrink-0 px-5 py-4">
+                <p class="font-bold text-base">Seu pedido</p>
+            </div>
+            <ul class="flex-1 min-h-0 overflow-y-auto mc-scrollbar px-5">
+                @foreach ($cart as $cartKey => $item)
+                    <li wire:key="summary-{{ $cartKey }}" class="flex gap-3 py-3 border-b border-gray-100">
+                        @php $thumb = $cartImages[(int) ($item['product_id'] ?? $cartKey)] ?? null; @endphp
+                        <div class="w-14 h-14 rounded-lg overflow-hidden shrink-0 flex items-center justify-center bg-gray-100 text-2xl">
+                            @if ($thumb)
+                                <img src="{{ $thumb }}" alt="" width="56" height="56" decoding="async" class="w-full h-full object-cover">
+                            @else
+                                <span aria-hidden="true">🍽️</span>
+                            @endif
+                        </div>
+                        <span class="text-sm font-bold mc-text-primary tabular-nums">{{ $item['qty'] }}×</span>
+                        <div class="min-w-0">
+                            <p class="text-sm font-semibold text-gray-800 break-words">{{ $item['name'] }}</p>
+                            @foreach ($item['options'] ?? [] as $group)
+                                @foreach ($group['selections'] ?? [] as $sel)
+                                    <p class="text-xs text-gray-500">{{ $sel['qty'] }}× {{ $sel['name'] }}</p>
+                                @endforeach
+                            @endforeach
+                        </div>
+                    </li>
+                @endforeach
+            </ul>
+            <div class="shrink-0 border-t border-gray-100 px-5 py-4">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm text-gray-600">Itens</span>
+                    <span class="text-lg font-black text-gray-900 tabular-nums">R$ {{ number_format($this->cartTotal, 2, ',', '.') }}</span>
+                </div>
+                @if ($step !== 'ORDER_CONFIRMED')
+                    <p class="text-xs text-gray-500 mt-1">Frete e desconto aparecem na confirmação.</p>
+                @endif
+                @if ($this->canAddMoreItems)
+                    <button type="button" wire:click="addMoreItems" wire:loading.attr="disabled" class="mc-btn-outline w-full min-h-11 mt-3">
+                        + Adicionar mais itens
+                    </button>
+                @endif
+            </div>
+        </aside>
+    @endif
+
     {{-- ═══════════════════════════════ HEADER ══════════════════════════════ --}}
-    <div class="shrink-0" style="background: linear-gradient(135deg, var(--mc-red-dark) 0%, var(--mc-red) 60%, var(--mc-red-light) 100%);">
+    <div class="mc-a-head shrink-0" style="background: linear-gradient(135deg, var(--mc-red-dark) 0%, var(--mc-red) 60%, var(--mc-red-light) 100%);">
 
         {{-- Brand bar --}}
         <div class="flex items-center gap-3 px-4 py-3">
@@ -113,7 +642,7 @@
                     @endif
 
                     {{-- Restart --}}
-                    @if (!in_array($step, ['ORDER_CONFIRMED']))
+                    @if ($step !== 'ORDER_CONFIRMED' && ! $trackingView)
                         <button
                             wire:click="startNewOrder"
                             class="text-white/70 hover:text-white transition-colors p-3 rounded-lg hover:bg-white/10"
@@ -176,8 +705,8 @@
                 default                                                                         => null,
             };
         @endphp
-        @if ($currentIdx !== null)
-            <div class="flex flex-col items-center gap-1 pb-2.5 px-4" aria-live="polite">
+        @if ($currentIdx !== null && ! $trackingView)
+            <div class="mc-progress flex flex-col items-center gap-1 pb-2.5 px-4" aria-live="polite">
                 <div class="flex items-center justify-center gap-1.5" aria-hidden="true">
                     @for ($i = 0; $i < 4; $i++)
                         <div class="mc-step-dot {{ $i < $currentIdx ? 'done' : ($i === $currentIdx ? 'active' : '') }}"></div>
@@ -196,8 +725,11 @@
 
     {{-- ══════════════════════════ MESSAGE HISTORY ═══════════════════════════ --}}
     <div
-        class="flex-1 overflow-y-auto px-3 py-4 space-y-3 mc-chat-messages mc-scrollbar"
+        class="mc-a-msgs {{ $trackingView ? 'hidden' : '' }} flex-1 overflow-y-auto px-3 py-4 space-y-3 mc-chat-messages mc-scrollbar"
         id="mc-chat"
+        tabindex="0"
+        role="log"
+        aria-label="Conversa"
         x-init="
             const el = $el;
             const scroll = () => el.scrollTop = el.scrollHeight;
@@ -205,8 +737,35 @@
             $watch('$wire.messages', () => $nextTick(scroll));
         "
     >
+        {{-- Desktop: apresentação da loja e os diferenciais cadastrados em Configurações > Empresa. --}}
+        @php $greeting = ($messages[0]['from'] ?? null) === 'bot' ? $messages[0] : null; @endphp
+        @if ($deskMode && ! $deskSolo)
+            <section class="mc-intro" aria-label="Sobre {{ $currentCompany->name }}">
+                <div class="mc-intro-logo">
+                    <img src="{{ $currentCompany->logo_path ? $currentCompany->logo_url : asset('logo_branca.png') }}" alt="" width="64" height="64">
+                </div>
+                <h2 class="mc-intro-name">{{ $currentCompany->name }}</h2>
+                @if ($currentCompany->tagline)
+                    <p class="mc-intro-tagline">{{ $currentCompany->tagline }}</p>
+                @endif
+                @if ($greeting)
+                    <p class="mc-intro-greeting">{{ $greeting['text'] }} <span class="mc-intro-time">{{ $greeting['time'] }}</span></p>
+                @endif
+                <ul class="mc-intro-list">
+                    @foreach ($currentCompany->chatHighlights() as $highlight)
+                        <li>
+                            <span class="mc-intro-icon" aria-hidden="true">{{ $highlight['icon'] }}</span>
+                            <p class="mc-intro-title">{{ $highlight['title'] }}</p>
+                            <p class="mc-intro-text">{{ $highlight['description'] }}</p>
+                        </li>
+                    @endforeach
+                </ul>
+                <p class="mc-intro-foot">{{ $currentCompany->footer_text ?: '© '.date('Y').' '.config('app.name') }}</p>
+            </section>
+        @endif
+
         @foreach ($messages as $msg)
-            <div class="flex {{ $msg['from'] === 'bot' ? 'justify-start' : 'justify-end' }}">
+            <div class="flex {{ $msg['from'] === 'bot' ? 'justify-start' : 'justify-end' }} {{ $loop->first && $greeting && $deskMode && ! $deskSolo ? 'lg:hidden' : '' }}">
 
                 @if ($msg['from'] === 'bot')
                     {{-- Bot avatar (logo do sistema) --}}
@@ -241,19 +800,12 @@
     </div>
 
     {{-- ════════════════════════════ INPUT AREA ══════════════════════════════ --}}
-    <div class="border-t border-gray-100 bg-white px-4 py-3 shrink-0 overflow-y-auto max-h-[60vh] mc-scrollbar">
+    <div class="mc-a-input {{ $trackingView ? 'mc-track flex-1 min-h-0 mc-chat-messages' : 'border-t border-gray-100 bg-white shrink-0 max-h-[60vh]' }} px-4 py-3 overflow-y-auto mc-scrollbar">
 
 
         {{-- ── IDENTIFY_PHONE ── --}}
-        @if ($step === 'TRACKING_LINK')
-            <p class="text-sm text-gray-600">Abra o link exclusivo que você guardou ao concluir a compra para acompanhar seu pedido.</p>
-            @error('trackingLink') <p role="alert" class="text-sm text-red-600">{{ $message }}</p> @enderror
-        @elseif ($step === 'ORDER_TRACKING')
-            <div @if (!in_array($trackingSummary['status'] ?? null, ['cancelled', 'refunded', 'delivered'])) wire:poll.15s="checkPaymentStatus" @endif class="space-y-3 text-center">
-                <p class="font-bold">Acompanhar pedido {{ $trackingSummary['order_number'] ?? '' }}</p>
-                <p role="status" class="text-sm">{{ $trackingSummary['status_label'] ?? 'Consultando pedido…' }}</p>
-                <a href="{{ route('chat.company', ['company' => $currentCompany->slug]) }}" class="mc-btn-primary">Fazer uma nova compra</a>
-            </div>
+        @if ($trackingView)
+            @include('livewire.chat.partials.order-tracking')
         @elseif ($step === 'IDENTIFY_PHONE')
             <div wire:key="step-identify-phone" class="space-y-2.5">
                 <div>
@@ -369,7 +921,7 @@
                         <div class="flex items-center justify-between">
                             <span class="text-xs text-gray-500">
                                 {{ $pendingOrderSummary['items_count'] }} {{ $pendingOrderSummary['items_count'] === 1 ? 'item' : 'itens' }}
-                                · {{ $pendingOrderSummary['payment_method'] }}
+                                · {{ \App\Support\Orders\OrderFulfillment::methodName($pendingOrderSummary['payment_method']) }}
                             </span>
                             <span class="text-sm font-bold mc-text-primary">
                                 R$ {{ number_format($pendingOrderSummary['total'], 2, ',', '.') }}
@@ -424,7 +976,7 @@
                                 <div class="flex items-center justify-between">
                                     <span class="text-xs text-gray-400">
                                         {{ $order['items_count'] }} {{ $order['items_count'] === 1 ? 'item' : 'itens' }}
-                                        · {{ $order['payment_method'] }}
+                                        · {{ \App\Support\Orders\OrderFulfillment::methodName($order['payment_method']) }}
                                         · {{ $order['order_type'] === 'pickup' ? 'Retirada' : 'Entrega' }}
                                     </span>
                                     <span class="text-sm font-bold mc-text-primary">
@@ -526,11 +1078,11 @@
                                     @endif
                                     <span class="branch-nearest-badge hidden text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700">📍 Mais próxima</span>
                                 </div>
-                                <p class="text-xs text-gray-500 truncate">{{ $branch->address }}, {{ $branch->city }}</p>
+                                <p class="text-xs text-gray-500 truncate">{{ $branch->displayAddress() }}</p>
                                 @if ($branch->phone)
-                                    <p class="text-xs text-gray-400 mt-0.5">📞 {{ $branch->phone }}</p>
+                                    <p class="text-xs text-gray-500 mt-0.5">📞 {{ $branch->phone }}</p>
                                 @endif
-                                <p class="text-xs mt-0.5 font-medium {{ $branchOpen ? 'text-green-600' : 'text-gray-400' }}">🕐 {{ $branch->opens_at }} – {{ $branch->closes_at }}</p>
+                                <p class="text-xs mt-0.5 font-medium {{ $branchOpen ? 'text-green-700' : 'text-gray-500' }}">🕐 {{ $branch->opens_at }} – {{ $branch->closes_at }}</p>
                                 <p class="branch-distance text-xs text-blue-500 font-medium mt-0.5 hidden"></p>
                             </div>
                             <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-gray-300 shrink-0 mt-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -544,10 +1096,10 @@
 
         {{-- ── MENU_BROWSE ── --}}
         @elseif ($step === 'MENU_BROWSE')
-            <div class="flex gap-2">
+            <div class="mc-browse-actions flex gap-2">
                 <button
                     x-on:click="productSidebarOpen = true"
-                    class="mc-btn-primary flex-1 flex items-center justify-center gap-2"
+                    class="mc-open-menu mc-btn-primary flex-1 flex items-center justify-center gap-2"
                 >
                     <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h7" />
@@ -577,9 +1129,9 @@
         {{-- ── CART_REVIEW ── --}}
         @elseif ($step === 'CART_REVIEW')
             <p class="text-sm font-semibold text-gray-700 text-center mb-2">Confira seu carrinho</p>
-            <div class="max-h-52 overflow-y-auto mc-scrollbar space-y-1.5 pr-0.5 mb-2">
+            <div class="mc-cart-list max-h-52 overflow-y-auto mc-scrollbar space-y-1.5 pr-0.5 mb-2">
                 @foreach ($cart as $cartKey => $item)
-                    <x-chat.cart-item :item="$item" :cart-key="$cartKey" :editable="true" />
+                    <x-chat.cart-item :item="$item" :cart-key="$cartKey" :editable="true" :image="$cartImages[(int) ($item['product_id'] ?? $cartKey)] ?? null" />
                 @endforeach
             </div>
 
@@ -653,13 +1205,15 @@
         @elseif ($step === 'CHECKOUT_ORDER_TYPE')
             <div class="space-y-3">
                 <p class="text-sm font-semibold text-gray-700 text-center">Como deseja receber seu pedido?</p>
-                <button wire:click="selectOrderType('delivery')" class="w-full flex items-center gap-3 p-4 rounded-xl mc-card-hover">
-                    <span class="text-2xl" aria-hidden="true">🛵</span>
-                    <div class="text-left">
-                        <p class="font-bold text-gray-800">Entrega</p>
-                        <p class="text-sm text-gray-600">Receba no seu endereço</p>
-                    </div>
-                </button>
+                @if ($this->deliveryOffered)
+                    <button wire:click="selectOrderType('delivery')" class="w-full flex items-center gap-3 p-4 rounded-xl mc-card-hover">
+                        <span class="text-2xl" aria-hidden="true">🛵</span>
+                        <div class="text-left">
+                            <p class="font-bold text-gray-800">Entrega</p>
+                            <p class="text-sm text-gray-600">Receba no seu endereço</p>
+                        </div>
+                    </button>
+                @endif
                 <button wire:click="selectOrderType('pickup')" class="w-full flex items-center gap-3 p-4 rounded-xl mc-card-hover">
                     <span class="text-2xl" aria-hidden="true">🏪</span>
                     <div class="text-left min-w-0">
@@ -1150,9 +1704,9 @@
                 @endif
 
                 {{-- Itens --}}
-                <div class="max-h-44 overflow-y-auto mc-scrollbar space-y-1.5 pr-0.5">
+                <div class="mc-cart-list max-h-44 overflow-y-auto mc-scrollbar space-y-1.5 pr-0.5">
                     @foreach ($cart as $item)
-                        <x-chat.cart-item :item="$item" :editable="true" />
+                        <x-chat.cart-item :item="$item" :editable="true" :image="$cartImages[(int) ($item['product_id'] ?? 0)] ?? null" />
                     @endforeach
                 </div>
 
@@ -1663,7 +2217,7 @@
                 @endif
 
                 <div class="space-y-2">
-                    <button wire:click="startNewOrderKeepHistory" class="mc-btn-primary w-full">
+                    <button wire:click="startNewOrderKeepHistory" class="mc-btn-primary mc-demote w-full">
                         Fazer outro pedido
                     </button>
                     <button wire:click="startNewOrder" class="w-full min-h-11 text-sm text-gray-600 hover:text-gray-800 rounded-lg">
@@ -1771,6 +2325,10 @@
                 <label for="chat-tracking-link" class="block text-sm font-semibold text-gray-700">Link para acompanhar seu pedido</label>
                 <input id="chat-tracking-link" type="text" readonly value="{{ $trackingLink }}" class="mc-input text-xs" x-on:click="$event.target.select()" aria-describedby="chat-tracking-link-hint" />
                 <p id="chat-tracking-link-hint" class="text-xs text-gray-500">Guarde o link: ele mostra o andamento do pedido por 7 dias.</p>
+                <a href="{{ $trackingLink }}" target="_blank" rel="noopener noreferrer"
+                    class="mc-btn-primary w-full min-h-11 flex items-center justify-center gap-2">
+                    Abrir acompanhamento <span aria-hidden="true">↗</span><span class="sr-only">(abre em nova aba)</span>
+                </a>
                 <div class="flex gap-2">
                     <button type="button" class="mc-btn-outline flex-1"
                         x-on:click="navigator.clipboard?.writeText(@js($trackingLink)).then(() => { copied = true; setTimeout(() => copied = false, 2500) })">
@@ -1788,7 +2346,7 @@
     </div>
 
     {{-- Footer branding + game trigger --}}
-    <div class="shrink-0 border-t px-4 py-2 flex items-center justify-between gap-2"
+    <div class="mc-a-foot shrink-0 border-t px-4 py-2 flex items-center justify-between gap-2"
          style="background: linear-gradient(90deg, color-mix(in srgb, var(--mc-red-dark) 95%, black) 0%, var(--mc-red-dark) 100%); border-color: var(--mc-red-dark);">
         <div class="flex items-center gap-2">
             <div class="w-5 h-5 rounded-full overflow-hidden border border-white/20 shrink-0" style="background: var(--mc-red)">
@@ -1806,7 +2364,7 @@
         </div>
         <button
             @click="snakeOpen = true; $nextTick(() => window.SnakeDash && window.SnakeDash.onOpen())"
-            class="flex items-center gap-1 text-[10px] font-semibold text-white/60 hover:text-white/90 transition-colors whitespace-nowrap"
+            class="tap flex items-center gap-1 text-[10px] font-semibold text-white/60 hover:text-white/90 transition-colors whitespace-nowrap"
         >
             🎮 Jogue enquanto espera
         </button>
@@ -1869,446 +2427,4 @@
         </div>
     </div>
 
-    {{-- ═══════════════════════ PRODUCT SIDEBAR ═══════════════════════ --}}
-    {{-- Sidebar panel --}}
-    <div
-        x-show="productSidebarOpen"
-        x-transition:enter="transition ease-out duration-300"
-        x-transition:enter-start="opacity-0 translate-y-full"
-        x-transition:enter-end="opacity-100 translate-y-0"
-        x-transition:leave="transition ease-in duration-200"
-        x-transition:leave-start="opacity-100 translate-y-0"
-        x-transition:leave-end="opacity-0 translate-y-full"
-        class="absolute inset-0 z-40 bg-white shadow-2xl flex flex-col overflow-hidden"
-        style="display:none"
-        role="dialog" aria-modal="true" aria-label="Cardápio"
-        x-on:keydown.escape.window="if (productSidebarOpen) { selectingProduct ? (selectingProduct = null, pendingSelections = {}) : (productSidebarOpen = false) }"
-    >
-        {{-- Sidebar header --}}
-        <div class="shrink-0 px-4 py-3 flex items-center justify-between" style="background: linear-gradient(135deg, var(--mc-red-dark) 0%, var(--mc-red) 60%, var(--mc-red-light) 100%);">
-            <p class="text-white font-bold text-sm">Cardápio</p>
-            <button
-                @click="productSidebarOpen = false"
-                class="text-white/70 hover:text-white transition-colors p-3 -mr-2 rounded-lg hover:bg-white/10"
-                title="Fechar"
-                aria-label="Fechar cardápio"
-            >
-                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-            </button>
-        </div>
-
-        {{-- Search --}}
-        <div class="shrink-0 px-3 pt-3">
-            <div class="relative">
-                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 10.5A6.5 6.5 0 114 10.5a6.5 6.5 0 0113 0z" />
-                </svg>
-                <input
-                    type="search"
-                    x-model="productSearch"
-                    placeholder="Buscar produto..."
-                    aria-label="Buscar produto no cardápio"
-                    autocomplete="off"
-                    enterkeyhint="search"
-                    class="w-full text-sm bg-gray-100 border border-gray-200 rounded-xl pl-9 pr-8 py-3 focus:outline-none focus:ring-2 focus:ring-red-200"
-                >
-                <button
-                    type="button"
-                    x-show="productSearch"
-                    x-cloak
-                    @click="productSearch = ''"
-                    class="absolute right-1 top-1/2 -translate-y-1/2 p-2 text-gray-400 hover:text-gray-600"
-                    title="Limpar"
-                    aria-label="Limpar busca"
-                >
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                </button>
-            </div>
-        </div>
-
-        {{-- Erro de carrinho (produto esgotado, opção obrigatória...) — o painel cobre o rodapé do chat --}}
-        @if ($cartError)
-            <p role="alert" class="shrink-0 mx-3 mt-2 text-red-600 text-xs flex items-start gap-1.5 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
-                <span aria-hidden="true">⚠</span> <span>{{ $cartError }}</span>
-            </p>
-        @endif
-
-        @php
-            $menuCategories = $this->menu->filter(fn ($c) => $c->products->isNotEmpty())->values();
-            $menuSearchIndex = $menuCategories->flatMap(fn ($c) => $c->products->map(fn ($p) => [$c->name, $p->name]))->values();
-        @endphp
-
-        {{-- Atalhos de categoria: com muitas categorias, rolar a lista inteira é lento --}}
-        @if ($menuCategories->count() > 1)
-            <nav x-show="!productSearch.trim()" aria-label="Categorias do cardápio"
-                class="shrink-0 px-3 pt-2 flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                @foreach ($menuCategories as $category)
-                    <button type="button"
-                        @click="document.getElementById('menu-cat-{{ $category->id }}')?.scrollIntoView({ behavior: 'smooth', block: 'start' })"
-                        class="shrink-0 whitespace-nowrap inline-flex items-center min-h-10 text-xs font-bold px-3.5 rounded-full mc-bg-primary-light mc-text-primary active:scale-95 transition-transform">
-                        {{ $category->name }}
-                    </button>
-                @endforeach
-            </nav>
-        @endif
-
-        {{-- Product list --}}
-        <div class="flex-1 overflow-y-auto px-3 py-3 space-y-3 mc-scrollbar"
-            x-data="{ menuSearchIndex: @js($menuSearchIndex), get noSearchResults() { const q = productSearch.trim(); return q !== '' && !this.menuSearchIndex.some(([c, p]) => mcMatches(c, q) || mcMatches(p, q)); } }">
-            <div x-show="noSearchResults" x-cloak class="text-center py-10">
-                <p class="text-3xl mb-2" aria-hidden="true">🔎</p>
-                <p class="text-sm text-gray-500">Nenhum produto encontrado para "<span class="font-semibold" x-text="productSearch.trim()"></span>".</p>
-                <button type="button" @click="productSearch = ''" class="mt-3 text-xs font-bold mc-text-primary px-3 py-2 rounded-lg hover:bg-gray-100">Limpar busca</button>
-            </div>
-            @forelse ($menuCategories as $category)
-                @if ($category->products->isNotEmpty())
-                    <div
-                        id="menu-cat-{{ $category->id }}"
-                        x-data="{ categoryName: @js($category->name), categoryProductNames: @js($category->products->pluck('name')) }"
-                        x-show="!productSearch.trim() || mcMatches(categoryName, productSearch) || categoryProductNames.some(n => mcMatches(n, productSearch))"
-                    >
-                        <div class="flex items-center gap-2 mb-2">
-                            <p class="text-xs font-black mc-text-primary uppercase tracking-widest">{{ $category->name }}</p>
-                            <div class="flex-1 h-px mc-bg-primary-light"></div>
-                        </div>
-                        <div class="space-y-1.5">
-                            @foreach ($category->products as $product)
-                                @php
-                                    $sbOutOfStock = $product->track_stock && ($product->quantity <= 0 || !$product->available);
-                                    // Soma qty de todas as entradas do cart que pertencem a este produto
-                                    $sbCartQty = 0;
-                                    foreach ($cart as $__key => $__item) {
-                                        $__pid = (int) ($__item['product_id'] ?? $__key);
-                                        if ($__pid === $product->id) {
-                                            $sbCartQty += $__item['qty'];
-                                        }
-                                    }
-                                    $sbInsufficientStock = !$sbOutOfStock && $product->track_stock && $sbCartQty > 0 && $sbCartQty >= $product->quantity;
-                                    $sbDisabled = $sbOutOfStock || $sbInsufficientStock;
-                                @endphp
-                                <div
-                                    x-show="!productSearch.trim() || mcMatches(categoryName, productSearch) || mcMatches(@js($product->name), productSearch)"
-                                    class="flex items-center gap-3 rounded-xl p-2.5 border {{ $sbDisabled ? 'bg-gray-100 border-gray-200 opacity-70' : 'bg-gray-50 border-gray-100' }}">
-                                    {{-- Image --}}
-                                    <div class="w-16 h-16 rounded-xl overflow-hidden shrink-0">
-                                        @if ($product->image_path)
-                                            <img src="{{ $product->image_url }}" alt="" loading="lazy" decoding="async" class="w-full h-full object-cover {{ $sbDisabled ? 'grayscale' : '' }}" />
-                                        @else
-                                            <div class="w-full h-full bg-linear-to-br from-red-100 to-amber-100 flex items-center justify-center text-2xl">🥟</div>
-                                        @endif
-                                    </div>
-                                    {{-- Info --}}
-                                    <div class="flex-1 min-w-0" x-data="{ expanded: false }">
-                                        <div class="flex items-center gap-1 cursor-pointer" @click="expanded = !expanded">
-                                            <p class="font-semibold text-sm {{ $sbDisabled ? 'text-gray-400' : 'text-gray-800' }} leading-tight break-words" :class="expanded ? '' : 'line-clamp-2'">{{ $product->name }}</p>
-                                            @if ($sbOutOfStock)
-                                                <span class="shrink-0 text-[9px] font-bold px-1 py-0.5 rounded-full bg-gray-200 text-gray-500 uppercase">Esgotado</span>
-                                            @elseif ($sbInsufficientStock)
-                                                <span class="shrink-0 text-[9px] font-bold px-1 py-0.5 rounded-full bg-amber-100 text-amber-600 uppercase">Insuf.</span>
-                                            @endif
-                                        </div>
-                                        @if ($product->description)
-                                            <p class="text-[11px] text-gray-400 leading-snug mt-0.5 cursor-pointer" :class="expanded ? '' : 'line-clamp-2'" @click="expanded = !expanded">{!! $product->description_html !!}</p>
-                                        @endif
-                                     
-                                        @if ($product->is_variant && $product->optionGroups->isNotEmpty())
-                                            @php
-                                                $variantFirstGroup = $product->optionGroups->first();
-                                                if ($variantFirstGroup?->fixed) {
-                                                    $variantMinOption = $variantFirstGroup->activeOptions->min(
-                                                        fn ($o) => (float) $o->additional_price * max(1, (int) $o->default_qty)
-                                                    ) ?? 0;
-                                                } else {
-                                                    $variantMinOption = $variantFirstGroup?->activeOptions->min('additional_price') ?? 0;
-                                                }
-                                                $variantMinPrice = (float) $product->effective_price + (float) $variantMinOption;
-                                            @endphp
-                                            <p class="text-sm font-black {{ $sbDisabled ? 'text-gray-400' : 'mc-text-primary' }} mt-0.5">
-                                                A partir de R$ {{ number_format($variantMinPrice, 2, ',', '.') }}
-                                            </p>
-                                        @elseif ($product->promo_price_enabled && $product->promo_price_value !== null)
-                                            <div class="flex items-center gap-2 mt-0.5">
-                                                <p class="text-[11px] text-gray-400 line-through">
-                                                    R$ {{ number_format($product->price, 2, ',', '.') }}
-                                                </p>
-                                                <p class="text-sm font-black {{ $sbDisabled ? 'text-gray-400' : 'mc-text-primary' }}">
-                                                    R$ {{ number_format($product->effective_price, 2, ',', '.') }}
-                                                </p>
-                                            </div>
-                                        @else
-                                            <p class="text-sm font-black {{ $sbDisabled ? 'text-gray-400' : 'mc-text-primary' }} mt-0.5">
-                                                R$ {{ number_format($product->price, 2, ',', '.') }}
-                                            </p>
-                                        @endif
-                                        @if ($sbInsufficientStock)
-                                            <p class="text-[10px] text-amber-500 mt-0.5">Máx. disponível: {{ $product->quantity }}</p>
-                                        @endif
-                                        @if ($product->optionGroups->isNotEmpty())
-                                            @php $hasPausedOptions = $product->optionGroups->some(fn ($g) => $g->inactiveOptions->isNotEmpty()); @endphp
-                                            <div class="flex flex-wrap gap-1 mt-1">
-                                                @foreach ($product->optionGroups as $optGroup)
-                                                    <span class="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full {{ $sbDisabled ? 'bg-gray-100 text-gray-400' : 'mc-bg-primary-light mc-text-primary' }}">
-                                                        {{ $optGroup->name }}
-                                                    </span>
-                                                @endforeach
-                                            </div>
-                                            @if ($hasPausedOptions && ! $sbDisabled)
-                                                <p class="text-[10px] text-amber-500 mt-0.5 flex items-center gap-0.5">
-                                                    <svg class="w-3 h-3 shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd"/></svg>
-                                                    Alguns itens em pausa
-                                                </p>
-                                            @endif
-                                        @endif
-                                    </div>
-                                    {{-- Qty controls --}}
-                                    @php
-                                        $productData = $this->buildProductDataForSidebar($product);
-                                        $hasOptions = $productData !== null;
-                                    @endphp
-                                    <div class="flex items-center gap-0.5 shrink-0">
-                                        @if (! $sbOutOfStock)
-	                                            @if ($hasOptions)
-	                                                {{-- Produtos com opções: mesmos controles visuais dos produtos simples --}}
-	                                                @if ($sbCartQty > 0)
-	                                                    <button type="button" wire:click="decrementProductFromCart({{ $product->id }})"
-	                                                        aria-label="Remover uma unidade de {{ $product->name }}"
-	                                                        class="w-11 h-11 rounded-full mc-bg-primary-light mc-text-primary font-bold text-lg flex items-center justify-center">−</button>
-	                                                    <span class="w-6 text-center text-xs font-bold text-gray-800" aria-live="polite">{{ $sbCartQty }}</span>
-	                                                @endif
-	                                                @if ($sbCartQty > 0)
-                                                    <button
-                                                        @if (! $sbInsufficientStock)
-                                                            @click="addOrOpenOptionSelector(@js($productData), $wire)"
-                                                        @endif
-                                                        @disabled($sbInsufficientStock)
-                                                        aria-label="Adicionar mais uma unidade de {{ $product->name }}" class="w-11 h-11 rounded-full font-bold text-lg flex items-center justify-center transition-colors {{ $sbInsufficientStock ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'mc-bg-primary text-white active:scale-90' }}"
-                                                    >+</button>
-                                                @else
-                                                    <button
-                                                        @if (! $sbInsufficientStock)
-                                                            @click="addOrOpenOptionSelector(@js($productData), $wire)"
-                                                        @endif
-                                                        @disabled($sbInsufficientStock)
-                                                        aria-label="Adicionar {{ $product->name }}" class="px-3.5 h-11 rounded-full font-bold text-xs flex items-center justify-center gap-1 transition-colors {{ $sbInsufficientStock ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'mc-bg-primary text-white active:scale-95' }}"
-                                                    >
-                                                        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
-                                                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
-                                                        </svg>
-                                                        Adicionar
-                                                    </button>
-                                                @endif
-                                            @else
-                                                {{-- Produtos simples: controles de quantidade normais --}}
-                                                @if ($sbCartQty > 0)
-                                                    <button type="button" wire:click="updateCartQty('{{ $product->id }}', {{ $sbCartQty - 1 }})"
-                                                        aria-label="Remover uma unidade de {{ $product->name }}"
-                                                        class="w-11 h-11 rounded-full mc-bg-primary-light mc-text-primary font-bold text-lg flex items-center justify-center">−</button>
-                                                    <span class="w-6 text-center text-xs font-bold text-gray-800" aria-live="polite">{{ $sbCartQty }}</span>
-                                                @endif
-                                                <button
-                                                    @if (! $sbInsufficientStock)
-                                                        wire:click="addToCart({{ $product->id }})"
-                                                    @endif
-                                                    @disabled($sbInsufficientStock)
-                                                    aria-label="Adicionar mais uma unidade de {{ $product->name }}" class="w-11 h-11 rounded-full font-bold text-lg flex items-center justify-center transition-colors {{ $sbInsufficientStock ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'mc-bg-primary text-white active:scale-90' }}"
-                                                >+</button>
-                                            @endif
-                                        @else
-                                            <div class="w-6 h-6 rounded-full bg-gray-200 flex items-center justify-center">
-                                                <svg class="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-                                                </svg>
-                                            </div>
-                                        @endif
-                                    </div>
-                                </div>
-                            @endforeach
-                        </div>
-                    </div>
-                @endif
-            @empty
-                <div class="text-center py-8">
-                    <p class="text-3xl mb-2">😔</p>
-                    <p class="text-sm text-gray-500">Nenhum produto disponível.</p>
-                </div>
-            @endforelse
-        </div>
-
-        {{-- ── Painel de seleção de opções ── --}}
-        <div
-            x-show="selectingProduct !== null"
-            x-transition:enter="transition ease-out duration-200"
-            x-transition:enter-start="translate-x-full opacity-0"
-            x-transition:enter-end="translate-x-0 opacity-100"
-            x-transition:leave="transition ease-in duration-150"
-            x-transition:leave-start="translate-x-0 opacity-100"
-            x-transition:leave-end="translate-x-full opacity-0"
-            class="absolute inset-0 z-50 bg-white flex flex-col overflow-hidden"
-            style="display:none"
-            role="dialog" aria-modal="true" :aria-label="'Opções de ' + (selectingProduct?.name || 'produto')"
-        >
-            {{-- Header --}}
-            <div class="shrink-0 px-4 py-3 flex items-center gap-3" style="background: linear-gradient(135deg, var(--mc-red-dark) 0%, var(--mc-red) 60%, var(--mc-red-light) 100%);">
-                <button @click="selectingProduct = null; pendingSelections = {}"
-                    aria-label="Voltar"
-                    class="flex flex-col items-center gap-0.5 shrink-0 -ml-1.5 px-2.5 py-1.5 rounded-lg text-white/90 hover:text-white hover:bg-white/10 active:scale-95 transition-all">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
-                    </svg>
-                    <span class="text-[10px] font-bold leading-none">Voltar</span>
-                </button>
-                <div class="flex-1 min-w-0">
-                    <p class="text-white font-bold text-sm truncate" x-text="selectingProduct?.name"></p>
-                    <p class="text-white/70 text-xs" x-text="getTotalWithOptions() > 0 ? 'R$ ' + getTotalWithOptions().toFixed(2).replace('.', ',') : 'Escolha as opções'"></p>
-                </div>
-            </div>
-
-            {{-- Grupos --}}
-            <div class="flex-1 overflow-y-auto px-4 py-4 space-y-5 mc-scrollbar">
-                <template x-if="selectingProduct">
-                    <div class="space-y-5">
-                        <template x-for="group in selectingProduct.groups" :key="group.id">
-                            <div :id="'option-group-' + group.id">
-                                {{-- Cabeçalho do grupo --}}
-                                <div class="flex items-center justify-between mb-3">
-                                    <div class="flex items-center gap-2.5 min-w-0">
-                                        <template x-if="group.image_url">
-                                            <img :src="group.image_url" alt="" loading="lazy" class="w-10 h-10 rounded-lg object-cover shrink-0" />
-                                        </template>
-                                        <div>
-                                            <p class="font-bold text-sm text-gray-800" x-text="group.name"></p>
-                                            <p class="text-xs text-gray-400 mt-0.5">
-                                                <template x-if="group.min_qty > 0">
-                                                    <span>Mín. <span class="font-semibold" x-text="group.min_qty"></span> ·</span>
-                                                </template>
-                                                Máximo <span class="font-semibold" x-text="group.total_qty"></span> unidades
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <span class="text-xs font-bold px-2 py-1 rounded-full"
-                                        :class="getGroupTotal(group.id) > group.total_qty
-                                            ? 'bg-red-100 text-red-700'
-                                            : getGroupTotal(group.id) >= (group.min_qty || 0)
-                                                ? 'bg-green-100 text-green-700'
-                                                : 'bg-gray-100 text-gray-500'">
-                                        <span x-text="getGroupTotal(group.id)"></span>/<span x-text="group.total_qty"></span>
-                                    </span>
-                                </div>
-
-                                {{-- Não quero (habilitado pelo restaurante no cadastro do produto) --}}
-                                <template x-if="!group.fixed && group.allow_skip">
-                                    <button type="button"
-                                        @click="clearGroup(group)"
-                                        class="w-full flex items-center gap-2.5 p-2.5 rounded-xl border mb-1.5 text-left transition-colors"
-                                        :class="getGroupTotal(group.id) === 0 ? 'mc-border-primary mc-bg-primary-light mc-text-primary' : 'border-gray-100 bg-gray-50 text-gray-500'">
-                                        <span class="w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0"
-                                            :class="getGroupTotal(group.id) === 0 ? 'border-current' : 'border-gray-300'">
-                                            <span x-show="getGroupTotal(group.id) === 0" class="w-2.5 h-2.5 rounded-full bg-current"></span>
-                                        </span>
-                                        <span class="text-sm font-semibold">Não quero</span>
-                                    </button>
-                                </template>
-
-                                {{-- Opções --}}
-                                <div class="space-y-1">
-                                    <template x-for="option in group.options" :key="option.id">
-                                        <div class="flex items-center gap-3 p-2.5 rounded-xl border transition-colors"
-                                            :class="option.paused ? 'border-amber-100 bg-amber-50' : 'border-gray-100 bg-gray-50'">
-                                            <template x-if="option.image_url">
-                                                <img :src="option.image_url" alt="" loading="lazy"
-                                                     class="w-12 h-12 rounded-xl object-cover shrink-0"
-                                                     :class="option.paused ? 'grayscale opacity-50' : ''" />
-                                            </template>
-                                            <div class="flex-1 min-w-0">
-                                                <div class="flex items-center gap-1.5 flex-wrap">
-                                                    <p class="text-sm font-medium"
-                                                        :class="option.paused ? 'text-gray-400' : 'text-gray-800'"
-                                                        x-text="option.name"></p>
-                                                    <span x-show="option.paused"
-                                                        class="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-600">
-                                                        <svg class="w-2.5 h-2.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd"/></svg>
-                                                        Em pausa
-                                                    </span>
-                                                </div>
-                                                <p class="text-xs text-gray-500 mt-0.5 leading-snug"
-                                                    x-show="option.description && !option.paused"
-                                                    x-html="option.description"></p>
-                                                <p class="text-xs text-gray-400 mt-0.5"
-                                                    x-show="option.additional_price > 0 && !option.paused"
-                                                    x-text="'+R$ ' + option.additional_price.toFixed(2).replace('.', ',')"></p>
-                                            </div>
-                                            <div class="flex items-center gap-1.5 shrink-0">
-                                                <template x-if="!option.paused && group.fixed">
-                                                    {{-- Fixo: apenas exibe a quantidade --}}
-                                                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 text-xs font-semibold">
-                                                        <span x-text="option.prefilledQty"></span> un.
-                                                    </span>
-                                                </template>
-                                                <template x-if="!option.paused && !group.fixed">
-                                                    {{-- Variável: controles de quantidade --}}
-                                                    <div class="flex items-center gap-1.5">
-                                                        <button type="button"
-                                                            @click="decrementOption(group, option)"
-                                                            :aria-label="'Remover ' + option.name"
-                                                            class="w-11 h-11 rounded-full mc-bg-primary-light mc-text-primary font-bold text-lg flex items-center justify-center">−</button>
-                                                        <span class="w-7 text-center text-sm font-bold text-gray-800" aria-live="polite"
-                                                            x-text="pendingSelections[group.id]?.[option.id] || 0"></span>
-                                                        <button type="button"
-                                                            @click="incrementOption(group, option)"
-                                                            :aria-label="'Adicionar ' + option.name"
-                                                            :disabled="getGroupTotal(group.id) >= group.total_qty || (option.max_qty && (pendingSelections[group.id]?.[option.id] || 0) >= option.max_qty)"
-                                                            :class="(getGroupTotal(group.id) >= group.total_qty || (option.max_qty && (pendingSelections[group.id]?.[option.id] || 0) >= option.max_qty)) ? 'bg-gray-200 text-gray-400 cursor-not-allowed' : 'mc-bg-primary text-white'"
-                                                            class="w-11 h-11 rounded-full font-bold text-lg flex items-center justify-center">+</button>
-                                                    </div>
-                                                </template>
-                                            </div>
-                                        </div>
-                                    </template>
-                                </div>
-                            </div>
-                        </template>
-                    </div>
-                </template>
-            </div>
-
-            {{-- Footer --}}
-            <div class="shrink-0 border-t border-gray-100 px-4 py-3">
-                <p x-show="!canConfirm()" x-text="confirmHint()" role="status" class="text-xs text-center text-amber-600 font-medium mb-2"></p>
-                <button
-                    @click="confirmOptions($wire)"
-                    :disabled="!canConfirm()"
-                    class="mc-btn-primary w-full"
-                    :class="!canConfirm() ? 'opacity-50 cursor-not-allowed' : ''">
-                    <span x-text="canConfirm() ? 'Adicionar ao carrinho · R$ ' + getTotalWithOptions().toFixed(2).replace('.', ',') : 'Adicionar ao carrinho'"></span>
-                </button>
-            </div>
-        </div>
-
-        {{-- Sidebar footer: go to cart --}}
-        @if ($step === 'MENU_BROWSE')
-            <div class="shrink-0 border-t border-gray-100 px-3 py-3">
-                @if ($this->cartCount === 0)
-                    <p class="text-sm text-center text-gray-600 mb-2">Toque em <strong>+</strong> para adicionar itens ao carrinho.</p>
-                @endif
-                <button wire:click="proceedToCheckout" @click="productSidebarOpen = false" @disabled($this->cartCount === 0) class="mc-btn-primary flex items-center justify-center gap-2">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
-                    </svg>
-                    Ver carrinho
-                    @if ($this->cartCount > 0)
-                        <span class="ml-1 bg-white mc-text-primary text-xs font-black rounded-full w-5 h-5 flex items-center justify-center">
-                            {{ $this->cartCount }}
-                        </span>
-                        <span class="text-xs font-bold opacity-90">· R$ {{ number_format($this->cartTotal, 2, ',', '.') }}</span>
-                    @endif
-                </button>
-            </div>
-        @endif
-    </div>
-
 </div>
-

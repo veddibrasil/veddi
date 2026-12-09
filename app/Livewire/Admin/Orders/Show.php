@@ -26,6 +26,8 @@ use App\Services\Order\OrderAcceptance;
 use App\Services\Order\OrderService;
 use App\Services\Order\StockService;
 use App\Services\Payment\PaymentOrchestrator;
+use App\Services\Payment\Terminal\CardTerminalRefundResolver;
+use App\Services\Supply\SupplyStockService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Computed;
@@ -55,6 +57,9 @@ class Show extends Component
 
     public bool $showConfirmPaymentModal = false;
 
+    /** Pedido do totem pago no caixa: como o operador recebeu (cash | credit_card | pix). */
+    public string $receivedAs = 'cash';
+
     // ── Cancelar pedido (motivo obrigatório, registra o operador) ───────────
 
     public bool $showCancelModal = false;
@@ -63,6 +68,9 @@ class Show extends Component
     public bool $rejectingOrder = false;
 
     public string $cancelReason = '';
+
+    /** Pergunta "Já foi produzido?" antes de cancelar pedido pago com produção enviada. */
+    public bool $showProductionKeptModal = false;
 
     // ── Recusar/cancelar pedido iFood (motivo fechado) ──────────────────────
 
@@ -93,6 +101,11 @@ class Show extends Component
     // ── Manual refund ────────────────────────────────────────────────────────
 
     public bool $showManualRefundModal = false;
+
+    #[Locked]
+    public bool $manualRefundAsksProduction = false;
+
+    public bool $manualRefundProductionKept = true;
 
     public string $manualRefundType = 'gateway'; // 'gateway' | 'offline'
 
@@ -361,6 +374,24 @@ class Show extends Component
             return;
         }
 
+        if ($this->order->heldByTerminalAmount()) {
+            $this->addError('status', 'Pedido segurado: a maquininha aprovou valor diferente. Resolva em Conciliar maquininha.');
+
+            return;
+        }
+
+        if ($this->order->hasPartialSplitPayment()) {
+            $this->addError('orderAcceptance', 'Venda dividida pela metade: conclua o recebimento no PDV ou em Conciliar maquininha.');
+
+            return;
+        }
+
+        if ($this->order->awaitingKioskCounterPayment()) {
+            $this->addError('orderAcceptance', 'Pedido do totem só avança depois de recebido: use Confirmar pagamento (forma de recebimento e caixa aberto).');
+
+            return;
+        }
+
         // Levar pra "preparando" é aceitar, como já é no iFood e na 99Food.
         if ($status === 'preparing' && $this->order->awaitingChatAcceptance()) {
             $this->acceptOrder($this->order->id);
@@ -379,7 +410,14 @@ class Show extends Component
         // sai "NAO PAGO") e o fechamento de caixa conta a venda no TOTAL VENDAS mas não em
         // nenhuma forma de pagamento. Não depende do status anterior: agendado costuma passar
         // por "Entregue"/"Preparando" antes de alguém marcar "Pago".
-        if ($status === 'paid' && $this->order->needsPdvPaymentConfirmation()) {
+        $confirmsPayment = $status === 'paid' && $this->order->needsPdvPaymentConfirmation();
+
+        // Clicar na etapa atual não é mudança: sem histórico repetido nem aviso ao cliente.
+        if ($status === $previousStatus && ! $confirmsPayment) {
+            return;
+        }
+
+        if ($confirmsPayment) {
             app(PaymentOrchestrator::class)->confirmDeliveryPayment($this->order);
         }
 
@@ -522,8 +560,64 @@ class Show extends Component
             'cancelReason' => ['required', 'string', 'min:5', 'max:500'],
         ]);
 
+        // Regra de cancelamento por status (§6.6 do plano de estoque geral):
+        // - ready/out_for_delivery/delivered: mantém insumos sem perguntar
+        // - preparing, PDV pago, ou comanda enviada à produção: pergunta "Já foi produzido?"
+        // - demais (pending/awaiting_payment/scheduled/paid online): devolve sem perguntar
+        $order = $this->order;
+        if ($order->company?->canUseSupplyStock() && $order->company?->stock_module_enabled) {
+            if (in_array($order->status, \App\Support\Stock\OrderSupplyCancelPolicy::ALWAYS_KEEP_STATUSES, true)) {
+                $this->doCancelOrder(supplyKeptOnCancel: true);
+
+                return;
+            }
+
+            if (\App\Support\Stock\OrderSupplyCancelPolicy::requiresProductionPrompt($order)) {
+                $this->showCancelModal = false;
+                $this->showProductionKeptModal = true;
+
+                return;
+            }
+        }
+
+        $this->doCancelOrder(supplyKeptOnCancel: false);
+    }
+
+    public function closeProductionKeptModal(): void
+    {
+        $this->showProductionKeptModal = false;
+        $this->showCancelModal = true;
+    }
+
+    public function confirmCancelWithProductionKept(): void
+    {
+        abort_unless($this->canUpdate && ! $this->userStation, 403);
+        $this->validate([
+            'cancelReason' => ['required', 'string', 'min:5', 'max:500'],
+        ]);
+        $this->showProductionKeptModal = false;
+        $this->doCancelOrder(supplyKeptOnCancel: true);
+    }
+
+    public function confirmCancelWithoutProductionKept(): void
+    {
+        abort_unless($this->canUpdate && ! $this->userStation, 403);
+        $this->validate([
+            'cancelReason' => ['required', 'string', 'min:5', 'max:500'],
+        ]);
+        $this->showProductionKeptModal = false;
+        $forceKeep = in_array($this->order->status, \App\Support\Stock\OrderSupplyCancelPolicy::ALWAYS_KEEP_STATUSES, true);
+        $this->doCancelOrder(supplyKeptOnCancel: $forceKeep);
+    }
+
+    private function doCancelOrder(bool $supplyKeptOnCancel): void
+    {
+        $supplyDecision = ($this->order->company?->canUseSupplyStock() && $this->order->company?->stock_module_enabled)
+            ? $supplyKeptOnCancel
+            : null;
+
         try {
-            app(OrderService::class)->cancelOrderAsAdmin($this->order, auth()->id(), $this->cancelReason);
+            $cancelled = app(OrderService::class)->cancelOrderAsAdmin($this->order, auth()->id(), $this->cancelReason, $supplyDecision);
         } catch (\RuntimeException $e) {
             $this->closeCancelModal();
             session()->flash('error', $e->getMessage());
@@ -533,6 +627,13 @@ class Show extends Component
 
         $this->closeCancelModal();
         $this->order->refresh();
+
+        if (! $cancelled) {
+            $this->order->load('payments');
+            session()->flash('status', 'Estorno enviado à maquininha. O pedido só é cancelado quando ela confirmar.');
+
+            return;
+        }
 
         OrderStatusUpdated::dispatch($this->order);
 
@@ -716,11 +817,60 @@ class Show extends Component
             return;
         }
 
-        app(PaymentOrchestrator::class)->confirmDeliveryPayment($this->order);
+        $isKiosk = $this->order->channel === OrderChannel::Totem->value;
+
+        if ($isKiosk) {
+            if (! in_array($this->receivedAs, ['cash', 'credit_card', 'pix'], true)) {
+                $this->addError('status', 'Escolha como o pagamento foi recebido.');
+
+                return;
+            }
+
+            if ($this->order->coupon && ! $this->order->coupon->allowsReceivedMethod($this->receivedAs)) {
+                $this->addError('status', 'O cupom deste pedido vale só no '.$this->order->coupon->paymentMethodLabel().'.');
+
+                return;
+            }
+
+            // O recebimento entra no fechamento do caixa de quem recebeu: sem caixa aberto não há onde lançar.
+            $hasOpenCashSession = \App\Models\PdvCashSession::withoutGlobalScopes()
+                ->where('company_id', $this->order->company_id)
+                ->where('branch_id', $this->order->branch_id)
+                ->where('user_id', auth()->id())
+                ->whereNull('closed_at')
+                ->exists();
+
+            if (! $hasOpenCashSession) {
+                $this->addError('status', 'Abra o seu caixa no PDV para receber pedidos do totem.');
+
+                return;
+            }
+        }
+
+        try {
+            \Illuminate\Support\Facades\DB::transaction(function () use ($isKiosk) {
+                // Mesmo recebimento pode estar aberto no PDV › Comandas: trava a linha e reconfere dentro da transação.
+                $locked = Order::withoutGlobalScopes()->whereKey($this->order->id)->lockForUpdate()->first();
+                $this->order->refresh();
+
+                if (! $locked || ! $this->order->needsPdvPaymentConfirmation()) {
+                    throw new \App\Exceptions\PdvPaymentException('Já existe um pagamento registrado para este pedido.');
+                }
+
+                app(PaymentOrchestrator::class)->confirmDeliveryPayment($this->order, $isKiosk ? $this->receivedAs : null);
+            });
+        } catch (\App\Exceptions\PdvPaymentException $e) {
+            $this->addError('status', $e->getMessage());
+
+            return;
+        }
 
         $this->order->refresh();
 
         OrderStatusUpdated::dispatch($this->order);
+
+        // Totem: o recebimento no caixa é o que libera cozinha e impressão.
+        app(\App\Services\Kiosk\KioskPaidHandler::class)->handle($this->order);
 
         Log::channel('orders')->info('Pagamento na entrega confirmado pelo admin', [
             'order_id' => $this->order->id,
@@ -1039,13 +1189,13 @@ class Show extends Component
     public function statusMap(): array
     {
         return [
-            'awaiting_payment' => ['label' => 'Ag. Pagamento', 'active' => 'bg-yellow-500 text-white',  'inactive' => 'bg-yellow-50 text-yellow-700 hover:bg-yellow-100 dark:bg-yellow-900/30 dark:text-yellow-400 dark:hover:bg-yellow-900/50'],
-            'paid' => ['label' => 'Pago',          'active' => 'bg-green-500 text-white',   'inactive' => 'bg-green-50 text-green-700 hover:bg-green-100 dark:bg-green-900/30 dark:text-green-400 dark:hover:bg-green-900/50'],
-            'preparing' => ['label' => 'Preparando',    'active' => 'bg-blue-500 text-white',    'inactive' => 'bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-400 dark:hover:bg-blue-900/50'],
-            'ready' => ['label' => 'Pronto',        'active' => 'bg-indigo-500 text-white',  'inactive' => 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:text-indigo-400 dark:hover:bg-indigo-900/50'],
-            'out_for_delivery' => ['label' => 'A caminho',  'active' => 'bg-purple-500 text-white',  'inactive' => 'bg-purple-50 text-purple-700 hover:bg-purple-100 dark:bg-purple-900/30 dark:text-purple-400 dark:hover:bg-purple-900/50'],
-            'delivered' => ['label' => 'Entregue',      'active' => 'bg-teal-500 text-white',    'inactive' => 'bg-teal-50 text-teal-700 hover:bg-teal-100 dark:bg-teal-900/30 dark:text-teal-400 dark:hover:bg-teal-900/50'],
-            'cancelled' => ['label' => 'Cancelado',     'active' => 'bg-red-500 text-white',     'inactive' => 'bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-900/30 dark:text-red-400 dark:hover:bg-red-900/50'],
+            'awaiting_payment' => ['label' => 'Ag. Pagamento', 'active' => 'bg-yellow-700 text-white',  'inactive' => 'bg-yellow-50 text-yellow-700 hover:bg-yellow-100 dark:bg-yellow-900/30 dark:text-yellow-400 dark:hover:bg-yellow-900/50'],
+            'paid' => ['label' => 'Pago',          'active' => 'bg-green-700 text-white',   'inactive' => 'bg-green-50 text-green-700 hover:bg-green-100 dark:bg-green-900/30 dark:text-green-400 dark:hover:bg-green-900/50'],
+            'preparing' => ['label' => 'Preparando',    'active' => 'bg-blue-700 text-white',    'inactive' => 'bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-400 dark:hover:bg-blue-900/50'],
+            'ready' => ['label' => 'Pronto',        'active' => 'bg-indigo-600 text-white',  'inactive' => 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:text-indigo-400 dark:hover:bg-indigo-900/50'],
+            'out_for_delivery' => ['label' => 'A caminho',  'active' => 'bg-purple-600 text-white',  'inactive' => 'bg-purple-50 text-purple-700 hover:bg-purple-100 dark:bg-purple-900/30 dark:text-purple-400 dark:hover:bg-purple-900/50'],
+            'delivered' => ['label' => 'Entregue',      'active' => 'bg-teal-700 text-white',    'inactive' => 'bg-teal-50 text-teal-700 hover:bg-teal-100 dark:bg-teal-900/30 dark:text-teal-400 dark:hover:bg-teal-900/50'],
+            'cancelled' => ['label' => 'Cancelado',     'active' => 'bg-red-700 text-white',     'inactive' => 'bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-900/30 dark:text-red-400 dark:hover:bg-red-900/50'],
         ];
     }
 
@@ -1069,6 +1219,11 @@ class Show extends Component
 
         if (! $this->order->isDeliveryOrder()) {
             unset($map['out_for_delivery']);
+        }
+
+        // Pagar ao receber não tem etapa de pagamento: o recebimento é o "Confirmar pagamento".
+        if ($this->order->payment_on_delivery) {
+            unset($map['awaiting_payment'], $map['paid']);
         }
 
         return $map;
@@ -1365,6 +1520,7 @@ class Show extends Component
                 app(OrderService::class)->recalculateTotalsFromItems($this->order);
 
                 $this->syncStockWithEditedItems($itemsBeforeEdit);
+                \App\Jobs\SyncOrderSuppliesJob::dispatch($this->order->id)->afterCommit();
             });
         } catch (InsufficientStockException $e) {
             $this->addError('editableItems', $e->getMessage());
@@ -1475,8 +1631,11 @@ class Show extends Component
             return;
         }
 
-        $this->manualRefundType = 'gateway';
+        $this->manualRefundType = $this->order->payments->where('status', 'paid')
+            ->whereNotIn('payment_gateway', \App\Models\Payment::OFFLINE_GATEWAYS)->isNotEmpty() ? 'gateway' : 'offline';
         $this->manualRefundJustification = '';
+        $this->manualRefundAsksProduction = \App\Support\Stock\OrderSupplyCancelPolicy::requiresProductionPrompt($this->order);
+        $this->manualRefundProductionKept = true;
         $this->showManualRefundModal = true;
     }
 
@@ -1507,33 +1666,62 @@ class Show extends Component
             return;
         }
 
+        // Estorno em andamento: não registrar outro por cima nem fechar o pedido antes do resultado.
+        if ($this->order->refunds()->whereIn('status', ['requested', 'in_progress'])->where('gateway', 'connecttef')->exists()) {
+            session()->flash('error', 'Já há um estorno aguardando a maquininha neste pedido.');
+            $this->showManualRefundModal = false;
+
+            return;
+        }
+
         $reason = $this->manualRefundType === 'offline'
             ? 'store_issue'
             : 'customer_request';
 
-        if ($this->order->status !== 'cancelled') {
+        // Maquininha: quem confirma o estorno é ela, e pode falhar. O pedido só muda em
+        // RefundService::markSucceeded; até lá segue pago, sem devolver estoque.
+        $awaitsTerminal = $this->manualRefundType === 'gateway' && $payments->contains('payment_gateway', 'connecttef');
+
+        if (! $awaitsTerminal && $this->order->status !== 'cancelled') {
             $previousStatus = $this->order->status;
             $cancellationReason = $this->manualRefundType === 'offline'
                 ? $this->manualRefundJustification
                 : 'Reembolso via gateway solicitado pelo admin.';
 
-            $this->order->update([
-                'status' => 'cancelled',
-                'cancellation_reason' => $cancellationReason,
-                'cancelled_by' => auth()->id(),
-                'cancelled_at' => now(),
-            ]);
-            $this->order->refresh();
-            app(StockService::class)->restoreForOrder($this->order);
-            OrderStatusUpdated::dispatch($this->order);
+            DB::transaction(function () use ($previousStatus, $cancellationReason) {
+                $update = [
+                    'status' => 'cancelled',
+                    'cancellation_reason' => $cancellationReason,
+                    'cancelled_by' => auth()->id(),
+                    'cancelled_at' => now(),
+                ];
 
-            app(OrderService::class)->recordStatusHistory($this->order, auth()->id(), $previousStatus, 'cancelled', $cancellationReason, [
-                'source' => 'manual_refund',
-                'refund_type' => $this->manualRefundType,
-            ]);
+                if ($this->manualRefundAsksProduction) {
+                    $update['supply_kept_on_cancel'] = $this->manualRefundProductionKept;
+                } elseif ($this->order->supply_kept_on_cancel === null) {
+                    $update['supply_kept_on_cancel'] = SupplyStockService::shouldKeepOnCancel($previousStatus, $this->order);
+                }
+
+                $this->order->update($update);
+                $this->order->refresh();
+                app(StockService::class)->restoreForOrder($this->order);
+
+                app(OrderService::class)->recordStatusHistory($this->order, auth()->id(), $previousStatus, 'cancelled', $cancellationReason, [
+                    'source' => 'manual_refund',
+                    'refund_type' => $this->manualRefundType,
+                ]);
+            });
+
+            OrderStatusUpdated::dispatch($this->order);
         }
 
-        foreach ($payments as $payment) {
+        // Venda dividida: dinheiro, PIX e cartão passado por fora não têm o que estornar na máquina. Ficam como
+        // pagos até o operador devolver na mão e registrar o reembolso offline.
+        $byHand = $awaitsTerminal
+            ? $payments->whereIn('payment_gateway', \App\Models\Payment::OFFLINE_GATEWAYS)
+            : collect();
+
+        foreach ($payments->diff($byHand) as $payment) {
             // Offline: a loja já devolveu o dinheiro — registra sem nunca acionar o gateway.
             $refund = $this->manualRefundType === 'offline'
                 ? app(RefundServiceInterface::class)->recordOfflineRefund(
@@ -1564,10 +1752,32 @@ class Show extends Component
         }
 
         $this->showManualRefundModal = false;
-        session()->flash('status', $this->manualRefundType === 'offline'
-            ? 'Reembolso offline registrado com sucesso.'
-            : 'Reembolso via gateway iniciado. Acompanhe o status abaixo.'
-        );
+        session()->flash('status', match (true) {
+            $this->manualRefundType === 'offline' => 'Reembolso offline registrado com sucesso.',
+            $awaitsTerminal && $byHand->isNotEmpty() => sprintf(
+                'Estorno enviado à maquininha. Devolva também R$ %s por fora e registre em Iniciar Reembolso › offline.',
+                number_format((float) $byHand->sum('amount'), 2, ',', '.'),
+            ),
+            $awaitsTerminal => 'Estorno enviado à maquininha. O pedido só muda quando ela confirmar.',
+            default => 'Reembolso via gateway iniciado. Acompanhe o status abaixo.',
+        });
+    }
+
+    /** Estorno da maquininha ainda sem retorno: o operador informa se o valor foi devolvido. */
+    public function resolveTerminalRefund(int $refundId, bool $refunded): void
+    {
+        abort_unless($this->canUpdate && ! $this->userStation && ! $this->order->isMarketplaceOrder(), 403);
+
+        $refund = $this->order->refunds()->where('gateway', 'connecttef')->findOrFail($refundId);
+        $resolved = app(CardTerminalRefundResolver::class)->resolveByOperator($refund, $refunded, (int) auth()->id());
+
+        $this->order->refresh()->load('payments');
+
+        session()->flash($resolved ? 'status' : 'error', match (true) {
+            ! $resolved => 'Este estorno já mudou de situação. Confira o histórico abaixo.',
+            $refunded => 'Estorno registrado como devolvido.',
+            default => 'Estorno marcado como não devolvido. O pedido segue pago.',
+        });
     }
 
     // ── Fiscal note ──────────────────────────────────────────────────────────

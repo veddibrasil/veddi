@@ -29,6 +29,7 @@ class Index extends Component
 
     public int $assignBranchId = 0;
 
+    #[\Livewire\Attributes\Locked]
     public ?int $togglingSuperAdminId = null;
 
     public ?int $grantAllUserId = null;
@@ -53,12 +54,20 @@ class Index extends Component
         $user = User::findOrFail($this->editUserId);
         $company = Company::withoutGlobalScope(CompanyScope::class)->findOrFail($this->assignCompanyId);
 
+        $branchId = null;
+        if ($this->assignRole === 'branch_manager' && $this->assignBranchId) {
+            $branchExists = \App\Models\Branch::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->whereKey($this->assignBranchId)
+                ->exists();
+            abort_unless($branchExists, 422);
+            $branchId = $this->assignBranchId;
+        }
+
         $user->companies()->syncWithoutDetaching([
             $this->assignCompanyId => [
                 'role' => $this->assignRole,
-                'branch_id' => $this->assignRole === 'branch_manager' && $this->assignBranchId
-                    ? $this->assignBranchId
-                    : null,
+                'branch_id' => $branchId,
             ],
         ]);
 
@@ -112,6 +121,15 @@ class Index extends Component
     public function toggleSuperAdmin(): void
     {
         $user = User::findOrFail($this->togglingSuperAdminId);
+
+        // Ninguém tira o próprio acesso: sem outro super admin ativo a plataforma ficaria sem governança.
+        if ($user->is(auth()->user())) {
+            $this->togglingSuperAdminId = null;
+            session()->flash('error', 'Você não pode alterar o seu próprio privilégio de super admin.');
+
+            return;
+        }
+
         $granted = ! $user->is_super_admin;
 
         $user->update(['is_super_admin' => $granted]);
@@ -135,7 +153,11 @@ class Index extends Component
             ->orderBy('name')
             ->get();
 
-        return view('livewire.super-admin.users.index', compact('users', 'companies'))
+        // Nome do papel por empresa: tipos criados por uma empresa podem repetir o slug de outra.
+        $roleNames = \App\Models\Role::query()->get(['name', 'slug', 'company_id'])
+            ->mapWithKeys(fn ($role) => [($role->company_id ?? 0).':'.$role->slug => $role->name]);
+
+        return view('livewire.super-admin.users.index', compact('users', 'companies', 'roleNames'))
             ->layout('layouts.app', ['title' => 'Super Admin — Usuários']);
     }
 }

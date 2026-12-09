@@ -276,7 +276,7 @@ class OrderChat extends Component
             return;
         }
 
-        if (empty($company->email) || ! $this->companyAcceptsOrders($company)) {
+        if (! $this->companyAcceptsOrders($company)) {
             $this->companyId = $currentCompanyId;
             $this->step = 'UNAVAILABLE';
 
@@ -396,7 +396,7 @@ class OrderChat extends Component
         $hasOpenBranch = Cache::remember(
             "open_branches:company:{$companyId}",
             now()->addMinutes(1),
-            function () use ($companyId) {
+            function () use ($company, $companyId) {
                 $now = now(config('app.timezone'));
                 $nowTime = $now->format('H:i:s');
                 $currentDay = (int) $now->format('w');
@@ -425,7 +425,8 @@ class OrderChat extends Component
                     ->with('pauses')
                     ->get();
 
-                return $candidates->contains(fn (Branch $branch) => ! $branch->isPaused($now));
+                return $candidates->contains(fn (Branch $branch) => ! $branch->isPaused($now)
+                    && (! $company || $branch->canReceiveChatOrders($company)));
             }
         );
 
@@ -479,7 +480,7 @@ class OrderChat extends Component
     {
         $branch = $this->branches->firstWhere('id', $this->selectedBranchId);
 
-        return $branch ? trim("{$branch->address}, {$branch->city}", ', ') : null;
+        return $branch?->displayAddress() ?: null;
     }
 
     #[Computed]
@@ -667,13 +668,19 @@ class OrderChat extends Component
     {
         $companyId = $this->companyId;
 
-        return Cache::remember("branches:company:{$companyId}", now()->addMinutes(10), fn () => Branch::withoutGlobalScopes()
+        $branches = Cache::remember("branches:company:{$companyId}", now()->addMinutes(10), fn () => Branch::withoutGlobalScopes()
             ->where('active', true)
             ->where('company_id', $companyId)
             ->with('deliverySetting')
             ->orderBy('name')
             ->get()
         );
+
+        $company = $this->currentCompany();
+
+        return $company?->requiresCompleteBranch()
+            ? $branches->filter(fn (Branch $branch) => $branch->canReceiveChatOrders($company))->values()
+            : $branches;
     }
 
     public function getMenuProperty()
@@ -735,6 +742,7 @@ class OrderChat extends Component
             'name' => $product->name,
             'price' => (float) $product->effective_price,
             'allFixed' => $allFixed,
+            'lastChoice' => $allFixed ? null : $this->lastCartChoiceSummary($product->id),
             'groups' => $product->optionGroups->values()->map(function ($g, $gi) use ($product, $existingSels) {
                 $isVariantPriceGroup = $product->is_variant && $gi === 0;
                 $resolvePrice = fn ($o) => ($isVariantPriceGroup || ! $g->fixed) ? (float) $o->additional_price : 0.0;
@@ -786,7 +794,11 @@ class OrderChat extends Component
      */
     protected function companyAcceptsOrders(?\App\Models\Company $company): bool
     {
-        return $company !== null && $company->active && ($company->isActive() || $company->isOverdue());
+        return $company !== null && $company->active && ($company->isActive() || $company->isOverdue())
+            && ! $company->lacksPayoutEmail()
+            && (! $company->requiresCompleteBranch() || Branch::withoutGlobalScopes()
+                ->where('company_id', $company->id)->where('active', true)->get()
+                ->contains(fn (Branch $branch) => $branch->canReceiveChatOrders($company)));
     }
 
     private function transitionTo(string $step): void

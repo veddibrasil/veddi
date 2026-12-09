@@ -106,10 +106,26 @@ class FiscalNoteService
             // usa a lista quando a soma bate com o total, senão manda a forma do pedido.
             payments: $order->payments()->where('status', 'paid')->get()->map(fn ($payment) => [
                 'method' => match ($payment->payment_gateway) {
-                    'cash' => 'cash', 'card_machine' => 'credit_card', 'pix_manual' => 'pix',
+                    'cash' => 'cash',
+                    // Cartão registrado com tipo (PDV) ou cobrado na maquininha integrada: débito sai como 04
+                    // e o Pix feito na maquininha como 17.
+                    'card_machine', 'connecttef' => match ($payment->card_type) {
+                        'pix' => 'pix',
+                        'debit' => 'debit_card',
+                        default => 'credit_card',
+                    },
+                    'pix_manual' => 'pix',
                     default => $order->payment_method,
                 },
                 'amount' => (float) ($payment->original_amount ?? $payment->amount),
+                // tpIntegra da NFC-e: integrado quando a maquininha cobrou (ConnectTEF); manual nos demais.
+                'card' => in_array($payment->payment_gateway, ['card_machine', 'connecttef'], true) ? [
+                    'integrated' => $payment->integration_type === 'integrated',
+                    'authorization' => $payment->card_auth_code,
+                    'brand' => $payment->card_brand,
+                    'acquirer' => $payment->terminal?->acquirer_name,
+                    'acquirer_cnpj' => $payment->terminal?->acquirer_cnpj,
+                ] : null,
             ])->all(),
             interstate: $decision->interstate,
             presential: $decision->presential,

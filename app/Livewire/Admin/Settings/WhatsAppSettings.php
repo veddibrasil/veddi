@@ -321,6 +321,6 @@ class WhatsAppSettings extends Component
             ],
             'canManage' => auth()->user()?->can('company.settings') ?? false,
             'templateStatusLabels' => WhatsAppTemplate::STATUS_LABELS,
-        ])->layout('layouts.app', ['title' => 'Notificações WhatsApp']);
+        ])->layout('layouts.app', ['title' => 'WhatsApp']);
     }
 }

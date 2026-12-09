@@ -26,12 +26,14 @@ class CashClosingReportService
             'withdrawals' => $breakdown['withdrawals'],
             'movements' => $this->movements($session->id),
             'payments' => $payments,
+            'cards' => $this->cardTotals($session->id),
             'revenue' => $orderStats['revenue'],
             'orders_count' => $orderStats['orders'],
             'cancelled_count' => $orderStats['cancelled'],
             'discounts' => $orderStats['discounts'],
             'top_products' => $this->topProducts($session->id),
             'staff' => $this->staffConsumption($session->id),
+            'pending_terminal_count' => $this->pendingTerminalCount($session->id),
         ];
     }
 
@@ -87,15 +89,16 @@ class CashClosingReportService
             ->where('orders.is_open_tab', false)
             ->whereNotIn('orders.status', ['cancelled', 'refunded'])
             ->where('payments.status', 'paid')
-            ->selectRaw('payments.payment_gateway, COALESCE(SUM(payments.amount), 0) as total')
-            ->groupBy('payments.payment_gateway')
+            ->selectRaw('payments.payment_gateway, payments.card_type, COALESCE(SUM(payments.amount), 0) as total')
+            ->groupBy('payments.payment_gateway', 'payments.card_type')
             ->get();
 
         $totals = ['cash' => 0.0, 'pix' => 0.0, 'credit_card' => 0.0];
-        $gatewayMap = ['cash' => 'cash', 'card_machine' => 'credit_card', 'pix_manual' => 'pix'];
+        $gatewayMap = ['cash' => 'cash', 'card_machine' => 'credit_card', 'connecttef' => 'credit_card', 'pix_manual' => 'pix'];
 
         foreach ($rows as $row) {
-            $key = $gatewayMap[$row->payment_gateway] ?? null;
+            // Pix feito na maquininha conta como Pix, não como cartão.
+            $key = $row->card_type === 'pix' ? 'pix' : ($gatewayMap[$row->payment_gateway] ?? null);
             if ($key) {
                 $totals[$key] += (float) $row->total;
             }
@@ -104,13 +107,88 @@ class CashClosingReportService
         return $totals;
     }
 
+    /**
+     * Cartões da sessão (maquininha): totais por tipo e bandeira, quantos têm NSU e a lista com o
+     * comprovante. Mesmo filtro de paymentTotals(); não entra no "esperado em dinheiro".
+     *
+     * @return array{total: float, count: int, by_type: array<string, float>, by_brand: array<string, float>, by_integration: array<string, float>, with_nsu: int, without_nsu: int, items: array<int, array<string, mixed>>}
+     */
+    private function cardTotals(int $sessionId): array
+    {
+        $rows = DB::table('orders')
+            ->join('payments', 'payments.order_id', '=', 'orders.id')
+            ->where('orders.pdv_cash_session_id', $sessionId)
+            ->where('orders.is_open_tab', false)
+            ->whereNotIn('orders.status', ['cancelled', 'refunded'])
+            ->where('payments.status', 'paid')
+            ->whereIn('payments.payment_gateway', ['card_machine', 'connecttef'])
+            ->where(fn ($query) => $query->whereNull('payments.card_type')->orWhere('payments.card_type', '!=', 'pix'))
+            ->orderBy('payments.id')
+            ->get([
+                'orders.order_number',
+                'payments.amount',
+                'payments.card_type',
+                'payments.card_brand',
+                'payments.installments',
+                'payments.acquirer_transaction_id',
+                'payments.integration_type',
+                'payments.paid_at',
+            ]);
+
+        $brandLabels = \App\DTOs\CardPaymentDetails::BRANDS;
+        $byType = ['credit' => 0.0, 'debit' => 0.0, 'untyped' => 0.0];
+        $byBrand = [];
+        $byIntegration = ['integrated' => 0.0, 'manual' => 0.0];
+        $items = [];
+        $withNsu = 0;
+
+        foreach ($rows as $row) {
+            $amount = round((float) $row->amount, 2);
+            $typeKey = $row->card_type ?: 'untyped';
+            $byType[$typeKey] = ($byType[$typeKey] ?? 0.0) + $amount;
+
+            $brand = $row->card_brand ? ($brandLabels[$row->card_brand] ?? $row->card_brand) : 'Não informada';
+            $byBrand[$brand] = ($byBrand[$brand] ?? 0.0) + $amount;
+
+            $integration = $row->integration_type === 'integrated' ? 'integrated' : 'manual';
+            $byIntegration[$integration] += $amount;
+
+            $hasNsu = filled($row->acquirer_transaction_id);
+            $withNsu += $hasNsu ? 1 : 0;
+
+            $items[] = [
+                'order_number' => $row->order_number,
+                'paid_at' => $row->paid_at,
+                'type' => $row->card_type,
+                'installments' => (int) ($row->installments ?? 1),
+                'brand' => $brand,
+                'nsu' => $row->acquirer_transaction_id,
+                'integrated' => $integration === 'integrated',
+                'amount' => $amount,
+            ];
+        }
+
+        $count = count($items);
+
+        return [
+            'total' => round(array_sum(array_column($items, 'amount')), 2),
+            'count' => $count,
+            'by_type' => array_map(fn ($v) => round($v, 2), $byType),
+            'by_brand' => array_map(fn ($v) => round($v, 2), $byBrand),
+            'by_integration' => array_map(fn ($v) => round($v, 2), $byIntegration),
+            'with_nsu' => $withNsu,
+            'without_nsu' => $count - $withNsu,
+            'items' => $items,
+        ];
+    }
+
     private function orderStats(int $sessionId): array
     {
         $stats = DB::table('orders')
             ->where('pdv_cash_session_id', $sessionId)
             ->where('is_open_tab', false)
             ->whereNull('staff_user_id')
-            ->whereNotIn('status', ['cancelled', 'refunded'])
+            ->whereNotIn('status', ['pending', 'awaiting_payment', 'cancelled', 'refunded'])
             ->selectRaw('
                 COUNT(*) as total_orders,
                 COALESCE(SUM(total), 0) as total_revenue,
@@ -171,11 +249,29 @@ class CashClosingReportService
             ->where('orders.pdv_cash_session_id', $sessionId)
             ->where('orders.is_open_tab', false)
             ->whereNull('orders.staff_user_id')
-            ->whereNotIn('orders.status', ['cancelled', 'refunded'])
+            ->whereNotIn('orders.status', ['pending', 'awaiting_payment', 'cancelled', 'refunded'])
             ->selectRaw('order_items.product_name, SUM(order_items.quantity) as total_qty')
             ->groupBy('order_items.product_name')
             ->orderByDesc('total_qty')
             ->limit($limit)
             ->get();
+    }
+
+    /** Cobranças ou estornos na maquininha desta sessão ainda pendentes de retorno ou conciliação. */
+    public function pendingTerminalCount(int $sessionId): int
+    {
+        return \App\Models\Order::withoutGlobalScopes()
+            ->where('pdv_cash_session_id', $sessionId)
+            ->where('is_open_tab', false)
+            ->whereNotIn('status', ['cancelled', 'refunded'])
+            ->where(function ($query) {
+                $query->whereHas('payments', fn ($p) => $p->where('payment_gateway', 'connecttef')->where('status', 'pending'))
+                    ->orWhereHas('payments', fn ($p) => $p->where('payment_gateway', 'connecttef')->where('terminal_status', \App\Models\Payment::TERMINAL_AMOUNT_MISMATCH))
+                    ->orWhereHas('refunds', fn ($r) => $r->where('gateway', 'connecttef')->whereIn('status', ['requested', 'in_progress']))
+                    // Venda dividida com parte já aprovada e o restante por receber.
+                    ->orWhere(fn ($q) => $q->where('status', 'awaiting_payment')->where('payment_method', 'split')
+                        ->whereHas('payments', fn ($p) => $p->where('payment_gateway', 'connecttef')->where('status', 'paid')));
+            })
+            ->count();
     }
 }

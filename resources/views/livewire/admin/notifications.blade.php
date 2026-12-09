@@ -67,8 +67,11 @@
                             </p>
                         @else
                             <p class="text-xs text-neutral-600 dark:text-neutral-300 truncate">
-                                <span class="font-semibold text-neutral-800 dark:text-neutral-100">R$ {{ number_format($notification['total'], 2, ',', '.') }}</span>
-                                · {{ $notification['customer_name'] }}
+                                @if (! in_array($userStation, ['cozinha', 'bar'], true))
+                                    <span class="font-semibold text-neutral-800 dark:text-neutral-100">R$ {{ number_format($notification['total'], 2, ',', '.') }}</span>
+                                    ·
+                                @endif
+                                {{ $notification['customer_name'] }}
                             </p>
                         @endif
                     </div>

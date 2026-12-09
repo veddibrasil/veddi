@@ -1,17 +1,11 @@
 <div class="w-full space-y-6">
     <x-admin.page-header
-        :title="'Mesas e Comandas — ' . $branch->name"
-    />
+        :title="'Mesas e comandas — '.$branch->name" description="Cadastre as mesas uma vez; no PDV o atendente só escolhe o número para abrir a comanda." />
 
     <x-admin.branch-nav :branch="$branch" current="tables" />
 
     <x-admin.flash-status />
 
-
-    <p class="text-sm text-neutral-500 dark:text-neutral-400">
-        Cadastre as mesas desta filial uma única vez. No PDV, o atendente apenas seleciona o número da mesa
-        para abrir a comanda — sem precisar digitar um nome a cada pedido.
-    </p>
 
     @if ($canSave)
         <x-admin.form-card title="Gerar mesas">
@@ -20,7 +14,6 @@
                     <flux:input wire:model="newCount" type="number" min="1" max="200"
                         label="Quantidade de mesas"
                         placeholder="Ex: 30" />
-                    @error('newCount') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 <flux:button wire:click="generate" variant="primary">Gerar mesas 1..N</flux:button>
             </div>

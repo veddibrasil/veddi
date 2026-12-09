@@ -2,66 +2,43 @@
 
 namespace App\Livewire\Admin;
 
+use App\Services\Company\SetupProgress;
 use Illuminate\View\View;
 use Livewire\Component;
 
+/** Cartão do Dashboard: passos obrigatórios, com o estado calculado por SetupProgress. */
 class SetupChecklist extends Component
 {
-    /** @var array<int, array{done: bool, title: string, description: string, actionLabel: string, actionRoute: string, helpUrl?: string, helpLabel?: string, descriptionSteps?: array<int, string>}> */
+    /** @var array<int, array{done: bool, title: string, description: string, actionLabel: string, actionRoute: string}> */
     public array $steps = [];
 
     public int $doneCount = 0;
 
-    public function mount(): void
+    public function mount(SetupProgress $progress): void
     {
-        $company = app('current.company');
+        $user = auth()->user();
+        $company = app()->bound('current.company') ? app('current.company') : null;
 
-        $this->steps = [
-            [
-                'done' => ! empty($company->logo_path),
-                'title' => 'Adicionar logo da empresa',
-                'description' => 'Personalize sua loja com a logo da sua empresa.',
-                'actionLabel' => 'Adicionar logo',
-                'actionRoute' => route('admin.settings'),
-            ],
-            [
-                'done' => $company->branches()->exists(),
-                'title' => 'Cadastrar uma filial',
-                'description' => 'Adicione pelo menos uma filial para receber pedidos.',
-                'actionLabel' => 'Criar filial',
-                'actionRoute' => route('admin.branches.create'),
-            ],
-            [
-                'done' => ! empty($company->email),
-                'title' => 'Adicionar o email da empresa cadastrado na Vindi',
-                'description' => 'Siga os passos abaixo para liberar os pagamentos da sua empresa.',
-                'descriptionSteps' => [
-                    'Acesse pagamentos.vindi.com.br/criar-conta-v2 e crie sua conta.',
-                    'Copie o email usado no cadastro.',
-                    'Informe esse email na tela de configurações da empresa.',
-                ],
-                'actionLabel' => 'Adicionar email',
-                'actionRoute' => route('admin.settings'),
-                'helpUrl' => 'https://pagamentos.vindi.com.br/criar-conta-v2/',
-                'helpLabel' => 'Criar conta na Vindi',
-            ],
-            [
-                'done' => $company->productCategories()->exists(),
-                'title' => 'Criar uma categoria',
-                'description' => 'Organize seu cardápio criando categorias de produtos.',
-                'actionLabel' => 'Criar categoria',
-                'actionRoute' => route('admin.categories.index'),
-            ],
-            [
-                'done' => $company->products()->exists(),
-                'title' => 'Adicionar um produto',
-                'description' => 'Cadastre os produtos que aparecem no seu cardápio.',
-                'actionLabel' => 'Criar produto',
-                'actionRoute' => route('admin.products.index'),
-            ],
-        ];
+        if (! $company || ! $user || (! $user->isSuperAdmin() && (! $user->isCompanyAdmin($company) || ! $user->hasPermission('company.settings', $company)))) {
+            return;
+        }
 
-        $this->doneCount = count(array_filter($this->steps, fn ($s) => $s['done']));
+        $branch = $progress->referenceBranch($company);
+        $steps = $progress->steps($company, $branch);
+
+        $progress->markCompletion($company, $steps);
+
+        $this->steps = collect($steps)->where('required', true)->values()->map(fn (array $step) => [
+            'done' => $step['done'],
+            'title' => $step['title'],
+            'description' => 'Falta: '.implode(', ', $step['missing']),
+            'actionLabel' => 'Configurar',
+            'actionRoute' => $step['key'] === 'filial' && ! $branch
+                ? route('admin.branches.create')
+                : route('admin.setup', ['passo' => $step['key']]),
+        ])->all();
+
+        $this->doneCount = count(array_filter($this->steps, fn ($step) => $step['done']));
     }
 
     public function isComplete(): bool

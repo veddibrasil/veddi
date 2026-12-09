@@ -11,7 +11,9 @@ use App\Models\Payment;
 use App\Models\PaymentRefund;
 use App\Services\Finance\BalanceService;
 use App\Services\Order\OrderService;
+use App\Services\Order\StockService;
 use App\Services\Payment\VindiService;
+use App\Services\Supply\SupplyStockService;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -233,6 +235,11 @@ class ProcessVindiWebhook implements ShouldBeUnique, ShouldQueue
                 }
 
                 OrderStatusUpdated::dispatch($order->fresh());
+
+                // Totem: só o pagamento libera cozinha/impressão (ponto único e idempotente).
+                if ($order->channel === \App\Enums\OrderChannel::Totem->value) {
+                    DB::afterCommit(fn () => app(\App\Services\Kiosk\KioskPaidHandler::class)->handle($order->fresh()));
+                }
             });
         } catch (\Illuminate\Database\UniqueConstraintViolationException) {
             Log::channel('webhook')->info('Vindi webhook: duplicado ignorado via idempotency_key', [
@@ -359,7 +366,26 @@ class ProcessVindiWebhook implements ShouldBeUnique, ShouldQueue
                 'webhook_payload' => $this->payload,
             ]);
 
-            $order->update(['status' => 'cancelled']);
+            $previousStatus = $order->status;
+
+            $update = ['status' => 'cancelled'];
+            if ($order->supply_kept_on_cancel === null) {
+                $update['supply_kept_on_cancel'] = SupplyStockService::shouldKeepOnCancel($previousStatus);
+            }
+
+            $order->update($update);
+
+            // Devolve/reconcilia insumos e registra histórico de status (v4 #15/#18).
+            app(StockService::class)->restoreForOrder($order->fresh());
+
+            app(OrderService::class)->recordStatusHistory(
+                $order,
+                null,
+                $previousStatus,
+                'cancelled',
+                'Chargeback recebido via Vindi.',
+                ['source' => 'vindi_chargeback', 'payment_id' => $payment->id],
+            );
 
             // Debita carteira da empresa (mesmo mecanismo do estorno).
             app(WalletServiceInterface::class)->debitForRefund($order, $payment);

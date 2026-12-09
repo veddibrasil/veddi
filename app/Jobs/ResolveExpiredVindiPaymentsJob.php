@@ -182,6 +182,11 @@ class ResolveExpiredVindiPaymentsJob implements ShouldQueue
 
                 OrderStatusUpdated::dispatch($order->fresh());
 
+                // Totem: pagamento recuperado por polling também libera a cozinha (ponto único, idempotente).
+                if ($order->channel === \App\Enums\OrderChannel::Totem->value) {
+                    DB::afterCommit(fn () => app(\App\Services\Kiosk\KioskPaidHandler::class)->handle($order->fresh()));
+                }
+
                 Log::channel('payments')->info('ResolveExpiredVindiPayments: pagamento recuperado via polling', [
                     'payment_id' => $payment->id,
                     'order_id' => $order->id,

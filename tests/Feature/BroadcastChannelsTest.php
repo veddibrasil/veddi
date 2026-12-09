@@ -195,3 +195,27 @@ test('OrderStatusUpdated publica somente em canais privados, sem permitir acompa
     expect($channels[1]->name)->toBe('private-orders.7');
 
 });
+
+test('canal orders.{companyId} aceita o garçom só com o módulo Garçom ligado', function (bool $enabled) {
+    useRealBroadcastAuthorizers();
+
+    $company = broadcastAuthCompany($enabled ? 'wa' : 'wb');
+    $company->update(['pdv_module_enabled' => true, 'waiter_module_enabled' => $enabled]);
+
+    $permission = \App\Models\Permission::firstOrCreate(
+        ['name' => 'pdv.waiter_operate'],
+        ['group' => 'pdv', 'label' => 'Operar mesas e comandas'],
+    );
+    $waiter = User::factory()->create();
+    $waiter->companies()->attach($company->id, ['role' => 'garcom']);
+    \App\Models\UserPermission::create([
+        'user_id' => $waiter->id, 'company_id' => $company->id, 'permission_id' => $permission->id, 'granted' => true,
+    ]);
+
+    $response = $this->actingAs($waiter)->post('/broadcasting/auth', [
+        'channel_name' => 'private-orders.'.$company->id,
+        'socket_id' => '1.1',
+    ]);
+
+    $enabled ? $response->assertOk() : $response->assertForbidden();
+})->with([true, false]);

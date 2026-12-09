@@ -20,12 +20,16 @@ function fillRegisterFormSteps($test)
         ->set('userPassword', 'SenhaForte1!')
         ->set('plan', 'essencial')
         ->set('paymentMethod', 'CREDIT_CARD')
+        ->set('termsAccepted', true)
         ->set('asaasCpfCnpj', '123.456.789-09');
 }
 
 test('onboarding via cartão cria a assinatura recorrente antes de cobrar o 1º mês', function () {
     $this->mock(AsaasServiceInterface::class, function ($mock) {
         $mock->shouldReceive('createCustomer')->once()->andReturn('cus_new_001');
+        // Antes de cobrar, o sistema confere no Asaas se já existe cobrança ou assinatura desta empresa.
+        $mock->shouldReceive('getPaymentsByReference')->andReturn([]);
+        $mock->shouldReceive('getSubscriptionsByReference')->andReturn([]);
         $mock->shouldReceive('createSubscription')
             ->once()
             ->ordered()
@@ -74,6 +78,9 @@ test('onboarding via cartão cria a assinatura recorrente antes de cobrar o 1º 
 test('onboarding com cartão recusado na cobrança apaga a assinatura recém-criada e deixa tentar de novo', function () {
     $this->mock(AsaasServiceInterface::class, function ($mock) {
         $mock->shouldReceive('createCustomer')->once()->andReturn('cus_new_005');
+        // Antes de cobrar, o sistema confere no Asaas se já existe cobrança ou assinatura desta empresa.
+        $mock->shouldReceive('getPaymentsByReference')->andReturn([]);
+        $mock->shouldReceive('getSubscriptionsByReference')->andReturn([]);
         $mock->shouldReceive('createSubscription')->once()->andReturn([
             'id' => 'sub_temporaria',
             'value' => 59.0,
@@ -106,6 +113,9 @@ test('onboarding com cartão recusado na cobrança apaga a assinatura recém-cri
 test('onboarding com cartão recusado na criação da assinatura não chega a cobrar', function () {
     $this->mock(AsaasServiceInterface::class, function ($mock) {
         $mock->shouldReceive('createCustomer')->once()->andReturn('cus_new_006');
+        // Antes de cobrar, o sistema confere no Asaas se já existe cobrança ou assinatura desta empresa.
+        $mock->shouldReceive('getPaymentsByReference')->andReturn([]);
+        $mock->shouldReceive('getSubscriptionsByReference')->andReturn([]);
         // Foi o que o Asaas devolveu no caso da empresa 5 (24/10): 400 invalid_creditCard.
         $mock->shouldReceive('createSubscription')->once()->andThrow(new RuntimeException(
             'Asaas subscription error: {"errors":[{"code":"invalid_creditCard","description":"Transação não autorizada."}]}',
@@ -132,6 +142,9 @@ test('onboarding via cartão não cria assinatura para plano sem cobrança recor
 
     $this->mock(AsaasServiceInterface::class, function ($mock) {
         $mock->shouldReceive('createCustomer')->once()->andReturn('cus_new_002');
+        // Antes de cobrar, o sistema confere no Asaas se já existe cobrança ou assinatura desta empresa.
+        $mock->shouldReceive('getPaymentsByReference')->andReturn([]);
+        $mock->shouldReceive('getSubscriptionsByReference')->andReturn([]);
         $mock->shouldReceive('createCreditCardCharge')->once()->andReturn([
             'status' => 'CONFIRMED',
             'id' => 'pay_setup_002',
@@ -160,6 +173,9 @@ test('onboarding via cartão não cria assinatura para plano sem cobrança recor
 test('cartão recusado no onboarding devolve mensagem genérica e o modal tem limite de tentativas', function () {
     $this->mock(AsaasServiceInterface::class, function ($mock) {
         $mock->shouldReceive('createCustomer')->once()->andReturn('cus_new_003');
+        // Antes de cobrar, o sistema confere no Asaas se já existe cobrança ou assinatura desta empresa.
+        $mock->shouldReceive('getPaymentsByReference')->andReturn([]);
+        $mock->shouldReceive('getSubscriptionsByReference')->andReturn([]);
         // 5 tentativas chegam ao gateway; a 6ª é barrada antes. Cada recusa apaga a
         // assinatura criada naquela tentativa.
         $mock->shouldReceive('createSubscription')->times(5)->andReturn([
@@ -198,6 +214,9 @@ test('cartão recusado no onboarding devolve mensagem genérica e o modal tem li
 test('submitCard recusa quando o id pendente não veio do submit() desta sessão', function () {
     $this->mock(AsaasServiceInterface::class, function ($mock) {
         $mock->shouldReceive('createCustomer')->once()->andReturn('cus_new_004');
+        // Antes de cobrar, o sistema confere no Asaas se já existe cobrança ou assinatura desta empresa.
+        $mock->shouldReceive('getPaymentsByReference')->andReturn([]);
+        $mock->shouldReceive('getSubscriptionsByReference')->andReturn([]);
         $mock->shouldReceive('createCreditCardCharge')->never();
     });
 

@@ -5,6 +5,7 @@
         x-init="setTimeout(() => show = false, 8000)"
         x-show="show"
         x-transition.opacity
+        data-setup-hide
         role="status"
         aria-live="polite"
         class="sticky top-4 z-30 flex items-start justify-between gap-3 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700 shadow-sm dark:border-green-700 dark:bg-green-900/30 dark:text-green-400"

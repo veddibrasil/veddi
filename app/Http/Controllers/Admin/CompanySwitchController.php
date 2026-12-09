@@ -30,6 +30,6 @@ class CompanySwitchController extends Controller
 
         $request->session()->put(User::ACTIVE_COMPANY_SESSION_KEY, $company->id);
 
-        return redirect()->route(User::homeRouteForRole($user->roleForCompany($company)));
+        return redirect()->route($user->homeRouteName());
     }
 }

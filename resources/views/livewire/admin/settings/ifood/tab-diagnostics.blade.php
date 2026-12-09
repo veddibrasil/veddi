@@ -34,7 +34,7 @@
                 <span class="break-all">{{ $merchantId }}</span>
                 <flux:button size="xs" variant="ghost" icon="document-duplicate" aria-label="Copiar ID da loja"
                     x-on:click="navigator.clipboard.writeText(@js($merchantId)); copied = true; setTimeout(() => copied = false, 2000)" />
-                <span x-show="copied" x-cloak class="font-sans text-xs text-green-600 dark:text-green-400">Copiado</span>
+                <span x-show="copied" x-cloak class="font-sans text-xs text-green-700 dark:text-green-400">Copiado</span>
             </dd>
         </div>
         <div>

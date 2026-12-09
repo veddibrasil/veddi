@@ -25,7 +25,7 @@
     <link rel="icon" type="image/svg+xml" href="/favicon/favicon.svg" />
     <link rel="shortcut icon" href="/favicon/favicon.ico" />
     <link rel="apple-touch-icon" sizes="180x180" href="/favicon/apple-touch-icon.png" />
-    <meta name="apple-mobile-web-app-title" content="MyWebSite" />
+    <meta name="apple-mobile-web-app-title" content="Veddi" />
     <link rel="manifest" href="/favicon/site.webmanifest" />
     
     @unless ($trackingPage ?? false)
@@ -42,7 +42,7 @@
 
         {{-- ═══════ Painel esquerdo — branding (somente desktop) ═══════ --}}
         <div
-            class="hidden lg:flex flex-1 flex-col items-center justify-center relative overflow-hidden px-16 py-12 select-none"
+            class="mc-brand-panel hidden lg:flex flex-1 flex-col items-center justify-center relative overflow-hidden px-16 py-12 select-none"
             style="background: linear-gradient(145deg, color-mix(in srgb, var(--mc-red-dark) 60%, black) 0%, var(--mc-red-dark) 35%, var(--mc-red) 70%, color-mix(in srgb, var(--mc-red) 70%, orange) 100%);"
         >
             {{-- Círculos decorativos de fundo --}}
@@ -72,13 +72,7 @@
 
                 {{-- Diferenciais --}}
                 @php
-                    $highlights = isset($currentCompany) && $currentCompany->chat_highlights
-                        ? $currentCompany->chat_highlights
-                        : [
-                            ['icon' => '🥟', 'title' => 'Salgados fresquinhos', 'description' => 'Feitos na hora, com ingredientes selecionados'],
-                            ['icon' => '⚡', 'title' => 'Pedido rápido',        'description' => 'Faça seu pedido em poucos cliques pelo chat'],
-                            ['icon' => '💳', 'title' => 'Pague por PIX',        'description' => 'Confirmação automática e entrega ágil'],
-                        ];
+                    $highlights = isset($currentCompany) ? $currentCompany->chatHighlights() : \App\Models\Company::DEFAULT_CHAT_HIGHLIGHTS;
                 @endphp
                 <div class="space-y-4 text-left">
                     @foreach ($highlights as $h)
@@ -99,7 +93,7 @@
 
         {{-- ═══════ Painel do chat (mobile: tela cheia | desktop: coluna direita) ═══════ --}}
         {{-- min-w-0: sem isso o item flex cresce até o min-content do painel de filiais e o chat passa de 100% da largura no mobile (scroll horizontal). --}}
-        <div class="flex-1 min-w-0 lg:flex-none lg:w-125 flex items-center justify-center lg:bg-gray-100/80 lg:px-8 lg:py-8">
+        <div class="mc-chat-wrap flex-1 min-w-0 lg:flex-none lg:w-125 flex items-center justify-center lg:bg-gray-100/80 lg:px-8 lg:py-8">
             {{ $slot }}
         </div>
 

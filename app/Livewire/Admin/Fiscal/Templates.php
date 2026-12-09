@@ -129,6 +129,7 @@ class Templates extends Component
     /** Modelo novo já vem com o regime e a UF das filiais, quando todas concordam. */
     public function newTemplate(FiscalTemplateService $service): void
     {
+        $this->authorizeTemplates();
         $this->resetTemplateForm();
         $defaults = $service->companyDefaults(app('current.company')->id);
         $this->crt = (string) ($defaults['crt'] ?? '');
@@ -155,6 +156,7 @@ class Templates extends Component
 
     public function editTemplate(int $id): void
     {
+        $this->authorizeTemplates();
         $template = FiscalTemplate::findOrFail($id);
         $this->resetTemplateForm();
         $this->editingId = $template->id;

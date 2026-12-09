@@ -121,6 +121,26 @@ class Coupon extends Model
         return $this->payment_method === null || $this->payment_method === $paymentMethod;
     }
 
+    /** Forma escolhida por quem recebe no caixa (cash, pix, credit_card...) contra a restrição do cupom. */
+    public function allowsReceivedMethod(string $method): bool
+    {
+        return $this->allowsPaymentMethod(match ($method) {
+            'cash' => 'CASH',
+            'pix' => 'PIX',
+            default => 'CARD',
+        });
+    }
+
+    public function paymentMethodLabel(): ?string
+    {
+        return match ($this->payment_method) {
+            'CASH' => 'dinheiro',
+            'PIX' => 'Pix',
+            'CARD' => 'cartão',
+            default => null,
+        };
+    }
+
     public function getTypeLabel(): string
     {
         return match ($this->type) {

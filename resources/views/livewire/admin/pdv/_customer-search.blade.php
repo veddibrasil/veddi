@@ -6,6 +6,8 @@
 @endif
 <div class="flex gap-2">
     <flux:input
+        data-pdv-field="customer"
+        wire:keydown.enter="lookupCustomer"
         wire:model.live.debounce.300ms="customerQuery"
         placeholder="Nome, telefone, CPF ou CNPJ..."
         class="flex-1"

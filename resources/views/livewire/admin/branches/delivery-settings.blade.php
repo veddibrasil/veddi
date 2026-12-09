@@ -246,8 +246,7 @@
     <x-admin.unsaved-guard :dirty-on="['addNeighborhood', 'removeNeighborhood', 'addDistanceTier', 'removeDistanceTier', 'addZoneFromDraw', 'removeZone', 'moveZoneUp', 'moveZoneDown']" />
 
     <x-admin.page-header
-        :title="'Configurar Entrega — ' . $branch->name"
-    />
+        :title="'Entrega — '.$branch->name" description="Se a filial entrega, até onde e quanto cobra de frete." />
 
     <x-admin.branch-nav :branch="$branch" current="delivery" />
 
@@ -257,19 +256,32 @@
     <fieldset @disabled(! $canSave) class="min-w-0 space-y-6">
     <legend class="sr-only">Configurações de entrega</legend>
 
+    @if (! $branch->requires_delivery_config && $branch->offers_delivery !== false && ! $branch->hasActiveDeliverySetting())
+        <x-admin.alert variant="warning" icon="exclamation-triangle">
+            Esta filial está oferecendo entrega no chat com <strong>frete R$ 0,00</strong>. Configure o frete e salve, ou desligue a entrega.
+        </x-admin.alert>
+    @endif
+
+    <x-admin.form-card title="Esta filial faz entrega?">
+        <flux:switch wire:model="offers_delivery" label="Sim, oferecer entrega no chat" />
+        <p class="text-sm text-neutral-500 dark:text-neutral-400">Desligado, o cliente só pode retirar no local e as configurações de frete abaixo são ignoradas. Ligado, a entrega aparece no chat quando o frete estiver configurado e ativo. Salve para aplicar.</p>
+    </x-admin.form-card>
+
     <x-admin.form-card title="Configurações gerais">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
                 <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Tipo de cálculo de frete</label>
-                <flux:select wire:model.live="fee_type" x-model="feeType">
+                <flux:select aria-label="Tipo de cálculo de frete" wire:model.live="fee_type" x-model="feeType">
                     <option value="flat">Taxa fixa</option>
                     <option value="neighborhood">Por bairro</option>
                     <option value="distance">Por distância (km)</option>
                     <option value="zone">Por área no mapa</option>
                 </flux:select>
                 @error('fee_type') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">Como o valor do frete é escolhido para cada endereço. Os campos abaixo mudam conforme o tipo.</p>
             </div>
-            <div class="pb-1 flex items-end">
+            {{-- No guia, o interruptor "Esta filial faz entrega?" já responde; este só aparece se estiver desligado. --}}
+            <div class="flex items-end sm:pb-2.5" @if ($setupStep && $active) data-setup-hide @endif>
                 <flux:checkbox wire:model="active" label="Entrega ativa para esta filial" />
             </div>
         </div>
@@ -278,23 +290,22 @@
             <div>
                 <flux:input wire:model="minimum_order_value" type="number" step="0.01" min="0"
                     label="Pedido mínimo para entrega (R$)"
+                    description:trailing="Soma dos itens, sem o frete. Abaixo disso, o cliente não consegue pedir entrega."
                     placeholder="0,00 = sem mínimo" />
-                @error('minimum_order_value') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
                 <flux:input wire:model="free_delivery_above" type="number" step="0.01" min="0"
                     label="Frete grátis acima de (R$)"
+                    description:trailing="Quando os itens somam esse valor ou mais, o frete sai de graça."
                     placeholder="Deixe em branco para não usar" />
-                @error('free_delivery_above') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
                 <flux:input wire:model="service_radius_km" type="number" step="0.01" min="0"
                     label="Raio de atuação (km)"
                     placeholder="Deixe em branco para sem limite" />
                 <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
-                    Distância máxima de entrega a partir desta filial.
+                    Distância máxima em linha reta. Só vale com a latitude e a longitude da filial preenchidas.
                 </p>
-                @error('service_radius_km') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         </div>
 
@@ -305,8 +316,8 @@
         <x-admin.form-card title="Taxa fixa de entrega">
             <div class="max-w-xs">
                 <flux:input wire:model="flat_fee" type="number" step="0.01" min="0"
-                    label="Valor do frete (R$)" placeholder="Ex: 5,00" />
-                @error('flat_fee') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                    label="Valor do frete (R$)" placeholder="Ex: 5,00"
+                    description:trailing="Mesmo valor para qualquer endereço atendido." />
             </div>
         </x-admin.form-card>
     </div>
@@ -316,11 +327,10 @@
         <x-admin.form-card>
             <div class="flex items-center justify-between">
                 <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Bairros atendidos</h2>
-                <button wire:click="addNeighborhood" type="button"
-                    class="text-xs bg-amber-500 text-white px-3 py-1.5 rounded-lg hover:bg-amber-600 transition-colors">
-                    + Adicionar bairro
-                </button>
+                <flux:button wire:click="addNeighborhood" type="button" size="sm" variant="primary" icon="plus">Adicionar bairro</flux:button>
             </div>
+
+            <p class="text-xs text-neutral-500 dark:text-neutral-400">O cliente só pede entrega se o bairro informado estiver nesta lista, escrito do mesmo jeito.</p>
 
             @if (count($neighborhoods) === 0)
                 <p class="text-sm text-neutral-500 dark:text-neutral-400">Nenhum bairro cadastrado. Clique em "Adicionar bairro" para começar.</p>
@@ -336,15 +346,15 @@
                     @foreach ($neighborhoods as $i => $n)
                         <div class="grid grid-cols-12 gap-2 items-center">
                             <div class="col-span-6">
-                                <flux:input wire:model="neighborhoods.{{ $i }}.neighborhood" placeholder="Ex: Centro" />
+                                <flux:input wire:model="neighborhoods.{{ $i }}.neighborhood" placeholder="Ex: Centro" aria-label="Nome do bairro" />
                                 @error("neighborhoods.{$i}.neighborhood") <p class="text-red-500 text-xs mt-0.5">{{ $message }}</p> @enderror
                             </div>
                             <div class="col-span-3">
-                                <flux:input wire:model="neighborhoods.{{ $i }}.fee" type="number" step="0.01" min="0" placeholder="5,00" />
+                                <flux:input wire:model="neighborhoods.{{ $i }}.fee" type="number" step="0.01" min="0" placeholder="5,00" aria-label="Taxa do bairro (R$)" />
                                 @error("neighborhoods.{$i}.fee") <p class="text-red-500 text-xs mt-0.5">{{ $message }}</p> @enderror
                             </div>
                             <div class="col-span-2 flex items-center">
-                                <flux:checkbox wire:model="neighborhoods.{{ $i }}.active" />
+                                <flux:checkbox wire:model="neighborhoods.{{ $i }}.active" aria-label="Bairro ativo" />
                             </div>
                             <div class="col-span-1 flex justify-end">
                                 <button wire:click="removeNeighborhood({{ $i }})" type="button" aria-label="Remover bairro"
@@ -364,12 +374,10 @@
                 <div>
                     <flux:input wire:model="branch_latitude" type="number" step="any"
                         label="Latitude da filial" placeholder="Ex: -23.5505" />
-                    @error('branch_latitude') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <flux:input wire:model="branch_longitude" type="number" step="any"
                         label="Longitude da filial" placeholder="Ex: -46.6333" />
-                    @error('branch_longitude') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
             </div>
 
@@ -413,11 +421,10 @@
 
             <div class="flex items-center justify-between pt-2">
                 <h3 class="font-medium text-neutral-700 text-sm dark:text-neutral-300">Faixas de distância</h3>
-                <button wire:click="addDistanceTier" type="button"
-                    class="text-xs bg-amber-500 text-white px-3 py-1.5 rounded-lg hover:bg-amber-600 transition-colors">
-                    + Adicionar faixa
-                </button>
+                <flux:button wire:click="addDistanceTier" type="button" size="sm" variant="primary" icon="plus">Adicionar faixa</flux:button>
             </div>
+
+            <p class="text-xs text-neutral-500 dark:text-neutral-400">A distância é medida em linha reta a partir da filial. Endereço fora de todas as faixas não é atendido.</p>
 
             @error('distanceTiers') <p class="text-red-500 text-xs">{{ $message }}</p> @enderror
 
@@ -435,15 +442,15 @@
                     @foreach ($distanceTiers as $i => $tier)
                         <div class="grid grid-cols-12 gap-2 items-center">
                             <div class="col-span-3">
-                                <flux:input wire:model="distanceTiers.{{ $i }}.min_km" type="number" step="0.1" min="0" placeholder="0" />
+                                <flux:input wire:model="distanceTiers.{{ $i }}.min_km" type="number" step="0.1" min="0" placeholder="0" aria-label="Faixa: de quantos km" />
                                 @error("distanceTiers.{$i}.min_km") <p class="text-red-500 text-xs mt-0.5">{{ $message }}</p> @enderror
                             </div>
                             <div class="col-span-3">
-                                <flux:input wire:model="distanceTiers.{{ $i }}.max_km" type="number" step="0.1" min="0" placeholder="sem limite" />
+                                <flux:input wire:model="distanceTiers.{{ $i }}.max_km" type="number" step="0.1" min="0" placeholder="sem limite" aria-label="Faixa: até quantos km" />
                                 @error("distanceTiers.{$i}.max_km") <p class="text-red-500 text-xs mt-0.5">{{ $message }}</p> @enderror
                             </div>
                             <div class="col-span-4">
-                                <flux:input wire:model="distanceTiers.{{ $i }}.fee" type="number" step="0.01" min="0" placeholder="5,00" />
+                                <flux:input wire:model="distanceTiers.{{ $i }}.fee" type="number" step="0.01" min="0" placeholder="5,00" aria-label="Taxa da faixa (R$)" />
                                 @error("distanceTiers.{$i}.fee") <p class="text-red-500 text-xs mt-0.5">{{ $message }}</p> @enderror
                             </div>
                             <div class="col-span-2 flex justify-end">
@@ -470,9 +477,9 @@
             <div class="flex items-center justify-between">
                 <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Áreas de entrega no mapa</h2>
                 <button type="button" @click="zoneDrawing ? zoneCancelDrawMode() : zoneStartDraw()"
-                    class="text-xs px-3 py-1.5 rounded-lg transition-colors"
+                    class="inline-flex min-h-8 items-center text-xs px-3 rounded-lg transition-colors"
                     :class="zoneDrawing ? 'bg-neutral-200 text-neutral-700 hover:bg-neutral-300 dark:bg-zinc-600 dark:text-neutral-200' : 'bg-amber-500 text-white hover:bg-amber-600'">
-                    <span x-show="!zoneDrawing">+ Nova área</span>
+                    <span x-show="!zoneDrawing">Nova área</span>
                     <span x-show="zoneDrawing" x-cloak>Cancelar desenho</span>
                 </button>
             </div>
@@ -518,6 +525,8 @@
             @error('zones') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             @error('branch_latitude') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
 
+            <p class="text-xs text-neutral-500 dark:text-neutral-400">Se o endereço cair em mais de uma área ativa, vale a primeira da lista. Fora de todas, não há entrega.</p>
+
             @if (count($zones) === 0)
                 <p class="text-sm text-neutral-500 dark:text-neutral-400">Nenhuma área cadastrada. Desenhe um polígono no mapa acima para começar.</p>
             @else
@@ -532,22 +541,22 @@
                     @foreach ($zones as $i => $zone)
                         <div class="grid grid-cols-12 gap-2 items-center">
                             <div class="col-span-5">
-                                <flux:input wire:model="zones.{{ $i }}.name" placeholder="Ex: Centro" />
+                                <flux:input wire:model="zones.{{ $i }}.name" placeholder="Ex: Centro" aria-label="Nome da área" />
                                 @error("zones.{$i}.name") <p class="text-red-500 text-xs mt-0.5">{{ $message }}</p> @enderror
                             </div>
                             <div class="col-span-3">
-                                <flux:input wire:model="zones.{{ $i }}.fee" type="number" step="0.01" min="0" placeholder="13,00" />
+                                <flux:input wire:model="zones.{{ $i }}.fee" type="number" step="0.01" min="0" placeholder="13,00" aria-label="Taxa da área (R$)" />
                                 @error("zones.{$i}.fee") <p class="text-red-500 text-xs mt-0.5">{{ $message }}</p> @enderror
                             </div>
                             <div class="col-span-2 flex items-center">
-                                <flux:checkbox wire:model="zones.{{ $i }}.active" />
+                                <flux:checkbox wire:model="zones.{{ $i }}.active" aria-label="Área ativa" />
                             </div>
                             <div class="col-span-2 flex justify-end gap-1">
-                                <button wire:click="moveZoneUp({{ $i }})" type="button" @if($i === 0) disabled @endif
+                                <button wire:click="moveZoneUp({{ $i }})" type="button" aria-label="Subir prioridade da área" @if($i === 0) disabled @endif
                                     class="text-neutral-500 hover:text-amber-600 disabled:opacity-30 text-sm leading-none px-1">↑</button>
-                                <button wire:click="moveZoneDown({{ $i }})" type="button" @if($i === count($zones) - 1) disabled @endif
+                                <button wire:click="moveZoneDown({{ $i }})" type="button" aria-label="Descer prioridade da área" @if($i === count($zones) - 1) disabled @endif
                                     class="text-neutral-500 hover:text-amber-600 disabled:opacity-30 text-sm leading-none px-1">↓</button>
-                                <button wire:click="removeZone({{ $i }})" type="button"
+                                <button wire:click="removeZone({{ $i }})" type="button" aria-label="Remover área"
                                     class="text-neutral-500 hover:text-red-500 text-lg leading-none px-1">×</button>
                             </div>
                         </div>
@@ -560,17 +569,17 @@
                 @keydown.escape.window="zoneCancelDraw()">
                 <div class="bg-white dark:bg-zinc-800 rounded-xl shadow-lg w-full max-w-sm p-5 space-y-4">
                     <div class="flex items-center justify-between">
-                        <h3 class="font-semibold text-neutral-700 dark:text-neutral-200">Área de Entrega Mapa</h3>
+                        <h3 class="font-semibold text-neutral-700 dark:text-neutral-200">Nova área de entrega</h3>
                         <button type="button" @click="zoneCancelDraw()" aria-label="Cancelar desenho da área" class="text-neutral-500 hover:text-neutral-700 text-lg leading-none">×</button>
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Nome da Área</label>
-                        <input type="text" x-model="zoneDraftName" placeholder="area01"
+                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Nome da área</label>
+                        <input type="text" aria-label="Nome da área" x-model="zoneDraftName" placeholder="area01"
                             class="w-full rounded-lg border border-neutral-300 px-3 py-1.5 text-sm dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-200" />
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Taxa de Entrega</label>
-                        <input type="number" step="0.01" min="0" x-model="zoneDraftFee" placeholder="13,00"
+                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Taxa de entrega (R$)</label>
+                        <input type="number" aria-label="Taxa de entrega (R$)" step="0.01" min="0" x-model="zoneDraftFee" placeholder="13,00"
                             class="w-full rounded-lg border border-neutral-300 px-3 py-1.5 text-sm dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-200" />
                     </div>
                     <div class="flex gap-2 pt-1">

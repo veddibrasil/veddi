@@ -17,6 +17,7 @@ use App\Livewire\Admin\Pdv\Concerns\HasPaymentState;
 use App\Livewire\Admin\Pdv\Concerns\HasProductLookup;
 use App\Livewire\Admin\Pdv\Concerns\HasScheduling;
 use App\Livewire\Admin\Pdv\Concerns\HasSplitPayment;
+use App\Models\Order;
 use App\Models\PdvAuditLog;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -160,6 +161,10 @@ class Terminal extends Component
     /** Descrição livre do cancelamento — obrigatória quando o motivo é "Outro". */
     public string $cancelReasonDescription = '';
 
+    public bool $cancelAsksProduction = false;
+
+    public bool $cancelProductionKept = true;
+
     // ── Cliente novo (criação inline) ─────────────────────────────────────────
     public bool $showCreateCustomer = false;
 
@@ -193,6 +198,7 @@ class Terminal extends Component
     // ── Fechamento de comanda (sempre null aqui — Terminal não abre mesa/comanda,
     //    só TabTerminal. Fica declarado porque HasOrderTotals bifurca nele pra
     //    reaproveitar os mesmos cálculos de total/taxa do wizard de pagamento) ──
+    #[Locked]
     public ?int $closingTabOrderId = null;
 
     // ── Relatórios de fechamento ──────────────────────────────────────────────
@@ -248,6 +254,7 @@ class Terminal extends Component
         $this->syncFiscalAutoIssueDefault();
 
         $this->syncCashSession();
+        $this->discardOrphanTerminalOrder();
     }
 
     // ── Filial ───────────────────────────────────────────────────────────────
@@ -255,7 +262,16 @@ class Terminal extends Component
     public function updatedSelectedBranchId(): void
     {
         $this->assertSelectedBranchBelongsToCurrentCompany();
+
+        // Venda dividida com parte aprovada: volta à filial do pedido.
+        if ($this->blockedByPartialSplit()) {
+            $this->selectedBranchId = Order::query()->whereKey($this->terminalOrderId)->value('branch_id');
+
+            return;
+        }
+
         $this->syncAvailablePaymentMethod();
+        $this->discardTerminalOrder();
 
         $this->cart = [];
         $this->activeCategoryId = null;
@@ -275,6 +291,10 @@ class Terminal extends Component
 
     public function resetTerminal(): void
     {
+        if (! $this->discardTerminalOrder()) {
+            return;
+        }
+
         $this->resetCartForNextOrder();
         $this->dismissOrderSuccess();
     }
@@ -293,6 +313,12 @@ class Terminal extends Component
         $this->lastOrderTotal = null;
         $this->lastOrderId = null;
         $this->changeAmount = 0.0;
+    }
+
+    /** Venda direta cobra na maquininha integrada quando houver uma vinculada (ver HasCardDetails). */
+    public function supportsIntegratedCharge(): bool
+    {
+        return true;
     }
 
     private function resetCartForNextOrder(): void
@@ -334,7 +360,10 @@ class Terminal extends Component
 
     public function render()
     {
+        // Total mudou (desconto, taxa, entrega): as partes automáticas acompanham.
+        $this->balanceAutoSplitParts();
+
         return view('livewire.admin.pdv.terminal')
-            ->layout('layouts.app.pdv');
+            ->layout('layouts.app.pdv', ['title' => 'PDV']);
     }
 }

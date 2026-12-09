@@ -22,7 +22,7 @@ function fiscalConfigTestCompany(): Company
         'active' => true,
         'status' => 'ACTIVE',
         'fiscal_notes_enabled' => true,
-        'owner_cpf_cnpj' => '12345678000199',
+        'owner_cpf_cnpj' => '12345678000195',
         'email' => 'empresa@test.com',
     ]);
 
@@ -216,7 +216,7 @@ test('salvar com enabled=true registra empresa na Focus NFe (POST) e persiste to
     Http::assertSent(function (\Illuminate\Http\Client\Request $request) use ($company) {
         return $request->method() === 'POST'
             && str_contains($request->url(), '/v2/empresas')
-            && ($request['cnpj'] ?? null) === '12345678000199'
+            && ($request['cnpj'] ?? null) === '12345678000195'
             && ($request['nome'] ?? null) === $company->name
             && isset($request['arquivo_certificado_base64'])
             && ($request['senha_certificado'] ?? null) === 'senha123';
@@ -463,7 +463,7 @@ test('CNPJ fica editável e persistido enquanto a filial não foi registrada na 
     Livewire::actingAs($admin)
         ->test(Config::class)
         ->assertSet('hasBranchCnpj', false)
-        ->set('branchCnpj', '12.345.678/0001-99')
+        ->set('branchCnpj', '12.345.678/0001-95')
         ->call('save')
         ->assertHasNoErrors()
         // Sem registrar a filial na Focus NFe (enabled=true não foi acionado), o
@@ -471,17 +471,17 @@ test('CNPJ fica editável e persistido enquanto a filial não foi registrada na 
         // sempre exigindo suporte antes de a Focus sequer conhecer esse emissor.
         ->assertSet('hasBranchCnpj', false);
 
-    expect($branch->fresh()->cnpj)->toBe('12345678000199');
+    expect($branch->fresh()->cnpj)->toBe('12345678000195');
 
     // Corrige o CNPJ numa segunda submissão — segue destravado.
     Livewire::actingAs($admin)
         ->test(Config::class)
-        ->set('branchCnpj', '98.765.432/0001-10')
+        ->set('branchCnpj', '98.765.432/0001-98')
         ->call('save')
         ->assertHasNoErrors()
         ->assertSet('hasBranchCnpj', false);
 
-    expect($branch->fresh()->cnpj)->toBe('98765432000110');
+    expect($branch->fresh()->cnpj)->toBe('98765432000198');
 });
 
 test('CNPJ trava para edição depois que a empresa é registrada na Focus NFe', function () {
@@ -806,7 +806,7 @@ test('salvar em produção registra webhook (POST /v2/hooks) quando ainda não e
         return $request->method() === 'POST'
             && str_contains($request->url(), '/v2/hooks')
             && ($request['event'] ?? null) === 'nfe'
-            && ($request['cnpj'] ?? null) === '12345678000199'
+            && ($request['cnpj'] ?? null) === '12345678000195'
             && ($request['url'] ?? null) === route('webhook.fiscal', absolute: true);
     });
 });
@@ -832,7 +832,7 @@ test('salvar em produção não recria webhook quando já existe um pro cnpj+eve
             'token_homologacao' => 'tok-homolog-2',
         ], 200),
         '*/v2/hooks' => Http::response([
-            ['id' => 'hook-existente', 'cnpj' => '12345678000199', 'event' => 'nfe'],
+            ['id' => 'hook-existente', 'cnpj' => '12345678000195', 'event' => 'nfe'],
         ], 200),
     ]);
 

@@ -1,10 +1,5 @@
 <div class="w-full space-y-6">
-    <div class="flex flex-col gap-1">
-        <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Controle de notas fiscais</h1>
-        <p class="text-sm text-neutral-500 dark:text-neutral-400">
-            Pedidos pagos e a situação fiscal de cada um. A nota só é emitida quando o caixa marca "Emitir e imprimir nota fiscal" no PDV ou quando você emite por aqui.
-        </p>
-    </div>
+    <x-admin.page-header title="Controle de notas" description='Pedidos pagos e a situação fiscal de cada um. A nota só é emitida quando o caixa marca "Emitir e imprimir nota fiscal" no PDV ou quando você emite por aqui.' />
 
     @if(session('status'))
         <div class="bg-green-50 border border-green-200 text-green-700 rounded-lg px-4 py-3 text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
@@ -71,6 +66,9 @@
                 <option value="chat">Chat VEDDI</option>
                 <option value="balcao">PDV balcão</option>
                 <option value="comanda">Comanda / mesa</option>
+                @if (app('current.company')->canUseKiosk() || $channelFilter === 'totem')
+                    <option value="totem">Totem</option>
+                @endif
             </optgroup>
             <optgroup label="Integrações">
                 <option value="ifood">iFood</option>
@@ -100,7 +98,7 @@
     @if($canIssue)
         <div class="flex flex-wrap items-center gap-2 rounded-xl border bg-white px-4 py-3 text-sm dark:border-zinc-700 dark:bg-zinc-800">
             <span class="font-medium text-neutral-700 dark:text-neutral-200">{{ count($selected) }} selecionado(s)</span>
-            <span class="text-xs text-neutral-400">(máx. {{ \App\Livewire\Admin\Fiscal\IssueControl::MAX_BATCH }} por lote)</span>
+            <span class="text-xs text-neutral-500 dark:text-neutral-400">(máx. {{ \App\Livewire\Admin\Fiscal\IssueControl::MAX_BATCH }} por lote)</span>
             <div class="ml-auto flex flex-wrap gap-2">
                 <flux:button wire:click="selectPage" size="sm" variant="ghost">Selecionar página</flux:button>
                 <flux:button wire:click="selectAllFiltered" size="sm" variant="ghost">Selecionar todos do filtro</flux:button>
@@ -121,10 +119,10 @@
 
     {{-- Tabela --}}
     <div class="overflow-x-auto rounded-xl border bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-800">
-        <table class="min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
+        <table class="table-stack min-w-full text-sm divide-y divide-neutral-200 dark:divide-zinc-700">
             <thead class="bg-neutral-50 dark:bg-zinc-900">
                 <tr>
-                    @if($canIssue)<th class="w-10 px-2 py-3 sm:px-4"></th>@endif
+                    @if($canIssue)<th class="w-10 px-2 py-3 sm:px-4 text-left text-xs font-medium uppercase tracking-wide text-neutral-500 dark:text-neutral-400"><span class="sr-only">Selecionar</span></th>@endif
                     <th class="px-2 py-3 sm:px-4 text-left text-xs font-medium uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Pedido</th>
                     <th class="hidden px-2 py-3 sm:px-4 text-left text-xs font-medium uppercase tracking-wide text-neutral-500 lg:table-cell dark:text-neutral-400">Canal</th>
                     <th class="hidden px-2 py-3 sm:px-4 text-left text-xs font-medium uppercase tracking-wide text-neutral-500 md:table-cell dark:text-neutral-400">Cliente</th>
@@ -164,35 +162,37 @@
                         @if($canIssue)
                             <td class="px-2 py-3 sm:px-4">
                                 @if($selectable[$order->id])
-                                    <input type="checkbox" wire:model.live="selected" value="{{ $order->id }}"
-                                        aria-label="Selecionar pedido {{ $order->order_number }}"
-                                        class="size-4 rounded border-neutral-300 text-blue-600 focus:ring-blue-500 dark:border-zinc-600 dark:bg-zinc-900" />
+                                    <label class="tap-icon">
+                                        <input type="checkbox" wire:model.live="selected" value="{{ $order->id }}"
+                                            aria-label="Selecionar pedido {{ $order->order_number }}"
+                                            class="size-4 rounded border-neutral-300 text-amber-500 focus:ring-amber-500 dark:border-zinc-600 dark:bg-zinc-900" />
+                                    </label>
                                 @endif
                             </td>
                         @endif
-                        <td class="px-2 py-3 sm:px-4 text-sm text-neutral-700 dark:text-neutral-200">
-                            <a href="{{ route('admin.orders.show', $order) }}" class="whitespace-nowrap font-medium hover:underline" wire:navigate>{{ $order->order_number }}</a>
-                            <p class="text-xs text-neutral-400">
+                        <td data-label="Pedido" class="px-2 py-3 sm:px-4 text-sm text-neutral-700 dark:text-neutral-200">
+                            <a href="{{ route('admin.orders.show', $order) }}" class="tap whitespace-nowrap font-medium hover:underline" wire:navigate>{{ $order->order_number }}</a>
+                            <p class="text-xs text-neutral-500 dark:text-neutral-400">
                                 {{ $order->created_at->format('d/m/Y H:i') }}
                                 @if($branches->count() > 1 && $order->branch) · {{ $order->branch->name }} @endif
                             </p>
-                            {{-- Em tela estreita Canal/Cliente/Total viram sublinha do pedido --}}
-                            <p class="text-xs text-neutral-500 lg:hidden dark:text-neutral-400">
-                                {{ $channels[$order->id] }}<span class="md:hidden"> · {{ $order->customer?->name ?? 'Consumidor' }} · {{ \App\DTOs\FiscalEmissionDecision::label($models[$order->id]) }}</span><span class="sm:hidden"> · R$ {{ number_format((float) $order->total, 2, ',', '.') }}</span>
+                            {{-- No tablet, Canal e Cliente viram sublinha do pedido; no celular a linha empilha --}}
+                            <p class="hidden text-xs text-neutral-500 sm:block lg:hidden dark:text-neutral-400">
+                                {{ $channels[$order->id] }}<span class="md:hidden"> · {{ $order->customer?->name ?? 'Consumidor' }} · {{ \App\DTOs\FiscalEmissionDecision::label($models[$order->id]) }}</span>
                             </p>
                         </td>
-                        <td class="hidden px-2 py-3 sm:px-4 text-sm text-neutral-600 lg:table-cell dark:text-neutral-300">{{ $channels[$order->id] }}</td>
-                        <td class="hidden px-2 py-3 sm:px-4 text-sm text-neutral-600 md:table-cell dark:text-neutral-300">
+                        <td data-label="Canal" class="hidden px-2 py-3 sm:px-4 text-sm text-neutral-600 lg:table-cell dark:text-neutral-300">{{ $channels[$order->id] }}</td>
+                        <td data-label="Cliente" class="hidden px-2 py-3 sm:px-4 text-sm text-neutral-600 md:table-cell dark:text-neutral-300">
                             {{ $order->customer?->name ?? 'Consumidor' }}
-                            <p class="text-xs text-neutral-400">
+                            <p class="text-xs text-neutral-500 dark:text-neutral-400">
                                 {{ $models[$order->id] ? \App\DTOs\FiscalEmissionDecision::label($models[$order->id]) : 'A definir' }}@if($document) · {{ \App\Services\Fiscal\FiscalRecipient::formatDocument($document) }}@endif
                             </p>
                         </td>
-                        <td class="hidden whitespace-nowrap px-2 py-3 sm:px-4 text-right text-sm font-medium text-neutral-700 sm:table-cell dark:text-neutral-200">
+                        <td data-label="Total" class="hidden whitespace-nowrap px-2 py-3 sm:px-4 text-right text-sm font-medium text-neutral-700 sm:table-cell dark:text-neutral-200">
                             R$ {{ number_format((float) $order->total, 2, ',', '.') }}
                         </td>
-                        <td class="px-2 py-3 sm:px-4">
-                            <span class="rounded-full px-2 py-1 text-xs font-medium {{ $situationColors[$situation] ?? '' }}">
+                        <td data-label="Situação" class="px-2 py-3 sm:px-4">
+                            <span class="inline-block whitespace-nowrap rounded-full px-2 py-1 text-xs font-medium {{ $situationColors[$situation] ?? '' }}">
                                 {{ $situationLabels[$situation] ?? $situation }}
                             </span>
                             @if($note?->data['automatic'] ?? false)
@@ -204,9 +204,6 @@
                             @if($errorMessage)
                                 <p class="mt-1 max-w-[9rem] truncate text-xs {{ $situation === 'not_sent' ? 'text-amber-800 dark:text-amber-300' : 'text-red-600 dark:text-red-400' }} md:max-w-[12rem] xl:max-w-xs" title="{{ $situation === 'not_sent' ? 'Na última tentativa: '.$errorMessage : $errorMessage }}">{{ $situation === 'not_sent' ? 'Na última tentativa: ' : '' }}{{ $errorMessage }}</p>
                             @endif
-                            <div class="mt-1 flex flex-wrap gap-2 sm:hidden">
-                                @include('livewire.admin.fiscal._issue-control-actions')
-                            </div>
                         </td>
                         <td class="hidden px-2 py-3 sm:px-4 text-right text-sm sm:table-cell">
                             <div class="flex flex-wrap justify-end gap-2">
@@ -216,7 +213,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="{{ $canIssue ? 7 : 6 }}" class="px-4 py-8 text-center text-sm text-neutral-400 dark:text-neutral-500">
+                        <td colspan="{{ $canIssue ? 7 : 6 }}" class="px-4 py-8 text-center text-sm text-neutral-500 dark:text-neutral-400">
                             Nenhum pedido encontrado para os filtros.
                         </td>
                     </tr>

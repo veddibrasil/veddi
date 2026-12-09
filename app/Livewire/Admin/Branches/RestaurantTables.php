@@ -104,6 +104,6 @@ class RestaurantTables extends Component
     public function render()
     {
         return view('livewire.admin.branches.restaurant-tables')
-            ->layout('layouts.app', ['title' => 'Mesas e Comandas — '.$this->branch->name]);
+            ->layout('layouts.app', ['title' => 'Mesas e comandas — '.$this->branch->name]);
     }
 }

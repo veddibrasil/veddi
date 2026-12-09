@@ -7,6 +7,7 @@ use App\Contracts\CnpjLookupInterface;
 use App\Contracts\EmailMarketingProviderInterface;
 use App\Contracts\FiscalNoteProviderInterface;
 use App\Contracts\Food99GatewayContract;
+use App\Contracts\GtinLookupInterface;
 use App\Contracts\IfoodGatewayContract;
 use App\Contracts\KeetaGatewayContract;
 use App\Contracts\OrderServiceInterface;
@@ -92,8 +93,10 @@ class AppServiceProvider extends ServiceProvider
         });
 
         $this->app->bind(AsaasServiceInterface::class, AsaasService::class);
+        $this->app->bind(\App\Contracts\CardTerminalGatewayInterface::class, fn () => \App\Services\Payment\Terminal\ConnectTefGateway::make());
         $this->app->bind(OrderServiceInterface::class, OrderService::class);
         $this->app->bind(CnpjLookupInterface::class, \App\Services\Fiscal\BrasilApiCnpjLookup::class);
+        $this->app->bind(GtinLookupInterface::class, \App\Services\Supply\CompositeGtinLookup::class);
         $this->app->bind(FiscalNoteProviderInterface::class, function () {
             // O ambiente de emissão acompanha o ambiente da aplicação.
             $useProducao = app()->isProduction();
@@ -135,6 +138,10 @@ class AppServiceProvider extends ServiceProvider
             \App\Http\Middleware\CheckCompanyRole::class,
             \App\Http\Middleware\RequireSuperAdmin::class,
             \App\Http\Middleware\EnsureCompanyIsActive::class,
+            \App\Http\Middleware\EnsureSupplyStockEnabled::class,
+            // Totem: a cada ação Livewire o aparelho é autenticado de novo (token revogado, totem
+            // desativado ou módulo cancelado derrubam a tela na hora) e o tenant vem do token.
+            \App\Http\Middleware\EnsureKioskDevice::class,
         ]);
 
         $this->configureDefaults();
@@ -220,6 +227,37 @@ class AppServiceProvider extends ServiceProvider
             $company = app('current.company');
 
             return $company && $user->hasPermission('company.settings', $company);
+        });
+
+        Gate::define('supplies.view', function (User $user) {
+            $company = app('current.company');
+
+            return $company && $user->hasPermission('supplies.view', $company);
+        });
+        Gate::define('supplies.manage', function (User $user) {
+            $company = app('current.company');
+
+            return $company && $user->hasPermission('supplies.manage', $company);
+        });
+        Gate::define('supplies.receive', function (User $user) {
+            $company = app('current.company');
+
+            return $company && $user->hasPermission('supplies.receive', $company);
+        });
+        Gate::define('supplies.count', function (User $user) {
+            $company = app('current.company');
+
+            return $company && $user->hasPermission('supplies.count', $company);
+        });
+        Gate::define('supplies.loss', function (User $user) {
+            $company = app('current.company');
+
+            return $company && $user->hasPermission('supplies.loss', $company);
+        });
+        Gate::define('suppliers.manage', function (User $user) {
+            $company = app('current.company');
+
+            return $company && $user->hasPermission('suppliers.manage', $company);
         });
     }
 

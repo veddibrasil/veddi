@@ -13,12 +13,13 @@ class SalesNotify extends Command
         {--weekly : Resumo da semana anterior em vez dos alertas urgentes do dia}
         {--company= : Só esta empresa (id)}';
 
-    protected $description = 'Avisa o administrador (sino do painel) sobre vendas: alertas urgentes do dia ou resumo semanal.';
+    protected $description = 'Avisa o administrador (sino do painel) sobre vendas e estoque: alertas urgentes do dia ou resumo semanal.';
 
     public function handle(SalesNotifier $notifier): int
     {
         $weekly = (bool) $this->option('weekly');
-        $companies = $notifier->companies($weekly ? 14 : 28, $this->option('company') ? (int) $this->option('company') : null);
+        $companyId = $this->option('company') ? (int) $this->option('company') : null;
+        $companies = $notifier->companies($weekly ? 14 : 28, $companyId);
         $created = 0;
         $failed = 0;
 
@@ -33,6 +34,41 @@ class SalesNotify extends Command
                     'weekly' => $weekly,
                     'error' => $e->getMessage(),
                 ]);
+            }
+        }
+
+        // Alertas de estoque baixo: roda só no diário (não faz sentido no semanal).
+        if (! $weekly) {
+            $stockCompanies = $notifier->stockCompanies($companyId);
+
+            foreach ($stockCompanies as $company) {
+                // Empresa já processada acima: só adiciona o stock se ela não entrou no loop de vendas.
+                if ($companies->contains('id', $company->id)) {
+                    continue;
+                }
+
+                try {
+                    $created += $notifier->stockLow($company);
+                } catch (Throwable $e) {
+                    $failed++;
+                    Log::warning('Estoque: falha ao gerar alertas de item abaixo do mínimo', [
+                        'company_id' => $company->id,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            }
+
+            // Empresas que já estavam no loop de vendas também recebem o alerta de estoque.
+            foreach ($companies as $company) {
+                try {
+                    $created += $notifier->stockLow($company);
+                } catch (Throwable $e) {
+                    $failed++;
+                    Log::warning('Estoque: falha ao gerar alertas de item abaixo do mínimo', [
+                        'company_id' => $company->id,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
             }
         }
 

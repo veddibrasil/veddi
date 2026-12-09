@@ -5,7 +5,9 @@ namespace App\Livewire\Admin\Stock;
 use App\Models\Branch;
 use App\Models\Product;
 use App\Models\Scopes\CompanyScope;
+use App\Models\StockMovement;
 use App\Services\Order\StockService;
+use App\Services\Supply\BarcodeResolver;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
@@ -37,6 +39,15 @@ class Index extends Component
     public string $adjustNotes = '';
 
     public int $currentQuantity = 0;
+
+    // Modal de histórico de movimentações de revenda
+    public ?int $historyProductId = null;
+
+    public ?int $historyBranchId = null;
+
+    public string $historyProductName = '';
+
+    public bool $showHistoryModal = false;
 
     // Travados: o navegador reescrevia isSuperAdmin=true e pulava as checagens de empresa.
     #[Locked]
@@ -130,6 +141,52 @@ class Index extends Component
         $this->resetPage();
     }
 
+    public function handleBarcodeScan(string $rawCode): void
+    {
+        $code = BarcodeResolver::normalize($rawCode);
+        if ($code === '') {
+            return;
+        }
+
+        $company = app()->bound('current.company')
+            ? app('current.company')
+            : auth()->user()->companies()->first();
+
+        if (! $company) {
+            return;
+        }
+
+        $branch = $this->branchFilter
+            ? Branch::withoutGlobalScope(CompanyScope::class)->where('company_id', $company->id)->find($this->branchFilter)
+            : null;
+
+        $resolved = app(BarcodeResolver::class)->resolve($company, $code, $branch);
+
+        if ($resolved->found && $resolved->product) {
+            $this->search = $code;
+            $this->resetPage();
+
+            if ($branch && $resolved->tracksProductStock && $this->canAdjust) {
+                $this->openAdjustModal($resolved->product->id, $branch->id);
+            }
+
+            $this->dispatch(
+                'stock-scan-feedback',
+                status: 'ok',
+                message: "Produto encontrado: {$resolved->product->name}",
+                highlightSelector: "#stock-product-row-{$resolved->product->id}"
+            );
+
+            return;
+        }
+
+        $this->dispatch(
+            'stock-scan-feedback',
+            status: 'warn',
+            message: "Código {$code} não encontrado nos produtos de revenda."
+        );
+    }
+
     private function checkPermission(string $permission): void
     {
         if (auth()->user()->isSuperAdmin()) {
@@ -220,6 +277,25 @@ class Index extends Component
         session()->flash('status', 'Estoque atualizado com sucesso.');
     }
 
+    public function openHistoryModal(int $productId, int $branchId): void
+    {
+        $this->assertBelongsToCurrentCompany($productId, $branchId);
+        $product = Product::withoutGlobalScope(CompanyScope::class)->find($productId);
+
+        $this->historyProductId = $productId;
+        $this->historyBranchId = $branchId;
+        $this->historyProductName = $product?->name ?? '';
+        $this->showHistoryModal = true;
+    }
+
+    public function closeHistoryModal(): void
+    {
+        $this->showHistoryModal = false;
+        $this->historyProductId = null;
+        $this->historyBranchId = null;
+        $this->historyProductName = '';
+    }
+
     public function toggleTracking(int $productId, int $branchId): void
     {
         $this->checkPermission('stock.toggle');
@@ -233,7 +309,18 @@ class Index extends Component
         $branch = Branch::withoutGlobalScope(CompanyScope::class)->findOrFail($branchId);
         $product = Product::withoutGlobalScope(CompanyScope::class)->findOrFail($productId);
 
-        app(StockService::class)->toggleTracking($branch, $product, ! ($pivot?->track_stock ?? false));
+        try {
+            app(StockService::class)->toggleTracking($branch, $product, ! ($pivot?->track_stock ?? false));
+        } catch (\RuntimeException $e) {
+            session()->flash('error', $e->getMessage());
+        }
+    }
+
+    private function hasSupplyModule(): bool
+    {
+        $company = app()->bound('current.company') ? app('current.company') : null;
+
+        return (bool) ($company?->canUseSupplyStock() && $company->stock_module_enabled);
     }
 
     public function render()
@@ -266,7 +353,11 @@ class Index extends Component
         }
 
         if ($this->search) {
-            $query->where('products.name', 'like', '%'.$this->search.'%');
+            $term = '%'.$this->search.'%';
+            $query->where(function ($q) use ($term) {
+                $q->where('products.name', 'like', $term)
+                    ->orWhere('products.barcode', 'like', $term);
+            });
         }
 
         if ($this->showLowStockOnly) {
@@ -283,6 +374,7 @@ class Index extends Component
                 'branch_product.track_stock',
                 'branch_product.available',
                 'products.name as product_name',
+                'products.barcode as product_barcode',
                 'product_categories.name as category_name'
             )
             ->orderBy('product_categories.name')
@@ -297,7 +389,21 @@ class Index extends Component
             ->when(! $this->isSuperAdmin && $this->currentCompanyId(), fn ($q) => $q->where('products.company_id', $this->currentCompanyId()))
             ->count();
 
-        return view('livewire.admin.stock.index', compact('items', 'branches', 'lowStockCount'))
-            ->layout('layouts.app', ['title' => 'Controle de Estoque']);
+        $historyMovements = collect();
+        $effectiveHistoryBranchId = $fixedBranchId ?? $this->historyBranchId;
+        if ($this->showHistoryModal && $this->historyProductId && $effectiveHistoryBranchId) {
+            $historyMovements = StockMovement::withoutGlobalScopes()
+                ->with(['user', 'order'])
+                ->where('branch_id', $effectiveHistoryBranchId)
+                ->where('product_id', $this->historyProductId)
+                ->when(! $this->isSuperAdmin && $this->currentCompanyId(), fn ($q) => $q->where('company_id', $this->currentCompanyId()))
+                ->latest('id')
+                ->limit(30)
+                ->get();
+        }
+
+        return view('livewire.admin.stock.index', compact('items', 'branches', 'lowStockCount', 'historyMovements'))
+            // Mesmo nome do título da tela: com o módulo de insumos esta é a aba "Revenda".
+            ->layout('layouts.app', ['title' => $this->hasSupplyModule() ? 'Revenda' : 'Estoque']);
     }
 }

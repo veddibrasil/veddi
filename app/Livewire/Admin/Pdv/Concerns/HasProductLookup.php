@@ -13,12 +13,19 @@ trait HasProductLookup
 {
     public function lookupByBarcode(): void
     {
-        $barcode = trim($this->barcodeInput);
+        $barcode = \App\Services\Supply\BarcodeResolver::normalize($this->barcodeInput);
         $this->barcodeInput = '';
         $this->dispatch('pdv-barcode-processed');
 
-        if (blank($barcode) || ! $this->selectedBranchId) {
+        if ($barcode === '' || ! $this->selectedBranchId) {
             return;
+        }
+
+        $candidates = [$barcode];
+        if (strlen($barcode) === 13 && str_starts_with($barcode, '0')) {
+            $candidates[] = substr($barcode, 1);
+        } elseif (strlen($barcode) === 12) {
+            $candidates[] = '0'.$barcode;
         }
 
         $product = Product::withoutGlobalScopes()
@@ -28,7 +35,7 @@ trait HasProductLookup
             )
             ->where('active', true)
             ->where('available_in_pdv', true)
-            ->where('barcode', $barcode)
+            ->whereIn('barcode', $candidates)
             ->first();
 
         if (! $product) {

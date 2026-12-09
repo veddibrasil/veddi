@@ -33,9 +33,9 @@
     @else
         {{-- relative: o sr-only (absoluto) do cabeçalho não escapa do scroll e não estoura a página no celular --}}
         <div class="relative overflow-x-auto">
-            <table class="w-full text-sm">
+            <table class="table-stack w-full text-sm">
                 <thead class="bg-neutral-50 dark:bg-zinc-700/50">
-                    <tr class="text-xs font-medium text-neutral-400 uppercase tracking-wide">
+                    <tr class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">
                         <th class="text-left px-4 py-2">Produto</th>
                         <th class="text-right px-3 py-2">Qtd</th>
                         <th class="text-right px-3 py-2">Faturamento</th>
@@ -44,13 +44,13 @@
                         <th class="text-right px-3 py-2 hidden lg:table-cell">Preço médio</th>
                         <th class="text-right px-3 py-2 hidden sm:table-cell">Variação</th>
                         <th class="text-right px-3 py-2 hidden xl:table-cell">Última venda</th>
-                        <th class="px-4 py-2"><span class="sr-only">Ações</span></th>
+                        <th class="px-4 py-2 text-right"><span class="sr-only">Ações</span></th>
                     </tr>
                 </thead>
                 <tbody class="divide-y dark:divide-zinc-700">
                     @foreach ($ranking as $row)
                         <tr wire:key="row-{{ $row['key'] }}" class="hover:bg-neutral-50 dark:hover:bg-zinc-700/40">
-                            <td class="px-4 py-3">
+                            <td data-label="Produto" class="px-4 py-3">
                                 <div class="flex items-center gap-3 min-w-0">
                                     @if ($row['image_url'])
                                         <img src="{{ $row['image_url'] }}" alt="" class="w-9 h-9 rounded-lg object-cover shrink-0" loading="lazy">
@@ -70,30 +70,30 @@
                                     </div>
                                 </div>
                             </td>
-                            <td class="px-3 py-3 text-right font-semibold text-neutral-800 dark:text-neutral-100 tabular-nums">
-                                <x-admin.report-tooltip class="block" :tooltip-key="'ranking-qty-'.$row['key']" :heading="'Unidades: '.$row['name']" description="Unidades vendidas do produto. Brindes são exibidos separadamente e ficam fora das vendas." :rows="['Período selecionado' => $number($row['qty']), 'Período anterior' => $number($row['prev_qty']), 'Brindes (excluídos)' => $number($row['free_qty'])]" trigger-class="min-h-7 rounded-sm text-right">
+                            <td data-label="Qtd" class="px-3 py-3 text-right font-semibold text-neutral-800 dark:text-neutral-100 tabular-nums">
+                                <x-admin.report-tooltip class="block" :tooltip-key="'ranking-qty-'.$row['key']" :heading="'Unidades: '.$row['name']" description="Unidades vendidas do produto. Brindes são exibidos separadamente e ficam fora das vendas." :rows="['Período selecionado' => $number($row['qty']), 'Período anterior' => $number($row['prev_qty']), 'Brindes (excluídos)' => $number($row['free_qty'])]" trigger-class="min-h-8 max-sm:min-h-11 rounded-sm text-right">
                                     {{ $number($row['qty']) }}
                                     @if ($row['free_qty'] > 0)
-                                        <span class="block text-[10px] font-normal text-neutral-400">+{{ $row['free_qty'] }} brinde</span>
+                                        <span class="block text-[10px] font-normal text-neutral-500 dark:text-neutral-400">+{{ $row['free_qty'] }} brinde</span>
                                     @endif
                                 </x-admin.report-tooltip>
                             </td>
-                            <td class="px-3 py-3 text-right tabular-nums text-neutral-700 dark:text-neutral-300">
-                                <x-admin.report-tooltip class="block" :tooltip-key="'ranking-revenue-'.$row['key']" :heading="'Faturamento: '.$row['name']" description="Soma dos subtotais deste produto, antes dos descontos e taxas do pedido." :rows="['Faturamento dos itens' => $money($row['revenue']), 'Unidades vendidas' => $number($row['qty']), 'Preço médio vendido' => $money($row['avg_price'])]" trigger-class="min-h-7 rounded-sm text-right">{{ $money($row['revenue']) }}</x-admin.report-tooltip>
+                            <td data-label="Faturamento" class="px-3 py-3 text-right tabular-nums text-neutral-700 dark:text-neutral-300">
+                                <x-admin.report-tooltip class="block" :tooltip-key="'ranking-revenue-'.$row['key']" :heading="'Faturamento: '.$row['name']" description="Soma dos subtotais deste produto, antes dos descontos e taxas do pedido." :rows="['Faturamento dos itens' => $money($row['revenue']), 'Unidades vendidas' => $number($row['qty']), 'Preço médio vendido' => $money($row['avg_price'])]" trigger-class="min-h-8 max-sm:min-h-11 rounded-sm text-right">{{ $money($row['revenue']) }}</x-admin.report-tooltip>
                             </td>
-                            <td class="px-3 py-3 text-right tabular-nums text-neutral-500 hidden md:table-cell">
-                                <x-admin.report-tooltip class="block" :tooltip-key="'ranking-share-'.$row['key']" :heading="'Participação: '.$row['name']" description="Faturamento deste produto dividido pelo faturamento total dos itens nos filtros selecionados." :rows="['Produto' => $money($row['revenue']), 'Total dos itens' => $money($kpis['revenue']), 'Participação' => $number($row['share'] * 100, 1).'%']" trigger-class="min-h-7 rounded-sm text-right">{{ $number($row['share'] * 100, 1) }}%</x-admin.report-tooltip>
+                            <td data-label="% fat." class="px-3 py-3 text-right tabular-nums text-neutral-500 hidden md:table-cell">
+                                <x-admin.report-tooltip class="block" :tooltip-key="'ranking-share-'.$row['key']" :heading="'Participação: '.$row['name']" description="Faturamento deste produto dividido pelo faturamento total dos itens nos filtros selecionados." :rows="['Produto' => $money($row['revenue']), 'Total dos itens' => $money($kpis['revenue']), 'Participação' => $number($row['share'] * 100, 1).'%']" trigger-class="min-h-8 max-sm:min-h-11 rounded-sm text-right">{{ $number($row['share'] * 100, 1) }}%</x-admin.report-tooltip>
                             </td>
-                            <td class="px-3 py-3 text-right tabular-nums text-neutral-500 hidden lg:table-cell">
-                                <x-admin.report-tooltip class="block" :tooltip-key="'ranking-orders-'.$row['key']" :heading="'Pedidos: '.$row['name']" description="Pedidos com este produto, contando cada pedido uma vez, mesmo que contenha várias unidades." :rows="['Pedidos com o produto' => $number($row['orders']), 'Unidades vendidas' => $number($row['qty'])]" trigger-class="min-h-7 rounded-sm text-right">{{ $number($row['orders']) }}</x-admin.report-tooltip>
+                            <td data-label="Pedidos" class="px-3 py-3 text-right tabular-nums text-neutral-500 hidden lg:table-cell">
+                                <x-admin.report-tooltip class="block" :tooltip-key="'ranking-orders-'.$row['key']" :heading="'Pedidos: '.$row['name']" description="Pedidos com este produto, contando cada pedido uma vez, mesmo que contenha várias unidades." :rows="['Pedidos com o produto' => $number($row['orders']), 'Unidades vendidas' => $number($row['qty'])]" trigger-class="min-h-8 max-sm:min-h-11 rounded-sm text-right">{{ $number($row['orders']) }}</x-admin.report-tooltip>
                             </td>
-                            <td class="px-3 py-3 text-right tabular-nums text-neutral-500 hidden lg:table-cell">
-                                <x-admin.report-tooltip class="block" :tooltip-key="'ranking-avg_price-'.$row['key']" :heading="'Preço médio: '.$row['name']" description="Faturamento do produto dividido pelas unidades vendidas. Pode diferir do preço atual do cadastro." :rows="['Faturamento' => $money($row['revenue']), 'Unidades' => $number($row['qty']), 'Preço médio vendido' => $money($row['avg_price'])]" trigger-class="min-h-7 rounded-sm text-right">{{ $money($row['avg_price']) }}</x-admin.report-tooltip>
+                            <td data-label="Preço médio" class="px-3 py-3 text-right tabular-nums text-neutral-500 hidden lg:table-cell">
+                                <x-admin.report-tooltip class="block" :tooltip-key="'ranking-avg_price-'.$row['key']" :heading="'Preço médio: '.$row['name']" description="Faturamento do produto dividido pelas unidades vendidas. Pode diferir do preço atual do cadastro." :rows="['Faturamento' => $money($row['revenue']), 'Unidades' => $number($row['qty']), 'Preço médio vendido' => $money($row['avg_price'])]" trigger-class="min-h-8 max-sm:min-h-11 rounded-sm text-right">{{ $money($row['avg_price']) }}</x-admin.report-tooltip>
                             </td>
-                            <td class="px-3 py-3 text-right tabular-nums hidden sm:table-cell">
-                                <x-admin.report-tooltip class="block" :tooltip-key="'ranking-variation-'.$row['key']" :heading="'Variação: '.$row['name']" description="Variação das unidades vendidas em relação ao período anterior de mesma duração. Quando a base anterior é zero, não calculamos percentual." :rows="['Período selecionado' => $number($row['qty']), 'Período anterior' => $number($row['prev_qty'])]" trigger-class="min-h-7 rounded-sm text-right">
+                            <td data-label="Variação" class="px-3 py-3 text-right tabular-nums hidden sm:table-cell">
+                                <x-admin.report-tooltip class="block" :tooltip-key="'ranking-variation-'.$row['key']" :heading="'Variação: '.$row['name']" description="Variação das unidades vendidas em relação ao período anterior de mesma duração. Quando a base anterior é zero, não calculamos percentual." :rows="['Período selecionado' => $number($row['qty']), 'Período anterior' => $number($row['prev_qty'])]" trigger-class="min-h-8 max-sm:min-h-11 rounded-sm text-right">
                                     @if ($row['variation'] === null)
-                                        <span class="text-neutral-400">novo</span>
+                                        <span class="text-neutral-500 dark:text-neutral-400">novo</span>
                                     @elseif ($row['variation'] >= 0)
                                         <span class="text-green-600 dark:text-green-400">+{{ $number($row['variation'] * 100) }}%</span>
                                     @else
@@ -101,12 +101,12 @@
                                     @endif
                                 </x-admin.report-tooltip>
                             </td>
-                            <td class="px-3 py-3 text-right text-xs text-neutral-500 hidden xl:table-cell">
+                            <td data-label="Última venda" class="px-3 py-3 text-right text-xs text-neutral-500 hidden xl:table-cell">
                                 {{ $row['last_sale'] ? \Carbon\CarbonImmutable::parse($row['last_sale'])->format('d/m H:i') : '—' }}
                             </td>
                             <td class="px-4 py-3 text-right">
                                 <button type="button" wire:click="openDetail('{{ $row['key'] }}')"
-                                        class="text-xs font-medium text-amber-600 hover:underline dark:text-amber-400">
+                                        class="tap text-xs font-medium text-amber-600 hover:underline dark:text-amber-400">
                                     Detalhes
                                 </button>
                             </td>

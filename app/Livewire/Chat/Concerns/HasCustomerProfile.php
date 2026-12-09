@@ -242,6 +242,12 @@ trait HasCustomerProfile
             ->where('active', true)
             ->firstOrFail();
 
+        if (($company = $this->currentCompany()) && ! $branch->canReceiveChatOrders($company)) {
+            $this->addMessage('bot', "A filial {$branch->name} ainda não está recebendo pedidos. Escolha outra filial.");
+
+            return;
+        }
+
         if (($pause = $branch->activePauseAt()) && ! $this->currentCompany()?->schedulingEnabled()) {
             $reasonText = $pause->reason ? " Motivo: {$pause->reason}." : '';
             $this->addMessage('bot', "A filial {$branch->name} está temporariamente fechada.{$reasonText} Escolha outra filial ou tente mais tarde.");

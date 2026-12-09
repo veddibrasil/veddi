@@ -1,10 +1,11 @@
 <div class="space-y-4"
     x-data="{}"
     x-init="$watch(() => $wire.deletingId, val => val ? $flux.modal('confirm-delete-category').show() : $flux.modal('confirm-delete-category').close())">
-    <h1 class="text-2xl font-bold text-neutral-800 dark:text-neutral-100">Categorias</h1>
+    <x-admin.page-header title="Categorias" description="Grupos em que os produtos aparecem no cardápio." />
 
     @if (session('status'))
-        <div role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
+        {{-- No guia o aviso é o do próprio guia. --}}
+        <div data-setup-hide role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
             {{ session('status') }}
         </div>
     @endif
@@ -28,18 +29,15 @@
                     <flux:select.option value="{{ $company->id }}">{{ $company->name }}</flux:select.option>
                 @endforeach
             </flux:select>
-            @error('company_id') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
         </div>
         @endif
         {{-- Empilha no mobile: em 375px a linha única deixava o campo Nome com ~40px. --}}
         <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-2">
             <div class="sm:flex-1">
                 <flux:input wire:model="name" label="Nome" placeholder="Ex: Coxinhas" />
-                @error('name') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div class="sm:w-24">
                 <flux:input wire:model="sort_order" label="Ordem" type="number" placeholder="0" min="0" />
-                @error('sort_order') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div class="sm:w-40">
                 <flux:select wire:model="station" label="Estação">
@@ -47,22 +45,21 @@
                     <flux:select.option value="cozinha">Cozinha</flux:select.option>
                     <flux:select.option value="bar">Bar</flux:select.option>
                 </flux:select>
-                @error('station') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
         </div>
         <div class="flex items-start gap-2">
-            <flux:checkbox wire:model="active" id="category-active" class="mt-0.5" />
+            <flux:checkbox wire:model="active" id="category-active" aria-label="Categoria ativa" class="mt-0.5" />
             <label for="category-active" class="text-sm text-neutral-600 dark:text-neutral-300 cursor-pointer select-none">
                 Categoria ativa
-                <span class="text-xs text-neutral-400 dark:text-neutral-500 ml-1">(desmarque para esconder a categoria e seus produtos do cardápio)</span>
+                <span class="text-xs text-neutral-500 dark:text-neutral-400 ml-1">(desmarque para esconder a categoria e seus produtos do cardápio)</span>
             </label>
         </div>
         <div class="flex gap-2">
-            <flux:button type="submit" class="!bg-amber-500 !text-white hover:!bg-amber-600 text-sm"
+            <x-admin.button type="submit" class="text-sm"
                 wire:loading.attr="disabled" wire:target="save">
                 <span wire:loading.remove wire:target="save">{{ $editingId ? 'Atualizar' : 'Adicionar' }}</span>
                 <span wire:loading wire:target="save">Salvando...</span>
-            </flux:button>
+            </x-admin.button>
             @if ($editingId)
                 <flux:button type="button" wire:click="cancelEdit" class="!bg-neutral-100 !text-neutral-700 text-sm dark:!bg-zinc-700 dark:!text-neutral-300">
                     Cancelar
@@ -76,8 +73,8 @@
     <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
         {{-- Cabeçalho de colunas --}}
         <div class="flex items-center justify-between px-4 py-2 border-b bg-neutral-50 dark:bg-zinc-700/50 dark:border-zinc-700">
-            <span class="text-xs font-medium text-neutral-400 uppercase tracking-wide">Categoria</span>
-            <span class="text-xs font-medium text-neutral-400 uppercase tracking-wide">Ações</span>
+            <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Categoria</span>
+            <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Ações</span>
         </div>
         <div class="divide-y dark:divide-zinc-700">
             @forelse ($categories as $cat)
@@ -97,7 +94,7 @@
                         @if($isSuperAdmin && $cat->company)
                             <p class="text-xs font-medium text-amber-600 dark:text-amber-400">{{ $cat->company->name }}</p>
                         @endif
-                        <p class="text-xs text-neutral-400 dark:text-neutral-500">
+                        <p class="text-xs text-neutral-500 dark:text-neutral-400">
                             Ordem: {{ $cat->sort_order }} · {{ $cat->products_count }} {{ $cat->products_count === 1 ? 'produto' : 'produtos' }}
                         </p>
                     </div>

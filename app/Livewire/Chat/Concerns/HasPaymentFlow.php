@@ -314,6 +314,13 @@ trait HasPaymentFlow
             ->where('active', true)
             ->first();
 
+        $company = $this->currentCompany();
+        if ($branch !== null && $company && ! $branch->canReceiveChatOrders($company)) {
+            $this->addMessage('bot', "A filial {$branch->name} ainda não está recebendo pedidos.");
+
+            return false;
+        }
+
         $refusal = match (true) {
             $branch === null => 'A filial escolhida não está disponível no momento.',
             $scheduledAt !== null => $this->scheduleRefusal($branch, $scheduledAt),
@@ -416,6 +423,12 @@ trait HasPaymentFlow
                 'cep' => ['required', 'regex:/^\d{5}-?\d{3}$/'],
             ] : []),
         ]);
+        // Vale a configuração de agora: a filial pode ter desligado a entrega com o chat aberto.
+        if ($this->orderType === 'delivery' && ! $this->deliveryOffered) {
+            $this->refuseDelivery();
+
+            return;
+        }
         $orderNotes = $this->notesWithCashChange();
         $identity = $this->verifiedCustomer();
         $this->customerId = $this->useSavedProfile && $identity?->phone === $this->phone ? $identity?->id : null;
@@ -608,6 +621,14 @@ trait HasPaymentFlow
         $order = Order::withoutGlobalScopes()->where('company_id', $this->companyId)->find($this->orderId);
 
         return $order && app(\App\Services\Chat\ChatAccess::class)->canAccessOrder($order, $manage) ? $order : null;
+    }
+
+    /** Dados da tela de acompanhamento; null quando o acesso ao pedido não existe ou foi revogado. */
+    public function getTrackingDetailsProperty(): ?array
+    {
+        $order = $this->findOwnOrder();
+
+        return $order ? \App\Support\Chat\OrderTracking::for($order) : null;
     }
 
     private function checkoutBuyerData(): array

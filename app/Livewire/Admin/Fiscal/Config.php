@@ -195,7 +195,9 @@ class Config extends Component
         $this->hasBranchCnpj = $config?->isIssuerLocked() ?? false;
         // Sem CNPJ próprio ainda, sugere o da empresa como ponto de partida (caso
         // comum de filial que opera sob o CNPJ da matriz).
-        $this->branchCnpj = $branch?->cnpj ?? ($company->owner_cpf_cnpj ?? '');
+        // Dono cadastrado com CPF não vira sugestão: o campo só aceita CNPJ.
+        $ownerDocument = preg_replace('/\D/', '', (string) $company->owner_cpf_cnpj);
+        $this->branchCnpj = $branch?->cnpj ?? (strlen($ownerDocument) === 14 ? $ownerDocument : '');
         $this->legalName = $config?->legal_name ?: $company->name;
         $this->emissionEnvironment = $config?->emission_environment ?? '';
 
@@ -319,6 +321,12 @@ class Config extends Component
 
             if (strlen($digits) !== 14) {
                 $this->addError('branchCnpj', 'CNPJ deve ter 14 dígitos.');
+
+                return;
+            }
+
+            if (! \App\Helpers\Validation::isValidCnpj($digits)) {
+                $this->addError('branchCnpj', 'CNPJ inválido. Confira os dígitos.');
 
                 return;
             }

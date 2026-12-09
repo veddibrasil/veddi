@@ -36,7 +36,7 @@
                 </x-admin.report-tooltip>
             @endforeach
         </div>
-        <div class="flex justify-between text-[11px] text-neutral-400 mt-2">
+        <div class="flex justify-between text-[11px] text-neutral-500 dark:text-neutral-400 mt-2">
             <span>{{ $labels->first() }}</span>
             @if ($labels->count() > 2)
                 <span>{{ $labels[intdiv($labels->count(), 2)] }}</span>
@@ -44,7 +44,7 @@
             <span>{{ $labels->last() }}</span>
         </div>
         @unless ($byHour)
-            <p class="text-[11px] text-neutral-400 mt-2">Barras mais fortes = fim de semana. Passe o mouse, toque ou use Enter sobre uma barra para ver os valores.</p>
+            <p class="text-[11px] text-neutral-500 dark:text-neutral-400 mt-2">Barras mais fortes = fim de semana. Passe o mouse, toque ou use Enter sobre uma barra para ver os valores.</p>
         @endunless
     @endif
 </section>

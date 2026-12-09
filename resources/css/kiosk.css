@@ -1,0 +1,463 @@
+/*
+ * Totem de autoatendimento. Sem Tailwind/Flux: CSS próprio, em pixels lógicos, com tokens vindos da empresa
+ * (--k-*, injetados pelo KioskTheme) e a mesma família do sistema (Nunito Sans, pesos 600 e 700).
+ *
+ * Regras de projeto (auditadas no navegador): alvo de toque >= 64px, espaço entre alvos >= 12px,
+ * texto >= 24px, contraste >= 4,5:1, sem hover, só transform/opacity em movimento e respeito a
+ * prefers-reduced-motion. O formato da tela vem de classes no <html> (kioskFormat() em kiosk.js):
+ * k-portrait (altura > largura), k-xl (lado maior >= 1700px), k-tall (retrato >= 1700px de altura)
+ * e k-compact (largura lógica < 1400px: etapas viram "Passo 3 de 5"). A escala da interface
+ * (--k-scale, 0,8 a 1,4) divide a resolução lógica: tudo fica maior sem mudar o layout.
+ */
+:root {
+    --k-primary: #5c347f;
+    --k-on-primary: #ffffff;
+    --k-ink: #19273c;
+    --k-ink-soft: #4a5565;
+    --k-hi: #e36831;
+    --k-hi-on: #111111;
+    --k-bg: #f7f8f9;
+    --k-rail: #e3e7ec;
+    --k-line: #c9d0d9;
+    --k-edge: #6b7686;
+    --k-r: 22px;
+    --k-rb: 20px;
+    --k-cols: repeat(auto-fill, minmax(300px, 1fr));
+    --k-par: 4 / 3;
+    --k-scale: 1;
+    --k-ok: #12794a;
+    --k-err: #b3261e;
+    --k-warn: #fff2cc;
+    --k-font: 'Nunito Sans', ui-sans-serif, system-ui, sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[x-cloak] { display: none !important; }
+
+html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+    background: #12161f;
+}
+
+/* ── Raiz: resolução lógica = tela / escala ── */
+.kiosk {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: calc(100vw / var(--k-scale, 1));
+    height: calc(100dvh / var(--k-scale, 1));
+    transform: scale(var(--k-scale, 1));
+    transform-origin: 0 0;
+    overflow: hidden;
+    background: var(--k-bg);
+    color: var(--k-ink);
+    font-family: var(--k-font);
+    font-weight: 600;
+    font-size: 28px;
+    line-height: 1.25;
+}
+:where(.kiosk) :where(button, input) { font-family: inherit; font-size: inherit; color: inherit; }
+:where(.kiosk) button { cursor: pointer; }
+.kiosk b, .kiosk strong { font-weight: 700; }
+.kiosk :focus-visible { outline: 4px solid var(--k-hi); outline-offset: 3px; }
+.k-screen { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.k-lowtop { position: absolute; left: 0; right: 0; top: 0; height: 34%; background: var(--k-ink); color: #fff; display: none; place-items: center; text-align: center; padding: 30px; font-size: 30px; }
+.k-tall .kiosk.low .k-lowtop { display: grid; }
+.k-tall .kiosk.low .k-screen { top: 34%; }
+
+/* ── Barra superior ── */
+.k-top { height: 92px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 28px; background: #fff; border-bottom: 2px solid var(--k-line); }
+.k-logo { display: flex; align-items: center; gap: 14px; font-weight: 700; font-size: 32px; letter-spacing: -.01em; min-width: 0; }
+.k-logo i, .k-logo img { width: 56px; height: 56px; border-radius: 14px; flex: none; object-fit: contain; }
+.k-logo i { background: var(--k-primary); display: grid; place-items: center; font-style: normal; color: var(--k-on-primary); font-size: 30px; }
+.k-logo span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.k-steps { display: flex; gap: 10px; align-items: center; font-size: 24px; color: var(--k-ink-soft); white-space: nowrap; }
+.k-steps span { display: flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; background: var(--k-rail); }
+.k-steps span.on { background: var(--k-ink); color: #fff; }
+.k-steps span.done { background: #dcefe4; color: #0d5c37; }
+.k-steps .compact { display: none; }
+.k-compact .k-steps .full { display: none; }
+.k-compact .k-steps .compact { display: flex; }
+
+/* ── Tipografia e blocos ── */
+.k-title { font-weight: 700; font-size: 56px; line-height: 1.08; margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
+.k-center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 28px; padding: 30px 60px; text-align: center; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.k-photo { border-radius: calc(var(--k-r) - 6px); position: relative; overflow: hidden; display: grid; place-items: center; background: linear-gradient(135deg, var(--k-primary), var(--k-ink)); color: var(--k-on-primary); }
+.k-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.k-photo b { font-size: 64px; line-height: 1; opacity: .9; }
+.k-muted { color: var(--k-ink-soft); font-weight: 600; }
+.k-price { font-weight: 700; font-size: 32px; }
+.k-big { font-size: 40px; margin: 0; }
+.k-note { font-size: 26px; padding: 10px 18px; border-radius: 14px; background: rgba(0, 0, 0, .12); }
+.k-err { color: var(--k-err); font-size: 24px; min-height: 30px; font-weight: 700; }
+.k-banner { margin: 12px 24px 0; padding: 12px 18px; border-radius: 14px; background: var(--k-warn); color: #6b4a00; font-size: 26px; font-weight: 700; flex: none; }
+.k-banner.err { background: #fdecec; color: #8a1c1c; }
+
+/* ── Botões ── */
+.k-btn { font-weight: 700; font-size: 32px; min-height: 88px; padding: 0 36px; border-radius: var(--k-rb); border: 3px solid var(--k-ink); background: #fff; color: var(--k-ink); transition: transform .1s ease-out; display: inline-flex; align-items: center; justify-content: center; gap: 12px; text-align: center; line-height: 1.1; }
+.k-btn:active { transform: scale(.97); }
+.k-btn.pri { background: var(--k-primary); border-color: var(--k-primary); color: var(--k-on-primary); box-shadow: 0 5px 0 rgba(0, 0, 0, .2); }
+.k-btn.pri:active { box-shadow: 0 1px 0 rgba(0, 0, 0, .2); }
+.k-btn.sm { min-height: 68px; font-size: 28px; padding: 0 26px; }
+.k-btn.ghost { border-color: var(--k-edge); color: var(--k-ink-soft); }
+.k-btn[disabled] { opacity: .45; box-shadow: none; cursor: default; }
+.k-row { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; align-items: center; }
+
+/* ── T0 Atração ── */
+.attract { background-color: var(--k-ink); background-image: linear-gradient(135deg, var(--k-ink), color-mix(in srgb, var(--k-ink) 55%, var(--k-primary))); color: #fff; align-items: center; justify-content: center; text-align: center; overflow: hidden; gap: 36px; }
+.attract .blob { position: absolute; border-radius: 50%; opacity: .35; }
+.attract .k-title { font-size: 84px; position: relative; z-index: 1; padding: 0 40px; }
+.attract .go { position: relative; z-index: 1; animation: k-breathe 1.5s ease-in-out infinite; font-size: 44px; min-height: 120px; padding: 0 70px; border-radius: calc(var(--k-rb) + 8px); }
+.attract p { position: relative; z-index: 1; margin: 0; font-size: 36px; }
+/* Só opacidade: o alvo de toque não se mexe sob o dedo (e o teste automatizado clica nele). */
+@keyframes k-breathe { 0%, 100% { opacity: .85; } 50% { opacity: 1; } }
+.attract .foot { position: absolute; left: 0; right: 0; bottom: 22px; display: flex; justify-content: space-between; align-items: center; padding: 0 32px; font-size: 26px; z-index: 1; }
+.attract .k-logo { color: #fff; cursor: default; background: none; border: 0; padding: 4px 10px; min-height: 68px; border-radius: var(--k-rb); touch-action: none; }
+
+/* ── T1 Consumo e T7 pagamento: botões grandes ── */
+.choice { display: flex; gap: 36px; }
+.choice .k-btn { flex-direction: column; width: 380px; height: 300px; font-size: 44px; border-radius: calc(var(--k-rb) + 10px); gap: 16px; }
+.k-portrait .choice { flex-direction: column; }
+.k-portrait .choice .k-btn { width: min(560px, 100%); height: 240px; }
+.k-xl .choice .k-btn { width: 520px; height: 380px; font-size: 52px; }
+.k-xl.k-portrait .choice .k-btn { width: 720px; height: 300px; }
+.choice svg { width: 96px; height: 96px; }
+
+/* ── T2 Cardápio ── */
+.k-menu { flex: 1; min-height: 0; display: flex; }
+.k-rail { width: 240px; flex: none; background: var(--k-rail); padding: 14px; display: flex; flex-direction: column; gap: 12px; overflow: auto; overscroll-behavior: contain; }
+.k-xl .k-rail { width: 300px; }
+.k-rail button { font-weight: 700; font-size: 28px; text-align: left; min-height: 76px; padding: 0 18px; border-radius: var(--k-rb); border: 0; background: transparent; color: var(--k-ink); flex: none; }
+.k-rail button[aria-current='true'] { background: var(--k-ink); color: #fff; }
+.k-portrait .k-menu, .tabs .k-menu { flex-direction: column; }
+.k-portrait .k-rail, .tabs .k-rail { width: auto; flex-direction: row; overflow-x: auto; overflow-y: hidden; padding: 12px 16px; }
+.k-portrait .k-rail button, .tabs .k-rail button { white-space: nowrap; }
+.k-grid { flex: 1; min-width: 0; padding: 18px; display: grid; grid-template-columns: var(--k-cols); gap: 16px; align-content: start; overflow: auto; overscroll-behavior: contain; }
+.k-xl .k-grid { padding: 28px; gap: 24px; }
+.k-card { position: relative; background: #fff; border: 2px solid var(--k-line); border-radius: var(--k-r); padding: 12px; text-align: left; color: inherit; display: flex; flex-direction: column; gap: 8px; transition: transform .1s ease-out; }
+.k-card:active { transform: scale(.97); border-color: var(--k-ink); }
+.k-card .k-photo { aspect-ratio: var(--k-par); width: 100%; }
+.k-card .nm { font-size: 28px; font-weight: 700; line-height: 1.1; min-height: 62px; overflow-wrap: anywhere; }
+.k-card .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.k-plus { width: 68px; height: 68px; border-radius: 50%; background: var(--k-primary); color: var(--k-on-primary); display: grid; place-items: center; font-size: 44px; font-weight: 700; line-height: 1; flex: none; }
+.k-add { background: var(--k-primary); color: var(--k-on-primary); border-radius: var(--k-rb); padding: 0 22px; min-height: 60px; display: inline-grid; place-items: center; font-size: 26px; font-weight: 700; flex: none; }
+.inc { position: absolute; left: 20px; top: 20px; background: var(--k-ink); color: #fff; border-radius: 999px; padding: 4px 14px; font-size: 24px; font-weight: 700; z-index: 1; }
+.k-cartbar { height: 112px; flex: none; background: var(--k-ink); color: #fff; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 28px; }
+.k-cartl { background: none; border: 0; color: #fff; font-size: 32px; font-weight: 600; display: flex; align-items: center; gap: 6px; min-height: 88px; padding: 0 8px; border-radius: var(--k-rb); text-align: left; }
+.k-cartl:disabled { opacity: .7; cursor: default; }
+.badge { display: inline-grid; place-items: center; min-width: 48px; height: 48px; padding: 0 10px; border-radius: 24px; background: var(--k-hi); color: var(--k-hi-on); margin-right: 12px; font-weight: 700; }
+.bump { animation: k-bump .3s ease-out; }
+@keyframes k-bump { 0% { transform: scale(1); } 40% { transform: scale(1.18); } 100% { transform: scale(1); } }
+.k-snack { flex: none; margin: 12px 24px; background: #fff; border: 3px solid var(--k-ink); border-radius: var(--k-r); padding: 12px 18px; display: flex; align-items: center; gap: 16px; font-size: 28px; }
+.k-snack .t { flex: 1; min-width: 0; }
+.k-xl .k-snack { width: min(1200px, 92%); align-self: center; }
+
+/* ── T3 Folha do produto, T4 sugestões, diálogo "adicionado" ── */
+.k-scrim { position: absolute; inset: 0; background: rgba(10, 14, 25, .62); z-index: 20; display: flex; align-items: flex-end; justify-content: center; overscroll-behavior: contain; }
+.k-xl .k-scrim { align-items: center; }
+.k-sheet { width: 100%; max-height: 92%; background: var(--k-bg); border-radius: 32px 32px 0 0; display: flex; flex-direction: column; overflow: hidden; animation: k-up .2s ease-out; }
+.k-xl .k-sheet { max-width: 1240px; border-radius: 40px; max-height: 88%; }
+@keyframes k-up { from { transform: translateY(60px); opacity: .6; } to { transform: none; opacity: 1; } }
+.k-sheet .hd { display: flex; gap: 24px; padding: 24px 28px 8px; }
+.k-sheet .hd .k-photo { width: 260px; height: 195px; flex: none; }
+.k-xl .k-sheet .hd .k-photo { width: 360px; height: 270px; }
+.k-portrait:not(.k-xl) .k-sheet .hd .k-photo { width: 200px; height: 150px; }
+.k-sheet .scroll { flex: 1; overflow: auto; padding: 8px 28px; overscroll-behavior: contain; }
+.k-group { margin: 10px 0 18px; }
+.k-group h3 { margin: 0 0 10px; font-size: 28px; font-weight: 700; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.tag { font-size: 24px; padding: 4px 14px; border-radius: 999px; background: var(--k-rail); color: var(--k-ink-soft); font-weight: 600; }
+.tag.req { background: var(--k-warn); color: #6b4a00; }
+.k-opts { display: flex; flex-wrap: wrap; gap: 12px; }
+.k-opt { font-weight: 700; font-size: 28px; min-height: 76px; padding: 0 24px; border-radius: var(--k-rb); border: 3px solid var(--k-edge); background: #fff; color: var(--k-ink); display: flex; align-items: center; gap: 12px; text-align: left; }
+.k-opt[aria-pressed='true'] { border-color: var(--k-ink); background: var(--k-rail); box-shadow: inset 0 0 0 2px var(--k-ink); }
+.k-opt .ck { width: 36px; height: 36px; border-radius: 50%; border: 3px solid var(--k-edge); display: grid; place-items: center; font-size: 24px; flex: none; }
+.k-opt[aria-pressed='true'] .ck { background: var(--k-ink); border-color: var(--k-ink); color: #fff; }
+div.k-opt { cursor: default; }
+.k-opt .qty { margin-left: 4px; }
+.k-sheet .ft { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 16px 28px 22px; border-top: 2px solid var(--k-line); background: #fff; }
+.why { color: #8a4300; font-size: 24px; min-height: 30px; }
+.qty { display: flex; align-items: center; gap: 14px; }
+.qty button { width: 76px; height: 76px; min-width: 64px; border-radius: var(--k-rb); border: 3px solid var(--k-ink); background: #fff; font-size: 44px; font-weight: 700; color: var(--k-ink); line-height: 1; transition: transform .1s ease-out; display: grid; place-items: center; padding: 0; }
+.qty button:active { transform: scale(.95); }
+.qty button[disabled] { opacity: .4; }
+.qty b, .qty output { min-width: 48px; text-align: center; font-size: 40px; font-weight: 700; }
+.qty.sm button { width: 68px; height: 68px; font-size: 36px; }
+.qty.sm b, .qty.sm output { font-size: 32px; min-width: 36px; }
+.k-pop { width: 1000px; max-width: 94%; background: var(--k-bg); border-radius: 30px; padding: 30px; margin: auto; text-align: center; animation: k-up .2s ease-out; max-height: 94%; display: flex; flex-direction: column; min-height: 0; }
+.k-pop > * { flex: none; }
+.k-xl .k-pop { width: 1400px; }
+.k-portrait:not(.k-xl) .k-pop { width: 720px; }
+.k-pop .k-grid { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 20px 0 0; grid-template-columns: repeat(3, 1fr); }
+.k-portrait:not(.k-xl) .k-pop .k-grid { grid-template-columns: repeat(2, 1fr); }
+.k-added { width: 1040px; max-width: 94%; background: var(--k-bg); border-radius: 30px; padding: 34px; margin: auto; text-align: center; animation: k-up .2s ease-out; display: flex; flex-direction: column; gap: 20px; align-items: center; }
+.k-added .ico { width: 96px; height: 96px; border-radius: 50%; background: var(--k-ok); display: grid; place-items: center; }
+.k-added .ico svg { width: 56px; height: 56px; }
+.k-added .line { background: #fff; border: 2px solid var(--k-line); border-radius: var(--k-r); padding: 14px 20px; width: 100%; text-align: left; font-size: 28px; }
+.k-added .btns { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+
+/* ── T5 Revisão ── */
+.k-review { flex: 1; min-height: 0; display: flex; }
+.k-list { flex: 1; overflow: auto; padding: 18px 24px; display: flex; flex-direction: column; gap: 14px; overscroll-behavior: contain; }
+.k-line { background: #fff; border: 2px solid var(--k-line); border-radius: var(--k-r); padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; flex: none; }
+.k-line .k-photo { width: 104px; height: 78px; flex: none; }
+.k-line .k-photo b { font-size: 36px; }
+.k-line .mid { flex: 1 1 200px; min-width: 160px; }
+.k-line .nm { font-size: 28px; font-weight: 700; line-height: 1.1; overflow-wrap: anywhere; }
+.k-line .op { font-size: 24px; color: var(--k-ink-soft); font-weight: 600; overflow-wrap: anywhere; }
+.k-line .k-price { min-width: 130px; text-align: right; margin-left: auto; }
+.k-sum { width: 400px; flex: none; background: #fff; border-left: 2px solid var(--k-line); padding: 24px; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
+.k-xl .k-sum { width: 480px; }
+.k-portrait .k-review { flex-direction: column; }
+.k-portrait .k-sum { width: auto; border-left: 0; border-top: 2px solid var(--k-line); }
+.k-sum .r { display: flex; justify-content: space-between; font-size: 28px; }
+.k-sum .tot { font-size: 46px; font-weight: 700; border-top: 2px solid var(--k-line); padding-top: 12px; }
+.k-sum .grow { flex: 1; }
+.k-sum .r { gap: 12px; }
+.k-sum .r.off { color: var(--k-ok); font-weight: 700; flex-wrap: wrap; row-gap: 2px; }
+.k-sum .r.off span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.k-sum .r.off .v { margin-left: auto; white-space: nowrap; }
+/* Resumo com cupom em tela baixa: o botão principal tem de aparecer sem rolar. */
+.k-short .k-sum.discounted { gap: 8px; padding-top: 12px; padding-bottom: 12px; }
+.k-short:not(.k-portrait) .k-sum.discounted > .r:first-child { display: none; }
+.k-short .k-sum.discounted .r { font-size: 24px; }
+.k-short .k-sum.discounted .r.tot { font-size: 34px; padding-top: 6px; }
+.k-short .k-sum.discounted .grow { display: none; }
+.k-short .k-sum.discounted .k-btn { min-height: 68px; font-size: 28px; flex: none; }
+.k-tight .k-sum.discounted .k-btn.pri { margin-top: auto; }
+.k-coupon { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.k-coupon .k-input { flex: none; text-align: center; letter-spacing: .08em; font-weight: 700; }
+.k-short .k-coupon .k-err { min-height: 0; }
+/* Três campos (nome, CPF, telefone) e teclado: aperta o formulário para caber sem esconder campo. */
+.k-form.three { padding-top: 10px; padding-bottom: 10px; gap: 10px; }
+.k-form.three .k-input { min-height: 68px; }
+.k-form.three .k-field { gap: 12px; }
+.k-portrait:not(.k-xl) .k-form.three .k-field { gap: 4px; }
+.k-compact:not(.k-portrait) .k-form.three .k-title, .k-compact:not(.k-portrait) .k-form.three .k-muted { display: none; }
+/* Rodapé com três botões longos (Voltar, Sem cupom, Ir para o pagamento) sem quebrar linha em telas em pé. */
+.k-portrait:not(.k-xl) .k-foot.three { padding: 0 12px; gap: 12px; }
+.k-portrait:not(.k-xl) .k-foot.three .k-row { flex-wrap: nowrap; gap: 12px; }
+.k-portrait:not(.k-xl) .k-foot.three .k-btn { padding: 0 18px; font-size: 28px; }
+.k-slim .k-foot.three .k-btn { padding: 0 14px; font-size: 26px; }
+.k-sum .k-muted { font-size: 24px; }
+
+/* ── T6 Seus dados e teclado ── */
+.k-form { flex: 1; display: flex; flex-direction: column; padding: 20px 40px; gap: 14px; min-height: 0; width: 100%; overflow: auto; overscroll-behavior: contain; }
+.k-xl .k-form { max-width: 1300px; margin: 0 auto; }
+.k-field { display: flex; align-items: center; gap: 20px; flex: none; }
+.k-field label { width: 320px; flex: none; font-size: 28px; font-weight: 700; }
+.k-field label small { display: block; font-size: 24px; color: var(--k-ink-soft); font-weight: 600; }
+.k-portrait .k-field { flex-direction: column; align-items: stretch; gap: 6px; }
+.k-portrait .k-field label { width: auto; }
+.k-input { flex: 1; min-height: 80px; border: 3px solid var(--k-edge); border-radius: var(--k-rb); background: #fff; padding: 0 22px; font-size: 34px; color: var(--k-ink); cursor: text; min-width: 0; font-weight: 600; width: 100%; caret-color: transparent; }
+.k-input::placeholder { color: #6a7385; opacity: 1; }
+.k-input.focus { border-color: var(--k-ink); box-shadow: 0 0 0 4px color-mix(in srgb, var(--k-ink) 18%, transparent); }
+.k-input.err { border-color: var(--k-err); }
+.k-kb { background: var(--k-rail); padding: 12px; display: flex; flex-direction: column; gap: 12px; flex: none; width: 100%; }
+.k-xl .k-kb { padding: 18px 40px; }
+.k-kb .kr { display: flex; gap: 12px; justify-content: center; }
+.k-key { font-weight: 700; font-size: 30px; min-width: 64px; max-width: 120px; height: 68px; border-radius: 14px; border: 0; background: #fff; color: var(--k-ink); box-shadow: 0 3px 0 rgba(0, 0, 0, .18); padding: 0 10px; flex: 1 1 0; display: grid; place-items: center; }
+.k-xl .k-key { max-width: 130px; height: 84px; font-size: 36px; }
+.k-key:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, .18); }
+.k-key.wide { flex: 0 1 460px; max-width: 460px; }
+.k-key.act { background: var(--k-ink); color: #fff; }
+.k-kb.num .k-key { flex: 0 0 130px; max-width: none; height: 76px; }
+.k-xl .k-kb.num .k-key { flex: 0 0 170px; height: 96px; }
+.k-foot { height: 116px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 28px; gap: 16px; background: #fff; border-top: 2px solid var(--k-line); }
+
+/* ── T7 Pagamento ── */
+.k-pay { display: flex; gap: 28px; flex-wrap: wrap; justify-content: center; }
+.k-portrait .k-pay { flex-direction: column; }
+.k-pay .k-btn { flex-direction: column; width: 330px; height: 280px; font-size: 36px; border-radius: calc(var(--k-rb) + 8px); gap: 14px; }
+.k-xl .k-pay .k-btn { width: 420px; height: 340px; font-size: 42px; }
+.k-portrait .k-pay .k-btn { width: min(560px, 100%); height: 180px; flex-direction: row; }
+.k-xl.k-portrait .k-pay .k-btn { width: 760px; height: 220px; }
+.k-pay svg { width: 84px; height: 84px; }
+.k-pay .k-btn small { display: block; font-size: 24px; font-weight: 600; color: var(--k-ink-soft); }
+.k-tot { font-size: 44px; font-weight: 700; }
+.sub-choice { display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; }
+
+/* ── T8/T9 Espera: maquininha e Pix ── */
+.k-steps3 { display: flex; flex-direction: column; gap: 14px; text-align: left; font-size: 32px; }
+.k-steps3 > div { display: flex; gap: 16px; align-items: center; }
+.n { width: 56px; height: 56px; border-radius: 50%; background: var(--k-ink); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 30px; flex: none; }
+.ring { position: relative; width: 170px; height: 170px; flex: none; }
+.ring svg { transform: rotate(-90deg); width: 100%; height: 100%; }
+.ring b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.k-wait { display: flex; gap: 70px; align-items: center; justify-content: center; }
+.k-portrait .k-wait { flex-direction: column; gap: 30px; }
+.posw { display: flex; align-items: center; gap: 20px; }
+.pos { width: 300px; height: 240px; border-radius: 24px; border: 4px dashed var(--k-ink-soft); display: grid; place-items: center; color: var(--k-ink-soft); font-size: 26px; text-align: center; padding: 16px; }
+.posw .arrow { font-size: 64px; color: var(--k-ink); animation: k-nudge 1s ease-in-out infinite; }
+@keyframes k-nudge { 50% { transform: translateX(10px); } }
+.qr { background: #fff; padding: 18px; border-radius: 20px; border: 3px solid var(--k-line); }
+.qr canvas { display: block; width: 360px !important; height: 360px !important; }
+.k-portrait:not(.k-xl) .qr canvas { width: 320px !important; height: 320px !important; }
+.k-xl .qr canvas { width: 460px !important; height: 460px !important; }
+
+/* ── T10/T11 Resultado ── */
+.k-ok { background: var(--k-primary); color: var(--k-on-primary); align-items: center; justify-content: safe center; gap: 18px; text-align: center; padding: 16px 40px; overflow-y: auto; }
+.k-ok .check { width: 120px; height: 120px; border-radius: 50%; background: var(--k-on-primary); display: grid; place-items: center; }
+.k-ok .check svg { width: 70px; height: 70px; }
+.k-ok .check path { stroke: var(--k-primary); stroke-dasharray: 60; stroke-dashoffset: 60; animation: k-draw .35s ease-out .1s forwards; }
+@keyframes k-draw { to { stroke-dashoffset: 0; } }
+.senha { font-weight: 700; font-size: 240px; line-height: .9; letter-spacing: .04em; }
+.k-portrait:not(.k-xl) .senha { font-size: 200px; }
+.k-xl .senha { font-size: 300px; }
+.k-ok .k-note { background: rgba(0, 0, 0, .18); }
+.k-ok .k-btn { background: #fff; color: #111; border-color: #fff; }
+.k-ok .k-btn.out { background: transparent; color: var(--k-on-primary); border-color: var(--k-on-primary); }
+.k-ok .k-print { gap: 12px; max-width: 1100px; }
+.k-ok.has-print { gap: 14px; }
+.k-qrover { position: absolute; inset: 0; z-index: 30; background: rgba(10, 14, 25, .94); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 16px; font-size: 28px; font-weight: 700; }
+.k-qrover .qr canvas { width: min(420px, 60vh, 80vw) !important; height: min(420px, 60vh, 80vw) !important; }
+.k-warnscr { background: #fff7e0; }
+.k-warnscr .k-note { background: #ffe1de; color: #7a1710; }
+.k-failico { background: var(--k-err); width: 110px; height: 110px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 72px; font-weight: 700; }
+
+/* ── T12 Inatividade ── */
+.k-idle { position: absolute; inset: 0; z-index: 40; background: rgba(10, 14, 25, .78); display: grid; place-items: center; }
+.k-idle .box { background: #fff; border-radius: 30px; padding: 40px 60px; text-align: center; display: flex; flex-direction: column; gap: 20px; align-items: center; max-width: 90%; }
+.k-idle .box b.n2 { font-size: 100px; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ── Bloqueio do aparelho (fora da tela cheia) ── */
+.k-lock { position: absolute; inset: 0; z-index: 60; background: rgba(10, 14, 25, .96); display: grid; place-items: center; padding: 24px; }
+.k-lock .box { background: #fff; border-radius: 30px; padding: 40px 60px; text-align: center; display: flex; flex-direction: column; gap: 18px; align-items: center; max-width: 92%; }
+.k-lock .ico { width: 96px; height: 96px; border-radius: 50%; background: var(--k-ink); color: #fff; display: grid; place-items: center; }
+.k-lock .ico svg { width: 52px; height: 52px; }
+.k-lock .k-maint { position: absolute; right: 24px; bottom: 24px; min-height: 64px; padding: 0 22px; border-radius: var(--k-rb); border: 2px solid rgba(255, 255, 255, .35); background: transparent; color: rgba(255, 255, 255, .7); font-size: 26px; font-weight: 700; touch-action: none; }
+
+/* ── Menu administrativo ── */
+.k-admin { background: #10162a; color: #fff; }
+.k-admin .k-top { background: #0a0f20; border-color: #26325a; }
+.k-admin .row { display: flex; justify-content: space-between; padding: 16px 0; border-bottom: 1px solid rgba(255, 255, 255, .18); font-size: 28px; gap: 16px; }
+.k-admin .k-btn { background: #1f2a4a; color: #fff; border-color: #4a5d92; min-height: 72px; font-size: 28px; }
+.k-admin .k-btn.pri { background: var(--k-primary); border-color: var(--k-primary); color: var(--k-on-primary); }
+.k-admin .k-foot { background: #0a0f20; border-color: #26325a; }
+.dots { display: flex; gap: 16px; justify-content: center; height: 40px; }
+.dots i { width: 30px; height: 30px; border-radius: 50%; border: 3px solid #fff; }
+.dots i.f { background: #fff; }
+/* Teclado de PIN fora do menu escuro (liberação pelo atendente). */
+.k-dots-dark i { border-color: var(--k-ink); }
+.k-dots-dark i.f { background: var(--k-ink); }
+.k-attendant { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+/* Aviso curto e teclado precisam caber juntos em tela deitada. */
+.k-attendant .k-center { gap: 10px !important; padding: 10px 40px; }
+.k-attendant .k-title { font-size: 40px !important; }
+.k-attendant .k-err { min-height: 28px; }
+/* Tela baixa: aviso e teclado lado a lado, sem rolagem e com as teclas no tamanho de toque. */
+.k-short .k-attendant { flex-direction: row; }
+.k-short .k-attendant .k-kb { width: 440px; justify-content: center; }
+.k-short .k-attendant .k-kb.num .k-key { flex: 1 1 0; }
+.k-short .k-attendant .k-title { font-size: 34px !important; }
+.k-admin .k-err { color: #ffb3ac; }
+.shake { animation: k-shake .2s; }
+@keyframes k-shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+
+/* ── Painel de 10" em paisagem (k-tight, ex.: 1024x600): resumo mais estreito, grade e sugestões enxutas ── */
+.k-tight .k-sum { width: 300px; padding: 18px; }
+.k-tight .k-list { padding: 14px 16px; }
+.k-tight .k-sum .r { gap: 12px; }
+.k-tight .k-sum .r span:last-child { white-space: nowrap; }
+.k-tight .k-sum .tot { font-size: 36px; }
+.k-tight .k-pop .k-price { font-size: 26px; white-space: nowrap; }
+.k-tight .k-pop .k-add { padding: 0 14px; font-size: 24px; }
+.k-tight .k-line .k-photo { display: none; }
+.k-tight .k-pop { padding: 20px 24px; }
+.k-tight .k-pop .k-title { font-size: 36px !important; }
+.k-tight .k-pop .k-card .k-photo { aspect-ratio: 2 / 1; }
+.k-tight .k-pop .k-card .nm { min-height: 0; }
+.k-tight .k-added { padding: 22px 26px; gap: 12px; }
+.k-tight .k-added .ico { width: 64px; height: 64px; }
+.k-tight .k-added .ico svg { width: 38px; height: 38px; }
+
+/* ── Retrato estreito (k-slim, ex.: 720x1280): 10 teclas de 64px cabem sem estourar a largura; rodapé quebra em vez de sobrepor ── */
+.k-slim .k-kb { padding: 8px 6px; gap: 8px; }
+.k-slim .k-kb .kr { gap: 6px; }
+.k-slim .k-key { min-width: 0; padding: 0; font-size: 28px; }
+.k-slim .k-key.wide { flex: 1 1 auto; max-width: none; }
+.k-slim .k-kb.num .k-key { flex: 0 0 120px; }
+.k-slim .k-foot { height: auto; min-height: 116px; flex-wrap: wrap; padding: 12px 16px; gap: 12px; }
+.k-slim .k-foot .k-row { flex: 1 1 auto; flex-wrap: nowrap; justify-content: flex-end; }
+.k-slim .k-foot .k-btn { padding: 0 20px; font-size: 28px; }
+.k-slim .k-form { padding: 14px 24px; }
+
+/* ── Telas lógicas pequenas (escala alta em painel de 10"): compacta sem esconder nada essencial ── */
+.k-short .k-top { height: 80px; }
+.k-short .k-btn { min-height: 76px; }
+.k-short .k-title { font-size: 44px; }
+.k-short .k-center { gap: 18px; padding: 18px 40px; }
+.k-short .choice .k-btn { height: 220px; font-size: 38px; }
+.k-short .k-pay .k-btn { height: 200px; width: 280px; font-size: 32px; }
+.k-short .choice svg, .k-short .k-pay svg { width: 64px; height: 64px; }
+.k-short .senha { font-size: 150px; }
+.k-short .k-ok { gap: 10px; }
+.k-short .qr { padding: 12px; }
+.k-short .qr canvas, .k-short.k-xl .qr canvas { width: 280px !important; height: 280px !important; }
+.k-short .ring { width: 130px; height: 130px; }
+.k-short .ring b { font-size: 32px; }
+.k-short .k-wait { gap: 40px; }
+.k-short .pos { height: 180px; width: 260px; }
+.k-short .k-steps3 { font-size: 28px; gap: 8px; }
+.k-short .n { width: 48px; height: 48px; font-size: 26px; }
+.k-short .k-ok .check { width: 64px; height: 64px; flex: none; }
+.k-short .k-ok .check svg { width: 40px; height: 40px; }
+.k-short .k-ok .senha { font-size: 120px; }
+/* Espera da maquininha no painel baixo: instrução e link de socorro cabem sem rolar. */
+.k-short .k-cardwait .k-center { gap: 10px; padding: 10px 24px; }
+.k-short .k-cardwait .k-title { font-size: 34px; }
+.k-short .k-cardwait .pos { height: 130px; }
+.k-short .k-cardwait .ring { width: 96px; height: 96px; }
+.k-short .k-cardwait .ring svg { width: 100%; height: 100%; }
+.k-short .k-cardwait .ring b { font-size: 24px; }
+.k-short .k-cardwait .k-btn.sm { min-height: 56px; font-size: 22px; }
+/* Aviso de cancelamento no painel baixo: o botão do atendente precisa aparecer sem rolar. */
+.k-short .k-warnscr .k-center { gap: 10px; padding: 10px 24px; }
+.k-short .k-warnscr .k-title { font-size: 36px; }
+.k-short .k-warnscr .k-big { font-size: 28px; }
+.k-short .k-warnscr .senha { font-size: 72px !important; }
+.k-short .k-ok .k-title { font-size: 40px !important; }
+.k-short .k-ok .k-note { font-size: 22px; padding: 6px 14px; }
+.k-short .k-ok.has-print { gap: 6px; padding: 8px 24px; }
+.k-short .k-ok.has-print .senha { font-size: 96px; }
+.k-short .k-ok.has-print .k-title { font-size: 34px !important; }
+.k-short .k-ok.has-print .k-btn { min-height: 64px; font-size: 24px; padding: 0 20px; }
+.k-short .k-ok.has-print .check { display: none; }
+.k-ok.has-print .check { width: 90px; height: 90px; flex: none; }
+html:not(.k-xl):not(.k-short) .k-ok.has-print .senha { font-size: 180px; }
+/* Paisagem comum (1280x800): com 4 botões em duas linhas, a senha e o ícone cedem espaço. */
+html:not(.k-xl):not(.k-short):not(.k-portrait) .k-ok.has-print { gap: 10px; }
+html:not(.k-xl):not(.k-short):not(.k-portrait) .k-ok.has-print .senha { font-size: 130px; }
+html:not(.k-xl):not(.k-short):not(.k-portrait) .k-ok.has-print .check { width: 64px; height: 64px; }
+html:not(.k-xl):not(.k-short):not(.k-portrait) .k-ok.has-print .check svg { width: 40px; height: 40px; }
+.k-short .k-foot { height: 96px; }
+.k-short .k-cartbar { height: 96px; }
+.k-short .k-kb { gap: 12px; padding: 8px 12px; }
+.k-short .k-key, .k-short .k-kb.num .k-key { height: 64px; }
+.k-short .k-form { padding: 10px 40px; gap: 12px; }
+.k-short .k-form .k-title { display: none; }
+.k-narrow .k-logo span { display: none; }
+.k-narrow .k-center { padding: 24px 16px; }
+.k-narrow .k-foot { padding: 0 12px; gap: 8px; }
+.k-narrow .k-foot .k-btn { padding: 0 16px; font-size: 26px; }
+.k-narrow .k-line { flex-wrap: wrap; }
+.k-narrow .k-line .mid { flex-basis: 40%; }
+.k-narrow .k-sheet .hd .k-title { font-size: 36px; }
+.k-narrow .k-steps span { padding: 7px 10px; }
+.k-narrow .k-top { padding: 0 16px; gap: 8px; }
+.k-narrow .k-top .k-btn.sm { padding: 0 16px; }
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .k-ok .check path { stroke-dashoffset: 0; }
+}
+
+/* ── Aviso de sistema (erro do servidor, sem conexão): fora do .kiosk, então sem tokens da empresa ── */
+.k-sysmsg { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 100; max-width: 92vw; background: #19273c; color: #fff; font: 700 28px/1.25 'Nunito Sans', ui-sans-serif, system-ui, sans-serif; padding: 20px 32px; border-radius: 20px; text-align: center; box-shadow: 0 8px 30px rgba(0, 0, 0, .35); }
+.k-sysmsg[hidden] { display: none; }

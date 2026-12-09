@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Pdv;
 
+use App\Livewire\Concerns\ReadsUrlDates;
 use App\Models\Branch;
 use App\Models\Order;
 use App\Models\PdvCashSession;
@@ -9,21 +10,26 @@ use App\Services\Pdv\CashClosingReportService;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
 class Report extends Component
 {
+    use ReadsUrlDates;
     use WithPagination;
 
     private const SESSIONS_PAGE_NAME = 'sessionsPage';
 
     private const SESSIONS_PER_PAGE = 25;
 
+    #[Url]
     public string $dateStart = '';
 
+    #[Url]
     public string $dateEnd = '';
 
+    #[Url]
     public string $branchFilter = '';
 
     /** Caixa só vê a própria filial e não vê os totais financeiros (PDV, dinheiro, PIX, cartão, descontos). */
@@ -49,16 +55,16 @@ class Report extends Component
         abort_unless($user?->hasPermission('pdv.operate', $company), 403);
 
         $this->isCaixa = $user->roleForCompany($company) === 'caixa';
-        $this->ownBranchId = $this->isCaixa ? $user->branchIdForCompany($company) : null;
+        $this->ownBranchId = $user->lockedBranchId($company);
 
-        $this->dateStart = now()->startOfMonth()->format('Y-m-d');
-        $this->dateEnd = now()->endOfMonth()->format('Y-m-d');
-        $this->branchFilter = $this->isCaixa ? (string) $this->ownBranchId : '';
+        $this->dateStart = $this->urlDate($this->dateStart, now()->startOfMonth());
+        $this->dateEnd = $this->urlDate($this->dateEnd, now()->endOfMonth());
+        $this->branchFilter = $this->ownBranchId !== null ? (string) $this->ownBranchId : $this->branchFilter;
     }
 
     public function updatedBranchFilter(): void
     {
-        if ($this->isCaixa) {
+        if ($this->ownBranchId !== null) {
             $this->branchFilter = (string) $this->ownBranchId;
         }
     }
@@ -67,7 +73,14 @@ class Report extends Component
     {
         abort_if($this->isCaixa, 403);
 
-        $this->liveSessionId = $sessionId;
+        $session = PdvCashSession::query()
+            ->whereNull('closed_at')
+            ->when($this->ownBranchId !== null, fn ($q) => $q->where('branch_id', $this->ownBranchId))
+            ->find($sessionId);
+
+        abort_unless($session, 403);
+
+        $this->liveSessionId = $session->id;
         $this->showLiveSession = true;
         unset($this->liveSessionReport);
     }
@@ -92,6 +105,7 @@ class Report extends Component
 
         $session = PdvCashSession::with(['branch', 'user'])
             ->whereNull('closed_at')
+            ->when($this->ownBranchId !== null, fn ($q) => $q->where('branch_id', $this->ownBranchId))
             ->find($this->liveSessionId);
 
         return $session ? app(CashClosingReportService::class)->build($session) : null;
@@ -152,7 +166,7 @@ class Report extends Component
 
     private function effectiveBranchFilter(): string
     {
-        return $this->isCaixa ? (string) $this->ownBranchId : $this->branchFilter;
+        return $this->ownBranchId !== null ? (string) $this->ownBranchId : $this->branchFilter;
     }
 
     /**
@@ -214,15 +228,16 @@ class Report extends Component
             ->when($this->effectiveBranchFilter(), fn ($q) => $q->where('orders.branch_id', $this->effectiveBranchFilter()))
             ->when($this->isCaixa, fn ($q) => $q->join('pdv_cash_sessions', 'pdv_cash_sessions.id', '=', 'orders.pdv_cash_session_id')
                 ->where('pdv_cash_sessions.user_id', auth()->id()))
-            ->selectRaw('payments.payment_gateway, COALESCE(SUM(payments.amount), 0) as total')
-            ->groupBy('payments.payment_gateway')
+            ->selectRaw('payments.payment_gateway, payments.card_type, COALESCE(SUM(payments.amount), 0) as total')
+            ->groupBy('payments.payment_gateway', 'payments.card_type')
             ->get();
 
-        $gatewayMap = ['cash' => 'cash', 'card_machine' => 'credit_card', 'pix_manual' => 'pix'];
+        $gatewayMap = ['cash' => 'cash', 'card_machine' => 'credit_card', 'connecttef' => 'credit_card', 'pix_manual' => 'pix'];
         $paymentTotals = ['cash' => 0.0, 'pix' => 0.0, 'credit_card' => 0.0];
 
         foreach ($paymentRows as $row) {
-            $key = $gatewayMap[$row->payment_gateway] ?? null;
+            // Pix feito na maquininha conta como Pix, não como cartão.
+            $key = $row->card_type === 'pix' ? 'pix' : ($gatewayMap[$row->payment_gateway] ?? null);
             if ($key) {
                 $paymentTotals[$key] += (float) $row->total;
             }
@@ -266,7 +281,7 @@ class Report extends Component
         $company = app('current.company');
         $branches = Branch::where('company_id', $company->id)
             ->where('active', true)
-            ->when($this->isCaixa, fn ($q) => $q->where('id', $this->ownBranchId))
+            ->when($this->ownBranchId !== null, fn ($q) => $q->where('id', $this->ownBranchId))
             ->orderBy('name')
             ->get(['id', 'name']);
 

@@ -1064,3 +1064,53 @@ function keetaCalls(): array
         ->reject(fn (string $call) => str_ends_with($call, '/oauth/token'))
         ->values()->all();
 }
+
+// ── PDV com maquininha integrada (ConnectTEF) ──
+
+const PDV_CT_DOC = '12345678000199';
+
+/** PDV com uma maquininha ativa no ConnectTEF. */
+function pdvIntegratedSetup(array $companyAttributes = []): array
+{
+    $ctx = pdvContext();
+    $company = $ctx['company'];
+    $company->update(array_merge([
+        'owner_cpf_cnpj' => PDV_CT_DOC,
+    ], $companyAttributes));
+
+    $customer = \App\Models\CardTerminalCustomer::withoutGlobalScopes()->create([
+        'company_id' => $company->id,
+        'provider' => 'connecttef',
+        'document' => PDV_CT_DOC,
+        'request_identifier' => "veddi-company-{$company->id}",
+        'active' => true,
+    ]);
+
+    $terminal = \App\Models\PaymentTerminal::withoutGlobalScopes()->create([
+        'company_id' => $company->id,
+        'card_terminal_customer_id' => $customer->id,
+        'name' => 'Balcão',
+        'mode' => 'connecttef',
+        'status' => 'active',
+        'external_terminal_id' => 'SP-1',
+        'identification_reference' => (string) \Illuminate\Support\Str::uuid(),
+    ]);
+
+    return $ctx + ['terminal' => $terminal];
+}
+
+function pdvAcceptedResponse(): array
+{
+    return ['referencia' => 'ack', 'status' => 'processando', 'mensagem' => 'ok', 'targets' => [['smartposId' => 'SP-1', 'status' => 'enviado']]];
+}
+
+function pdvWebhookEvent(string $tipo, array $dados, string $id): \App\Models\CardTerminalEvent
+{
+    return \App\Models\CardTerminalEvent::create([
+        'provider' => 'connecttef',
+        'event_id' => $id,
+        'type' => $tipo,
+        'payload' => ['id' => $id, 'tipo' => $tipo, 'dados' => $dados],
+        'received_at' => now(),
+    ]);
+}

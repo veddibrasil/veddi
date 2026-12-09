@@ -172,7 +172,7 @@ trait HasCashSession
         }
 
         if ($this->cashMovementType === 'withdrawal') {
-            $available = $this->cashSessionExpected($session);
+            $available = $this->computeCashSessionBreakdown($session)['expected'];
 
             if ($amount > $available + 0.001) {
                 // Caixa fecha às cegas: a mensagem não revela quanto há na gaveta.
@@ -232,7 +232,7 @@ trait HasCashSession
         // Fechamento cego: o operador não vê o esperado, então a diferença não bloqueia o
         // fechamento (exigir justificativa acima de R$ 5 revelaria que há sobra/falta). O
         // administrador confere esperado x contado nos relatórios de fechamento.
-        $expected = $this->cashSessionExpected($session);
+        $expected = $this->computeCashSessionBreakdown($session)['expected'];
         $diff = round($closing - $expected, 2);
 
         $session->update([
@@ -332,7 +332,7 @@ trait HasCashSession
             ->where('pdv_cash_session_id', $sessionId)
             ->where('is_open_tab', false)
             ->whereNull('staff_user_id')
-            ->whereNotIn('status', ['cancelled', 'refunded'])
+            ->whereNotIn('status', ['pending', 'awaiting_payment', 'cancelled', 'refunded'])
             ->selectRaw('COUNT(*) as total_orders, COALESCE(SUM(total), 0) as total_revenue')
             ->first();
 
@@ -355,9 +355,24 @@ trait HasCashSession
             ->with('customer')
             ->select(['id', 'order_number', 'total', 'payment_method', 'status', 'order_type', 'created_at', 'customer_id', 'discount', 'manual_discount'])
             ->withExists('payments')
+            ->withExists(['payments as has_open_terminal_charge' => fn ($q) => $q->where('payment_gateway', 'connecttef')->where('status', 'pending')])
+            ->withExists(['payments as has_amount_mismatch' => fn ($q) => $q->where('payment_gateway', 'connecttef')->where('terminal_status', \App\Models\Payment::TERMINAL_AMOUNT_MISMATCH)])
+            ->withExists(['refunds as has_pending_terminal_refund' => fn ($q) => $q->where('gateway', 'connecttef')->whereIn('status', ['requested', 'in_progress'])])
+            ->withExists(['refunds as has_failed_terminal_refund' => fn ($q) => $q->where('gateway', 'connecttef')->whereIn('status', ['failed', 'canceled'])])
             ->latest()
             ->limit(50)
             ->get();
+    }
+
+    /** Quantidade de pedidos da sessão atual com cobrança ou estorno pendente na maquininha. */
+    #[Computed]
+    public function sessionPendingTerminalCount(): int
+    {
+        if (! $this->cashSessionId) {
+            return 0;
+        }
+
+        return app(CashClosingReportService::class)->pendingTerminalCount($this->cashSessionId);
     }
 
     public function cashSessionExpected(PdvCashSession $session): float
@@ -368,6 +383,8 @@ trait HasCashSession
     /** Delega pro CashClosingReportService — mesma query usada no relatório de fechamento, sem duplicar aqui. */
     public function cashSessionBreakdown(?PdvCashSession $session = null): array
     {
+        abort_if($this->isWaiter, 403);
+
         $session ??= $this->cashSession;
 
         if (! $session) {
@@ -380,6 +397,26 @@ trait HasCashSession
             ];
         }
 
+        $company = app()->bound('current.company') ? app('current.company') : null;
+        $user = auth()->user();
+
+        abort_if(
+            ! $company
+            || (int) $session->company_id !== (int) $company->id
+            || ($user && ! $user->canAccessBranch($company, $session->branch_id)),
+            403
+        );
+
+        // Caixa / venda direta (fechamento cego) nunca pode ler o esperado de caixa aberto nem de outro operador.
+        if ($this->hidesCashFigures()) {
+            abort_if($session->closed_at === null || $session->user_id !== $user?->id, 403);
+        }
+
+        return $this->computeCashSessionBreakdown($session);
+    }
+
+    protected function computeCashSessionBreakdown(PdvCashSession $session): array
+    {
         return app(CashClosingReportService::class)->breakdown($session);
     }
 }

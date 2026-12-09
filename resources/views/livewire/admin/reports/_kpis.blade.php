@@ -28,13 +28,13 @@
             <span class="block text-xl sm:text-2xl xl:text-xl 2xl:text-2xl font-bold mt-1 whitespace-nowrap {{ $card['color'] }}">{{ $card['value'] }}</span>
             <span class="block text-xs mt-1">
                 @if ($change === null)
-                    <span class="text-neutral-400">— sem base anterior</span>
+                    <span class="text-neutral-500">— sem base anterior</span>
                 @elseif ($change >= 0)
                     <span class="text-green-600 dark:text-green-400">▲ {{ $number($change * 100, 1) }}%</span>
-                    <span class="text-neutral-400">vs anterior</span>
+                    <span class="text-neutral-500 dark:text-neutral-400">vs anterior</span>
                 @else
                     <span class="text-red-600 dark:text-red-400">▼ {{ $number(abs($change) * 100, 1) }}%</span>
-                    <span class="text-neutral-400">vs anterior</span>
+                    <span class="text-neutral-500 dark:text-neutral-400">vs anterior</span>
                 @endif
             </span>
         </x-admin.report-tooltip>

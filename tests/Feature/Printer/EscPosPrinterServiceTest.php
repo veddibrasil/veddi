@@ -165,7 +165,8 @@ test('buildFiscalNoteReceipt monta o DANFE completo com itens, totais e chave de
         ->toContain('Suco de Laranja')
         ->toContain('TOTAL')
         ->toContain('11144477735')
-        ->toContain(chunk_split(str_repeat('1', 44), 4, ' '));
+        ->toContain(trim(str_repeat('1111 ', 9))."\n")
+        ->toContain("1111 1111\n");
 });
 
 test('buildFiscalNoteReceipt usa o QR Code e o portal de consulta da SEFAZ devolvidos pela Focus', function () {
@@ -186,7 +187,8 @@ test('buildFiscalNoteReceipt usa o QR Code e o portal de consulta da SEFAZ devol
 
     expect($bytes)->toContain('http://www.fazenda.pr.gov.br/nfce/qrcode?p=4444|2|2|1|ABC')
         ->toContain('http://www.fazenda.pr.gov.br/nfce/consulta')
-        ->toContain(chunk_split(str_repeat('4', 44), 4, ' '))
+        ->toContain(trim(str_repeat('4444 ', 9))."\n")
+        ->toContain("4444 4444\n")
         ->not->toContain('NFe4444');
 });
 

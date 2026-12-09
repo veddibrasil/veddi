@@ -31,6 +31,11 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- Nenhum teste pode falar com o ConnectTEF: o .env local pode ter a chave de produção (cobra de verdade). -->
+        <env name="CONNECTTEF_BASE_URL" value="http://connecttef.invalid" force="true"/>
+        <env name="CONNECTTEF_API_KEY" value="test-key" force="true"/>
+        <env name="CONNECTTEF_WEBHOOK_TOKEN" value="" force="true"/>
+        <env name="CONNECTTEF_TEST_DOCUMENT" value="" force="true"/>
         <env name="KEETA_ENABLED" value="false" force="true"/>
         <env name="KEETA_HOMOLOGATION_MODE" value="false" force="true"/>
         <env name="KEETA_CLIENT_ID" value="" force="true"/>

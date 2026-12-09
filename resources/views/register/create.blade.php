@@ -21,7 +21,7 @@
 <div class="flex min-h-screen">
 
     {{-- ───── LEFT PANEL (branding) ───── --}}
-    <div class="hidden lg:flex lg:w-[48%] xl:w-[44%] flex-col relative overflow-hidden"
+    <div class="hidden lg:flex lg:w-[48%] xl:w-[44%] lg:sticky lg:top-0 lg:h-screen flex-col relative overflow-hidden"
          style="background: linear-gradient(145deg, #3d0066 0%, #5c0079 35%, #7A00A3 70%, #9b00cc 100%);">
 
         {{-- Decorative blobs --}}
@@ -59,9 +59,9 @@
                 <ul class="mt-10 space-y-4">
                     @foreach([
                         ['icon' => 'M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 0 0-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 0 0-16.536-1.84M7.5 14.25 5.106 5.272M6 20.25a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Zm12.75 0a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z', 'text' => 'Cardápio digital com pedidos em tempo real'],
-                        ['icon' => 'M2.25 18.75a60.07 60.07 0 0 1 15.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 0 1 3 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 0 0-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 0 1-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 0 0 3 15h-.75M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm3 0h.008v.008H18V10.5Zm-12 0h.008v.008H6V10.5Z', 'text' => 'PIX, cartão de crédito e transferência com confirmação automática'],
-                        ['icon' => 'M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 0 0 2.25-2.25V6.75A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25v10.5A2.25 2.25 0 0 0 4.5 19.5Z', 'text' => 'PDV completo: balcão, comandas de mesa e fechamento de caixa'],
-                        ['icon' => 'M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z', 'text' => 'Emissão de NFC-e/NF-e no caixa ou em lote pelo painel'],
+                        ['icon' => 'M2.25 18.75a60.07 60.07 0 0 1 15.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 0 1 3 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 0 0-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 0 1-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 0 0 3 15h-.75M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm3 0h.008v.008H18V10.5Zm-12 0h.008v.008H6V10.5Z', 'text' => 'PIX e cartão de crédito online com confirmação automática'],
+                        ['icon' => 'M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 0 0 2.25-2.25V6.75A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25v10.5A2.25 2.25 0 0 0 4.5 19.5Z', 'text' => 'PDV: balcão, comandas de mesa e fechamento de caixa (módulo opcional)'],
+                        ['icon' => 'M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z', 'text' => 'Emissão de NFC-e/NF-e no caixa ou em lote (módulo opcional)'],
                     ] as $feature)
                         <li class="flex items-start gap-3">
                             <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/15 mt-0.5">
@@ -96,7 +96,7 @@
                 </span>
                 <span class="font-bold text-[#5c0079]" style="font-family: 'Montserrat', sans-serif;">{{ config('app.name') }}</span>
             </a>
-            <a href="{{ route('login') }}" class="text-sm text-zinc-500 hover:text-zinc-800">Entrar</a>
+            <a href="{{ route('login') }}" class="tap text-sm text-zinc-500 hover:text-zinc-800">Entrar</a>
         </div>
 
         {{-- Form area --}}
@@ -108,7 +108,7 @@
 
         {{-- Right panel footer --}}
         <div class="px-6 py-4 border-t border-zinc-100 text-center">
-          <p class="text-center text-xs text-zinc-400">
+          <p class="text-center text-xs text-zinc-500">
                 Ao criar sua conta, você concorda com nossos
                 <a href="{{ route('legal.terms') }}" target="_blank" rel="noopener" class="text-[#7A00A3] hover:underline font-medium">Termos de Uso</a>
                 e

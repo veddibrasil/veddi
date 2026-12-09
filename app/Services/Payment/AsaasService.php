@@ -202,6 +202,7 @@ class AsaasService implements AsaasServiceInterface
         float $extraAmount = 0.0,
         string $extraDescription = '',
         ?string $creditCardToken = null,
+        ?string $externalReference = null,
     ): array {
         $amount = $plan->monthlyPrice() + $extraAmount;
         $description = $extraDescription !== ''
@@ -223,6 +224,10 @@ class AsaasService implements AsaasServiceInterface
             'cycle' => 'MONTHLY',
             'description' => $description,
         ];
+
+        if ($externalReference !== null) {
+            $payload['externalReference'] = $externalReference;
+        }
 
         if ($creditCardToken !== null) {
             // Token substitui creditCard/creditCardHolderInfo — cartão não trafega novamente.
@@ -273,6 +278,37 @@ class AsaasService implements AsaasServiceInterface
      *
      * @return array{id: string, status: string, value: float}
      */
+    public function getPaymentsByReference(string $customerId, string $externalReference): array
+    {
+        return $this->listByReference('payments', $customerId, $externalReference);
+    }
+
+    public function getSubscriptionsByReference(string $customerId, string $externalReference): array
+    {
+        return $this->listByReference('subscriptions', $customerId, $externalReference);
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function listByReference(string $resource, string $customerId, string $externalReference): array
+    {
+        $response = $this->request('get', $resource, ['customer' => $customerId, 'externalReference' => $externalReference, 'limit' => 20], 10);
+
+        if ($response->failed()) {
+            Log::channel('payments')->warning('Falha ao consultar o Asaas pela referência', [
+                'resource' => $resource,
+                'status' => $response->status(),
+            ]);
+            throw new RuntimeException("Asaas {$resource} lookup error: ".$response->status(), $response->status());
+        }
+
+        // O filtro é conferido aqui também: o mesmo cliente do Asaas pode servir a mais de uma empresa.
+        return array_values(array_filter(
+            $response->json('data', []),
+            fn (array $item) => ($item['externalReference'] ?? null) === $externalReference
+                && ($item['customer'] ?? $customerId) === $customerId,
+        ));
+    }
+
     public function updateSubscriptionValue(string $subscriptionId, float $value, string $description): array
     {
         Log::channel('payments')->info('Atualizando valor da assinatura no Asaas', [

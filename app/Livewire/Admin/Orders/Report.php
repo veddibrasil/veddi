@@ -2,27 +2,37 @@
 
 namespace App\Livewire\Admin\Orders;
 
+use App\Livewire\Concerns\ReadsUrlDates;
 use App\Models\Branch;
 use App\Models\Order;
 use App\Models\Scopes\CompanyScope;
+use App\Support\Orders\OrderFulfillment;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
 class Report extends Component
 {
+    use ReadsUrlDates;
     use WithPagination;
 
+    #[Url]
     public string $dateStart = '';
 
+    #[Url]
     public string $dateEnd = '';
 
+    #[Url]
     public string $statusFilter = '';
 
+    #[Url]
     public string $branchFilter = '';
 
+    #[Url]
     public string $paymentMethod = '';
 
+    #[Url]
     public string $orderType = '';
 
     // Travados: com isSuperAdmin=true o relatório listava pedidos de todas as empresas.
@@ -51,8 +61,8 @@ class Report extends Component
 
         abort_unless($this->canView, 403);
 
-        $this->dateStart = now()->startOfMonth()->format('Y-m-d');
-        $this->dateEnd = now()->endOfMonth()->format('Y-m-d');
+        $this->dateStart = $this->urlDate($this->dateStart, now()->startOfMonth());
+        $this->dateEnd = $this->urlDate($this->dateEnd, now()->endOfMonth());
     }
 
     public function updatingDateStart(): void
@@ -97,8 +107,8 @@ class Report extends Component
             ->when($this->statusFilter, fn ($q) => $q->where('status', $this->statusFilter))
             ->when($this->lockedBranchId, fn ($q) => $q->where('branch_id', $this->lockedBranchId))
             ->when($this->branchFilter, fn ($q) => $q->where('branch_id', $this->branchFilter))
-            ->when($this->paymentMethod, fn ($q) => $q->where('payment_method', $this->paymentMethod))
-            ->when($this->orderType, fn ($q) => $q->where('order_type', $this->orderType));
+            ->when($this->paymentMethod, fn ($q) => $q->ofPaymentMethod($this->paymentMethod))
+            ->when($this->orderType, fn ($q) => $q->ofFulfillment($this->orderType));
     }
 
     public function exportCsv()
@@ -123,8 +133,8 @@ class Report extends Component
                     $order->customer->name ?? '—',
                     $order->branch->name ?? '—',
                     $order->created_at->format('d/m/Y H:i'),
-                    $this->paymentMethodLabel($order->payment_method),
-                    $order->order_type === 'delivery' ? 'Entrega' : 'Retirada',
+                    OrderFulfillment::methodName($order->payment_method),
+                    OrderFulfillment::for($order)->label(),
                     $order->status_label,
                     number_format($order->total, 2, ',', '.'),
                 ], ';');
@@ -134,18 +144,6 @@ class Report extends Component
         }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
-    }
-
-    private function paymentMethodLabel(string $method): string
-    {
-        return match (strtolower($method)) {
-            'pix' => 'PIX',
-            'card' => 'Cartão',
-            'cash' => 'Dinheiro',
-            'split' => 'Dividido',
-            'staff' => 'Consumo de funcionário',
-            default => $method,
-        };
     }
 
     public function render()
@@ -160,10 +158,11 @@ class Report extends Component
         $confirmed = $allOrders->whereIn('status', Order::CONFIRMED_STATUSES);
         $totalRevenue = $confirmed->sum('total');
         $averageTicket = $confirmed->count() > 0 ? $totalRevenue / $confirmed->count() : 0;
-        $topPayment = $allOrders->isNotEmpty()
-            ? $allOrders->groupBy('payment_method')->map->count()->sortDesc()->keys()->first()
-            : null;
-        $topPaymentLabel = $topPayment ? $this->paymentMethodLabel($topPayment) : '—';
+        // Agrupa pelo nome exibido: 'card' (chat) e 'credit_card' (PDV) são a mesma forma.
+        $topPaymentLabel = $allOrders->countBy(fn (Order $order) => OrderFulfillment::methodName($order->payment_method))
+            ->sortDesc()
+            ->keys()
+            ->first() ?? '—';
 
         // Consumo de funcionário: fora de receita e ticket médio, mostrado em card próprio.
         $staffOrders = (clone $baseQuery)->whereNotNull('staff_user_id')->whereNotIn('status', ['cancelled', 'refunded'])->get(['total']);
@@ -179,6 +178,6 @@ class Report extends Component
         return view('livewire.admin.orders.report', compact(
             'orders', 'branches',
             'totalCount', 'totalRevenue', 'averageTicket', 'topPaymentLabel', 'staffCount', 'staffTotal'
-        ))->layout('layouts.app', ['title' => 'Relatório de Pedidos']);
+        ))->layout('layouts.app', ['title' => 'Relatório de pedidos']);
     }
 }

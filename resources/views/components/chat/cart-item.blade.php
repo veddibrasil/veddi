@@ -1,7 +1,15 @@
-@props(['item', 'cartKey' => null, 'editable' => false])
+@props(['item', 'cartKey' => null, 'editable' => false, 'image' => null])
 @php $hasItemOptions = !empty($item['options']); @endphp
 
 <div class="flex items-start gap-2.5 bg-gray-50 rounded-xl p-2.5 border border-gray-100">
+    {{-- Foto só no desktop: no celular o nome precisa do espaço. --}}
+    <div class="hidden lg:flex w-14 h-14 rounded-lg overflow-hidden shrink-0 items-center justify-center bg-gray-200 text-2xl">
+        @if ($image)
+            <img src="{{ $image }}" alt="" width="56" height="56" loading="lazy" decoding="async" class="w-full h-full object-cover">
+        @else
+            <span aria-hidden="true">🍽️</span>
+        @endif
+    </div>
     <div class="flex-1 min-w-0">
         <p class="font-semibold text-sm text-gray-800 break-words{{ $editable ? '' : ' truncate' }}">
             {{ $item['name'] }}

@@ -97,12 +97,25 @@ test('painel informa volume insuficiente e atualiza vendas e sugestões ao solic
     sirStock($ctx['branch'], $product, 1);
     $component = Livewire::withoutLazyLoading()->actingAs(sirUser($ctx['company']))
         ->test(SalesSuggestions::class, ['context' => 'stock'])
-        ->assertSee('Faltam 20 pedidos');
+        ->assertDontSee('Faltam 20 pedidos');
     sirOrders($ctx, 25, fn ($i) => sirSpreadAt($i), [[$product, 1]]);
 
     $component->call('refresh')->assertSee('Estoque acabando');
     expect($component->get('suggestions')['orders'])->toBe(25);
 });
+
+test('o contador de pedidos que faltam fica só no Dashboard', function (string $context, bool $shows) {
+    $component = Livewire::withoutLazyLoading()->actingAs(sirUser(sirCompany()))
+        ->test(SalesSuggestions::class, ['context' => $context]);
+
+    $shows ? $component->assertSee('Faltam 20 pedidos') : $component->assertDontSee('Faltam');
+})->with([
+    'dashboard' => ['all', true],
+    'pedidos' => ['orders', false],
+    'produtos' => ['products', false],
+    'estoque' => ['stock', false],
+    'cupons' => ['coupons', false],
+]);
 
 test('produto e pedido de outra empresa não abrem sugestões', function (string $target) {
     $own = sirContext('own');

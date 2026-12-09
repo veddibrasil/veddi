@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <title>DANFE NFC-e {{ $order->order_number }}</title>
     @php
+        $paperWidth = (int) ($paperWidth ?? 80);
         $raw = $note->raw_response;
         $issuer = $note->issuerDetails();
         $issuerCnpj = preg_replace('/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/', '$1.$2.$3/$4-$5', preg_replace('/\D/', '', $issuer['cnpj'] ?? ''));
@@ -20,26 +21,12 @@
             default => $order->payment_method,
         };
     @endphp
-    <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { font-family: DejaVu Sans Mono, monospace; font-size: 9px; color: #000; background: #fff; padding: 10px 10px; }
-        .center { text-align: center; }
-        .right { text-align: right; }
-        .bold { font-weight: bold; }
-        .sm { font-size: 8px; }
-        .divider { border-top: 1px dashed #000; margin: 5px 0; }
-        .row { width: 100%; border-collapse: collapse; margin: 1px 0; }
-        .row td { padding: 1px 0; vertical-align: top; }
-        .total-label { font-weight: bold; font-size: 11px; padding-top: 3px; }
-        .total-value { font-weight: bold; font-size: 11px; text-align: right; padding-top: 3px; }
-        .warning { text-align: center; font-weight: bold; border: 1px solid #000; padding: 3px; margin: 4px 0; }
-        .key { word-break: break-all; }
-    </style>
+    @include('print._thermal-styles', ['paperWidth' => $paperWidth])
 </head>
 <body>
 
     {{-- Emitente --}}
-    <div class="center bold" style="font-size: 11px;">{{ $issuer['name'] }}</div>
+    <div class="center brand">{{ $issuer['name'] }}</div>
     @if ($issuerCnpj)
         <div class="center sm">CNPJ: {{ $issuerCnpj }}</div>
     @endif
@@ -64,11 +51,11 @@
     @foreach ($order->items as $item)
         <table class="row">
             <tr>
-                <td style="width: 65%;" class="bold">{{ $item->quantity }}x {{ $item->product_name }}</td>
-                <td class="right bold">R$ {{ number_format($item->subtotal, 2, ',', '.') }}</td>
+                <td class="item-title">{{ $item->quantity }}x {{ $item->product_name }}</td>
+                <td class="item-price">R$&nbsp;{{ number_format($item->subtotal, 2, ',', '.') }}</td>
             </tr>
             <tr>
-                <td colspan="2" class="sm" style="padding-left: 8px;">R$ {{ number_format($item->unit_price, 2, ',', '.') }} / un.</td>
+                <td colspan="2" class="item-qty">R$&nbsp;{{ number_format($item->unit_price, 2, ',', '.') }} / un.</td>
             </tr>
         </table>
     @endforeach
@@ -79,37 +66,37 @@
     <table class="row">
         <tr>
             <td>Qtd. total de itens</td>
-            <td class="right">{{ $order->items->sum('quantity') }}</td>
+            <td class="val">{{ $order->items->sum('quantity') }}</td>
         </tr>
         <tr>
             <td>Subtotal</td>
-            <td class="right">R$ {{ number_format($order->subtotal, 2, ',', '.') }}</td>
+            <td class="val">R$&nbsp;{{ number_format($order->subtotal, 2, ',', '.') }}</td>
         </tr>
         @if ($order->delivery_fee > 0)
             <tr>
                 <td>Frete</td>
-                <td class="right">R$ {{ number_format($order->delivery_fee, 2, ',', '.') }}</td>
+                <td class="val">R$&nbsp;{{ number_format($order->delivery_fee, 2, ',', '.') }}</td>
             </tr>
         @endif
         @if (($order->service_fee + $order->couvert_fee) > 0)
             <tr>
                 <td>Acrescimos</td>
-                <td class="right">R$ {{ number_format($order->service_fee + $order->couvert_fee, 2, ',', '.') }}</td>
+                <td class="val">R$&nbsp;{{ number_format($order->service_fee + $order->couvert_fee, 2, ',', '.') }}</td>
             </tr>
         @endif
         @if (($order->discount + ($order->manual_discount ?? 0)) > 0)
             <tr>
                 <td>Descontos</td>
-                <td class="right">- R$ {{ number_format($order->discount + ($order->manual_discount ?? 0), 2, ',', '.') }}</td>
+                <td class="val">- R$&nbsp;{{ number_format($order->discount + ($order->manual_discount ?? 0), 2, ',', '.') }}</td>
             </tr>
         @endif
-        <tr>
+        <tr class="total-row">
             <td class="total-label">VALOR A PAGAR</td>
-            <td class="total-value">R$ {{ number_format($order->total, 2, ',', '.') }}</td>
+            <td class="total-value">R$&nbsp;{{ number_format($order->total, 2, ',', '.') }}</td>
         </tr>
         <tr>
             <td>Forma de pagamento</td>
-            <td class="right">{{ $paymentLabel }}</td>
+            <td class="val">{{ $paymentLabel }}</td>
         </tr>
     </table>
 
@@ -119,7 +106,15 @@
     <div class="center sm">Consulte pela Chave de Acesso em</div>
     <div class="center sm key">{{ $raw['url_consulta_nf'] ?? 'www.nfce.fazenda.gov.br' }}</div>
     @if ($accessKey)
-        <div class="center sm key" style="margin-top: 2px;">{{ chunk_split($accessKey, 4, ' ') }}</div>
+        <div class="center sm" style="margin-top: 2px;">
+            @if ($paperWidth <= 58)
+                @foreach (array_chunk(str_split($accessKey, 4), 6) as $lineGroups)
+                    <div>{{ implode(' ', $lineGroups) }}</div>
+                @endforeach
+            @else
+                <div class="key">{{ chunk_split($accessKey, 4, ' ') }}</div>
+            @endif
+        </div>
     @endif
 
     <div class="divider"></div>
@@ -140,15 +135,15 @@
         NFC-e n. {{ $note->number ?? ($raw['numero'] ?? '-') }} Serie {{ $note->series ?? ($raw['serie'] ?? '-') }}
     </div>
     @if ($note->protocol ?? ($raw['protocolo'] ?? null))
-        <div class="center sm">Protocolo de autorizacao: {{ $note->protocol ?? $raw['protocolo'] }}</div>
+        <div class="center sm key">Protocolo de autorizacao: {{ $note->protocol ?? $raw['protocolo'] }}</div>
     @endif
     @if ($authorizedAt)
         <div class="center sm">Data de autorizacao: {{ $authorizedAt }}</div>
     @endif
 
     @if ($qrCode)
-        <div class="center" style="margin-top: 6px; padding-bottom: 8px;">
-            <img src="{{ $qrCode }}" style="width: 120px; height: 120px;" alt="QR Code NFC-e">
+        <div class="qr-wrap">
+            <img src="{{ $qrCode }}" class="qr-img" alt="QR Code NFC-e">
         </div>
     @endif
 

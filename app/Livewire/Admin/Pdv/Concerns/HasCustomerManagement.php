@@ -43,6 +43,7 @@ trait HasCustomerManagement
 
     public function lookupCustomer(): void
     {
+        abort_if($this->isWaiter, 403);
         $this->customerFound = false;
         $this->customerId = null;
         $this->customerResults = [];
@@ -93,6 +94,7 @@ trait HasCustomerManagement
 
     public function selectCustomer(int $customerId): void
     {
+        abort_if($this->isWaiter, 403);
         $company = app('current.company');
 
         $customer = Customer::where('company_id', $company->id)->find($customerId);
@@ -129,6 +131,7 @@ trait HasCustomerManagement
 
     public function showCreateCustomerForm(): void
     {
+        abort_if($this->isWaiter, 403);
         $this->showCreateCustomer = true;
         $this->newCustomerName = trim($this->customerQuery);
         $this->newCustomerPhone = '';
@@ -145,6 +148,7 @@ trait HasCustomerManagement
 
     public function createCustomer(): void
     {
+        abort_if($this->isWaiter, 403);
         $this->createCustomerError = null;
         $name = trim($this->newCustomerName);
         $phone = preg_replace('/\D/', '', $this->newCustomerPhone);

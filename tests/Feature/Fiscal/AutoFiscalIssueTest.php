@@ -113,7 +113,7 @@ function autoIssueContext(array $order = [], bool $autoIssue = true, array $conf
         'order_prefix' => 'ANF',
         'active' => true,
         'status' => 'ACTIVE',
-        'owner_cpf_cnpj' => '12345678000100',
+        'owner_cpf_cnpj' => '12345678000195',
         'fiscal_notes_enabled' => true,
     ]);
     config(['fiscal.focus_nfe.token' => 'token_test']);
@@ -635,7 +635,7 @@ test('configuração: ligar marca o início, retomar fecha o disjuntor', functio
 test('NFC-e manda uma forma por pagamento e descreve a forma 99', function () {
     Http::fake(['*/v2/nfce*' => Http::response(['status' => 'autorizado', 'chave_nfe' => str_repeat('1', 44)], 201)]);
     $dto = fn (array $overrides) => new FiscalNoteDTO(...[
-        'emitenteCnpj' => '12345678000100', 'emitenteNome' => 'Empresa', 'emitenteLogradouro' => 'Rua A', 'emitenteNumero' => '1',
+        'emitenteCnpj' => '12345678000195', 'emitenteNome' => 'Empresa', 'emitenteLogradouro' => 'Rua A', 'emitenteNumero' => '1',
         'emitenteBairro' => 'Centro', 'emitenteMunicipio' => 'São Paulo', 'emitenteUf' => 'SP', 'emitenteCep' => '01310000',
         'emitenteCrt' => 1, 'emitenteInscricaoEstadual' => 'ISENTO', 'nfceSerie' => '1', 'orderId' => 1, 'total' => 30.00,
         'paymentMethod' => 'split', 'items' => [['name' => 'Coxinha', 'quantity' => 3, 'unit_price' => 10, 'subtotal' => 30]],

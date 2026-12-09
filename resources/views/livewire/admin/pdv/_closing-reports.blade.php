@@ -206,7 +206,7 @@
                                 </div>
                                 <div class="text-right">
                                     <p class="text-sm font-bold text-neutral-800 dark:text-neutral-100">R$ {{ number_format($closedItem->closing_amount, 2, ',', '.') }}</p>
-                                    <p class="text-xs {{ abs($itemDiff) < 0.01 ? 'text-neutral-400' : ($itemDiff >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400') }}">
+                                    <p class="text-xs {{ abs($itemDiff) < 0.01 ? 'text-neutral-500' : ($itemDiff >= 0 ? 'text-green-700 dark:text-green-400' : 'text-red-600 dark:text-red-400') }}">
                                         {{ abs($itemDiff) < 0.01 ? 'Conferido' : ($itemDiff >= 0 ? 'Sobra' : 'Falta') . ' R$ ' . number_format(abs($itemDiff), 2, ',', '.') }}
                                     </p>
                                 </div>

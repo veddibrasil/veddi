@@ -29,6 +29,9 @@ Artisan::command('inspire', function () {
 // Bloqueia empresas inadimplentes após 3 dias úteis do vencimento
 Schedule::command('companies:block-overdue')->dailyAt('08:00');
 
+// Maquininha integrada: cobrança sem retorno do ConnectTEF vira revisão (não cancela sozinho).
+Schedule::job(new \App\Jobs\FlagStaleCardTerminalPaymentsJob)->everyFiveMinutes()->withoutOverlapping();
+
 // Avisa restaurantes com integração iFood sem autorização ou sem consultar o iFood (pedidos não chegam)
 Schedule::command('ifood:check-connections')
     ->name('ifood-check-connections')
@@ -83,6 +86,19 @@ Schedule::command('whatsapp:sync-templates --pending')
 Schedule::job(new \App\Jobs\ExpireUnacceptedChatOrders)
     ->name('expire-unaccepted-chat-orders')
     ->everyMinute()
+    ->withoutOverlapping(expiresAt: 5)
+    ->onOneServer();
+
+// Totem: cancela pedido não pago (caixa sem receber, cartão abandonado) e devolve o estoque. Cobrança de cartão aberta nunca é cancelada.
+Schedule::job(new \App\Jobs\ExpireKioskOrdersJob)
+    ->name('expire-kiosk-orders')
+    ->everyTwoMinutes()
+    ->withoutOverlapping(expiresAt: 5)
+    ->onOneServer();
+
+// Totem ativo e sem heartbeat em horário de funcionamento: alerta no Discord (a cada 30 min por totem).
+Schedule::command('kiosk:report-offline')
+    ->everyFiveMinutes()
     ->withoutOverlapping(expiresAt: 5)
     ->onOneServer();
 
@@ -301,6 +317,22 @@ Schedule::call(function () {
 })->name('chat-security-prune')->daily()->withoutOverlapping()->onOneServer();
 
 Schedule::job(new \App\Jobs\ArchiveFiscalDocuments)->hourly()->withoutOverlapping()->onOneServer();
+
+// Estoque geral: reconcilia consumo de insumos dos pedidos das últimas 48 h (rede de segurança).
+Schedule::command('stock:reconcile-orders')
+    ->name('stock-reconcile-orders')
+    ->hourly()
+    ->when(fn () => (bool) config('stock.enabled'))
+    ->withoutOverlapping()
+    ->onOneServer();
+
+// Estoque geral E6: busca NF-es recebidas via Focus NFe (MD-e) para filiais habilitadas.
+Schedule::command('stock:sync-focus-nfes')
+    ->name('stock-sync-focus-nfes')
+    ->everyThirtyMinutes()
+    ->when(fn () => (bool) config('stock.enabled'))
+    ->withoutOverlapping(expiresAt: 25)
+    ->onOneServer();
 
 // E-mail marketing: inicia campanhas agendadas, decide teste A/B e retoma lotes (inclusive após o
 // limite diário de aquecimento). Os envios em si rodam na fila 'marketing'.

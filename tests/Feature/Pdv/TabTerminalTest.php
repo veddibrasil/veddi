@@ -756,10 +756,10 @@ test('pagar todas as comandas da mesa com soma errada no split bloqueia e não a
     $component
         ->call('proceedToCloseTableTabs', $table->id)
         ->set('isSplitPayment', true)
-        ->set('splitPayments.0.method', 'cash')
+        ->call('splitEqually', 3)
         ->set('splitPayments.0.amount', '10.00')
-        ->set('splitPayments.1.method', 'credit_card')
-        ->set('splitPayments.1.amount', '10.00')
+        ->set('splitPayments.1.amount', '5.00')
+        ->set('splitPayments.2.amount', '5.00')
         ->call('confirmCloseTableTabs')
         ->assertHasErrors('order');
 
