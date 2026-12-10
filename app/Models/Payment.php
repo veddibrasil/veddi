@@ -27,6 +27,10 @@ class Payment extends Model
 
     protected $fillable = [
         'order_id',
+        'pdv_cash_session_id',
+        'received_by',
+        'tab_item_allocations',
+        'tab_payer_name',
         'asaas_payment_id',
         'vindi_transaction_token',
         'vindi_transaction_id',
@@ -67,6 +71,7 @@ class Payment extends Model
     ];
 
     protected $casts = [
+        'tab_item_allocations' => 'array',
         'paid_at' => 'datetime',
         'expires_at' => 'datetime',
         'webhook_payload' => 'array',
@@ -94,6 +99,16 @@ class Payment extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    public function cashSession(): BelongsTo
+    {
+        return $this->belongsTo(PdvCashSession::class, 'pdv_cash_session_id');
+    }
+
+    public function receiver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'received_by');
     }
 
     public function terminal(): BelongsTo

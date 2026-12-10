@@ -3,6 +3,7 @@
 use App\DTOs\CreditCardDTO;
 use App\DTOs\CreditCardHolderDTO;
 use App\Enums\CardBrand;
+use App\Enums\Plan;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Customer;
@@ -142,7 +143,6 @@ test('VindiService.createCreditCardCharge retorna transaction_token', function (
 test('PaymentOrchestrator.processCreditCard cria Payment com vindi_transaction_token', function () {
     config()->set('payments.vindi_token_account', 'tok_test');
     config()->set('payments.vindi_reseller_token', 'res_test');
-    config()->set('payments.vindi_pix_platform_rate', 0.0014);
 
     $capturedPayload = null;
 
@@ -206,7 +206,7 @@ test('PaymentOrchestrator.processCreditCard cria Payment com vindi_transaction_t
         ->and(round((float) $payment->original_amount, 2))->toEqual(100.00);
 });
 
-test('PaymentOrchestrator.processCreditCard aplica taxa de 1% no split para plano free abaixo do limite', function () {
+test('PaymentOrchestrator.processCreditCard desconta a taxa percentual do plano no split', function () {
     config()->set('payments.vindi_token_account', 'tok_test');
     config()->set('payments.vindi_reseller_token', 'res_test');
 
@@ -229,10 +229,12 @@ test('PaymentOrchestrator.processCreditCard aplica taxa de 1% no split para plan
         },
     ]);
 
+    config()->set('plans.essencial.fee_percentage', 0.01);
+
     $ctx = vindiCardContext();
     $ctx['company']->update([
-        'email' => 'empresa-card-free@test.com',
-        'plan' => 'free',
+        'email' => 'empresa-card-fee@test.com',
+        'plan' => 'essencial',
     ]);
 
     $cardData = [
@@ -254,9 +256,9 @@ test('PaymentOrchestrator.processCreditCard aplica taxa de 1% no split para plan
 
     // Visa = 1%; fee not absorbed → chargeAmount = round(100/0.99, 3) = 101.01
     // cardFee = 1.01; netAfterCard = 100.00; platformFeeBase = netAfterCard - delivery(0) = 100.00
-    // free plan 1% → platformFee = 1.00 → targetCompanyNet = 99.00 → commission_amount = 99.00
+    // taxa 1% → platformFee = 1.00 → targetCompanyNet = 99.00 → commission_amount = 99.00
     expect($capturedPayload['affiliates'])->toHaveCount(1)
-        ->and($capturedPayload['affiliates'][0]['account_email'])->toBe('empresa-card-free@test.com')
+        ->and($capturedPayload['affiliates'][0]['account_email'])->toBe('empresa-card-fee@test.com')
         ->and($capturedPayload['affiliates'][0]['commission_amount'])->toBe('99.00');
 });
 
@@ -310,7 +312,7 @@ test('VindiService.createCreditCardCharge aceita token via additional_data quand
     expect($result['status_name'])->toBe('Aguardando Pagamento');
 });
 
-test('free plan acima do limite (≥50 pedidos): commission_amount reflete 3% — replica text.json', function () {
+test('taxa de 3% no plano: commission_amount desconta a plataforma — replica text.json', function () {
     // Replica o payload de text.json: Mastercard 5448280000000007, R$120, commission_amount=116.40
     config()->set('payments.vindi_token_account', 'tok_test');
     config()->set('payments.vindi_reseller_token', 'res_test');
@@ -334,34 +336,11 @@ test('free plan acima do limite (≥50 pedidos): commission_amount reflete 3% �
         },
     ]);
 
+    config()->set('plans.essencial.fee_percentage', 0.03);
+
     $ctx = vindiCardContext();
     $company = $ctx['company'];
-    $company->update(['email' => 'anderson.mickaleski@vindi.com.br', 'plan' => 'free']);
-
-    // Cria 50 pedidos confirmados no mês corrente para ativar a taxa de 3%
-    for ($i = 0; $i < 50; $i++) {
-        Order::withoutGlobalScopes()->create([
-            'company_id' => $company->id,
-            'branch_id' => $ctx['branch']->id,
-            'customer_id' => $ctx['customer']->id,
-            'subtotal' => 120.00,
-            'total' => 120.00,
-            'delivery_fee' => 0,
-            'discount' => 0,
-            'fee' => 0,
-            'net_value' => 0,
-            'status' => 'delivered',
-            'payment_method' => 'credit_card',
-            'order_type' => 'delivery',
-            'delivery_address' => 'Rua B',
-            'delivery_number' => '2',
-            'delivery_neighborhood' => 'Centro',
-            'delivery_city' => 'São Paulo',
-            'delivery_cep' => '01310-100',
-            'order_number' => 'VCD-2026-'.str_pad($i + 2, 5, '0', STR_PAD_LEFT),
-            'created_at' => now(),
-        ]);
-    }
+    $company->update(['email' => 'anderson.mickaleski@vindi.com.br', 'plan' => 'essencial']);
 
     $order = $ctx['order'];
     $order->update(['total' => 120.00, 'subtotal' => 120.00]);
@@ -391,7 +370,7 @@ test('free plan acima do limite (≥50 pedidos): commission_amount reflete 3% �
         ->and($capturedPayload['affiliates'][0]['commission_amount'])->toBe('116.40');
 });
 
-test('free plan com taxa absorvida pela empresa: commission_amount usa líquido após taxa do cartão (abaixo do limite → 1%)', function () {
+test('taxa do cartão absorvida pela empresa: commission_amount usa o líquido após o cartão (plataforma 1%)', function () {
     // Visa = 1%; fee absorbed → chargeAmount = 120
     // cardFee = round(120 * 0.01, 3) = 1.20; netAfterCard = 118.80
     // platformFeeBase = netAfterCard - delivery(0) = 118.80; platformFee = round(118.80 * 0.01, 3) = 1.188
@@ -418,10 +397,12 @@ test('free plan com taxa absorvida pela empresa: commission_amount usa líquido 
         },
     ]);
 
+    config()->set('plans.essencial.fee_percentage', 0.01);
+
     $ctx = vindiCardContext();
     $ctx['company']->update([
         'email' => 'empresa-absorbed@test.com',
-        'plan' => 'free',
+        'plan' => 'essencial',
         'card_fee_absorbed_by_company' => true,
     ]);
 
@@ -446,11 +427,12 @@ test('free plan com taxa absorvida pela empresa: commission_amount usa líquido 
         ->and($capturedPayload['affiliates'][0]['commission_amount'])->toBe('117.61');
 });
 
-test('free plan com taxa absorvida pela empresa: commission_amount usa líquido após taxa do cartão (acima do limite → 3%)', function () {
-    // Visa = 1%; fee absorbed → chargeAmount = 120, free plan ≥ 50 pedidos → planFeeRate = 3%
+test('taxa do cartão absorvida pela empresa: commission_amount usa o líquido após o cartão (plataforma 3%)', function () {
+    // Visa = 1%; fee absorbed → chargeAmount = 120, taxa do plano = 3%
     // cardFee = round(120 * 0.01, 3) = 1.20; netAfterCard = 118.80
     // platformFeeBase = netAfterCard - delivery(0) = 118.80; platformFee = round(118.80 * 0.03, 3) = 3.564
     // targetCompanyNet = 118.80 - 3.564 = 115.236 → commission = 115.24
+    config()->set('plans.essencial.fee_percentage', 0.03);
     config()->set('payments.vindi_token_account', 'tok_test');
     config()->set('payments.vindi_reseller_token', 'res_test');
 
@@ -477,34 +459,9 @@ test('free plan com taxa absorvida pela empresa: commission_amount usa líquido 
     $company = $ctx['company'];
     $company->update([
         'email' => 'empresa-absorbed-over@test.com',
-        'plan' => 'free',
+        'plan' => 'essencial',
         'card_fee_absorbed_by_company' => true,
     ]);
-
-    // 50 confirmed orders this month → triggers 3% over-limit rate
-    for ($i = 0; $i < 50; $i++) {
-        Order::withoutGlobalScopes()->create([
-            'company_id' => $company->id,
-            'branch_id' => $ctx['branch']->id,
-            'customer_id' => $ctx['customer']->id,
-            'subtotal' => 120.00,
-            'total' => 120.00,
-            'delivery_fee' => 0,
-            'discount' => 0,
-            'fee' => 0,
-            'net_value' => 0,
-            'status' => 'delivered',
-            'payment_method' => 'credit_card',
-            'order_type' => 'delivery',
-            'delivery_address' => 'Rua B',
-            'delivery_number' => '2',
-            'delivery_neighborhood' => 'Centro',
-            'delivery_city' => 'São Paulo',
-            'delivery_cep' => '01310-100',
-            'order_number' => 'VCD-ABS-'.str_pad($i + 2, 5, '0', STR_PAD_LEFT),
-            'created_at' => now(),
-        ]);
-    }
 
     $order = $ctx['order'];
     $order->update(['total' => 120.00, 'subtotal' => 120.00]);
@@ -527,10 +484,9 @@ test('free plan com taxa absorvida pela empresa: commission_amount usa líquido 
         ->and($capturedPayload['affiliates'][0]['commission_amount'])->toBe('115.24');
 });
 
-test('feePercentageForOrder sem $order retorna 3% quando empresa tem ≥50 pedidos confirmados no mês', function () {
+test('nenhum plano cobra taxa por pedido, mesmo com 50 pedidos confirmados no mês', function () {
     $ctx = vindiCardContext();
     $company = $ctx['company'];
-    $company->update(['plan' => 'free']);
 
     for ($i = 0; $i < 50; $i++) {
         Order::withoutGlobalScopes()->create([
@@ -557,11 +513,15 @@ test('feePercentageForOrder sem $order retorna 3% quando empresa tem ≥50 pedid
     }
 
     // Sem $order: antes do fix retornava 1% (pulava o count). Após fix retorna 3%.
-    expect($company->fresh()->feePercentageForOrder())->toBe(0.03);
+    foreach (Plan::cases() as $plan) {
+        $company->update(['plan' => $plan->value]);
+
+        expect($company->fresh()->feePercentageForOrder())->toBe(0.0);
+    }
 });
 
 test('PaymentCalculatorService retorna platform_rate e platform_fee_amount separados do card_rate', function () {
-    // R$120, free plan 3%, Mastercard 2.80%
+    // R$120, plataforma 3%, Mastercard 2.80%
     // card fee = 120 / (1-0.028) - 120 = 3.46
     // platform fee = 120 * 0.03 = 3.60
     $result = app(PaymentCalculatorService::class)->calculate(

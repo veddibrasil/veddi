@@ -47,6 +47,8 @@ function sbsCompany(array $attributes = []): Company
         ]);
     }
 
+    moduleBranch($company);
+
     return $company;
 }
 
@@ -74,7 +76,7 @@ function sbsActivate(Company $company, string $module): array
 {
     [$card, $holder] = sbsCard();
 
-    return app(SubscriptionBillingService::class)->activateModule($company, $module, $card, $holder);
+    return app(SubscriptionBillingService::class)->activateModule($company, $module, moduleBranch($company), $card, $holder);
 }
 
 beforeEach(function () {
@@ -282,7 +284,7 @@ test('cancelar módulo com cartão e fatura paga recria a assinatura com o cart�
         $mock->shouldReceive('cancelSubscription')->once()->with('sub_atual');
     });
 
-    $result = app(SubscriptionBillingService::class)->cancelModule($company, 'pdv');
+    $result = app(SubscriptionBillingService::class)->cancelModule($company, 'pdv', moduleBranch($company));
     $company->refresh();
 
     expect($result)->toBe(['monthly_total' => 59.0, 'subscription_id' => 'sub_nova'])
@@ -303,7 +305,7 @@ test('cancelar módulo com fatura paga e sem cartão salvo não mexe na assinatu
         $mock->shouldNotReceive('updateSubscriptionValue', 'createSubscription', 'cancelSubscription');
     });
 
-    expect(fn () => app(SubscriptionBillingService::class)->cancelModule($company, 'pdv'))
+    expect(fn () => app(SubscriptionBillingService::class)->cancelModule($company, 'pdv', moduleBranch($company)))
         ->toThrow(SubscriptionBillingException::class, 'cartão salvo');
     expect($company->fresh()->pdv_module_enabled)->toBeTrue();
 });
@@ -319,7 +321,7 @@ test('cancelar módulo sem fatura paga no cartão altera o valor da própria ass
         $mock->shouldNotReceive('createSubscription');
     });
 
-    $result = app(SubscriptionBillingService::class)->cancelModule($company, 'pdv');
+    $result = app(SubscriptionBillingService::class)->cancelModule($company, 'pdv', moduleBranch($company));
 
     expect($result['subscription_id'])->toBe('sub_atual')
         ->and($company->fresh()->pdv_module_enabled)->toBeFalse();
@@ -360,7 +362,7 @@ test('módulo já ativo não é cobrado de novo (clique duplo)', function () {
         $mock->shouldNotReceive('getSubscription', 'updateSubscriptionValue', 'createCreditCardCharge');
     });
 
-    expect(fn () => sbsActivate($company, 'pdv'))->toThrow(SubscriptionBillingException::class, 'Este módulo já está ativo.');
+    expect(fn () => sbsActivate($company, 'pdv'))->toThrow(SubscriptionBillingException::class, 'Este módulo já está ativo nesta filial.');
 });
 
 test('segunda cobrança simultânea para a mesma empresa é recusada', function () {
@@ -383,16 +385,16 @@ test('segunda cobrança simultânea para a mesma empresa é recusada', function 
 // ─── Ativação sem assinatura ────────────────────────────────────────────────
 
 test('sem assinatura cria a assinatura antes e só então cobra o 1º mês', function () {
-    $company = sbsCompany(['plan' => 'free', 'asaas_subscription_id' => null]);
+    $company = sbsCompany(['plan' => 'essencial', 'asaas_subscription_id' => null]);
 
     $this->mock(AsaasServiceInterface::class, function ($mock) {
         $mock->shouldReceive('createSubscription')->once()->ordered()
-            ->withArgs(fn ($customerId, $plan, $billingType, $creditCard, $holderInfo, $nextDueDate, $extraAmount, $extraDescription) => $plan === Plan::Free
+            ->withArgs(fn ($customerId, $plan, $billingType, $creditCard, $holderInfo, $nextDueDate, $extraAmount, $extraDescription) => $plan === Plan::Essencial
                 && $extraAmount === 99.0
                 && $nextDueDate === '2026-11-24')
-            ->andReturn(['id' => 'sub_nova', 'status' => 'ACTIVE', 'value' => 99.0, 'nextDueDate' => '2026-11-24']);
+            ->andReturn(['id' => 'sub_nova', 'status' => 'ACTIVE', 'value' => 158.0, 'nextDueDate' => '2026-11-24']);
         $mock->shouldReceive('createCreditCardCharge')->once()->ordered()
-            ->withArgs(fn ($customerId, $amount) => $amount === 99.0)
+            ->withArgs(fn ($customerId, $amount) => $amount === 158.0)
             ->andReturn(['id' => 'pay_pdv', 'status' => 'CONFIRMED']);
     });
 
@@ -406,7 +408,7 @@ test('sem assinatura cria a assinatura antes e só então cobra o 1º mês', fun
 });
 
 test('sem assinatura e cartão recusado na cobrança apaga a assinatura recém-criada', function () {
-    $company = sbsCompany(['plan' => 'free', 'asaas_subscription_id' => null]);
+    $company = sbsCompany(['plan' => 'essencial', 'asaas_subscription_id' => null]);
 
     $this->mock(AsaasServiceInterface::class, function ($mock) {
         $mock->shouldReceive('createSubscription')->once()->andReturn(['id' => 'sub_nova', 'value' => 99.0, 'nextDueDate' => '2026-11-24']);
@@ -423,7 +425,7 @@ test('sem assinatura e cartão recusado na cobrança apaga a assinatura recém-c
 });
 
 test('cartão recusado pelo Asaas ao criar a assinatura (400 invalid_creditCard) não chega a cobrar', function () {
-    $company = sbsCompany(['plan' => 'free', 'asaas_subscription_id' => null]);
+    $company = sbsCompany(['plan' => 'essencial', 'asaas_subscription_id' => null]);
 
     $this->mock(AsaasServiceInterface::class, function ($mock) {
         $mock->shouldReceive('createSubscription')->once()->andThrow(new RuntimeException('Asaas subscription error: invalid_creditCard', 400));
@@ -471,8 +473,8 @@ test('modal de ativação mostra o valor cobrado agora e a nova mensalidade', fu
 
     Livewire::actingAs($admin)
         ->test(BillingSettings::class)
-        ->call('confirmPdvActivation')
-        ->assertSet('confirmingPdvActivation', true)
+        ->call('confirmModuleActivation', 'pdv', moduleBranch($company)->id)
+        ->assertSet('confirmingModuleActivation', true)
         ->assertSet('activationChargeNow', 47.90)
         ->assertSet('activationMonthlyTotal', 158.0)
         ->assertSet('activationNextDueDate', '24/11/2026')
@@ -498,8 +500,8 @@ test('modal de ativação não abre quando a assinatura não está ativa no Asaa
 
     Livewire::actingAs($admin)
         ->test(BillingSettings::class)
-        ->call('confirmWaiterActivation')
-        ->assertSet('confirmingWaiterActivation', false);
+        ->call('confirmModuleActivation', 'fiscal', moduleBranch($company)->id)
+        ->assertSet('confirmingModuleActivation', false);
 });
 
 // ─── Job de assinatura ──────────────────────────────────────────────────────

@@ -10,6 +10,7 @@ use App\Services\Kiosk\KioskPairingService;
 use App\Services\Kiosk\KioskTheme;
 use App\Services\Kiosk\QueueBoard;
 use App\Services\Order\MenuCache;
+use App\Support\Modules\ModuleAccess;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -120,7 +121,11 @@ class Index extends Component
     #[Computed]
     public function branches(): Collection
     {
-        return Branch::query()->where('active', true)->orderBy('name')->get();
+        // Só filiais com o módulo Totem contratado.
+        return Branch::query()
+            ->whereIn('id', app(ModuleAccess::class)->branchesWith($this->company, 'kiosk')->pluck('id'))
+            ->orderBy('name')
+            ->get();
     }
 
     /** Filiais que têm totem: cada uma tem o seu painel de senhas (TV). */
@@ -185,10 +190,17 @@ class Index extends Component
         };
     }
 
+    /** Nenhuma filial com o módulo tem vaga. */
     #[Computed]
     public function limitReached(): bool
     {
-        return $this->kiosks->count() >= $this->company->kioskLimit();
+        return $this->branches->every(fn (Branch $branch) => $this->branchIsFull($branch->id));
+    }
+
+    private function branchIsFull(int $branchId): bool
+    {
+        return $this->kiosks->where('branch_id', $branchId)->reject(fn (Kiosk $kiosk) => $kiosk->id === $this->editingId)->count()
+            >= $this->company->kioskLimit();
     }
 
     /** @return array<int, array{0: string, 1: float, 2: float}> contraste das cores da empresa no totem */
@@ -217,7 +229,7 @@ class Index extends Component
         }
 
         if ($this->limitReached) {
-            $this->flash = 'Limite de totens da empresa atingido ('.$this->company->kioskLimit().'). Fale com o suporte para ampliar.';
+            $this->flash = 'Limite de totens por filial atingido ('.$this->company->kioskLimit().'). Fale com o suporte para ampliar.';
 
             return;
         }
@@ -305,6 +317,12 @@ class Index extends Component
             return;
         }
 
+        if (! $branch->hasModule('kiosk')) {
+            $this->addError('branchId', 'O módulo Totem não está ativo nesta filial.');
+
+            return;
+        }
+
         // O PIN é a única saída do aparelho travado: sem ele ninguém faz manutenção sem apagar o app.
         $hasPin = filled($data['pin']) || ($this->editingId && Kiosk::whereKey($this->editingId)->whereNotNull('admin_pin_hash')->exists());
 
@@ -321,7 +339,7 @@ class Index extends Component
             return;
         }
 
-        if (in_array(Kiosk::METHOD_CARD, $data['methods'], true) && ! $this->company->pdv_module_enabled) {
+        if (in_array(Kiosk::METHOD_CARD, $data['methods'], true) && ! $branch->hasModule('pdv')) {
             $this->addError('methods', 'Cartão no totem usa a maquininha do módulo PDV: ative o PDV ou desmarque o cartão.');
 
             return;
@@ -335,7 +353,7 @@ class Index extends Component
 
         $terminal = null;
 
-        if ($data['terminalId'] && ! $this->company->pdv_module_enabled) {
+        if ($data['terminalId'] && ! $branch->hasModule('pdv')) {
             $this->addError('terminalId', 'A maquininha do totem exige o módulo PDV.');
 
             return;
@@ -364,8 +382,10 @@ class Index extends Component
             return;
         }
 
-        if (! $this->editingId && ($this->limitReached || ! $this->company->canUseKiosk())) {
-            $this->addError('name', 'Não é possível cadastrar mais totens.');
+        $moves = ! $this->editingId || Kiosk::findOrFail($this->editingId)->branch_id !== $branch->id;
+
+        if ($moves && $this->branchIsFull($branch->id)) {
+            $this->addError('name', 'Não é possível cadastrar mais totens nesta filial.');
 
             return;
         }
@@ -432,7 +452,7 @@ class Index extends Component
         $this->authorizeAdmin();
         $kiosk = Kiosk::findOrFail($id);
 
-        if (! $kiosk->isActive() || ! $this->company->canUseKiosk()) {
+        if (! $kiosk->isActive() || ! app(ModuleAccess::class)->has((int) $kiosk->branch_id, 'kiosk')) {
             $this->flash = 'Ative o totem antes de parear.';
 
             return;
@@ -447,7 +467,7 @@ class Index extends Component
     {
         $this->authorizeAdmin();
 
-        if (! $this->company->canUseKiosk() || ! $this->kiosks->contains('branch_id', $branchId)) {
+        if (! app(ModuleAccess::class)->has($branchId, 'kiosk') || ! $this->kiosks->contains('branch_id', $branchId)) {
             $this->flash = 'Cadastre um totem nesta filial antes de criar o painel de senhas.';
 
             return;
@@ -499,8 +519,10 @@ class Index extends Component
         if ($kiosk->isActive()) {
             $kiosk->update(['status' => Kiosk::STATUS_DISABLED]);
             $pairing->revoke($kiosk);
-        } else {
+        } elseif (app(ModuleAccess::class)->has((int) $kiosk->branch_id, 'kiosk')) {
             $kiosk->update(['status' => Kiosk::STATUS_ACTIVE]);
+        } else {
+            $this->flash = 'Ative o módulo Totem na filial deste totem antes de religá-lo.';
         }
 
         unset($this->kiosks);

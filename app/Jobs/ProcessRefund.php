@@ -61,7 +61,7 @@ class ProcessRefund implements ShouldBeUnique, ShouldQueue
 
         $payment = $this->refund->payment;
 
-        if (! $payment || $payment->status !== 'paid') {
+        if (! $payment || ($payment->status !== 'paid' && ! ($payment->origin === 'pdv_table' && $payment->status === 'allocated'))) {
             Log::channel('payments')->info('ProcessRefund ignorado: pagamento não está pago', [
                 'refund_id' => $this->refund->id,
                 'payment_status' => $payment?->status,

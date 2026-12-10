@@ -46,7 +46,7 @@ test('editor de blocos adiciona, move e remove', function () {
 
 test('segmento salva filtros validados e a contagem', function () {
     marketingMember(['plan' => 'pro']);
-    marketingMember(['plan' => 'free']);
+    marketingMember(['plan' => 'essencial']);
 
     Livewire::actingAs(marketingSuperAdmin())->test(SegmentsIndex::class)
         ->call('create')

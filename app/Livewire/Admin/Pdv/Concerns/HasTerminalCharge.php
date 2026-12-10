@@ -49,8 +49,11 @@ trait HasTerminalCharge
         'customerQuery', 'customerFound', 'manualDiscountAmount', 'manualDiscountInput', 'manualDiscountType',
         'serviceFeeWaived', 'couvertFeeWaived', 'deliveryFeeAmount', 'deliveryAddress', 'deliveryNumber',
         'deliveryComplement', 'deliveryNeighborhood', 'deliveryCity', 'deliveryState', 'deliveryCep', 'notes',
-        'issueFiscalNote', 'cardTerminalId', 'isSplitPayment', 'splitPayments', 'splitCharged', 'terminalCartSignature',
+        'issueFiscalNote', 'cardTerminalId', 'isSplitPayment', 'splitPayments', 'splitCharged', 'terminalCartSignature', 'confirmEachSplitCharge',
     ];
+
+    /** Aguarda o caixa escolher a próxima forma antes de enviar outra cobrança. */
+    public bool $confirmEachSplitCharge = true;
 
     /** O operador pediu o cancelamento: a tela pede a conferência na máquina antes de dar por cancelada. */
     public bool $terminalCancelRequested = false;
@@ -689,6 +692,15 @@ trait HasTerminalCharge
         if ($askedToCancel || $payment->terminal_status !== 'approved') {
             $this->step = 'payment';
             $this->addError('order', 'A maquininha aprovou esta cobrança fora do esperado. Confira com o cliente antes de continuar.');
+
+            return;
+        }
+
+        if ($this->confirmEachSplitCharge && collect($this->splitPayments)->contains(
+            fn (array $part) => MoneyInput::toFloat($part['amount'] ?? 0) > 0 && ! $this->splitPartIsApproved($part)
+        )) {
+            $this->step = 'payment';
+            $this->dispatch('pdv-toast', message: 'Pagamento aprovado. Escolha a forma da próxima pessoa e confirme para receber.');
 
             return;
         }

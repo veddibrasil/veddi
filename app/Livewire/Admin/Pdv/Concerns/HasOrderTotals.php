@@ -44,7 +44,23 @@ trait HasOrderTotals
         // a todas de uma vez (ver HasOpenTabs::closeTableTabs()). Desconto manual não
         // entra aqui — isso continua sendo feito comanda por comanda, antes de agrupar.
         if (property_exists($this, 'closingTableId') && $this->closingTableId) {
-            return max(0.0, round($this->cartTotal + $this->serviceFeeAmount + $this->couvertFeeAmount, 2));
+            // Depois do primeiro recebimento, as taxas já estão gravadas nas comandas.
+            $settlementId = $this->closingTableOrders->first()?->pdv_table_settlement_id;
+            if ($settlementId || $this->closingTableOrders->contains(fn ($order) => $order->hasTabPayments())) {
+                return round((float) $this->closingTableOrders->sum(fn ($order) => $order->tabBalance()), 2);
+            }
+            if (property_exists($this, 'tablePaymentMode') && $this->tablePaymentMode === 'items') {
+                return array_sum(app(\App\Services\Pdv\TableTerminalChargeService::class)->itemBalances(
+                    $this->closingTableOrders, $this->serviceFeeAmount, $this->couvertFeeAmount,
+                )) / 100;
+            }
+            $total = round($this->cartTotal + $this->serviceFeeAmount + $this->couvertFeeAmount, 2);
+            if ($this->closingTableOrders->contains(fn ($order) => $order->hasTabPayments())
+                || $this->closingTableOrders->every(fn ($order) => app(\App\Services\Pdv\TabPaymentService::class)->enabledFor($order))) {
+                $total -= (float) $this->closingTableOrders->sum(fn ($order) => $order->tabPaidAmount());
+            }
+
+            return max(0.0, round($total, 2));
         }
 
         if ($this->closingTabOrderId) {
@@ -55,7 +71,17 @@ trait HasOrderTotals
                 return max(0.0, round((float) $closing->total, 2));
             }
 
-            return max(0.0, round($this->cartTotal + $this->serviceFeeAmount + $this->couvertFeeAmount - $this->manualDiscountAmount, 2));
+            if ($closing?->is_open_tab && $closing->hasTabPayments()) {
+                return round($closing->tabBalance(), 2);
+            }
+
+            $total = round($this->cartTotal + $this->serviceFeeAmount + $this->couvertFeeAmount - $this->manualDiscountAmount, 2);
+            if ($closing?->is_open_tab
+                && ($closing->hasTabPayments() || app(\App\Services\Pdv\TabPaymentService::class)->enabledFor($closing))) {
+                $total -= $closing->tabPaidAmount();
+            }
+
+            return max(0.0, round($total, 2));
         }
 
         return max(0.0, round($this->cartTotal + $this->effectiveDeliveryFee() + $this->serviceFeeAmount + $this->couvertFeeAmount - $this->manualDiscountAmount, 2));

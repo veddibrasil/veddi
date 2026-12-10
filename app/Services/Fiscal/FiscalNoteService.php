@@ -12,6 +12,7 @@ use App\Models\CompanyFiscalConfig;
 use App\Models\FiscalNote;
 use App\Models\Order;
 use App\Support\Fiscal\ProductFiscalProfile;
+use App\Support\Modules\ModuleAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -305,6 +306,10 @@ class FiscalNoteService
 
         if (! $company->canUseFiscalNotes()) {
             throw FiscalPreflightException::single('issuer', 'Módulo de nota fiscal não habilitado para esta empresa.');
+        }
+
+        if ($order->branch_id && ! app(ModuleAccess::class)->has((int) $order->branch_id, 'fiscal')) {
+            throw FiscalPreflightException::single('issuer', 'O módulo de nota fiscal não está ativo na filial deste pedido.');
         }
 
         $companyConfig = $this->resolver->forBranch($company, $order->branch_id);

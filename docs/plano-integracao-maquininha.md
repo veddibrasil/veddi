@@ -1,5 +1,7 @@
 # Plano: maquininha integrada no PDV Veddi
 
+> **Decisão atual (10/12/2026):** cada maquininha vinculada custa R$ 60/mês (`CARD_TERMINAL_MONTHLY_PRICE`), somada à assinatura; quem já estava vinculada fica isenta (`payment_terminals.billing_exempt`) até desvincular. Isso substitui a decisão de 30/11/2026 abaixo.
+
 > **Decisão atual (30/11/2026):** a integração com maquininhas é gratuita para empresas com o PDV ativo, sem assinatura própria e sem limite de licenças. As referências abaixo a contratação, módulo próprio, licenças, limites e preços são históricas e não representam mais o produto.
 
 > Versão 2, 28/11/2026. Base: código da `main` de `veddibrasil/veddi` (índice do projeto), documentação pública da API Smart POS do ConnectTEF (lida no navegador em 28/11/2026) e pesquisas registradas nos anexos.

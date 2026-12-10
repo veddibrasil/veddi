@@ -280,8 +280,8 @@ test('teste A/B: amostra dividida, restante espera e recebe a vencedora', functi
 test('montagem respeita filtros salvos na campanha', function () {
     $fake = marketingSetup();
     marketingMember(['plan' => 'pro'], user: ['email' => 'pro@a.com']);
-    marketingMember(['plan' => 'free'], user: ['email' => 'free@a.com']);
-    $campaign = readyCampaign(['filters' => (new AudienceFilterData(plans: ['free']))->toArray()]);
+    marketingMember(['plan' => 'essencial'], user: ['email' => 'free@a.com']);
+    $campaign = readyCampaign(['filters' => (new AudienceFilterData(plans: ['essencial']))->toArray()]);
 
     app(CampaignService::class)->start($campaign);
 

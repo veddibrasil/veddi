@@ -7,19 +7,30 @@
             <div class="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800 dark:border-green-700/50 dark:bg-green-900/20 dark:text-green-400" role="status">{{ $flash }}</div>
         @endif
 
-        @if (! app('current.company')->pdv_module_enabled)
+        @php $price = 'R$ '.number_format(\App\Services\Company\AddonModulePricing::terminalPrice(), 2, ',', '.'); @endphp
+
+        @if (! $branch->hasModule('pdv'))
             <x-admin.form-card title="1. Ative o PDV">
-                <p class="text-sm text-neutral-600 dark:text-neutral-400">A integração com maquininhas é gratuita e fica disponível assim que o módulo PDV estiver ativo.</p>
+                <p class="text-sm text-neutral-600 dark:text-neutral-400">A maquininha integrada custa {{ $price }} por mês cada e fica disponível assim que o módulo PDV estiver ativo nesta filial.</p>
                 <flux:button variant="primary" :href="route('admin.billing')">Ativar PDV</flux:button>
             </x-admin.form-card>
         @else
             <div class="flex flex-col gap-3 rounded-xl border border-neutral-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-700 dark:bg-zinc-800">
                 <div>
                     <p class="text-sm font-medium text-neutral-800 dark:text-neutral-100">{{ $this->linkedTerminalsCount }} {{ $this->linkedTerminalsCount === 1 ? 'maquininha vinculada' : 'maquininhas vinculadas' }}</p>
-                    <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">Uso gratuito, sem limite de maquininhas e disponível em todas as filiais.</p>
+                    <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
+                        {{ $price }} por maquininha por mês, na mesma fatura do plano.
+                        @if ($this->billedCount > 0)
+                            Nesta filial: {{ $this->billedCount }} na fatura.
+                        @endif
+                    </p>
                 </div>
-                <span class="w-fit rounded-full bg-green-100 px-3 py-1 text-sm font-semibold text-green-700 dark:bg-green-900/40 dark:text-green-400">Grátis</span>
+                <a href="{{ route('admin.billing') }}" class="w-fit text-sm font-semibold underline">Ver assinatura</a>
             </div>
+
+            @if ($this->awaitingActivation)
+                <x-admin.alert variant="warning" role="status">Assine o plano para vincular maquininhas.</x-admin.alert>
+            @endif
 
             <x-admin.form-card title="1. Prepare a maquininha">
                 <p class="text-sm text-neutral-600 dark:text-neutral-400">Abra o aplicativo ConnectTEF na Smart POS. Se ele pedir o código de ativação, use o código abaixo antes de ler o QR de vínculo.</p>
@@ -34,7 +45,7 @@
             </x-admin.form-card>
 
             @if ($this->needsBranchDocument || $editingDocument)
-                <x-admin.form-card :title="$this->needsBranchDocument ? '2. Cadastre o CPF ou CNPJ da filial' : 'CPF ou CNPJ da filial'">
+                <x-admin.form-card x-reveal="editingDocument" :title="$this->needsBranchDocument ? '2. Cadastre o CPF ou CNPJ da filial' : 'CPF ou CNPJ da filial'">
                     <p class="text-sm text-neutral-600 dark:text-neutral-400">
                         @if ($this->needsBranchDocument)
                             Para vincular uma maquininha, cadastre o CPF ou CNPJ de {{ $branch->name }}. Use o documento do titular das maquininhas.
@@ -42,7 +53,7 @@
                             O novo documento vale para as próximas maquininhas. As já vinculadas continuam como estão.
                         @endif
                     </p>
-                    <form wire:submit="saveDocument" class="space-y-4">
+                    <form wire:submit="saveDocument" x-enter-next class="space-y-4">
                         <flux:input wire:model="branchDocument" label="CPF ou CNPJ" placeholder="Somente números ou com pontuação" maxlength="18" inputmode="numeric" autocomplete="off" required />
                         <div class="flex flex-col gap-3 sm:flex-row">
                             <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="saveDocument">Salvar CPF/CNPJ</flux:button>
@@ -72,13 +83,17 @@
                             <canvas x-ref="qr" role="img" aria-label="QR de vínculo da maquininha" class="max-w-full"></canvas>
                         </div>
                         <p class="text-sm text-neutral-600 dark:text-neutral-400" role="status">Aguardando confirmação. Esta tela atualiza sozinha.</p>
-                        <flux:button wire:click="cancelLinking" wire:loading.attr="disabled">Cancelar vínculo</flux:button>
+                        <flux:button wire:click="cancelLinking" wire:loading.attr="disabled"
+                            wire:confirm="Se a maquininha estiver na fatura, ela sai a partir do próximo vencimento, sem estorno do período já cobrado."
+                            data-confirm-title="Cancelar vínculo?"
+                            data-confirm-action="Cancelar vínculo"
+                            data-confirm-variant="danger">Cancelar vínculo</flux:button>
                     </div>
                 </x-admin.form-card>
-            @elseif (! $this->needsBranchDocument)
+            @elseif (! $this->needsBranchDocument && ! $this->awaitingActivation)
                 <x-admin.form-card title="2. Adicione a maquininha">
                     <p class="text-sm text-neutral-600 dark:text-neutral-400">Dê um nome para identificar a máquina no PDV desta filial. Depois, leia o QR pelo aplicativo da maquininha.</p>
-                    <form wire:submit="startLinking" class="flex flex-col items-stretch gap-4 sm:flex-row sm:items-end">
+                    <form wire:submit="startLinking" x-enter-next class="flex flex-col items-stretch gap-4 sm:flex-row sm:items-end">
                         <div class="min-w-0 flex-1">
                             <flux:input wire:model="name" label="Nome no PDV" placeholder="Ex.: Caixa 1" maxlength="60" required />
                         </div>
@@ -87,6 +102,20 @@
                             <span wire:loading wire:target="startLinking">Gerando QR…</span>
                         </flux:button>
                     </form>
+
+                    @if ($linkQuote)
+                        <x-admin.alert variant="warning" heading="Maquininha cobrada na assinatura" role="alert">
+                            <p>
+                                Cobrado agora no cartão salvo: <strong>R$ {{ number_format($linkQuote['charge_now'], 2, ',', '.') }}</strong>
+                                (proporcional até {{ $linkQuote['next_due_date'] }}). A mensalidade passa a ser
+                                <strong>R$ {{ number_format($linkQuote['monthly_total'], 2, ',', '.') }}</strong>.
+                            </p>
+                            <div class="mt-3 flex flex-wrap gap-2">
+                                <flux:button type="button" variant="primary" wire:click="confirmLinking" wire:loading.attr="disabled">Confirmar e gerar QR</flux:button>
+                                <flux:button type="button" variant="ghost" wire:click="cancelQuote">Cancelar</flux:button>
+                            </div>
+                        </x-admin.alert>
+                    @endif
                 </x-admin.form-card>
             @endif
         @endif
@@ -160,11 +189,11 @@
                                     @if ($terminal->status === 'active' && $this->allBranches->count() > 1 && $terminalToMove !== $terminal->id)
                                         <flux:button size="sm" wire:click="openMove({{ $terminal->id }})" wire:loading.attr="disabled">Mover para filial</flux:button>
                                     @endif
-                                    @if ($terminal->status === 'pending_identification' && ! $pendingTerminalId && app('current.company')->pdv_module_enabled && ! $this->needsBranchDocument)
+                                    @if ($terminal->status === 'pending_identification' && ! $pendingTerminalId && $branch->hasModule('pdv') && ! $this->needsBranchDocument && ! $this->awaitingActivation)
                                         <flux:button size="sm" wire:click="restartLinking({{ $terminal->id }})" wire:loading.attr="disabled">Gerar novo QR</flux:button>
                                     @endif
                                     <flux:button size="sm" wire:click="deactivate({{ $terminal->id }})" wire:loading.attr="disabled"
-                                        wire:confirm="Ela sairá do PDV desta filial."
+                                        wire:confirm="Ela sairá do PDV desta filial. Se estiver na fatura, a mensalidade cai no próximo vencimento, sem estorno."
                                         data-confirm-title="Inativar maquininha?"
                                         data-confirm-action="Inativar"
                                         data-confirm-variant="danger">Inativar</flux:button>
@@ -201,7 +230,7 @@
             <p class="text-sm text-neutral-600 dark:text-neutral-400">Quando a maquininha aparecer como Ativa, abra o PDV, selecione esta filial e escolha Cartão para enviar a cobrança. Confira também se cartão está habilitado nas formas de pagamento da filial.</p>
             <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
                 <flux:button :href="route('admin.branches.payments', $branch)">Configurar pagamentos</flux:button>
-                @if (app('current.company')->pdv_module_enabled)
+                @if ($branch->hasModule('pdv'))
                     <flux:button :href="route('admin.pdv')" variant="primary">Abrir PDV</flux:button>
                 @endif
             </div>

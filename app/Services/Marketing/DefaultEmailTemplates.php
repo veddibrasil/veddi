@@ -181,13 +181,13 @@ class DefaultEmailTemplates
                 ],
             ],
             [
-                'name' => 'Upgrade do plano Grátis',
-                'subject' => '{{primeiro_nome}}, a {{empresa}} está pronta para crescer?',
-                'preheader' => 'Conheça o que muda nos planos Essencial e PRO.',
+                'name' => 'Fim do teste grátis',
+                'subject' => '{{primeiro_nome}}, mantenha a {{empresa}} vendendo',
+                'preheader' => 'Assine antes do fim do teste para a loja não parar.',
                 'blocks' => [
-                    $this->header('Hora de tirar os limites da sua loja'),
-                    $this->text('<p>Hoje a {{empresa}} está no plano {{plano}}. Quando os pedidos aumentam, os planos Essencial e PRO dão mais espaço para crescer:</p>'
-                        .'<ul>'.implode('', $this->upgradeBenefits()).'</ul>'),
+                    $this->header('Seu teste grátis tem data para acabar'),
+                    $this->text('<p>A {{empresa}} está testando o plano {{plano}}. Ao assinar, a loja continua no ar sem interrupção, com:</p>'
+                        .'<ul>'.implode('', $this->planBenefits()).'</ul>'),
                     $this->button('Ver os planos', $this->link('admin.billing')),
                     $this->text(<<<'HTML'
                         <p>A troca é feita no painel, em <strong>Assinatura</strong>, onde você também vê o valor de cada plano. Em dúvida sobre qual escolher? Responda este e-mail.</p>
@@ -306,27 +306,18 @@ class DefaultEmailTemplates
     }
 
     /** @return list<string> itens <li> com os números atuais de config/plans.php */
-    private function upgradeBenefits(): array
+    private function planBenefits(): array
     {
-        $freeLimit = Plan::Free->maxOrdersPerMonth();
-        $freeFee = Plan::Free->feePercentage();
-        $paidFee = min(Plan::Essencial->feePercentage(), Plan::Pro->feePercentage());
-        $proBranches = Plan::Pro->maxBranches();
+        $paidFee = Plan::Veddi->feePercentage();
 
-        return array_values(array_filter([
-            $freeLimit !== null && Plan::Essencial->maxOrdersPerMonth() === null
-                ? "<li><strong>Pedidos ilimitados:</strong> no Grátis, o limite é de {$freeLimit} pedidos por mês;</li>"
-                : null,
-            match (true) {
-                $paidFee <= 0 && $freeFee > 0 => '<li><strong>Sem taxa da plataforma por pedido</strong> (no Grátis, ela é de '.self::percent($freeFee).');</li>',
-                $paidFee < $freeFee => '<li><strong>Taxa por pedido menor:</strong> '.self::percent($paidFee).' em vez de '.self::percent($freeFee).';</li>',
-                default => null,
-            },
+        return [
+            '<li><strong>Pedidos ilimitados</strong>, a partir de '.self::money(Plan::Veddi->monthlyPrice()).' por mês;</li>',
+            $paidFee <= 0
+                ? '<li><strong>Sem taxa da plataforma por pedido</strong>;</li>'
+                : '<li><strong>Taxa da plataforma de '.self::percent($paidFee).' por pedido</strong>;</li>',
             '<li><strong>A cara da sua marca:</strong> logo e cores personalizadas no link da loja;</li>',
-            $proBranches > Plan::Free->maxBranches()
-                ? "<li><strong>Mais unidades:</strong> o PRO permite até {$proBranches} filiais.</li>"
-                : null,
-        ]));
+            '<li><strong>Mais unidades:</strong> sem limite, '.self::money((float) Plan::Veddi->extraBranchPrice()).' por mês a cada filial a mais.</li>',
+        ];
     }
 
     private static function money(float $value): string

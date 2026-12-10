@@ -4,6 +4,7 @@ namespace App\Livewire\Admin\Pdv;
 
 use App\Enums\OrderChannel;
 use App\Models\Order;
+use App\Support\Modules\ModuleAccess;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
 
@@ -25,6 +26,15 @@ class Selector extends Component
         $canSell = (bool) $user?->hasPermission('pdv.sell', $company);
 
         abort_unless($canFullyOperate || $canWaiterOperate || $canSell, 403, 'Módulo Garçom não está habilitado para esta empresa.');
+
+        $lockedBranchId = $user->lockedBranchId($company);
+        $module = $canFullyOperate || $canSell ? 'pdv' : 'waiter';
+
+        abort_if(
+            $lockedBranchId !== null && ! app(ModuleAccess::class)->has($lockedBranchId, $module),
+            403,
+            'O módulo PDV não está ativo nesta filial.',
+        );
 
         // Só venda direta (ex.: cozinha): a única opção é o Terminal, então vai direto pra ele.
         if (! $canFullyOperate && ! $canWaiterOperate && $canSell) {

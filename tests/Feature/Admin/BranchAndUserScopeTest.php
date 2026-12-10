@@ -55,7 +55,7 @@ beforeEach(function () {
 });
 
 test('papel preso a uma filial não abre pedido nem cupom de outra filial pela URL', function (string $role) {
-    $company = scopeCompany('rede');
+    $company = scopeCompany('veddi');
     $centro = scopeBranch($company, 'Centro');
     $bairro = scopeBranch($company, 'Bairro');
     $user = scopeMember($company, $role, $centro);
@@ -69,7 +69,7 @@ test('papel preso a uma filial não abre pedido nem cupom de outra filial pela U
 })->with(['branch_manager', 'caixa', 'cozinha']);
 
 test('admin da empresa continua vendo pedidos de todas as filiais', function () {
-    $company = scopeCompany('rede');
+    $company = scopeCompany('veddi');
     $bairro = scopeBranch($company, 'Bairro');
     $admin = scopeMember($company, 'company_admin');
 
@@ -111,7 +111,7 @@ test('busca de usuários por e-mail não lista usuários de outra empresa', func
 });
 
 test('busca de pedidos por nome do cliente respeita a filial do usuário', function (string $viewMode) {
-    $company = scopeCompany('rede');
+    $company = scopeCompany('veddi');
     $centro = scopeBranch($company, 'Centro');
     $bairro = scopeBranch($company, 'Bairro');
     $manager = scopeMember($company, 'branch_manager', $centro);

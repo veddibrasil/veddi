@@ -2,11 +2,11 @@
 
 return [
 
-    // Mensalidade do módulo Totem (por empresa, não por aparelho), cobrada na fatura do plano.
+    // Mensalidade do módulo Totem (por filial, não por aparelho), cobrada na fatura do plano.
     'addon_monthly_price' => (float) env('KIOSK_ADDON_MONTHLY_PRICE', 199.00),
 
-    // Quantos totens uma empresa pode ter (sobrescrita por empresa: companies.kiosk_max_units).
-    'max_per_company' => (int) env('KIOSK_MAX_PER_COMPANY', 3),
+    // Quantos totens cada filial pode ter (sobrescrita por empresa: companies.kiosk_max_units).
+    'max_per_branch' => (int) env('KIOSK_MAX_PER_BRANCH', env('KIOSK_MAX_PER_COMPANY', 3)),
 
     'pairing' => [
         // Alfabeto sem 0/O/1/I/L: o código é digitado à mão no aparelho.

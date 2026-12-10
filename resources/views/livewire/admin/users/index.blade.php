@@ -16,7 +16,7 @@
 
     {{-- Formulário: Novo usuário --}}
     @if($showCreateForm)
-        <div class="bg-white border rounded-xl shadow-sm p-6 dark:bg-zinc-800 dark:border-zinc-700 space-y-4">
+        <div x-reveal x-enter-next="$wire.createUser()" class="bg-white border rounded-xl shadow-sm p-6 dark:bg-zinc-800 dark:border-zinc-700 space-y-4">
             <h2 class="font-medium text-neutral-800 dark:text-neutral-200">Novo Usuário</h2>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -70,7 +70,7 @@
 
     {{-- Formulário: Vincular existente --}}
     @if($showLinkForm)
-        <div class="bg-white border rounded-xl shadow-sm p-6 dark:bg-zinc-800 dark:border-zinc-700 space-y-4">
+        <div x-reveal x-enter-next="$wire.linkUser()" class="bg-white border rounded-xl shadow-sm p-6 dark:bg-zinc-800 dark:border-zinc-700 space-y-4">
             <h2 class="font-medium text-neutral-800 dark:text-neutral-200">Vincular Usuário Existente</h2>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">

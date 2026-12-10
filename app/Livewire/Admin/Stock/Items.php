@@ -184,7 +184,7 @@ class Items extends Component
             return null;
         }
 
-        $exists = Branch::withoutGlobalScopes()
+        $exists = Branch::withModule('stock')->withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->whereKey($requestedBranchId)
             ->exists();
@@ -652,7 +652,7 @@ class Items extends Component
         $company = $this->currentCompany();
         $lockedBranchId = auth()->user()?->lockedBranchId($company);
 
-        $branches = Branch::withoutGlobalScopes()
+        $branches = Branch::withModule('stock')->withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->where('active', true)
             ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
@@ -720,7 +720,7 @@ class Items extends Component
             }
         }
 
-        $allowedBranchIds = Branch::withoutGlobalScopes()
+        $allowedBranchIds = Branch::withModule('stock')->withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->where('active', true)
             ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
@@ -816,7 +816,7 @@ class Items extends Component
         abort_unless($this->canManage || $this->canReceive, 403);
         $company = $this->currentCompany();
         $lockedBranchId = auth()->user()?->lockedBranchId($company);
-        $branches = Branch::withoutGlobalScopes()
+        $branches = Branch::withModule('stock')->withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->where('active', true)
             ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
@@ -1005,7 +1005,7 @@ class Items extends Component
             $csvLoc = trim((string) ($r['local'] ?? ''));
             if ($csvMin !== '' || $csvPar !== '' || $csvLoc !== '') {
                 $targetBranchId = $this->resolveScopedBranchId($company, $this->branchFilter)
-                    ?? Branch::withoutGlobalScopes()->where('company_id', $company->id)->where('active', true)->orderBy('id')->value('id');
+                    ?? Branch::withModule('stock')->withoutGlobalScopes()->where('company_id', $company->id)->where('active', true)->orderBy('id')->value('id');
                 if ($targetBranchId) {
                     $pivotUpdate = [];
                     if ($csvMin !== '') {
@@ -1107,7 +1107,7 @@ class Items extends Component
         $lockedBranchId = auth()->user()?->lockedBranchId($company);
         $effectiveBranchId = $lockedBranchId ?? $this->branchFilter;
 
-        $branches = Branch::withoutGlobalScopes()
+        $branches = Branch::withModule('stock')->withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->where('active', true)
             ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))

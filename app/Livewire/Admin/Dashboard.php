@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin;
 
+use App\Models\Branch;
 use App\Models\Order;
 use App\Services\Finance\BalanceService;
 use Illuminate\Support\Facades\Cache;
@@ -99,20 +100,15 @@ class Dashboard extends Component
             );
         }
 
-        // FREE plan: monthly order usage for limit indicator (somente company_admin com acesso a configurações/assinatura)
-        $monthlyOrderCount = null;
-        $monthlyOrderLimit = null;
-        if ($company && ! $isSuperAdmin && $canSettings && $company->isFree()) {
-            $monthlyOrderLimit = $company->plan?->maxOrdersPerMonth();
-            $monthlyOrderCount = Cache::remember(
-                "dashboard:company:{$company->id}:monthly-order-count:".now()->format('Y-m'),
-                now()->addMinute(),
-                fn () => $company->orders()
-                    ->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()])
-                    ->whereNotIn('status', ['cancelled'])
-                    ->count()
-            );
-        }
+        // Comparativo de filiais: só com 2+ filiais ativas e para quem enxerga a rede inteira.
+        $canCompareBranches = $canViewOrders
+            && BranchComparison::canView($user, $company)
+            && Branch::withoutGlobalScopes()->where('company_id', $company->id)->where('active', true)->count() > 1;
+
+        // Teste grátis: prazo à vista de quem administra a assinatura.
+        $trialDaysLeft = $company && ! $isSuperAdmin && $canSettings && $company->isOnTrial()
+            ? $company->trialDaysLeft()
+            : null;
 
         // Estoque geral: resumo de alertas (abaixo do mínimo, saldo negativo e atalhos)
         $stockAlerts = null;
@@ -153,7 +149,7 @@ class Dashboard extends Component
         return view('livewire.admin.dashboard', compact(
             'todayOrders', 'todayRevenue', 'pendingOrders', 'totalOrders', 'isCaixa',
             'canViewOrders', 'canViewBranches', 'canViewProducts', 'canSettings',
-            'monthlyOrderCount', 'monthlyOrderLimit',
+            'trialDaysLeft', 'canCompareBranches',
             'canViewStock', 'canViewStockShopping', 'canViewStockCounts', 'canViewCostReports', 'stockAlerts'
         ) + ['currentCompany' => $company])->layout('layouts.app', ['title' => 'Dashboard']);
     }

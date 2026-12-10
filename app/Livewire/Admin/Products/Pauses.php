@@ -9,6 +9,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -23,9 +24,11 @@ class Pauses extends Component
 
     public ?int $branchId = null;
 
+    #[Url(as: 'busca', except: '')]
     public string $search = '';
 
     /** all | paused */
+    #[Url(as: 'filtro', except: 'all')]
     public string $filter = 'all';
 
     /** Resultado da última ação; não usa flash porque o wire:poll consumiria a mensagem. */

@@ -551,7 +551,7 @@ class PaymentOrchestrator
      * Pagamento em dinheiro (PDV). Cria Payment marcado como pago imediatamente.
      * Troco calculado com base em cash_received salvo no pedido.
      */
-    public function processCash(Order $order, ?float $amount = null, ?float $cashReceived = null): array
+    public function processCash(Order $order, ?float $amount = null, ?float $cashReceived = null, ?int $cashSessionId = null, ?int $receivedBy = null): array
     {
         $chargeAmount = $amount ?? (float) $order->total;
         $received = $cashReceived ?? (float) ($order->cash_received ?? $chargeAmount);
@@ -559,6 +559,8 @@ class PaymentOrchestrator
 
         $payment = Payment::create([
             'order_id' => $order->id,
+            'pdv_cash_session_id' => $cashSessionId,
+            'received_by' => $receivedBy,
             'payment_gateway' => 'cash',
             'amount' => $chargeAmount,
             'pix_fee' => 0.0,
@@ -726,12 +728,14 @@ class PaymentOrchestrator
     /**
      * Maquininha física no PDV — operador cobrou no terminal externo, só registra.
      */
-    public function processCardMachine(Order $order, ?float $amount = null, ?CardPaymentDetails $details = null): array
+    public function processCardMachine(Order $order, ?float $amount = null, ?CardPaymentDetails $details = null, ?int $cashSessionId = null, ?int $receivedBy = null): array
     {
         $chargeAmount = $amount ?? (float) $order->total;
 
         $payment = Payment::create([
             'order_id' => $order->id,
+            'pdv_cash_session_id' => $cashSessionId,
+            'received_by' => $receivedBy,
             'payment_gateway' => 'card_machine',
             'amount' => $chargeAmount,
             'pix_fee' => 0.0,
@@ -787,12 +791,14 @@ class PaymentOrchestrator
         return ['id' => $payment->id, 'status' => 'paid', 'method' => 'staff', 'gateway' => 'staff_account'];
     }
 
-    public function processPixManual(Order $order, ?float $amount = null): array
+    public function processPixManual(Order $order, ?float $amount = null, ?int $cashSessionId = null, ?int $receivedBy = null): array
     {
         $chargeAmount = $amount ?? (float) $order->total;
 
         $payment = Payment::create([
             'order_id' => $order->id,
+            'pdv_cash_session_id' => $cashSessionId,
+            'received_by' => $receivedBy,
             'payment_gateway' => 'pix_manual',
             'amount' => $chargeAmount,
             'pix_fee' => 0.0,
@@ -824,7 +830,7 @@ class PaymentOrchestrator
      * @param  float|null  $expected  saldo a registrar quando parte do pedido já foi paga (maquininha); null = total
      * @return array<int, array>
      */
-    public function processSplit(Order $order, array $parts, ?float $expected = null): array
+    public function processSplit(Order $order, array $parts, ?float $expected = null, ?int $cashSessionId = null, ?int $receivedBy = null): array
     {
         $sum = round(array_sum(array_column($parts, 'amount')), 2);
 
@@ -835,9 +841,9 @@ class PaymentOrchestrator
         $results = [];
         foreach ($parts as $part) {
             $results[] = match ($part['method']) {
-                'cash' => $this->processCash($order, (float) $part['amount'], $part['cash_received'] ?? null),
-                'credit_card' => $this->processCardMachine($order, (float) $part['amount'], CardPaymentDetails::fromArray($part['card'] ?? null)),
-                'pix' => $this->processPixManual($order, (float) $part['amount']),
+                'cash' => $this->processCash($order, (float) $part['amount'], $part['cash_received'] ?? null, $cashSessionId, $receivedBy),
+                'credit_card' => $this->processCardMachine($order, (float) $part['amount'], CardPaymentDetails::fromArray($part['card'] ?? null), $cashSessionId, $receivedBy),
+                'pix' => $this->processPixManual($order, (float) $part['amount'], $cashSessionId, $receivedBy),
                 default => throw new \RuntimeException("Método inválido no split: {$part['method']}"),
             };
         }

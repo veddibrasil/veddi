@@ -6,6 +6,7 @@ use App\Enums\Plan;
 use App\Livewire\SuperAdmin\Concerns\RequiresSuperAdmin;
 use App\Models\Company;
 use App\Models\Order;
+use App\Support\LegacyPixMargin;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
@@ -37,6 +38,13 @@ class Dashboard extends Component
                 }
                 $activeOnPlan = Company::where('plan', $plan->value)->where('active', true)->count();
                 $mrrPlans += $activeOnPlan * $plan->monthlyPrice();
+
+                if ($plan->extraBranchPrice() !== null) {
+                    $mrrPlans += Company::where('plan', $plan->value)->where('active', true)
+                        ->withCount(['branches as active_branches_count' => fn ($q) => $q->withoutGlobalScopes()->where('active', true)])
+                        ->get()
+                        ->sum(fn (Company $company) => max(0, $company->active_branches_count - $plan->includedBranches()) * $plan->extraBranchPrice());
+                }
             }
 
             $activeWithFiscal = Company::where('active', true)->where('fiscal_notes_enabled', true)->count();
@@ -80,27 +88,20 @@ class Dashboard extends Component
                 ->sum('fee');
             $totalPlanFee = (float) Order::whereIn('status', $paidStatuses)->sum('fee');
 
-            // Margem da plataforma sobre PIX via Vindi (VINDI_PIX_PLATFORM_RATE), somada além
-            // da taxa do plano — mesma regra usada na geração da cobrança (PaymentOrchestrator::processPix)
-            // e na liquidação real (TransactionService::createForPayment). Identifica-se um PIX real
-            // via Vindi pelo gateway 'vindi' + original_amount nulo (cartão sempre grava original_amount).
-            $vindiPixPlatformRate = (float) config('payments.vindi_pix_platform_rate', 0.0014);
-
-            $vindiPixAmountBase = fn () => DB::table('payments')
+            // Margem sobre PIX via Vindi retida em pagamentos antigos (ver LegacyPixMargin).
+            // Identifica-se um PIX real via Vindi pelo gateway 'vindi' + original_amount nulo
+            // (cartão sempre grava original_amount).
+            $vindiPixPayments = fn () => DB::table('payments')
                 ->join('orders', 'orders.id', '=', 'payments.order_id')
                 ->whereIn('orders.status', $paidStatuses)
                 ->where('payments.status', 'paid')
                 ->where('payments.payment_gateway', 'vindi')
                 ->whereNull('payments.original_amount');
 
-            $vindiPixAmountThisMonth = (float) $vindiPixAmountBase()
+            $pixPlatformFeeThisMonth = LegacyPixMargin::sum($vindiPixPayments()
                 ->whereMonth('orders.created_at', now()->month)
-                ->whereYear('orders.created_at', now()->year)
-                ->sum('payments.amount');
-            $vindiPixAmountTotal = (float) $vindiPixAmountBase()->sum('payments.amount');
-
-            $pixPlatformFeeThisMonth = round($vindiPixAmountThisMonth * $vindiPixPlatformRate, 2);
-            $totalPixPlatformFee = round($vindiPixAmountTotal * $vindiPixPlatformRate, 2);
+                ->whereYear('orders.created_at', now()->year));
+            $totalPixPlatformFee = LegacyPixMargin::sum($vindiPixPayments());
 
             $platformFeeThisMonth = $planFeeThisMonth + $pixPlatformFeeThisMonth;
             $totalPlatformFee = $totalPlanFee + $totalPixPlatformFee;

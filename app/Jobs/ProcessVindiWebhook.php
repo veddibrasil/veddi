@@ -170,6 +170,14 @@ class ProcessVindiWebhook implements ShouldBeUnique, ShouldQueue
                         'diff' => round($realAmountPaid - (float) $payment->amount, 2),
                     ]);
 
+                    // O split da Vindi é percentual: no PIX o líquido acompanha o valor pago, senão
+                    // carteira e saldo (company_transactions) divergem entre si.
+                    if ($payment->original_amount === null && $payment->company_net_amount !== null && (float) $payment->amount > 0) {
+                        $ratio = $realAmountPaid / (float) $payment->amount;
+                        $payment->platform_fee = round((float) $payment->platform_fee * $ratio, 2);
+                        $payment->company_net_amount = round((float) $payment->company_net_amount * $ratio, 2);
+                    }
+
                     // Atualiza o payment com o valor real para que wallet e transaction usem o correto.
                     $payment->amount = $realAmountPaid;
                 }

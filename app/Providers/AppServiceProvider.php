@@ -82,6 +82,9 @@ class AppServiceProvider extends ServiceProvider
 
         $this->app->singleton(\App\Services\Payment\AsaasCircuitBreaker::class);
 
+        // Memo de módulos por filial: um por request/job.
+        $this->app->scoped(\App\Support\Modules\ModuleAccess::class);
+
         $this->app->bind(\App\Contracts\ChatCodeSender::class, function () {
             return match (config('chat_security.code_channel')) {
                 'email' => new \App\Services\Chat\EmailCodeSender,
@@ -131,6 +134,13 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // A paginação não pula para o topo da tela: focus-flow.js leva ao começo da lista.
+        \Illuminate\Support\Facades\View::composer('livewire::tailwind', function (\Illuminate\View\View $view): void {
+            if (! array_key_exists('scrollTo', $view->getData())) {
+                $view->with('scrollTo', false);
+            }
+        });
+
         // Middlewares de rota não rodam em /livewire/update por padrão: sem isto, uma aba aberta
         // seguia agindo depois de o usuário perder o papel, a empresa ser bloqueada ou o super
         // admin ser rebaixado (e current.branch não era bindado nos updates).

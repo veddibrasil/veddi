@@ -327,7 +327,7 @@
 
     {{-- Modal: regra de embalagem --}}
     <flux:modal name="rule-form" class="w-full max-w-md">
-        <div class="space-y-5">
+        <div x-enter-next="$wire.saveRule()" class="space-y-5">
             <div>
                 <flux:heading size="lg">{{ $editingRuleId ? 'Editar regra' : 'Nova regra de embalagem' }}</flux:heading>
                 <flux:subheading class="mt-1">Define um insumo baixado automaticamente a cada pedido no contexto escolhido.</flux:subheading>
@@ -353,7 +353,7 @@
                     </flux:select>
 
                     @if ($showInlineItemForm)
-                        <div class="mt-2.5 rounded-xl border border-amber-200 bg-amber-50/50 dark:bg-zinc-900/50 dark:border-amber-800/50 p-3 space-y-2.5">
+                        <div x-reveal x-enter-next="$wire.saveInlineItem()" class="mt-2.5 rounded-xl border border-amber-200 bg-amber-50/50 dark:bg-zinc-900/50 dark:border-amber-800/50 p-3 space-y-2.5">
                             <p class="text-xs font-semibold text-neutral-700 dark:text-neutral-200">Cadastrar embalagem rápida</p>
                             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                                 <div class="sm:col-span-2">

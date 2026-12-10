@@ -46,7 +46,7 @@
     </div>
 
     {{-- Formulário novo/editar tipo --}}
-    <div class="bg-white border rounded-xl shadow-sm p-6 dark:bg-zinc-800 dark:border-zinc-700 space-y-5">
+    <div x-reveal="editingId" x-enter-next="$wire.save()" class="bg-white border rounded-xl shadow-sm p-6 dark:bg-zinc-800 dark:border-zinc-700 space-y-5">
         <h2 class="font-medium text-neutral-800 dark:text-neutral-200">
             {{ $editingId ? 'Editar Tipo' : 'Novo Tipo de Usuário' }}
         </h2>

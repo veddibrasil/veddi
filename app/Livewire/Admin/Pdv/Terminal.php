@@ -62,6 +62,10 @@ class Terminal extends Component
     // ── Carrinho: [cartKey => [product_id, name, price, qty, options?]] ──────
     public array $cart = [];
 
+    /** Linha do carrinho que recebeu o último lançamento: alvo do +/− do teclado (adjustLastCartItem). */
+    #[Locked]
+    public ?string $lastCartKey = null;
+
     // ── Cliente (opcional) ───────────────────────────────────────────────────
     public string $customerQuery = '';
 
@@ -248,9 +252,9 @@ class Terminal extends Component
         $this->isCaixa = ! $canFullyOperate || $user->roleForCompany($company) === 'caixa';
         $this->canOpenTabs = $canFullyOperate;
         $this->manualDiscountAllowed = (bool) $company->pdv_manual_discount_enabled;
-        $this->canUseFiscalNotes = $company->canUseFiscalNotes();
 
         $this->selectedBranchId = $this->resolveInitialBranch($company, $user)?->id;
+        abort_unless($this->selectedBranchId, 403, 'O módulo PDV não está ativo nesta filial.');
         $this->syncFiscalAutoIssueDefault();
 
         $this->syncCashSession();

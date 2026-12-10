@@ -32,7 +32,7 @@ function wizardStepOne($component)
 test('fluxo completo: conteúdo, público, teste, checklist e disparo', function () {
     $fake = marketingSetup();
     marketingMember(['plan' => 'pro', 'name' => 'Coxinhas do Zé'], user: ['email' => 'ze@coxinhas.com', 'name' => 'Zé Silva']);
-    marketingMember(['plan' => 'free'], user: ['email' => 'free@a.com']);
+    marketingMember(['plan' => 'essencial'], user: ['email' => 'free@a.com']);
 
     $component = Livewire::actingAs(marketingSuperAdmin())->test(Wizard::class);
 
@@ -153,8 +153,8 @@ test('carregar template copia blocos e assunto', function () {
 
 test('segmento salvo como público', function () {
     marketingSetup();
-    marketingMember(['plan' => 'free']);
-    $segment = EmailSegment::factory()->create(['filters' => ['plans' => ['free']]]);
+    marketingMember(['plan' => 'essencial']);
+    $segment = EmailSegment::factory()->create(['filters' => ['plans' => ['essencial']]]);
     $campaign = EmailCampaign::factory()->create();
 
     Livewire::actingAs(marketingSuperAdmin())->test(Wizard::class, ['campaign' => $campaign])

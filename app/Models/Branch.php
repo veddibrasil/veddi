@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToCompany;
 use App\Support\BranchPaymentMethods;
+use App\Support\Modules\ModuleAccess;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -95,7 +96,29 @@ class Branch extends Model
             $branch->pendingAddressData = [];
         });
 
+        // Empresa com módulo marcado e sem filial nenhuma que o tenha (criada pelo super admin
+        // antes da 1ª filial): a filial nova herda como contratado.
+        static::created(function (Branch $branch) {
+            app(ModuleAccess::class)->flush();
+            app(\App\Services\Company\BranchModuleService::class)->inheritCompanyModules($branch);
+        });
+
+        // Filial desativada ou excluída deixa de ter módulos (super admin e painel, sem exceção).
+        static::updating(function (Branch $branch) {
+            if ($branch->isDirty('active') && ! $branch->active) {
+                app(\App\Services\Company\BranchModuleService::class)->release($branch);
+                $branch->releaseBilledCardTerminals();
+            }
+        });
+
+        static::updated(fn () => app(ModuleAccess::class)->flush());
+        static::deleted(fn () => app(ModuleAccess::class)->flush());
+
         static::deleting(function (Branch $branch) {
+            app(\App\Services\Company\BranchModuleService::class)->release($branch);
+            // Antes de excluir: a FK deixaria a maquininha sem filial e ainda cobrada.
+            $branch->releaseBilledCardTerminals();
+
             if (! $branch->address_id) {
                 return;
             }
@@ -206,6 +229,39 @@ class Branch extends Model
         return $this->belongsToMany(Product::class)
             ->withPivot(['available', 'quantity', 'min_quantity', 'track_stock'])
             ->withTimestamps();
+    }
+
+    /** Filiais com o módulo contratado; o Estoque Geral também sai do combo PDV + Fiscal. */
+    public function scopeWithModule(\Illuminate\Database\Eloquent\Builder $query, string $module): void
+    {
+        $contracted = fn (string $name) => fn ($modules) => $modules->withoutGlobalScopes()->where('module', $name);
+
+        $query->where(fn ($any) => $any
+            ->whereHas('modules', $contracted($module))
+            ->when($module === 'stock', fn ($any) => $any->orWhere(fn ($combo) => $combo
+                ->whereHas('modules', $contracted('pdv'))
+                ->whereHas('modules', $contracted('fiscal')))));
+    }
+
+    public function modules(): HasMany
+    {
+        return $this->hasMany(BranchModule::class);
+    }
+
+    /** Filial fora de operação não segue pagando maquininha; as isentas ficam como estão. */
+    public function releaseBilledCardTerminals(): void
+    {
+        PaymentTerminal::withoutGlobalScopes()
+            ->where('company_id', $this->company_id)
+            ->where('branch_id', $this->id)
+            ->licensed()
+            ->where('billing_exempt', false)
+            ->update(['status' => PaymentTerminal::STATUS_INACTIVE]);
+    }
+
+    public function hasModule(string $module): bool
+    {
+        return app(ModuleAccess::class)->has($this, $module);
     }
 
     public function orders(): HasMany

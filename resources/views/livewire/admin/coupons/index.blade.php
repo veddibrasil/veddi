@@ -157,7 +157,7 @@
 
     {{-- ── Modal: Criar/Editar Cupom ── --}}
     <flux:modal name="coupon-form" class="max-w-2xl w-full">
-        <div class="space-y-5 p-1">
+        <div class="space-y-5 p-1" x-enter-next="$wire.save()">
             <flux:heading size="lg">{{ $editingId ? 'Editar cupom' : 'Novo cupom' }}</flux:heading>
 
             @if ($prefilledFromSuggestion)

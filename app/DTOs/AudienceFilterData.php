@@ -16,9 +16,10 @@ readonly class AudienceFilterData
 {
     public const COMPANY_STATUSES = [
         'ACTIVE' => 'Ativa',
-        'PENDING_PAYMENT' => 'Cadastro não concluído (aguardando pagamento)',
+        'PENDING_PAYMENT' => 'Aguardando pagamento (teste encerrado ou cadastro não pago)',
         'OVERDUE' => 'Inadimplente',
         'BLOCKED' => 'Bloqueada',
+        'CANCELLED' => 'Assinatura cancelada',
     ];
 
     public const ROLES = [
@@ -44,6 +45,7 @@ readonly class AudienceFilterData
         public ?int $inactiveDays = null,
         public array $contactLists = [],
         public bool $includeOwners = false,
+        public ?bool $onTrial = null,
     ) {}
 
     public static function fromArray(array $data): self
@@ -60,6 +62,7 @@ readonly class AudienceFilterData
             inactiveDays: self::toPositiveInt($data['inactive_days'] ?? null),
             contactLists: self::toIds($data['contact_lists'] ?? []),
             includeOwners: self::toBool($data['include_owners'] ?? false) ?? false,
+            onTrial: self::toBool($data['on_trial'] ?? null),
         );
     }
 
@@ -77,6 +80,7 @@ readonly class AudienceFilterData
             'fiscal_enabled' => $this->fiscalEnabled,
             'inactive_days' => $this->inactiveDays,
             'contact_lists' => $this->contactLists,
+            'on_trial' => $this->onTrial,
             ...($this->isContacts() ? ['include_owners' => $this->includeOwners] : []),
         ];
     }
@@ -102,6 +106,7 @@ readonly class AudienceFilterData
             'pdv_enabled' => $tri($this->pdvEnabled),
             'fiscal_enabled' => $tri($this->fiscalEnabled),
             'inactive_days' => $this->inactiveDays === null ? '' : (string) $this->inactiveDays,
+            'on_trial' => $tri($this->onTrial),
         ];
     }
 
@@ -121,6 +126,7 @@ readonly class AudienceFilterData
             "{$prefix}.pdv_enabled" => ['nullable', 'in:,0,1'],
             "{$prefix}.fiscal_enabled" => ['nullable', 'in:,0,1'],
             "{$prefix}.inactive_days" => ['nullable', 'integer', 'min:1', 'max:3650'],
+            "{$prefix}.on_trial" => ['nullable', 'in:,0,1'],
         ];
     }
 
@@ -154,6 +160,9 @@ readonly class AudienceFilterData
         }
         if ($this->companyStatuses !== []) {
             $parts[] = 'Status: '.implode(', ', array_map(fn ($status) => self::COMPANY_STATUSES[$status], $this->companyStatuses));
+        }
+        if ($this->onTrial !== null) {
+            $parts[] = $this->onTrial ? 'Em teste grátis' : 'Fora do teste grátis';
         }
         if ($this->companyActive !== null) {
             $parts[] = $this->companyActive ? 'Empresa ativa' : 'Empresa inativa';

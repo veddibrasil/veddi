@@ -9,7 +9,7 @@
 <div class="space-y-2 rounded-xl border px-3 py-2 dark:border-zinc-700">
     <label class="flex cursor-pointer items-center gap-2">
         <flux:checkbox data-pdv-toggle="fiscal" wire:model.live="issueFiscalNote" aria-label="Emitir e imprimir nota fiscal" />
-        <span class="text-sm">Emitir e imprimir nota fiscal</span>
+        <span class="text-sm">Emitir e imprimir nota fiscal <x-pdv.kbd>Alt+N</x-pdv.kbd></span>
     </label>
 
     @if ($fiscalAutoIssueOn && ! $issueFiscalNote)

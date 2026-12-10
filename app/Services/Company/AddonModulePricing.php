@@ -2,13 +2,17 @@
 
 namespace App\Services\Company;
 
+use App\Enums\Plan;
+use App\Models\Branch;
 use App\Models\Company;
+use App\Models\PaymentTerminal;
+use App\Support\Modules\ModuleAccess;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
 /**
- * Preço mensal dos módulos adicionais (PDV, Fiscal, Garçom, Totem e Estoque Geral) cobrados na
- * mesma fatura da assinatura do plano. Fonte única para a tela de assinatura e para o
+ * Preço mensal do que soma ao plano: módulos (PDV, Fiscal, Garçom, Totem e Estoque Geral), uma vez
+ * por filial que o contrata, filiais extras e maquininhas vinculadas. Fonte única para a tela de assinatura e para o
  * CreateAsaasSubscription — o valor sempre vem do config, nunca do cliente.
  */
 class AddonModulePricing
@@ -18,7 +22,7 @@ class AddonModulePricing
         'pdv' => ['column' => 'pdv_module_enabled', 'config' => 'pdv.addon_monthly_price', 'default' => 99.00, 'label' => 'Módulo PDV'],
         'fiscal' => ['column' => 'fiscal_notes_enabled', 'config' => 'fiscal.addon_monthly_price', 'default' => 149.00, 'label' => 'Módulo Fiscal'],
         'waiter' => ['column' => 'waiter_module_enabled', 'config' => 'waiter.addon_monthly_price', 'default' => 99.00, 'label' => 'Módulo Garçom'],
-        // Preço por empresa (não por aparelho); o limite de totens fica em kiosk.max_per_company.
+        // Preço por filial (não por aparelho); o limite de totens por filial fica em kiosk.max_per_branch.
         'kiosk' => ['column' => 'kiosk_module_enabled', 'config' => 'kiosk.addon_monthly_price', 'default' => 199.00, 'label' => 'Módulo Totem'],
         // Avulso R$ 49,00/mês; incluso gratuitamente para quem tem Módulo PDV + Módulo Fiscal ativos.
         'stock' => ['column' => 'stock_module_enabled', 'config' => 'stock.addon_monthly_price', 'default' => 49.00, 'label' => 'Módulo Estoque Geral'],
@@ -31,99 +35,158 @@ class AddonModulePricing
         return (float) config($definition['config'], $definition['default']);
     }
 
-    public static function moduleAmount(string $module): float
-    {
-        return self::price($module);
-    }
-
-    public static function override(string $module): bool
-    {
-        return true;
-    }
-
     /**
-     * Indica se o módulo está incluso gratuitamente por combinação de outros módulos
-     * (atualmente: Estoque Geral é grátis quando PDV + Fiscal estão ativos).
-     *
-     * @param  array<string, bool|int>  $overrides
+     * Estoque Geral incluso de graça em alguma filial (PDV + Fiscal na mesma filial).
      */
-    public static function isIncludedByBundle(string $module, Company $company, array $overrides = []): bool
+    public static function isIncludedByBundle(string $module, Company $company): bool
     {
-        return self::isIncludedInState($module, self::enabledModules($company, $overrides));
+        return $module === 'stock' && $company->hasStockIncludedByBundle();
+    }
+
+    /** Preço do módulo numa filial desta empresa (R$ 0,00 quando incluso em combo). */
+    public static function effectivePrice(string $module, Company $company): float
+    {
+        return self::isIncludedByBundle($module, $company) ? 0.0 : self::price($module);
+    }
+
+    /** Alguma filial tem o módulo (contratado ou incluso por combo). */
+    public static function hasAccess(string $module, Company $company): bool
+    {
+        return (bool) $company->{self::MODULES[$module]['column']} || self::isIncludedByBundle($module, $company);
     }
 
     /**
-     * Preço efetivo do módulo para a empresa (R$ 0,00 quando incluso em combo).
+     * Agregado da empresa: o módulo está ligado em alguma filial.
      *
-     * @param  array<string, bool|int>  $overrides
-     */
-    public static function effectivePrice(string $module, Company $company, array $overrides = []): float
-    {
-        return self::isIncludedByBundle($module, $company, $overrides) ? 0.0 : self::price($module);
-    }
-
-    /**
-     * Indica se a empresa tem direito ao módulo (contratado diretamente ou incluso por combo).
-     *
-     * @param  array<string, bool|int>  $overrides
-     */
-    public static function hasAccess(string $module, Company $company, array $overrides = []): bool
-    {
-        $enabled = self::enabledModules($company, $overrides);
-
-        return ($enabled[$module] ?? false) || self::isIncludedInState($module, $enabled);
-    }
-
-    /**
-     * Módulos ativos da empresa, com sobrescritas para simular a fatura depois
-     * de ativar ou cancelar algum deles.
-     *
-     * @param  array<string, bool|int>  $overrides
      * @return array<string, bool>
      */
-    public static function enabledModules(Company $company, array $overrides = []): array
+    public static function enabledModules(Company $company): array
     {
-        $enabled = [];
-
-        foreach (self::MODULES as $module => $definition) {
-            $enabled[$module] = array_key_exists($module, $overrides)
-                ? (bool) $overrides[$module]
-                : (bool) $company->{$definition['column']};
-        }
-
-        return $enabled;
+        return array_map(fn (array $definition) => (bool) $company->{$definition['column']}, self::MODULES);
     }
 
     /**
-     * @param  array<string, bool|int>  $overrides
+     * Módulos das filiais ativas, com sobrescritas para simular a fatura depois de contratar ou
+     * cancelar: filial => módulo => true (contratado e pago) | false (sem o módulo).
+     *
+     * @param  array<int, array<string, bool>>  $overrides
+     * @return array<int, array<string, bool>> filial => módulo => é cortesia
+     */
+    public static function branchState(Company $company, array $overrides = []): array
+    {
+        $access = app(ModuleAccess::class);
+        $state = [];
+
+        foreach ($access->activeBranches($company) as $branch) {
+            $modules = $access->modulesOf($branch->id);
+
+            foreach ($overrides[$branch->id] ?? [] as $module => $enabled) {
+                if ($enabled) {
+                    $modules[$module] = false;
+                } else {
+                    unset($modules[$module]);
+                }
+            }
+
+            $state[$branch->id] = $modules;
+        }
+
+        return $state;
+    }
+
+    /**
+     * Quantas filiais pagam cada módulo (fora cortesia e estoque incluso por combo).
+     *
+     * @param  array<int, array<string, bool>>  $overrides
+     * @return array<string, int>
+     */
+    public static function billableCounts(Company $company, array $overrides = []): array
+    {
+        $counts = array_fill_keys(array_keys(self::MODULES), 0);
+
+        foreach (self::branchState($company, $overrides) as $modules) {
+            foreach ($modules as $module => $complimentary) {
+                if ($complimentary || ($module === 'stock' && ModuleAccess::stockIncluded($modules))) {
+                    continue;
+                }
+
+                $counts[$module]++;
+            }
+        }
+
+        return $counts;
+    }
+
+    public static function terminalPrice(): float
+    {
+        return (float) config('connecttef.monthly_price', 60);
+    }
+
+    /** Maquininhas cobradas da empresa (de uma filial só, quando informada). */
+    public static function billableTerminalCount(Company $company, ?int $branchId = null): int
+    {
+        return PaymentTerminal::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->billable()
+            ->when($branchId !== null, fn ($q) => $q->where('branch_id', $branchId))
+            ->count();
+    }
+
+    /**
+     * Tudo que soma à mensalidade base: módulos de cada filial, filiais além das inclusas no plano e
+     * maquininhas. `$plan`, `$activeBranches` e `$terminals` simulam a fatura de outro plano ou de
+     * outra quantidade de filiais ou maquininhas.
+     *
+     * @param  array<int, array<string, bool>>  $overrides
      * @return array{amount: float, description: string}
      */
-    public static function extraFor(Company $company, array $overrides = []): array
+    public static function extraFor(Company $company, array $overrides = [], ?Plan $plan = null, ?int $activeBranches = null, ?int $terminals = null): array
     {
-        $enabled = self::enabledModules($company, $overrides);
         $amount = 0.0;
         $parts = [];
 
-        foreach ($enabled as $module => $isEnabled) {
-            if (! $isEnabled || self::isIncludedInState($module, $enabled)) {
+        foreach (self::billableCounts($company, $overrides) as $module => $count) {
+            if ($count === 0) {
                 continue;
             }
 
-            $amount += self::price($module);
-            $parts[] = self::MODULES[$module]['label'];
+            $amount += $count * self::price($module);
+            $parts[] = self::MODULES[$module]['label'].($count > 1 ? " x {$count}" : '');
         }
 
-        return ['amount' => $amount, 'description' => implode(' + ', $parts)];
+        $extraBranches = self::extraBranches($company, $plan, $activeBranches);
+
+        if ($extraBranches > 0) {
+            $amount += $extraBranches * (float) ($plan ?? $company->plan)->extraBranchPrice();
+            $parts[] = "Filiais extras x {$extraBranches}";
+        }
+
+        $terminals ??= self::billableTerminalCount($company);
+
+        if ($terminals > 0 && self::terminalPrice() > 0) {
+            $amount += $terminals * self::terminalPrice();
+            $parts[] = "Maquininhas x {$terminals}";
+        }
+
+        return ['amount' => round($amount, 2), 'description' => implode(' + ', $parts)];
     }
 
-    /**
-     * @param  array<string, bool>  $enabled
-     */
-    private static function isIncludedInState(string $module, array $enabled): bool
+    /** Filiais ativas cobradas à parte (só no plano que vende filial extra). */
+    public static function extraBranches(Company $company, ?Plan $plan = null, ?int $activeBranches = null): int
     {
-        return $module === 'stock'
-            && ($enabled['pdv'] ?? false)
-            && ($enabled['fiscal'] ?? false);
+        $plan ??= $company->plan;
+
+        if (! $plan instanceof Plan || $plan->extraBranchPrice() === null) {
+            return 0;
+        }
+
+        return max(0, ($activeBranches ?? self::activeBranchCount($company)) - $plan->includedBranches());
+    }
+
+    public static function activeBranchCount(Company $company): int
+    {
+        // Fora do tenant (job, super admin): empresa sempre explícita.
+        return Branch::withoutGlobalScopes()->where('company_id', $company->id)->where('active', true)->count();
     }
 
     /**

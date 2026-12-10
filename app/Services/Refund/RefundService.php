@@ -11,6 +11,7 @@ use App\Models\CompanyTransaction;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentRefund;
+use App\Exceptions\PdvPaymentException;
 use App\Services\Finance\BalanceService;
 use App\Services\Order\OrderService;
 use App\Services\Order\StockService;
@@ -28,6 +29,10 @@ class RefundService implements RefundServiceInterface
         ?int $requesterId = null,
         ?string $reason = null,
     ): PaymentRefund {
+        $this->assertNotTableAllocation($payment);
+        if ($payment->origin === 'pdv_table' && ($payment->status !== 'allocated' || (int) round($amount * 100) !== (int) round((float) $payment->amount * 100))) {
+            throw new PdvPaymentException('A cobrança conjunta só pode ser estornada integralmente após a distribuição.');
+        }
         return DB::transaction(function () use ($order, $payment, $amount, $requesterType, $requesterId, $reason) {
             // Idempotência: não cria se já existe refund "requested" ou "in_progress" para o mesmo pagamento+valor
             $existing = PaymentRefund::where('payment_id', $payment->id)
@@ -78,6 +83,7 @@ class RefundService implements RefundServiceInterface
         ?string $reason = null,
         array $details = [],
     ): PaymentRefund {
+        $this->assertNotTableAllocation($payment);
         return DB::transaction(function () use ($order, $payment, $requesterType, $requesterId, $reason, $details) {
             $amount = (float) $payment->amount;
 
@@ -124,6 +130,13 @@ class RefundService implements RefundServiceInterface
         });
     }
 
+    private function assertNotTableAllocation(Payment $payment): void
+    {
+        if (DB::table('pdv_table_charge_allocations')->where('allocated_payment_id', $payment->id)->exists()) {
+            throw new PdvPaymentException('Este recebimento faz parte de uma cobrança conjunta. Estorne a cobrança inteira na maquininha e registre a devolução com o gerente.');
+        }
+    }
+
     public function markSucceeded(PaymentRefund $refund, array $gatewayResponse): void
     {
         DB::transaction(function () use ($refund, $gatewayResponse) {
@@ -144,10 +157,23 @@ class RefundService implements RefundServiceInterface
                 'processed_at' => now(),
             ]);
 
+            if ($refund->payment->origin === 'pdv_table') {
+                $this->settleTableChargeRefund($refund);
+
+                return;
+            }
+
             $previousStatus = $refund->order->status;
             $closedBefore = $refund->order->isClosed();
 
             $refund->payment->update(['status' => 'refunded']);
+
+            // Estornar uma parte de comanda apenas devolve o saldo. A comanda continua aberta.
+            if ($refund->order->is_open_tab) {
+                $this->settleRefundedPayment($refund);
+
+                return;
+            }
 
             // Pagamento dividido em dois cartões na máquina: enquanto um seguir cobrado, o pedido não fecha como
             // estornado nem devolve estoque (o outro estorno pode falhar).
@@ -206,6 +232,44 @@ class RefundService implements RefundServiceInterface
                 'amount' => $refund->amount,
             ]);
         });
+    }
+
+    private function settleTableChargeRefund(PaymentRefund $refund): void
+    {
+        $allocations = DB::table('pdv_table_charge_allocations')
+            ->where('charge_payment_id', $refund->payment_id)->orderBy('order_id')->get();
+        if ($allocations->isEmpty() || $allocations->contains(fn ($row) => $row->amount_cents > 0 && ! $row->allocated_payment_id)) {
+            throw new PdvPaymentException('A distribuição da cobrança conjunta está incompleta.');
+        }
+
+        $refund->payment->update(['status' => 'refunded']);
+        foreach ($allocations as $allocation) {
+            if ($allocation->amount_cents === 0) {
+                continue;
+            }
+            $order = Order::withoutGlobalScopes()->whereKey($allocation->order_id)->lockForUpdate()->firstOrFail();
+            $payment = Payment::query()->whereKey($allocation->allocated_payment_id)->lockForUpdate()->firstOrFail();
+            if ($payment->status !== 'paid' || $payment->order_id !== $order->id) {
+                throw new PdvPaymentException('Um recebimento da mesa mudou. Confira antes de concluir o estorno.');
+            }
+            $payment->update(['status' => 'refunded']);
+            app(WalletServiceInterface::class)->debitForRefund($order, $payment);
+            CompanyTransaction::withoutGlobalScopes()->where('payment_id', $payment->id)
+                ->whereIn('status', ['pending', 'confirmed', 'released'])
+                ->update(['status' => 'refunded', 'updated_at' => now()]);
+            if (! $order->is_open_tab) {
+                $tableStillOpen = $order->pdv_table_settlement_id
+                    && Order::withoutGlobalScopes()->where('company_id', $order->company_id)
+                        ->where('branch_id', $order->branch_id)
+                        ->where('pdv_table_settlement_id', $order->pdv_table_settlement_id)
+                        ->where('is_open_tab', true)->exists();
+                $order->update($tableStillOpen
+                    ? ['status' => 'pending', 'is_open_tab' => true]
+                    : ['status' => 'refunded']);
+                OrderStatusUpdated::dispatch($order->fresh());
+            }
+        }
+        app(BalanceService::class)->broadcastUpdate($refund->company_id);
     }
 
     /** Efeito financeiro do estorno de um pagamento: carteira e saldo. */

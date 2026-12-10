@@ -29,6 +29,9 @@ Artisan::command('inspire', function () {
 // Bloqueia empresas inadimplentes após 3 dias úteis do vencimento
 Schedule::command('companies:block-overdue')->dailyAt('08:00');
 
+// Fim do teste grátis e do ciclo de quem cancelou (também avisa as contas do antigo plano grátis).
+Schedule::command('companies:enforce-billing-status')->hourly()->withoutOverlapping()->onOneServer();
+
 // Maquininha integrada: cobrança sem retorno do ConnectTEF vira revisão (não cancela sozinho).
 Schedule::job(new \App\Jobs\FlagStaleCardTerminalPaymentsJob)->everyFiveMinutes()->withoutOverlapping();
 

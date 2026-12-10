@@ -8,8 +8,11 @@ use App\DTOs\CreditCardHolderDTO;
 use App\Enums\Plan;
 use App\Exceptions\CardPaymentDeclinedException;
 use App\Exceptions\SubscriptionBillingException;
+use App\Models\Branch;
 use App\Models\Company;
+use App\Models\PaymentTerminal;
 use App\Models\Subscription;
+use App\Support\Modules\ModuleAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -35,6 +38,8 @@ class SubscriptionBillingService
     public function __construct(
         private AsaasServiceInterface $asaas,
         private CompanyService $companies,
+        private BranchModuleService $modules,
+        private ModuleAccess $access,
     ) {}
 
     /**
@@ -94,19 +99,463 @@ class SubscriptionBillingService
     }
 
     /**
-     * Quanto a ativação do módulo cobra agora e quanto passa a ser a mensalidade.
+     * Cancela a assinatura no Asaas mantendo o acesso até o fim do ciclo já pago
+     * (companies:enforce-billing-status suspende a conta na data).
+     *
+     * @return CarbonImmutable último dia de acesso
+     *
+     * @throws SubscriptionBillingException
+     */
+    public function cancelPlan(Company $company): CarbonImmutable
+    {
+        return $this->withCompanyLock($company, function () use ($company) {
+            $company->refresh();
+
+            // Cancelar com fatura vencida seria um jeito de sair do bloqueio sem pagar.
+            if ($company->isOverdue() || $company->isBlocked()) {
+                throw new SubscriptionBillingException('Regularize a fatura em aberto antes de cancelar.');
+            }
+
+            $this->assertHasPaidPlan($company);
+
+            $subscriptionId = $company->asaas_subscription_id;
+
+            if (! $subscriptionId) {
+                throw new SubscriptionBillingException('Esta conta não tem assinatura ativa. Fale com o suporte.');
+            }
+
+            $endsAt = $this->nextChargeDate($subscriptionId);
+
+            $this->asaas->cancelSubscription($subscriptionId);
+
+            DB::transaction(function () use ($company, $subscriptionId, $endsAt) {
+                $company->update(['cancels_at' => $endsAt, 'asaas_subscription_id' => null, 'pending_plan' => null]);
+
+                Subscription::where('company_id', $company->id)
+                    ->where('asaas_subscription_id', $subscriptionId)
+                    ->update(['status' => 'cancelled']);
+            });
+
+            return $endsAt;
+        });
+    }
+
+    /**
+     * Desfaz o cancelamento antes do fim do ciclo: recria a assinatura com o 1º vencimento na
+     * data em que o acesso acabaria. Nada é cobrado agora.
+     *
+     * @return array{id: string, value: float, nextDueDate: string}
+     *
+     * @throws SubscriptionBillingException
+     */
+    public function resumePlan(Company $company): array
+    {
+        return $this->withCompanyLock($company, function () use ($company) {
+            $company->refresh();
+
+            if (! $company->cancels_at || $company->cancels_at->isPast() || $company->isCancelled()) {
+                throw new SubscriptionBillingException('Não há cancelamento para desfazer.');
+            }
+
+            $billingType = $company->subscription_payment_method ?? 'PIX';
+
+            if ($billingType === 'CREDIT_CARD' && ! $company->hasSavedAsaasCard()) {
+                throw new SubscriptionBillingException('Não há cartão salvo para retomar a assinatura. Fale com o suporte.');
+            }
+
+            $extra = AddonModulePricing::extraFor($company);
+
+            $subscription = $this->asaas->createSubscription(
+                customerId: $company->asaas_customer_id,
+                plan: $company->plan,
+                billingType: $billingType,
+                nextDueDate: $company->cancels_at->toDateString(),
+                extraAmount: $extra['amount'],
+                extraDescription: $extra['description'],
+                creditCardToken: $billingType === 'CREDIT_CARD' ? $company->asaas_credit_card_token : null,
+            );
+
+            DB::transaction(function () use ($company, $subscription) {
+                $company->update(['cancels_at' => null, 'asaas_subscription_id' => $subscription['id']]);
+
+                Subscription::create([
+                    'company_id' => $company->id,
+                    'asaas_subscription_id' => $subscription['id'],
+                    'plan' => $company->plan->value,
+                    'status' => 'active',
+                    'amount' => $subscription['value'],
+                    'billing_cycle' => 'MONTHLY',
+                    'next_due_date' => $subscription['nextDueDate'],
+                ]);
+            });
+
+            return $subscription;
+        });
+    }
+
+    /**
+     * Em teste, sem primeiro pagamento ou com cancelamento agendado, a assinatura não muda.
+     *
+     * @throws SubscriptionBillingException
+     */
+    private function assertHasPaidPlan(Company $company): void
+    {
+        if (ActivationPaymentService::isAwaitingActivation($company)) {
+            throw new SubscriptionBillingException('Assine o plano antes de fazer esta alteração.');
+        }
+
+        if ($company->cancels_at !== null) {
+            throw new SubscriptionBillingException('Sua assinatura está cancelada ao fim do ciclo. Desfaça o cancelamento antes de alterar.');
+        }
+    }
+
+    /**
+     * Se uma filial ativa a mais mexe na assinatura: plano que vende filial extra com as inclusas
+     * ocupadas, ou plano antigo, que passa para o atual.
+     */
+    public function billsExtraBranch(Company $company): bool
+    {
+        if ($company->asaas_subscription_id === null || ActivationPaymentService::isAwaitingActivation($company)) {
+            return false;
+        }
+
+        $active = AddonModulePricing::activeBranchCount($company);
+
+        // Reativar a única filial não conta como adicionar: o preço antigo continua.
+        if ($company->plan?->isLegacy()) {
+            return $active > 0;
+        }
+
+        return AddonModulePricing::extraBranches($company, activeBranches: $active + 1) > 0;
+    }
+
+    /** Plano em que a empresa fica depois de adicionar uma filial. */
+    private function planWithNewBranch(Company $company): Plan
+    {
+        return $company->plan->isLegacy() ? Plan::Veddi : $company->plan;
+    }
+
+    /**
+     * @return array{charge_now: float, monthly_total: float, next_due_date: CarbonImmutable, new_plan: ?string}
+     *
+     * @throws SubscriptionBillingException
+     */
+    public function quoteExtraBranch(Company $company): array
+    {
+        $this->assertHasPaidPlan($company);
+
+        $plan = $this->planWithNewBranch($company);
+        $active = AddonModulePricing::activeBranchCount($company);
+        $monthlyBefore = $this->monthlyTotal($company, AddonModulePricing::extraFor($company, activeBranches: $active));
+        $monthlyTotal = $plan->monthlyPrice() + AddonModulePricing::extraFor($company, plan: $plan, activeBranches: $active + 1)['amount'];
+        $nextChargeDate = $this->nextChargeDate($company->asaas_subscription_id);
+
+        return [
+            'charge_now' => $this->proratedCharge(max(0.0, round($monthlyTotal - $monthlyBefore, 2)), $nextChargeDate),
+            'monthly_total' => $monthlyTotal,
+            'next_due_date' => $nextChargeDate,
+            'new_plan' => $plan !== $company->plan ? $plan->label() : null,
+        ];
+    }
+
+    /**
+     * Cria ou reativa uma filial. Passando das inclusas no plano, soma a filial extra à assinatura e
+     * cobra o proporcional no cartão salvo (plano antigo passa para o atual); `$persist` grava a
+     * filial junto e, se falhar, a cobrança é desfeita.
+     *
+     * @param  callable(): void  $persist
+     *
+     * @throws CardPaymentDeclinedException|SubscriptionBillingException
+     */
+    public function addBranch(Company $company, callable $persist): void
+    {
+        $this->withCompanyLock($company, function () use ($company, $persist) {
+            $company->refresh();
+
+            if (! $this->billsExtraBranch($company)) {
+                DB::transaction($persist);
+
+                return;
+            }
+
+            $this->assertHasPaidPlan($company);
+
+            if (! $company->asaas_credit_card_token && $this->quoteExtraBranch($company)['charge_now'] > 0) {
+                throw new SubscriptionBillingException('Não há cartão salvo para cobrar a filial extra. Atualize o cartão em Assinatura e tente de novo.');
+            }
+
+            $plan = $this->planWithNewBranch($company);
+            $active = AddonModulePricing::activeBranchCount($company);
+
+            $result = $this->applyExtraToSubscription(
+                company: $company,
+                before: AddonModulePricing::extraFor($company, activeBranches: $active),
+                after: AddonModulePricing::extraFor($company, plan: $plan, activeBranches: $active + 1),
+                chargeLabel: 'Filial extra',
+                externalReference: "extra_branch_{$company->id}",
+                creditCard: null,
+                holderInfo: null,
+                creditCardToken: $company->asaas_credit_card_token,
+                columns: [],
+                persist: $persist,
+                targetPlan: $plan,
+            );
+
+            Cache::forget("asaas_payments_{$result['subscription_id']}");
+
+            Log::channel('payments')->info('Filial extra somada à assinatura', [
+                'company_id' => $company->id,
+                'plan' => $plan->value,
+                'charged' => $result['charged'],
+                'monthly_total' => $result['monthly_total'],
+                'subscription_id' => $result['subscription_id'],
+            ]);
+        });
+    }
+
+    /** Se vincular ou desvincular maquininha mexe na assinatura (conta sem assinatura não é cobrada aqui). */
+    public function billsCardTerminals(Company $company): bool
+    {
+        return $company->asaas_subscription_id !== null && AddonModulePricing::terminalPrice() > 0;
+    }
+
+    /**
+     * Maquininha nova só entra em conta paga, sem cancelamento agendado.
+     *
+     * @throws SubscriptionBillingException
+     */
+    public function assertCanLinkCardTerminal(Company $company): void
+    {
+        $this->assertHasPaidPlan($company);
+    }
+
+    /**
+     * @return array{charge_now: float, monthly_total: float, next_due_date: CarbonImmutable}
+     *
+     * @throws SubscriptionBillingException
+     */
+    public function quoteCardTerminal(Company $company): array
+    {
+        $this->assertHasPaidPlan($company);
+
+        $count = AddonModulePricing::billableTerminalCount($company);
+        $monthlyBefore = $this->monthlyTotal($company, AddonModulePricing::extraFor($company, terminals: $count));
+        $monthlyTotal = $this->monthlyTotal($company, AddonModulePricing::extraFor($company, terminals: $count + 1));
+        $nextChargeDate = $this->nextChargeDate($company->asaas_subscription_id);
+
+        return [
+            'charge_now' => $this->proratedCharge(round($monthlyTotal - $monthlyBefore, 2), $nextChargeDate),
+            'monthly_total' => $monthlyTotal,
+            'next_due_date' => $nextChargeDate,
+        ];
+    }
+
+    /**
+     * Soma uma maquininha à assinatura e cobra o proporcional no cartão salvo. `$persist` passa a
+     * maquininha para a fatura (aguardando vínculo) e, se falhar, a cobrança é desfeita.
+     *
+     * @param  callable(): void  $persist
+     *
+     * @throws CardPaymentDeclinedException|SubscriptionBillingException
+     */
+    public function addCardTerminal(Company $company, callable $persist): void
+    {
+        $this->withCompanyLock($company, function () use ($company, $persist) {
+            $company->refresh();
+            $this->assertHasPaidPlan($company);
+
+            if (! $this->billsCardTerminals($company)) {
+                DB::transaction($persist);
+
+                return;
+            }
+
+            if (! $company->asaas_credit_card_token && $this->quoteCardTerminal($company)['charge_now'] > 0) {
+                throw new SubscriptionBillingException('Não há cartão salvo para cobrar a maquininha. Atualize o cartão em Assinatura e tente de novo.');
+            }
+
+            $count = AddonModulePricing::billableTerminalCount($company);
+
+            $result = $this->applyExtraToSubscription(
+                company: $company,
+                before: AddonModulePricing::extraFor($company, terminals: $count),
+                after: AddonModulePricing::extraFor($company, terminals: $count + 1),
+                chargeLabel: 'Maquininha',
+                externalReference: "card_terminal_{$company->id}",
+                creditCard: null,
+                holderInfo: null,
+                creditCardToken: $company->asaas_credit_card_token,
+                columns: [],
+                persist: $persist,
+            );
+
+            Cache::forget("asaas_payments_{$result['subscription_id']}");
+
+            Log::channel('payments')->info('Maquininha somada à assinatura', [
+                'company_id' => $company->id,
+                'charged' => $result['charged'],
+                'monthly_total' => $result['monthly_total'],
+                'subscription_id' => $result['subscription_id'],
+            ]);
+        });
+    }
+
+    /**
+     * Desvincula uma maquininha. A mensalidade cai a partir do próximo vencimento, sem estorno.
+     * Só reduz: nunca aumenta uma assinatura que já esteja mais barata.
+     *
+     * @param  callable(): void  $persist
+     *
+     * @throws SubscriptionBillingException
+     */
+    public function removeCardTerminal(Company $company, PaymentTerminal $terminal, callable $persist): void
+    {
+        $this->withCompanyLock($company, function () use ($company, $terminal, $persist) {
+            $company->refresh();
+
+            $billed = PaymentTerminal::withoutGlobalScopes()->where('company_id', $company->id)
+                ->billable()->whereKey($terminal->id)->exists();
+
+            if (! $billed || ! $this->billsCardTerminals($company) || ActivationPaymentService::isAwaitingActivation($company)) {
+                DB::transaction($persist);
+
+                return;
+            }
+
+            $count = AddonModulePricing::billableTerminalCount($company);
+
+            $this->reduceSubscription(
+                $company,
+                AddonModulePricing::extraFor($company, terminals: $count),
+                AddonModulePricing::extraFor($company, terminals: $count - 1),
+                'maquininha desvinculada',
+                $persist,
+            );
+        });
+    }
+
+    /**
+     * Grava `$persist` e baixa o valor da assinatura quando ela cobra mais que o novo total.
+     *
+     * @param  array{amount: float, description: string}  $before
+     * @param  array{amount: float, description: string}  $after
+     * @param  callable(): void  $persist
+     */
+    private function reduceSubscription(Company $company, array $before, array $after, string $reason, callable $persist): void
+    {
+        $subscriptionId = $company->asaas_subscription_id;
+
+        if ($after['amount'] >= $before['amount']) {
+            DB::transaction($persist);
+
+            return;
+        }
+
+        $monthly = $this->monthlyTotal($company, $after);
+        $remote = $this->asaas->getSubscription($subscriptionId);
+
+        if (($remote['deleted'] ?? false) || round((float) ($remote['value'] ?? 0), 2) <= round($monthly, 2)) {
+            DB::transaction($persist);
+
+            return;
+        }
+
+        $this->updateSubscriptionAmount($company, $subscriptionId, $after, $monthly, [], $reason, $persist);
+    }
+
+    /**
+     * Quanto a mensalidade cai se a filial sair de operação, para o aviso antes de confirmar.
+     * Não consulta o Asaas. Null quando o valor não muda.
+     *
+     * @return array{current_total: float, monthly_total: float}|null
+     */
+    public function quoteBranchRemoval(Company $company, Branch $branch): ?array
+    {
+        if (! $company->asaas_subscription_id || ActivationPaymentService::isAwaitingActivation($company)) {
+            return null;
+        }
+
+        $this->assertOwnBranch($company, $branch);
+        $this->access->flush();
+
+        $plan = $this->modules->planRemoveBranch($branch);
+        $active = AddonModulePricing::activeBranchCount($company);
+        $current = $this->monthlyTotal($company, AddonModulePricing::extraFor($company, activeBranches: $active));
+        $after = $this->monthlyTotal($company, AddonModulePricing::extraFor($company, BranchModuleService::overrides($plan), activeBranches: max(0, $active - 1), terminals: $this->terminalsWithout($company, $branch)));
+
+        return round($after, 2) < round($current, 2)
+            ? ['current_total' => $current, 'monthly_total' => $after]
+            : null;
+    }
+
+    /**
+     * Desativa ou exclui uma filial ativa, levando os módulos dela. A mensalidade cai a partir do
+     * próximo vencimento, sem estorno. Só reduz: filial criada pelo super admin sem cobrança nunca
+     * aumenta a fatura aqui.
+     *
+     * @param  callable(): void  $persist
+     *
+     * @throws SubscriptionBillingException
+     */
+    public function removeBranch(Company $company, callable $persist, ?Branch $branch = null): void
+    {
+        $this->withCompanyLock($company, function () use ($company, $persist, $branch) {
+            $company->refresh();
+            $this->access->flush();
+
+            $plan = ['remove' => [], 'promote' => []];
+
+            // As linhas saem pelo evento da filial dentro de $persist; aqui o plano só simula a fatura.
+            if ($branch) {
+                $this->assertOwnBranch($company, $branch);
+                $plan = $this->modules->planRemoveBranch($branch);
+            }
+
+            $subscriptionId = $company->asaas_subscription_id;
+
+            if (! $subscriptionId || ActivationPaymentService::isAwaitingActivation($company)) {
+                DB::transaction($persist);
+
+                return;
+            }
+
+            $active = AddonModulePricing::activeBranchCount($company);
+
+            $this->reduceSubscription(
+                $company,
+                AddonModulePricing::extraFor($company, activeBranches: $active),
+                // A filial que sai ainda conta como ativa aqui: módulos e maquininhas dela saem pelas sobrescritas.
+                AddonModulePricing::extraFor(
+                    $company,
+                    BranchModuleService::overrides($plan),
+                    activeBranches: max(0, $active - 1),
+                    terminals: $branch ? $this->terminalsWithout($company, $branch) : null,
+                ),
+                'filial removida',
+                $persist,
+            );
+        });
+    }
+
+    private function terminalsWithout(Company $company, Branch $branch): int
+    {
+        return AddonModulePricing::billableTerminalCount($company) - AddonModulePricing::billableTerminalCount($company, $branch->id);
+    }
+
+    /**
+     * Quanto a ativação do módulo na filial cobra agora e quanto passa a ser a mensalidade.
      *
      * @return array{charge_now: float, prorated: bool, monthly_total: float, next_due_date: CarbonImmutable}
      */
-    public function quoteModuleActivation(Company $company, string $module): array
+    public function quoteModuleActivation(Company $company, string $module, Branch $branch): array
     {
-        $before = AddonModulePricing::extraFor($company);
-        $overrides = [$module => AddonModulePricing::override($module)];
-        $after = AddonModulePricing::extraFor($company, $overrides);
-        $monthlyBefore = $this->monthlyTotal($company, $before);
-        $monthlyTotal = $this->monthlyTotal($company, $after);
+        $this->assertOwnBranch($company, $branch);
+        $this->access->flush();
 
-        if ($module === 'stock' && AddonModulePricing::isIncludedByBundle('stock', $company)) {
+        $monthlyBefore = $this->monthlyTotal($company, AddonModulePricing::extraFor($company));
+        $monthlyTotal = $this->monthlyTotal($company, AddonModulePricing::extraFor($company, [$branch->id => [$module => true]]));
+
+        if ($module === 'stock' && $this->access->has($branch, 'stock')) {
             $nextDueDate = $company->asaas_subscription_id
                 ? $this->nextChargeDate($company->asaas_subscription_id)
                 : CarbonImmutable::today()->addMonthNoOverflow();
@@ -140,7 +589,7 @@ class SubscriptionBillingService
     }
 
     /**
-     * Ativa o módulo. Com assinatura ativa, só soma o módulo a ela (sem recriar nem
+     * Ativa o módulo na filial. Com assinatura ativa, só soma o módulo a ela (sem recriar nem
      * reenviar o cartão) e cobra o proporcional até o próximo vencimento; sem
      * assinatura, cria uma já com o módulo e cobra o 1º mês.
      *
@@ -151,31 +600,38 @@ class SubscriptionBillingService
     public function activateModule(
         Company $company,
         string $module,
+        Branch $branch,
         ?CreditCardDTO $creditCard,
         ?CreditCardHolderDTO $holderInfo,
         ?string $creditCardToken = null,
     ): array {
-        return $this->withCompanyLock($company, function () use ($company, $module, $creditCard, $holderInfo, $creditCardToken) {
+        return $this->withCompanyLock($company, function () use ($company, $module, $branch, $creditCard, $holderInfo, $creditCardToken) {
             $company->refresh();
+            $this->access->flush();
+            $this->assertHasPaidPlan($company);
+            $this->assertOwnBranch($company, $branch);
 
-            if ($company->{AddonModulePricing::MODULES[$module]['column']}) {
-                throw new SubscriptionBillingException('Este módulo já está ativo.');
+            $contracted = $this->access->modulesOf($branch->id);
+
+            if (array_key_exists($module, $contracted)) {
+                throw new SubscriptionBillingException('Este módulo já está ativo nesta filial.');
             }
 
-            if ($module === 'waiter' && ! $company->pdv_module_enabled) {
-                throw new SubscriptionBillingException('Ative o módulo PDV antes de ativar o módulo Garçom.');
+            if ($module === 'waiter' && ! array_key_exists('pdv', $contracted)) {
+                throw new SubscriptionBillingException('Ative o módulo PDV nesta filial antes de ativar o módulo Garçom.');
             }
 
             if ($module === 'stock' && ! $company->canUseSupplyStock()) {
                 throw new SubscriptionBillingException('O módulo Estoque Geral ainda não está disponível para esta empresa.');
             }
 
-            if ($module === 'stock' && AddonModulePricing::isIncludedByBundle('stock', $company)) {
-                $company->update($this->activationColumns($company, 'stock'));
+            if ($module === 'stock' && ModuleAccess::stockIncluded($contracted)) {
+                $this->modules->enable($branch, 'stock');
                 $monthlyTotal = $this->monthlyTotal($company, AddonModulePricing::extraFor($company));
 
                 Log::channel('payments')->info('Módulo Estoque Geral ativado gratuitamente pelo combo PDV + Fiscal', [
                     'company_id' => $company->id,
+                    'branch_id' => $branch->id,
                     'monthly_total' => $monthlyTotal,
                 ]);
 
@@ -197,15 +653,12 @@ class SubscriptionBillingService
             }
 
             $result = $company->asaas_subscription_id
-                ? $this->addModuleToSubscription($company, $module, $creditCard, $holderInfo, $creditCardToken)
-                : $this->subscribeWithModule($company, $module, $creditCard, $holderInfo, $creditCardToken);
-
-            if ($module === 'pdv') {
-                UserPermissionService::grantPdvPermissions($company->fresh());
-            }
+                ? $this->addModuleToSubscription($company, $module, $branch, $creditCard, $holderInfo, $creditCardToken)
+                : $this->subscribeWithModule($company, $module, $branch, $creditCard, $holderInfo, $creditCardToken);
 
             Log::channel('payments')->info('Módulo ativado na assinatura', [
                 'company_id' => $company->id,
+                'branch_id' => $branch->id,
                 'module' => $module,
                 'charged' => $result['charged'],
                 'monthly_total' => $result['monthly_total'],
@@ -217,50 +670,59 @@ class SubscriptionBillingService
     }
 
     /**
-     * Desativa um módulo. A assinatura passa a cobrar só o plano e os módulos que sobram; sem
-     * nada a cobrar, é cancelada. Cartão com fatura paga: o Asaas não muda o valor, então a
+     * Desativa um módulo na filial. A assinatura passa a cobrar só o plano e os módulos que sobram;
+     * sem nada a cobrar, é cancelada. Cartão com fatura paga: o Asaas não muda o valor, então a
      * assinatura é recriada sem o módulo com o cartão salvo. Desativar o PDV desativa o Garçom.
      *
      * @return array{monthly_total: float, subscription_id: ?string}
      *
      * @throws SubscriptionBillingException
      */
-    public function cancelModule(Company $company, string $module): array
+    public function cancelModule(Company $company, string $module, Branch $branch): array
     {
-        return $this->withCompanyLock($company, function () use ($company, $module) {
+        return $this->withCompanyLock($company, function () use ($company, $module, $branch) {
             $company->refresh();
+            $this->access->flush();
 
-            if (! $company->{AddonModulePricing::MODULES[$module]['column']}) {
-                throw new SubscriptionBillingException('Este módulo não está ativo.');
+            // Desligar módulo continua possível no teste (conta que veio do Grátis); só o
+            // cancelamento agendado congela a assinatura.
+            if ($company->cancels_at !== null) {
+                throw new SubscriptionBillingException('Sua assinatura está cancelada ao fim do ciclo. Desfaça o cancelamento antes de alterar.');
             }
 
-            $wasStockIncludedByBundle = AddonModulePricing::isIncludedByBundle('stock', $company);
-            $disabled = $module === 'pdv' ? ['pdv' => false, 'waiter' => false] : [$module => false];
+            $this->assertOwnBranch($company, $branch);
 
-            if (in_array($module, ['pdv', 'fiscal'], true) && $wasStockIncludedByBundle && $company->stock_module_enabled) {
-                // Estoque estava incluso de graça pelo combo PDV + Fiscal: ao cancelar um dos dois,
-                // desativa o bônus junto para não passar a cobrar R$ 49,00 sem consentimento do cliente.
-                $disabled['stock'] = false;
+            if (! array_key_exists($module, $this->access->modulesOf($branch->id))) {
+                throw new SubscriptionBillingException('Este módulo não está ativo nesta filial.');
             }
 
-            $columns = $this->moduleColumns($disabled);
+            if ($module === 'pdv' && AddonModulePricing::billableTerminalCount($company, $branch->id) > 0) {
+                throw new SubscriptionBillingException('Desvincule as maquininhas desta filial antes de cancelar o módulo PDV.');
+            }
 
-            $extra = AddonModulePricing::extraFor($company, $disabled);
+            $plan = $this->modules->planDisable($branch, $module);
+            $extra = AddonModulePricing::extraFor($company, BranchModuleService::overrides($plan));
             $monthly = $this->monthlyTotal($company, $extra);
             $subscriptionId = $company->asaas_subscription_id;
+            $apply = fn () => $this->modules->apply($branch, $plan);
 
-            if ($module === 'stock' && $wasStockIncludedByBundle) {
-                $company->update($columns);
-                app(\App\Services\Order\StockService::class)->unblockAllBySupplyForCompany($company->id);
+            // Cortesia, estoque incluso ou cortesia promovida a paga: a mensalidade não muda.
+            if (round($monthly, 2) >= round($this->monthlyTotal($company, AddonModulePricing::extraFor($company)), 2)) {
+                $apply();
 
                 return ['monthly_total' => $monthly, 'subscription_id' => $subscriptionId];
             }
 
+            // Teste com assinatura só de módulos (veio do plano Grátis): recalcular somaria a
+            // mensalidade do plano antes da hora. Ela é cancelada e o que sobrar entra na assinatura.
+            if ($subscriptionId && ActivationPaymentService::isAwaitingActivation($company)) {
+                $this->retireSubscription($company, $subscriptionId);
+                $company->update(['asaas_subscription_id' => null]);
+                $subscriptionId = null;
+            }
+
             if (! $subscriptionId) {
-                $company->update($columns);
-                if (($disabled['stock'] ?? null) === false) {
-                    app(\App\Services\Order\StockService::class)->unblockAllBySupplyForCompany($company->id);
-                }
+                $apply();
 
                 return ['monthly_total' => $monthly, 'subscription_id' => null];
             }
@@ -269,8 +731,9 @@ class SubscriptionBillingService
                 // O módulo era o único valor cobrado: cancela a assinatura de fato.
                 $this->asaas->cancelSubscription($subscriptionId);
 
-                DB::transaction(function () use ($company, $columns, $subscriptionId) {
-                    $company->update($columns + ['asaas_subscription_id' => null]);
+                DB::transaction(function () use ($company, $apply, $subscriptionId) {
+                    $apply();
+                    $company->update(['asaas_subscription_id' => null]);
 
                     Subscription::where('company_id', $company->id)
                         ->where('asaas_subscription_id', $subscriptionId)
@@ -278,18 +741,10 @@ class SubscriptionBillingService
                         ->update(['status' => 'cancelled']);
                 });
 
-                if (($disabled['stock'] ?? null) === false) {
-                    app(\App\Services\Order\StockService::class)->unblockAllBySupplyForCompany($company->id);
-                }
-
                 return ['monthly_total' => 0.0, 'subscription_id' => null];
             }
 
-            $result = $this->updateSubscriptionAmount($company, $subscriptionId, $extra, $monthly, $columns, "módulo {$module} desativado");
-
-            if (($disabled['stock'] ?? null) === false) {
-                app(\App\Services\Order\StockService::class)->unblockAllBySupplyForCompany($company->id);
-            }
+            $result = $this->updateSubscriptionAmount($company, $subscriptionId, $extra, $monthly, [], "módulo {$module} desativado", $apply);
 
             return ['monthly_total' => $result['monthly_total'], 'subscription_id' => $result['subscription_id']];
         });
@@ -354,8 +809,8 @@ class SubscriptionBillingService
     }
 
     /**
-     * Troca de plano no cartão: cria a assinatura nova, cobra o 1º mês (+ taxa de ativação
-     * quando vem do gratuito) e só então cancela a assinatura antiga.
+     * Troca de plano no cartão: cria a assinatura nova, cobra o 1º mês e só então cancela a
+     * assinatura antiga.
      *
      * @return array{id: string, value: float, nextDueDate: string}
      *
@@ -371,13 +826,16 @@ class SubscriptionBillingService
         return $this->withCompanyLock($company, function () use ($company, $targetPlan, $creditCard, $holderInfo, $creditCardToken) {
             $company->refresh();
 
-            // Sempre a partir do plano gravado na empresa, nunca do estado da tela.
-            $isFromFree = $company->plan === Plan::Free;
-            $extra = AddonModulePricing::extraFor($company);
-            $chargeAmount = ($isFromFree ? $targetPlan->setupFee() : 0.0) + $targetPlan->monthlyPrice() + $extra['amount'];
-            $description = $isFromFree
-                ? "Taxa de ativação + 1º mês ({$targetPlan->label()}) — {$company->name}"
-                : "1º mês plano {$targetPlan->label()} — {$company->name}";
+            // Quem está em teste ou nunca pagou entra pelo checkout da ativação, não por aqui.
+            $this->assertHasPaidPlan($company);
+
+            if ($error = $company->planChangeBranchError($targetPlan)) {
+                throw new SubscriptionBillingException($error);
+            }
+
+            $extra = AddonModulePricing::extraFor($company, plan: $targetPlan);
+            $chargeAmount = $targetPlan->monthlyPrice() + $extra['amount'];
+            $description = "1º mês plano {$targetPlan->label()} — {$company->name}";
             if ($extra['description'] !== '') {
                 $description .= " + {$extra['description']}";
             }
@@ -396,7 +854,7 @@ class SubscriptionBillingService
 
             $oldSubscriptionId = $company->asaas_subscription_id;
 
-            $this->persistAfterCharge($company, $charge, $subscription['id'], function () use ($company, $targetPlan, $subscription, $isFromFree) {
+            $this->persistAfterCharge($company, $charge, $subscription['id'], function () use ($company, $targetPlan, $subscription) {
                 Subscription::create([
                     'company_id' => $company->id,
                     'asaas_subscription_id' => $subscription['id'],
@@ -407,14 +865,14 @@ class SubscriptionBillingService
                     'next_due_date' => $subscription['nextDueDate'],
                 ]);
 
-                $company->update(array_merge([
+                $company->update([
                     'plan' => $targetPlan->value,
                     'pending_plan' => null,
                     'status' => 'ACTIVE',
                     'active' => true,
                     'asaas_subscription_id' => $subscription['id'],
                     'subscription_payment_method' => 'CREDIT_CARD',
-                ], $isFromFree ? ['setup_fee_paid_at' => now()] : []));
+                ]);
             });
 
             $company->saveAsaasCreditCardFromCharge($charge);
@@ -502,6 +960,7 @@ class SubscriptionBillingService
     private function addModuleToSubscription(
         Company $company,
         string $module,
+        Branch $branch,
         ?CreditCardDTO $creditCard,
         ?CreditCardHolderDTO $holderInfo,
         ?string $creditCardToken,
@@ -509,14 +968,23 @@ class SubscriptionBillingService
         return $this->applyExtraToSubscription(
             company: $company,
             before: AddonModulePricing::extraFor($company),
-            after: AddonModulePricing::extraFor($company, [$module => AddonModulePricing::override($module)]),
+            after: AddonModulePricing::extraFor($company, [$branch->id => [$module => true]]),
             chargeLabel: AddonModulePricing::MODULES[$module]['label'],
             externalReference: "{$module}_module_activation_{$company->id}",
             creditCard: $creditCard,
             holderInfo: $holderInfo,
             creditCardToken: $creditCardToken,
-            columns: $this->activationColumns($company, $module),
+            columns: [],
+            persist: fn () => $this->modules->contract($branch, $module),
         );
+    }
+
+    /** @throws SubscriptionBillingException */
+    private function assertOwnBranch(Company $company, Branch $branch): void
+    {
+        if ($branch->company_id !== $company->id || ! $branch->active) {
+            throw new SubscriptionBillingException('Filial inválida ou inativa.');
+        }
     }
 
     /**
@@ -526,6 +994,7 @@ class SubscriptionBillingService
      * @param  array{amount: float, description: string}  $before
      * @param  array{amount: float, description: string}  $after
      * @param  array<string, mixed>  $columns
+     * @param  ?Plan  $targetPlan  plano em que a empresa fica junto com os extras (null = o mesmo)
      * @return array{charged: float, monthly_total: float, next_due_date: CarbonImmutable, subscription_id: string}
      *
      * @throws CardPaymentDeclinedException|SubscriptionBillingException
@@ -540,10 +1009,14 @@ class SubscriptionBillingService
         ?CreditCardHolderDTO $holderInfo,
         ?string $creditCardToken,
         array $columns,
+        ?callable $persist = null,
+        ?Plan $targetPlan = null,
     ): array {
         $subscriptionId = $company->asaas_subscription_id;
+        $previousPlan = $company->plan;
+        $targetPlan ??= $previousPlan;
         $monthlyBefore = $this->monthlyTotal($company, $before);
-        $monthlyAfter = $this->monthlyTotal($company, $after);
+        $monthlyAfter = $targetPlan->monthlyPrice() + $after['amount'];
 
         $current = $this->activeSubscription($subscriptionId);
         $nextChargeDate = $current['next_charge_date'];
@@ -555,93 +1028,112 @@ class SubscriptionBillingService
 
         $chargeDescription = "{$chargeLabel} — proporcional até {$nextChargeDate->format('d/m/Y')} — {$company->name}";
 
-        // O Asaas não muda o valor de assinatura no cartão que já tem fatura paga: nesse caso
-        // a assinatura é recriada já com o extra (mesmo caminho da troca de plano).
-        if ($current['billing_type'] === 'CREDIT_CARD' && $this->hasPaidInvoices($subscriptionId)) {
-            $replaced = $this->replaceSubscription(
-                company: $company,
-                oldSubscriptionId: $subscriptionId,
-                extra: $after,
-                monthlyAmount: $monthlyAfter,
-                nextChargeDate: $nextChargeDate,
-                creditCard: $creditCard,
-                holderInfo: $holderInfo,
-                creditCardToken: $creditCardToken,
-                chargeNow: $chargeNow,
-                chargeDescription: $chargeDescription,
-                externalReference: $externalReference,
-                persist: fn (string $newId) => $company->update($columns + ['asaas_subscription_id' => $newId]),
+        // Plano trocado só em memória até gravar: o update() abaixo salva junto, e qualquer falha devolve.
+        $company->plan = $targetPlan;
+
+        try {
+            // O Asaas não muda o valor de assinatura no cartão que já tem fatura paga: nesse caso
+            // a assinatura é recriada já com o extra (mesmo caminho da troca de plano).
+            if ($current['billing_type'] === 'CREDIT_CARD' && $this->hasPaidInvoices($subscriptionId)) {
+                $replaced = $this->replaceSubscription(
+                    company: $company,
+                    oldSubscriptionId: $subscriptionId,
+                    extra: $after,
+                    monthlyAmount: $monthlyAfter,
+                    nextChargeDate: $nextChargeDate,
+                    creditCard: $creditCard,
+                    holderInfo: $holderInfo,
+                    creditCardToken: $creditCardToken,
+                    chargeNow: $chargeNow,
+                    chargeDescription: $chargeDescription,
+                    externalReference: $externalReference,
+                    persist: function (string $newId) use ($company, $columns, $persist) {
+                        $company->update($columns + ['asaas_subscription_id' => $newId]);
+
+                        if ($persist) {
+                            $persist();
+                        }
+                    },
+                );
+
+                return [
+                    'charged' => $chargeNow,
+                    'monthly_total' => $monthlyAfter,
+                    'next_due_date' => $nextChargeDate,
+                    'subscription_id' => $replaced['subscription_id'],
+                ];
+            }
+
+            $this->asaas->updateSubscriptionValue($subscriptionId, $monthlyAfter, $this->subscriptionDescription($company->plan, $after));
+
+            $restoreValue = fn () => $this->asaas->updateSubscriptionValue(
+                $subscriptionId,
+                $monthlyBefore,
+                $this->subscriptionDescription($previousPlan, $before),
             );
+
+            $charge = null;
+
+            if ($chargeNow > 0) {
+                try {
+                    $charge = $this->asaas->createCreditCardCharge(
+                        customerId: $company->asaas_customer_id,
+                        amount: $chargeNow,
+                        description: $chargeDescription,
+                        externalReference: $externalReference,
+                        creditCard: $creditCardToken ? null : $creditCard,
+                        holderInfo: $creditCardToken ? null : $holderInfo,
+                        creditCardToken: $creditCardToken,
+                    );
+                } catch (\Throwable $e) {
+                    $this->undo($company, 'valor da assinatura após falha na cobrança', $restoreValue);
+
+                    throw $e;
+                }
+
+                if (($charge['status'] ?? '') !== 'CONFIRMED') {
+                    $this->undo($company, 'valor da assinatura após cartão recusado', $restoreValue);
+
+                    throw CardPaymentDeclinedException::fromCharge($charge);
+                }
+            }
+
+            try {
+                DB::transaction(function () use ($company, $columns, $subscriptionId, $monthlyAfter, $nextChargeDate, $persist) {
+                    $company->update($columns);
+
+                    if ($persist) {
+                        $persist();
+                    }
+
+                    Subscription::where('company_id', $company->id)
+                        ->where('asaas_subscription_id', $subscriptionId)
+                        ->update(['plan' => $company->plan->value, 'amount' => $monthlyAfter, 'next_due_date' => $nextChargeDate->toDateString()]);
+                });
+            } catch (\Throwable $e) {
+                if ($charge) {
+                    $this->undo($company, 'cobrança do módulo (estorno)', fn () => $this->asaas->refundPayment($charge['id']));
+                }
+                $this->undo($company, 'valor da assinatura após falha ao gravar', $restoreValue);
+
+                throw $e;
+            }
+
+            if ($charge) {
+                $company->saveAsaasCreditCardFromCharge($charge);
+            }
 
             return [
                 'charged' => $chargeNow,
                 'monthly_total' => $monthlyAfter,
                 'next_due_date' => $nextChargeDate,
-                'subscription_id' => $replaced['subscription_id'],
+                'subscription_id' => $subscriptionId,
             ];
-        }
-
-        $this->asaas->updateSubscriptionValue($subscriptionId, $monthlyAfter, $this->subscriptionDescription($company->plan, $after));
-
-        $restoreValue = fn () => $this->asaas->updateSubscriptionValue(
-            $subscriptionId,
-            $monthlyBefore,
-            $this->subscriptionDescription($company->plan, $before),
-        );
-
-        $charge = null;
-
-        if ($chargeNow > 0) {
-            try {
-                $charge = $this->asaas->createCreditCardCharge(
-                    customerId: $company->asaas_customer_id,
-                    amount: $chargeNow,
-                    description: $chargeDescription,
-                    externalReference: $externalReference,
-                    creditCard: $creditCardToken ? null : $creditCard,
-                    holderInfo: $creditCardToken ? null : $holderInfo,
-                    creditCardToken: $creditCardToken,
-                );
-            } catch (\Throwable $e) {
-                $this->undo($company, 'valor da assinatura após falha na cobrança', $restoreValue);
-
-                throw $e;
-            }
-
-            if (($charge['status'] ?? '') !== 'CONFIRMED') {
-                $this->undo($company, 'valor da assinatura após cartão recusado', $restoreValue);
-
-                throw CardPaymentDeclinedException::fromCharge($charge);
-            }
-        }
-
-        try {
-            DB::transaction(function () use ($company, $columns, $subscriptionId, $monthlyAfter, $nextChargeDate) {
-                $company->update($columns);
-
-                Subscription::where('company_id', $company->id)
-                    ->where('asaas_subscription_id', $subscriptionId)
-                    ->update(['amount' => $monthlyAfter, 'next_due_date' => $nextChargeDate->toDateString()]);
-            });
         } catch (\Throwable $e) {
-            if ($charge) {
-                $this->undo($company, 'cobrança do módulo (estorno)', fn () => $this->asaas->refundPayment($charge['id']));
-            }
-            $this->undo($company, 'valor da assinatura após falha ao gravar', $restoreValue);
+            $company->plan = $previousPlan;
 
             throw $e;
         }
-
-        if ($charge) {
-            $company->saveAsaasCreditCardFromCharge($charge);
-        }
-
-        return [
-            'charged' => $chargeNow,
-            'monthly_total' => $monthlyAfter,
-            'next_due_date' => $nextChargeDate,
-            'subscription_id' => $subscriptionId,
-        ];
     }
 
     /**
@@ -654,7 +1146,7 @@ class SubscriptionBillingService
      *
      * @throws SubscriptionBillingException
      */
-    private function updateSubscriptionAmount(Company $company, string $subscriptionId, array $extra, float $monthly, array $columns, string $reason): array
+    private function updateSubscriptionAmount(Company $company, string $subscriptionId, array $extra, float $monthly, array $columns, string $reason, ?callable $persist = null): array
     {
         $billingType = $this->asaas->getSubscription($subscriptionId)['billingType'] ?? null;
 
@@ -676,7 +1168,13 @@ class SubscriptionBillingService
                     chargeNow: 0.0,
                     chargeDescription: '',
                     externalReference: '',
-                    persist: fn (string $newId) => $company->update($columns + ['asaas_subscription_id' => $newId]),
+                    persist: function (string $newId) use ($company, $columns, $persist) {
+                        $company->update($columns + ['asaas_subscription_id' => $newId]);
+
+                        if ($persist) {
+                            $persist();
+                        }
+                    },
                 );
             } catch (CardPaymentDeclinedException) {
                 throw new SubscriptionBillingException('Não foi possível atualizar a assinatura com o cartão salvo. Atualize o cartão e tente de novo.');
@@ -697,8 +1195,12 @@ class SubscriptionBillingService
         );
         $monthlyAfter = (float) ($result['value'] ?? $monthly);
 
-        DB::transaction(function () use ($company, $columns, $subscriptionId, $monthlyAfter) {
+        DB::transaction(function () use ($company, $columns, $subscriptionId, $monthlyAfter, $persist) {
             $company->update($columns);
+
+            if ($persist) {
+                $persist();
+            }
 
             Subscription::where('company_id', $company->id)
                 ->where('asaas_subscription_id', $subscriptionId)
@@ -717,14 +1219,14 @@ class SubscriptionBillingService
     private function subscribeWithModule(
         Company $company,
         string $module,
+        Branch $branch,
         ?CreditCardDTO $creditCard,
         ?CreditCardHolderDTO $holderInfo,
         ?string $creditCardToken,
     ): array {
         $plan = $company->plan;
-        $after = AddonModulePricing::extraFor($company, [$module => AddonModulePricing::override($module)]);
+        $after = AddonModulePricing::extraFor($company, [$branch->id => [$module => true]]);
         $monthlyAfter = $this->monthlyTotal($company, $after);
-        $columns = $this->activationColumns($company, $module);
 
         ['subscription' => $subscription, 'charge' => $charge] = $this->subscribeThenCharge(
             company: $company,
@@ -738,7 +1240,7 @@ class SubscriptionBillingService
             creditCardToken: $creditCardToken,
         );
 
-        $this->persistAfterCharge($company, $charge, $subscription['id'], function () use ($company, $columns, $plan, $subscription) {
+        $this->persistAfterCharge($company, $charge, $subscription['id'], function () use ($company, $branch, $module, $plan, $subscription) {
             Subscription::create([
                 'company_id' => $company->id,
                 'asaas_subscription_id' => $subscription['id'],
@@ -749,10 +1251,12 @@ class SubscriptionBillingService
                 'next_due_date' => $subscription['nextDueDate'],
             ]);
 
-            $company->update($columns + [
+            $company->update([
                 'asaas_subscription_id' => $subscription['id'],
                 'subscription_payment_method' => 'CREDIT_CARD',
             ]);
+
+            $this->modules->contract($branch, $module);
         });
 
         $company->saveAsaasCreditCardFromCharge($charge);
@@ -763,43 +1267,6 @@ class SubscriptionBillingService
             'next_due_date' => CarbonImmutable::parse($subscription['nextDueDate']),
             'subscription_id' => $subscription['id'],
         ];
-    }
-
-    /**
-     * Colunas gravadas na empresa ao ativar um módulo.
-     * Ativar Estoque Geral grava stock_module_enabled_at (se ainda vazio) para não baixar pedidos antigos.
-     * Ativar o 2º módulo do combo PDV + Fiscal libera Estoque Geral gratuitamente junto.
-     *
-     * @return array<string, mixed>
-     */
-    private function activationColumns(Company $company, string $module): array
-    {
-        $columns = $this->moduleColumns([$module => true]);
-
-        if ($module === 'stock' || AddonModulePricing::isIncludedByBundle('stock', $company, [$module => true])) {
-            $columns['stock_module_enabled'] = true;
-
-            if (! $company->stock_module_enabled_at) {
-                $columns['stock_module_enabled_at'] = now();
-            }
-        }
-
-        return $columns;
-    }
-
-    /**
-     * @param  array<string, bool>  $modules  módulo => ligado
-     * @return array<string, bool>
-     */
-    private function moduleColumns(array $modules): array
-    {
-        $columns = [];
-
-        foreach ($modules as $module => $enabled) {
-            $columns[AddonModulePricing::MODULES[$module]['column']] = $enabled;
-        }
-
-        return $columns;
     }
 
     /**
@@ -1002,7 +1469,7 @@ class SubscriptionBillingService
      * Cancela a assinatura substituída. A nova já está paga e gravada, então uma falha
      * aqui não desfaz a troca: vira alerta, porque o cliente ficaria com duas assinaturas.
      */
-    private function retireSubscription(Company $company, string $subscriptionId): void
+    public function retireSubscription(Company $company, string $subscriptionId): void
     {
         try {
             $this->asaas->cancelSubscription($subscriptionId);
@@ -1012,7 +1479,7 @@ class SubscriptionBillingService
                 ->whereIn('status', ['active', 'pending', 'overdue'])
                 ->update(['status' => 'cancelled']);
         } catch (\Throwable $e) {
-            Log::channel('discord')->error('Assinatura antiga não foi cancelada após troca de plano — cliente com duas assinaturas ativas', [
+            Log::channel('discord')->error('Assinatura antiga não foi cancelada no Asaas — conferir cobrança em duplicidade', [
                 'type' => 'payments',
                 'company_id' => $company->id,
                 'subscription_id' => $subscriptionId,

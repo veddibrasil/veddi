@@ -16,7 +16,7 @@ function limitWorld(int $branches): User
         'slug' => 'limite-'.uniqid(),
         'order_prefix' => 'LIM',
         'active' => true,
-        'plan' => 'free',
+        'plan' => 'essencial',
     ]);
     app()->instance('current.company', $company);
 
@@ -49,7 +49,7 @@ test('administrador no limite do plano vê o motivo real e o caminho para os pla
 });
 
 test('abaixo do limite não há aviso de plano nem de permissão', function () {
-    config(['plans.free.max_branches' => 2]);
+    config(['plans.essencial.max_branches' => 2]);
     $admin = limitWorld(1);
 
     Livewire::actingAs($admin)->test(Form::class)

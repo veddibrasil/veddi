@@ -23,7 +23,9 @@ class WelcomeSubscription extends Mailable implements ShouldQueue
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: "Sua assinatura {$this->company->name} foi ativada!",
+            subject: $this->company->isOnTrial()
+                ? "Seu teste grátis da {$this->company->name} começou!"
+                : "Sua assinatura {$this->company->name} foi ativada!",
         );
     }
 

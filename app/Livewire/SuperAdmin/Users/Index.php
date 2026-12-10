@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Company\CompanyAccessGranter;
 use App\Services\Company\UserPermissionService;
 use App\Services\SuperAdmin\AuditLog;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -17,6 +18,7 @@ class Index extends Component
     use RequiresSuperAdmin;
     use WithPagination;
 
+    #[Url(as: 'busca', except: '')]
     public string $search = '';
 
     public bool $showModal = false;

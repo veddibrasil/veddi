@@ -2,10 +2,14 @@
 
 namespace App\Livewire\Admin\Branches;
 
+use App\Exceptions\CardPaymentDeclinedException;
+use App\Exceptions\SubscriptionBillingException;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Scopes\CompanyScope;
+use App\Services\Company\AddonModulePricing;
 use App\Services\Company\BranchMenuCopier;
+use App\Services\Company\SubscriptionBillingService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -82,6 +86,27 @@ class Form extends Component
     /** Criação barrada pelo limite do plano (o motivo do bloqueio não é permissão). */
     #[Locked]
     public bool $planLimitReached = false;
+
+    /**
+     * Filial acima das inclusas no plano: valores que o administrador confirma antes de salvar.
+     *
+     * @var array{charge_now: float, monthly_total: float, next_due_date: string}|null
+     */
+    #[Locked]
+    public ?array $extraBranchQuote = null;
+
+    /**
+     * Desativação que baixa a mensalidade: valores que o administrador confirma antes de salvar.
+     *
+     * @var array{current_total: float, monthly_total: float}|null
+     */
+    #[Locked]
+    public ?array $deactivationQuote = null;
+
+    private bool $deactivationAccepted = false;
+
+    /** Aceite do valor; privado para só valer na requisição de confirmExtraBranch(). */
+    private bool $extraBranchAccepted = false;
 
     // Sem #[Locked]: o select de empresa do super admin grava aqui. Para os demais papéis o
     // valor é ignorado ao gravar (a filial fica sempre no tenant atual).
@@ -192,19 +217,41 @@ class Form extends Component
         $copyFromBranchId = $this->isEditing ? 0 : (int) ($validated['copyMenuFromBranchId'] ?? 0);
         unset($validated['day_hours'], $validated['copyMenuFromBranchId']);
 
+        $billingCompany = $this->billingCompany();
+        $addsActiveBranch = $billingCompany && $validated['active'] && (! $this->isEditing || ! $this->storedActive());
+        $removesActiveBranch = $billingCompany && ! $validated['active'] && $this->isEditing && $this->storedActive();
+
+        if ($addsActiveBranch && ! $this->mayAddActiveBranch($billingCompany)) {
+            return;
+        }
+
+        if ($removesActiveBranch && ! $this->deactivationAccepted) {
+            $this->deactivationQuote = app(SubscriptionBillingService::class)->quoteBranchRemoval($billingCompany, $this->branch);
+
+            if ($this->deactivationQuote !== null) {
+                return;
+            }
+        }
+
         // Filial e cardápio copiado entram juntos: se a cópia falhar, a filial não fica criada pela metade.
         $copiedFrom = null;
         $copiedProducts = 0;
-        $branch = DB::transaction(function () use ($validated, $copyFromBranchId, &$copiedFrom, &$copiedProducts) {
+        $branch = null;
+        $persist = function () use ($validated, $copyFromBranchId, &$branch, &$copiedFrom, &$copiedProducts) {
             $branch = $this->persistBranch($validated);
 
             $copiedFrom = $copyFromBranchId ? $this->copySourceBranches()->firstWhere('id', $copyFromBranchId) : null;
             if ($copiedFrom) {
                 $copiedProducts = app(BranchMenuCopier::class)->copy($copiedFrom, $branch);
             }
+        };
 
-            return $branch;
-        });
+        if (! $this->persistWithBilling($billingCompany, $addsActiveBranch, $removesActiveBranch, $persist)) {
+            return;
+        }
+
+        $this->extraBranchQuote = null;
+        $this->deactivationQuote = null;
         $companyId = $branch->company_id;
 
         session()->forget('chat_state');
@@ -232,6 +279,124 @@ class Form extends Component
         session()->flash('status', "{$created} Próximo passo: configure a entrega e as pausas nas abas abaixo.");
 
         $this->redirect(route('admin.branches.edit', $branch));
+    }
+
+    public function confirmExtraBranch(): void
+    {
+        abort_unless($this->extraBranchQuote !== null, 403);
+
+        $this->extraBranchAccepted = true;
+        $this->save();
+    }
+
+    public function cancelExtraBranch(): void
+    {
+        $this->extraBranchQuote = null;
+    }
+
+    public function confirmDeactivation(): void
+    {
+        abort_unless($this->deactivationQuote !== null, 403);
+
+        $this->deactivationAccepted = true;
+        $this->save();
+    }
+
+    public function cancelDeactivation(): void
+    {
+        $this->deactivationQuote = null;
+        $this->active = true;
+    }
+
+    /** Empresa cuja assinatura a filial afeta. Super admin gerencia filiais sem gerar cobrança. */
+    private function billingCompany(): ?Company
+    {
+        if (auth()->user()->isSuperAdmin()) {
+            return null;
+        }
+
+        return app()->bound('current.company') ? app('current.company') : auth()->user()->companies()->first();
+    }
+
+    private function storedActive(): bool
+    {
+        return (bool) Branch::withoutGlobalScope(CompanyScope::class)->whereKey($this->branch->id)->value('active');
+    }
+
+    /** Limite do plano na reativação e, havendo cobrança de filial extra, o aceite do valor. */
+    private function mayAddActiveBranch(Company $company): bool
+    {
+        $billing = app(SubscriptionBillingService::class);
+        $max = $company->maxBranches();
+
+        // Reativar não pode passar do limite (ex.: filiais inativas além do limite de um plano antigo).
+        if ($this->isEditing && $max !== null && AddonModulePricing::activeBranchCount($company) >= $max) {
+            $this->addError('active', "O plano atual permite até {$max} filial(is) ativa(s).");
+
+            return false;
+        }
+
+        if (! $billing->billsExtraBranch($company) || $this->extraBranchAccepted) {
+            return true;
+        }
+
+        if (! auth()->user()->isCompanyAdmin($company)) {
+            $this->addError('active', 'Essa filial é cobrada à parte: só o administrador da empresa pode adicioná-la.');
+
+            return false;
+        }
+
+        try {
+            $quote = $billing->quoteExtraBranch($company);
+            $this->extraBranchQuote = [
+                'charge_now' => $quote['charge_now'],
+                'monthly_total' => $quote['monthly_total'],
+                'next_due_date' => $quote['next_due_date']->format('d/m/Y'),
+                'new_plan' => $quote['new_plan'],
+            ];
+        } catch (SubscriptionBillingException $e) {
+            $this->addError('active', $e->getMessage());
+        } catch (\Throwable $e) {
+            report($e);
+            $this->addError('active', 'Não foi possível consultar sua assinatura agora. Tente novamente em alguns minutos.');
+        }
+
+        return false;
+    }
+
+    /** @param  callable(): void  $persist */
+    private function persistWithBilling(?Company $company, bool $adds, bool $removes, callable $persist): bool
+    {
+        // Plano sem filial extra não passa pela cobrança ao somar filial: erro de gravação segue
+        // como erro normal. Ao desativar, os módulos da filial saem da fatura em qualquer plano.
+        $adds = $adds && ($company->plan?->extraBranchPrice() !== null || $company->switchesPlanOnNewBranch());
+
+        try {
+            $billing = app(SubscriptionBillingService::class);
+
+            match (true) {
+                $adds => $billing->addBranch($company, $persist),
+                $removes => $billing->removeBranch($company, $persist, $this->branch),
+                default => DB::transaction($persist),
+            };
+
+            return true;
+        } catch (CardPaymentDeclinedException) {
+            $this->addError('active', 'O cartão salvo foi recusado. Atualize o cartão em Assinatura e tente de novo.');
+        } catch (SubscriptionBillingException $e) {
+            $this->addError('active', $e->getMessage());
+        } catch (\Throwable $e) {
+            if (! $adds && ! $removes) {
+                throw $e;
+            }
+
+            report($e);
+            $this->addError('active', 'Não foi possível atualizar sua assinatura agora. Tente novamente em alguns minutos.');
+        }
+
+        $this->extraBranchQuote = null;
+
+        return false;
     }
 
     /** Prefixo é gravado em maiúsculas, como o da empresa. */
@@ -369,7 +534,7 @@ class Form extends Component
 
         // O botão "Nova filial" só some da listagem quando o limite do plano é atingido;
         // sem essa checagem aqui, a rota de criação continuava aceitando o POST direto.
-        if (! $isEditing && $this->canSave && $company->branches()->count() >= $company->maxBranches()) {
+        if (! $isEditing && $this->canSave && ! $company->canAddBranch()) {
             $this->canSave = false;
             $this->planLimitReached = true;
         }
@@ -400,7 +565,7 @@ class Form extends Component
         }
 
         return $user->hasPermission('branches.create', $company)
-            && $company->branches()->count() < $company->maxBranches();
+            && $company->canAddBranch();
     }
 
     private function fillFromBranch(Branch $branch): void

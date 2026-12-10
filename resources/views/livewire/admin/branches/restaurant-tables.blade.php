@@ -8,7 +8,7 @@
 
 
     @if ($canSave)
-        <x-admin.form-card title="Gerar mesas">
+        <x-admin.form-card title="Gerar mesas" x-enter-next="$wire.generate()">
             <div class="flex items-end gap-3">
                 <div class="flex-1">
                     <flux:input wire:model="newCount" type="number" min="1" max="200"

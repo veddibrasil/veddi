@@ -35,6 +35,7 @@ function fiscalAddonPayload(int $companyId, string $event, string $paymentId = '
 
 test('PAYMENT_CONFIRMED com fiscal_addon ref ativa fiscal_notes_enabled', function () {
     $company = fiscalAddonCompany();
+    moduleBranch($company);
 
     $job = new ProcessAsaasWebhook(
         'PAYMENT_CONFIRMED',

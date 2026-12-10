@@ -51,7 +51,9 @@
         <env name="VINDI_CONSUMER_SECRET" value=""/>
         <env name="VINDI_AUTHORIZATION_CODE" value=""/>
         <env name="VINDI_PIX_RATE" value="0.0085"/>
-        <env name="VINDI_PIX_PLATFORM_RATE" value="0.0014"/>
+        <!-- O .env local pode ligar o pagamento parcial de comanda; teste que precisa liga por config. -->
+        <env name="PDV_TAB_PAYMENTS_ENABLED" value="false" force="true"/>
+        <env name="PDV_TAB_PAYMENTS_COMPANY_IDS" value="" force="true"/>
         <env name="MARKETING_EMAIL_PROVIDER" value="mail" force="true"/>
         <env name="MARKETING_MAIL_TRANSPORT" value="array" force="true"/>
         <env name="MARKETING_RATE_PER_SECOND" value="0" force="true"/>

@@ -41,7 +41,7 @@ class QueueBoard
         $branch = Branch::withoutGlobalScopes()->where('queue_display_token', $token)->where('active', true)->first();
         $company = $branch ? Company::query()->find($branch->company_id) : null;
 
-        if (! $branch || ! $company || ! $company->canUseKiosk() || (! $company->isActive() && ! $company->isOverdue())) {
+        if (! $branch || ! $company || ! $company->canUseKiosk() || ! $branch->hasModule('kiosk') || (! $company->isActive() && ! $company->isOverdue())) {
             return null;
         }
 

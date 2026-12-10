@@ -178,25 +178,6 @@ test('gravação falha depois de cobrar: a nova tentativa reaproveita cobrança 
         ->and(Subscription::where('company_id', $company->id)->count())->toBe(1);
 });
 
-test('plano sem mensalidade: gravação falha e a nova tentativa não cobra de novo', function () {
-    config(['plans.essencial.has_monthly_subscription' => false]);
-    $asaas = statefulAsaas();
-    $company = activationPending();
-    $failed = false;
-    Company::updating(function (Company $model) use (&$failed) {
-        if (! $failed && $model->isDirty('setup_fee_paid_at')) {
-            $failed = true;
-            throw new RuntimeException('banco indisponível');
-        }
-    });
-    $screen = activationScreen();
-
-    submitActivation($screen);
-    submitActivation($screen)->assertSet('cardError', null);
-
-    expect($asaas->charged)->toBe(1)->and($asaas->subscriptions)->toBe([])->and($company->fresh()->status)->toBe('ACTIVE');
-});
-
 test('resposta perdida depois de o Asaas cobrar: não cobra de novo e fica uma só assinatura', function () {
     $asaas = statefulAsaas();
     $company = activationPending();

@@ -101,18 +101,20 @@ class PostLoginDestination
 
         // Rotas de PDV não usam company.role; checa módulo e permissão fina.
         if (str_starts_with($routeName, 'admin.pdv')) {
-            if (! $company->pdv_module_enabled) {
+            if (! $user->canReachModule($company, 'pdv')) {
                 return false;
             }
+
+            $waiter = $user->canReachModule($company, 'waiter');
 
             return match ($routeName) {
                 'admin.pdv' => $user->hasPermission('pdv.operate', $company)
                     || $user->hasPermission('pdv.sell', $company)
-                    || ($company->waiter_module_enabled && $user->hasPermission('pdv.waiter_operate', $company)),
+                    || ($waiter && $user->hasPermission('pdv.waiter_operate', $company)),
                 'admin.pdv.checkout' => $user->hasPermission('pdv.operate', $company)
                     || $user->hasPermission('pdv.sell', $company),
                 'admin.pdv.tabs' => $user->hasPermission('pdv.operate', $company)
-                    || ($company->waiter_module_enabled && $user->hasPermission('pdv.waiter_operate', $company)),
+                    || ($waiter && $user->hasPermission('pdv.waiter_operate', $company)),
                 'admin.pdv.report' => $user->hasPermission('pdv.operate', $company),
                 'admin.pdv.card-reconcile' => $user->isCompanyAdmin($company)
                     || $user->hasPermission('pdv.card_terminal_reconcile', $company),

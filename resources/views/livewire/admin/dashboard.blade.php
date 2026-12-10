@@ -10,68 +10,20 @@
 
     <x-admin.sales-suggestions />
 
-    {{-- ══════════════ BANNER DE USO MENSAL (somente plano FREE) ══════════════ --}}
-    @if($monthlyOrderLimit !== null)
-        @php
-            $used       = $monthlyOrderCount ?? 0;
-            $limit      = $monthlyOrderLimit;
-            $remaining  = max(0, $limit - $used);
-            $percentage = $limit > 0 ? min(100, round($used / $limit * 100)) : 0;
-            $isNearLimit = $percentage >= 80;
-            $isAtLimit   = $used >= $limit;
-        @endphp
-        <div class="rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center gap-4
-            {{ $isAtLimit ? 'bg-red-50 border-red-200 dark:bg-red-900/20 dark:border-red-700/50'
-             : ($isNearLimit ? 'bg-amber-50 border-amber-200 dark:bg-amber-900/20 dark:border-amber-700/50'
-             : 'bg-white border-neutral-200 dark:bg-zinc-800 dark:border-zinc-700') }}">
-
-            <div class="flex-1 space-y-2">
-                <div class="flex items-center justify-between">
-                    <p class="text-sm font-semibold {{ $isAtLimit ? 'text-red-700 dark:text-red-400' : ($isNearLimit ? 'text-amber-700 dark:text-amber-400' : 'text-neutral-700 dark:text-neutral-200') }}">
-                        @if($isAtLimit)
-                            <flux:icon.no-symbol class="mr-1 inline size-4 align-text-bottom" aria-hidden="true" /> Limite de pedidos atingido este mês
-                        @elseif($isNearLimit)
-                            <flux:icon.exclamation-triangle class="mr-1 inline size-4 align-text-bottom" aria-hidden="true" /> Você está próximo do limite mensal
-                        @else
-                            <flux:icon.chart-bar class="mr-1 inline size-4 align-text-bottom" aria-hidden="true" /> Pedidos este mês — Plano Grátis
-                        @endif
-                    </p>
-                    <span class="text-sm font-bold {{ $isAtLimit ? 'text-red-700 dark:text-red-400' : 'text-neutral-700 dark:text-neutral-200' }}">
-                        {{ $used }}/{{ $limit }}
-                    </span>
-                </div>
-
-                <div class="h-2 w-full rounded-full bg-neutral-200 dark:bg-zinc-700 overflow-hidden">
-                    <div class="h-full rounded-full transition-all duration-500
-                        {{ $isAtLimit ? 'bg-red-500' : ($isNearLimit ? 'bg-amber-500' : 'bg-[#7A00A3]') }}"
-                        style="width: {{ $percentage }}%">
-                    </div>
-                </div>
-
-                <p class="text-xs text-neutral-500 dark:text-neutral-400">
-                    @if($isAtLimit)
-                        Limite de pedidos a 1% atingido este mês. A partir do próximo pedido, a taxa por volume de 3% será aplicada.
-                    @else
-                        {{ $remaining }} pedido{{ $remaining !== 1 ? 's' : '' }} restante{{ $remaining !== 1 ? 's' : '' }} este mês.
-                    @endif
+    {{-- ══════════════ BANNER DO TESTE GRÁTIS ══════════════ --}}
+    @if($trialDaysLeft !== null)
+        <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 flex flex-col sm:flex-row sm:items-center gap-4 dark:bg-amber-900/20 dark:border-amber-700/50">
+            <div class="flex-1">
+                <p class="text-sm font-semibold text-amber-800 dark:text-amber-300">
+                    <flux:icon.clock class="mr-1 inline size-4 align-text-bottom" aria-hidden="true" />
+                    {{ $trialDaysLeft === 1 ? 'Último dia do teste grátis' : "Seu teste grátis termina em {$trialDaysLeft} dias" }}
                 </p>
-
-                <p class="text-xs text-neutral-500 dark:text-neutral-400 border-t border-neutral-100 dark:border-zinc-700 pt-2 mt-1">
-                    <flux:icon.light-bulb class="mr-1 inline size-4 align-text-bottom" aria-hidden="true" /> <span class="font-medium">Taxa por volume:</span>
-                    até 50 pedidos no mês → <span class="font-semibold {{ $used > 50 ? 'line-through text-neutral-500 dark:text-neutral-400' : 'text-[#7A00A3] dark:text-purple-400' }}">1%</span>
-                    &nbsp;·&nbsp;
-                    acima de 50 pedidos → <span class="font-semibold {{ $used > 50 ? 'text-amber-600 dark:text-amber-400' : 'text-neutral-500 dark:text-neutral-400' }}">3%</span>
-                    @if($used > 50)
-                        <span class="ml-1 text-amber-600 dark:text-amber-400 font-medium">(taxa atual)</span>
-                    @endif
-                </p>
+                <p class="mt-1 text-xs text-neutral-600 dark:text-neutral-400">Assine para a loja não ser suspensa no fim do teste.</p>
             </div>
 
             <a href="{{ route('admin.billing') }}"
-               class="shrink-0 inline-flex items-center gap-1.5 text-xs font-bold text-white px-4 py-2 rounded-lg transition-colors whitespace-nowrap"
-               style="background: #7A00A3;"
-               onmouseover="this.style.background='#5c0079'" onmouseout="this.style.background='#7A00A3'">
-                <flux:icon.rocket-launch class="size-4" aria-hidden="true" /> Fazer upgrade
+               class="shrink-0 inline-flex items-center gap-1.5 text-xs font-bold text-white px-4 py-2 rounded-lg transition-colors whitespace-nowrap bg-[#7A00A3] hover:bg-[#5c0079]">
+                <flux:icon.rocket-launch class="size-4" aria-hidden="true" /> Assinar agora
             </a>
         </div>
     @endif
@@ -118,20 +70,20 @@
             <div>
                 <p class="text-xs text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Plano atual</p>
                 <p class="text-xl font-bold mt-1
-                    {{ $currentCompany->isPro() ? 'text-amber-600 dark:text-amber-400' :
+                    {{ ($currentCompany->isPro() || $currentCompany->isVeddi()) ? 'text-amber-600 dark:text-amber-400' :
                        ($currentCompany->isEssencial() ? 'text-purple-700 dark:text-purple-400' :
                        'text-neutral-600 dark:text-neutral-300') }}">
                     {{ $currentCompany->plan->label() }}
                 </p>
-                @if(! $currentCompany->isPro())
+                @if(! $currentCompany->isPro() && ! $currentCompany->isVeddi())
                     <p class="text-xs text-purple-600 dark:text-purple-400 mt-0.5">Ver planos →</p>
                 @endif
             </div>
             <div class="w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0
-                {{ $currentCompany->isPro() ? 'bg-amber-100 dark:bg-amber-900/30' :
+                {{ ($currentCompany->isPro() || $currentCompany->isVeddi()) ? 'bg-amber-100 dark:bg-amber-900/30' :
                    ($currentCompany->isEssencial() ? 'bg-purple-100 dark:bg-purple-900/30' :
                    'bg-neutral-100 dark:bg-zinc-700') }}">
-                <flux:icon :name="$currentCompany->isPro() ? 'star' : ($currentCompany->isEssencial() ? 'cube' : 'gift')" class="size-5" aria-hidden="true" />
+                <flux:icon :name="($currentCompany->isPro() || $currentCompany->isVeddi()) ? 'star' : 'cube'" class="size-5" aria-hidden="true" />
             </div>
         </a>
     @endif
@@ -172,6 +124,10 @@
                 <p class="text-3xl font-bold text-neutral-800 mt-1 dark:text-neutral-100">{{ $totalOrders }}</p>
             </div>
         </div>
+
+        @if ($canCompareBranches)
+            <livewire:admin.branch-comparison />
+        @endif
 
         <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
             <div class="px-4 py-3 border-b flex items-center justify-between dark:border-zinc-700">
@@ -221,10 +177,10 @@
                     @endif
                     @if(isset($currentCompany) && $currentCompany->plan)
                         <span class="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full mt-1
-                            {{ $currentCompany->isPro() ? 'bg-amber-400/30 text-amber-200' :
+                            {{ ($currentCompany->isPro() || $currentCompany->isVeddi()) ? 'bg-amber-400/30 text-amber-200' :
                                ($currentCompany->isEssencial() ? 'bg-purple-300/30 text-purple-100' :
                                'bg-white/20 text-white/80') }}">
-                            <flux:icon :name="$currentCompany->isPro() ? 'star' : ($currentCompany->isEssencial() ? 'cube' : 'gift')" class="size-3.5" aria-hidden="true" />
+                            <flux:icon :name="($currentCompany->isPro() || $currentCompany->isVeddi()) ? 'star' : 'cube'" class="size-3.5" aria-hidden="true" />
                             Plano {{ $currentCompany->plan->label() }}
                         </span>
                     @endif

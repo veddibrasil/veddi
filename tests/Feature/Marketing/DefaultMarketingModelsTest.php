@@ -44,9 +44,9 @@ test('limpeza da lista também confere o e-mail da empresa', function () {
 });
 
 test('segmentos padrão: instala uma vez, com filtros válidos e contagem', function () {
-    marketingMember(['plan' => 'free'], user: ['email' => 'gratis@a.com']);
+    marketingMember(['plan' => 'essencial', 'trial_ends_at' => now()->addDays(3)], user: ['email' => 'gratis@a.com']);
     marketingMember(['plan' => 'pro'], user: ['email' => 'pro@a.com']);
-    EmailSegment::factory()->create(['name' => 'plano grátis ativo', 'filters' => ['plans' => ['pro']]]);
+    EmailSegment::factory()->create(['name' => 'em teste grátis', 'filters' => ['plans' => ['pro']]]);
 
     $defaults = app(DefaultEmailSegments::class);
     $total = count($defaults->definitions());
@@ -54,7 +54,7 @@ test('segmentos padrão: instala uma vez, com filtros válidos e contagem', func
     expect($defaults->install())->toBe($total - 1)
         ->and($defaults->install())->toBe(0)
         ->and(EmailSegment::count())->toBe($total)
-        ->and(EmailSegment::where('name', 'plano grátis ativo')->first()->filterData()->plans)->toBe(['pro']);
+        ->and(EmailSegment::where('name', 'em teste grátis')->first()->filterData()->plans)->toBe(['pro']);
 
     foreach ($defaults->definitions() as $definition) {
         // Nada se perde na validação da lista fechada nem fica com data absoluta.
@@ -64,7 +64,7 @@ test('segmentos padrão: instala uma vez, com filtros válidos e contagem', func
             ->and($filters->createdTo)->toBeNull();
     }
 
-    expect(EmailSegment::where('name', 'Assinantes Essencial e PRO')->value('last_count'))->toBe(1)
+    expect(EmailSegment::where('name', 'Assinantes')->value('last_count'))->toBe(1)
         ->and(EmailSegment::where('name', 'Ativos sem PDV')->first()->filterData()->pdvEnabled)->toBeFalse();
 });
 
@@ -72,7 +72,7 @@ test('super admin adiciona os segmentos padrão pela tela', function () {
     Livewire::actingAs(marketingSuperAdmin())->test(SegmentsIndex::class)
         ->call('installDefaults')
         ->assertSee('segmentos padrão adicionados')
-        ->assertSee('Plano Grátis ativo')
+        ->assertSee('Em teste grátis')
         ->call('installDefaults')
         ->assertSee('Os segmentos padrão já estão na lista.');
 });
@@ -102,26 +102,26 @@ test('templates padrão de PDV e nota fiscal usam o preço do config', function 
 
 test('campanha pronta vira rascunho com template e segmento padrão instalados só se faltarem', function () {
     $admin = marketingSuperAdmin();
-    marketingMember(['plan' => 'free']);
+    marketingMember(['trial_ends_at' => now()->addDays(3)]);
 
     Livewire::actingAs($admin)->test(CampaignsIndex::class)
-        ->call('createFromPreset', 'upgrade_free')
+        ->call('createFromPreset', 'trial_ending')
         ->assertRedirect();
 
     $campaign = EmailCampaign::campaigns()->with(['template', 'segment'])->sole();
 
     expect($campaign->status)->toBe(EmailCampaignStatus::Draft)
-        ->and($campaign->template->name)->toBe('Upgrade do plano Grátis')
-        ->and($campaign->segment->name)->toBe('Plano Grátis ativo')
+        ->and($campaign->template->name)->toBe('Fim do teste grátis')
+        ->and($campaign->segment->name)->toBe('Em teste grátis')
         ->and($campaign->subject)->toBe($campaign->template->subject_default)
         ->and($campaign->from_email)->toBe('novidades@news.veddi.com.br')
-        ->and($campaign->html)->toContain('Hora de tirar os limites')
+        ->and($campaign->html)->toContain('Seu teste grátis tem data para acabar')
         ->and($campaign->test_sent_at)->toBeNull()
         ->and(EmailTemplate::count())->toBe(1)
         ->and(EmailSegment::count())->toBe(1);
 
     // Segunda campanha com o mesmo modelo reaproveita template e segmento.
-    app(DefaultEmailCampaigns::class)->createDraft('upgrade_free', $admin);
+    app(DefaultEmailCampaigns::class)->createDraft('trial_ending', $admin);
 
     expect(EmailTemplate::count())->toBe(1)
         ->and(EmailSegment::count())->toBe(1)

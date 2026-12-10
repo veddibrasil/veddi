@@ -1,9 +1,12 @@
 {{-- Botão principal do checkout. O rótulo diz o que vai acontecer no split com maquininha. $action = chamada Livewire. --}}
 @php
-    $label = 'Confirmar';
+    $label = $actionLabel ?? 'Confirmar';
 
     if ($isSplitPayment) {
         $charges = collect($splitPayments)->filter(fn ($part) => $this->splitPartIsIntegrated($part) && ! $this->splitPartIsApproved($part));
+        if ($this->confirmEachSplitCharge ?? false) {
+            $charges = $charges->take(1);
+        }
         $total = (float) $charges->sum(fn ($part) => \App\Support\MoneyInput::toFloat($part['amount']));
 
         if ($total > 0) {

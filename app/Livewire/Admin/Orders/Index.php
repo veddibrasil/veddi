@@ -32,16 +32,20 @@ class Index extends Component
 {
     use HandlesFood99Orders, HandlesKeetaOrders, WithPagination;
 
+    #[Url(as: 'status', except: '')]
     public string $statusFilter = '';
 
+    #[Url(as: 'busca', except: '')]
     public string $search = '';
 
+    #[Url(as: 'empresa', except: '')]
     public string $companyFilter = '';
 
     /**
      * Filtro de canal: '' (todos), 'chat' (só o chat do VEDDI, sem marketplace), 'pdv' (order_type pdv),
      * 'delivery' (todo pedido com entrega, de qualquer canal) ou o valor de um marketplace (iFood, 99Food, Keeta).
      */
+    #[Url(as: 'canal', except: '')]
     public string $channelFilter = '';
 
     // Permissão e escopo calculados no mount: Locked, senão o navegador poderia mandar

@@ -9,8 +9,8 @@ use Illuminate\View\View;
 use Livewire\Component;
 
 /**
- * Pagamento da ativação para quem saiu do /cadastro sem pagar. Fica dentro da tela de
- * Assinatura; a empresa vem sempre do contexto atual, nunca do navegador.
+ * Primeiro pagamento (fim do teste, conta cancelada que volta, cadastro antigo sem pagar). Fica
+ * dentro da tela de Assinatura; a empresa vem sempre do contexto atual, nunca do navegador.
  */
 class ActivationPayment extends Component
 {
@@ -43,11 +43,15 @@ class ActivationPayment extends Component
 
     public function render(): View
     {
-        $plan = $this->activationCompany()?->plan ?? app('current.company')->plan;
+        $company = $this->activationCompany() ?? app('current.company');
+        $total = ActivationPaymentService::amountFor($company);
+        $setupFee = $company->setup_fee_paid_at === null ? $company->plan->setupFee() : 0.0;
 
         return view('livewire.admin.settings.activation-payment', [
-            'total' => ActivationPaymentService::amountFor($plan),
-            'monthly' => $plan?->hasMonthlySubscription() ? $plan->monthlyPrice() : 0.0,
+            'total' => $total,
+            'setupFee' => $setupFee,
+            'monthly' => $total - $setupFee,
+            'trialDaysLeft' => $company->trialDaysLeft(),
         ]);
     }
 }

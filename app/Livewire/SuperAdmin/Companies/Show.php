@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Models\Scopes\CompanyScope;
 use App\Services\Finance\BalanceService;
 use App\Services\SuperAdmin\CompanyCommercialInsights;
+use App\Support\LegacyPixMargin;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
@@ -48,19 +49,14 @@ class Show extends Component
                 $totalPlanFee = (float) (clone $paidOrdersQuery)->sum('fee');
                 $avgTicket = $paidOrdersCount > 0 ? $totalRevenue / $paidOrdersCount : 0.0;
 
-                // Margem da plataforma sobre PIX via Vindi (VINDI_PIX_PLATFORM_RATE), somada além
-                // da taxa do plano — mesma regra da geração da cobrança (PaymentOrchestrator::processPix)
-                // e da liquidação real (TransactionService::createForPayment).
-                $vindiPixPlatformRate = (float) config('payments.vindi_pix_platform_rate', 0.0014);
-                $vindiPixAmount = (float) DB::table('payments')
+                // Margem sobre PIX via Vindi retida em pagamentos antigos (ver LegacyPixMargin).
+                $totalPixPlatformFee = LegacyPixMargin::sum(DB::table('payments')
                     ->join('orders', 'orders.id', '=', 'payments.order_id')
                     ->where('orders.company_id', $company->id)
                     ->whereIn('orders.status', $paidStatuses)
                     ->where('payments.status', 'paid')
                     ->where('payments.payment_gateway', 'vindi')
-                    ->whereNull('payments.original_amount')
-                    ->sum('payments.amount');
-                $totalPixPlatformFee = round($vindiPixAmount * $vindiPixPlatformRate, 2);
+                    ->whereNull('payments.original_amount'));
                 $totalPlatformFee = $totalPlanFee + $totalPixPlatformFee;
 
                 $monthStart = now()->startOfMonth();

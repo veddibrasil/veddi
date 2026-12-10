@@ -45,8 +45,6 @@ class CompanySettings extends Component
 
     public ?int $scheduleMinAdvanceMinutes = null;
 
-    public bool $isFree = false;
-
     public bool $pixFeeAbsorbedByCompany = true;
 
     public bool $cardFeeAbsorbedByCompany = true;
@@ -83,7 +81,6 @@ class CompanySettings extends Component
         $this->chatAcceptanceMinutes = $company->chat_acceptance_timeout_minutes ?: 10;
         $this->schedulingEnabled = $company->schedulingEnabled();
         $this->scheduleMinAdvanceMinutes = $company->schedule_min_advance_minutes;
-        $this->isFree = $company->isFree();
         $this->pixFeeAbsorbedByCompany = (bool) $company->pix_fee_absorbed_by_company;
         $this->cardFeeAbsorbedByCompany = (bool) $company->card_fee_absorbed_by_company;
         $this->pdvManualDiscountEnabled = (bool) $company->pdv_manual_discount_enabled;
@@ -148,15 +145,8 @@ class CompanySettings extends Component
         $validated = $this->validate($this->rules());
         $company = app('current.company');
 
-        if ($company->isFree()) {
-            $data = collect($validated)->only([
-                'name', 'slug', 'tagline', 'footer_text', 'email', 'order_prefix',
-                'facebook_pixel_id', 'google_analytics_id', 'google_ads_id',
-            ])->toArray();
-        } else {
-            $data = collect($validated)->except(['logo', 'chat_highlights'])->toArray();
-            $data['chat_highlights'] = $this->chat_highlights ?: null;
-        }
+        $data = collect($validated)->except(['logo', 'chat_highlights'])->toArray();
+        $data['chat_highlights'] = $this->chat_highlights ?: null;
 
         unset($data['chatAcceptanceEnabled'], $data['chatAcceptanceMinutes']);
         $data['chat_acceptance_timeout_minutes'] = $this->chatAcceptanceEnabled ? $this->chatAcceptanceMinutes : 0;

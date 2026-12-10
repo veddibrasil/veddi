@@ -79,7 +79,7 @@
     {{-- Modal de vinculação --}}
     @if($showModal)
         <div class="fixed inset-0 bg-black/40 z-50 flex items-center justify-center">
-            <div class="bg-white rounded-xl shadow-xl w-full max-w-md p-6 space-y-4 dark:bg-zinc-800 dark:border dark:border-zinc-700">
+            <div x-reveal x-enter-next="$wire.saveAssign()" class="bg-white rounded-xl shadow-xl w-full max-w-md p-6 space-y-4 dark:bg-zinc-800 dark:border dark:border-zinc-700">
                 <h3 class="font-bold text-neutral-800 dark:text-neutral-100">Vincular usuário à empresa</h3>
 
                 <div>

@@ -48,11 +48,13 @@
         },
     }"
     class="space-y-5"
+    data-advance-scope
 >
     <div>
         <flux:input
             wire:model="cardNumber"
             x-on:input="maskCardNumber($event)"
+            x-advance-at.card
             label="Número do cartão"
             placeholder="0000 0000 0000 0000"
             maxlength="19"
@@ -66,6 +68,7 @@
             <flux:input
                 wire:model="cardExpiry"
                 x-on:input="maskExpiry($event)"
+                x-advance-at="4"
                 label="Validade"
                 placeholder="MM/AA"
                 maxlength="5"
@@ -117,6 +120,7 @@
             <flux:input
                 wire:model="cardPostalCode"
                 x-on:input="maskCep($event)"
+                x-advance-at="8"
                 label="CEP"
                 placeholder="00000-000"
                 maxlength="9"

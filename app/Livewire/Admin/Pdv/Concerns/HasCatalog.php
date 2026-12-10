@@ -38,6 +38,9 @@ trait HasCatalog
                 ->get()
         );
 
+        // Fora do cache: contratar ou cancelar o módulo vale na hora.
+        $branches = $branches->whereIn('id', $this->operableBranchIds($company))->values();
+
         // Usuário com papel vinculado a uma filial (caixa, garçom, branch_manager etc.)
         // só pode operar a própria filial — não vê nem pode trocar pra outra.
         $user = auth()->user();
@@ -107,9 +110,16 @@ trait HasCatalog
                 ->get()
         );
 
+        // "3*coca" lança 3 unidades: o prefixo de quantidade não entra no filtro.
+        $searchTerm = mb_strtolower(trim(preg_replace('/^\s*\d{1,2}\s*\*\s*/', '', $this->search) ?? $this->search));
+
         return $all
             ->when($this->activeCategoryId, fn ($c) => $c->where('product_category_id', $this->activeCategoryId))
-            ->when(filled($this->search), fn ($c) => $c->filter(fn ($p) => str_contains(mb_strtolower($p->name), mb_strtolower($this->search))))
+            ->when(filled($searchTerm), fn ($c) => $c
+                ->filter(fn ($p) => str_contains(mb_strtolower($p->name), $searchTerm))
+                // Enter lança o primeiro da lista: nome que começa com o termo vem antes
+                // ("refri" acha "Refrigerante lata" antes de "Combo ... Refrigerante").
+                ->sortBy(fn ($p) => str_starts_with(mb_strtolower($p->name), $searchTerm) ? 0 : 1))
             ->values();
     }
 

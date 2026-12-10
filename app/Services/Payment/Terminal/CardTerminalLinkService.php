@@ -3,14 +3,17 @@
 namespace App\Services\Payment\Terminal;
 
 use App\Contracts\CardTerminalGatewayInterface;
+use App\Exceptions\CardPaymentDeclinedException;
 use App\Exceptions\CardTerminalEventRejected;
 use App\Exceptions\ConnectTefException;
 use App\Exceptions\PdvPaymentException;
+use App\Exceptions\SubscriptionBillingException;
 use App\Helpers\Validation;
 use App\Models\Branch;
 use App\Models\CardTerminalCustomer;
 use App\Models\Company;
 use App\Models\PaymentTerminal;
+use App\Services\Company\SubscriptionBillingService;
 use App\Services\Fiscal\FiscalRecipient;
 use App\Support\CardTerminal\Acquirers;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +26,10 @@ use Illuminate\Support\Str;
  */
 class CardTerminalLinkService
 {
-    public function __construct(private readonly CardTerminalGatewayInterface $gateway) {}
+    public function __construct(
+        private readonly CardTerminalGatewayInterface $gateway,
+        private readonly SubscriptionBillingService $billing,
+    ) {}
 
     /**
      * Documento (CNPJ ou CPF) dono das máquinas: o da empresa; sem ele, o da filial. Fora de produção o
@@ -125,7 +131,7 @@ class CardTerminalLinkService
      */
     public function provisionCustomer(Company $company, ?Branch $branch = null): CardTerminalCustomer
     {
-        if (! $company->pdv_module_enabled) {
+        if (! ($branch ? $branch->hasModule('pdv') : $company->pdv_module_enabled)) {
             throw new PdvPaymentException('Ative o módulo PDV antes de vincular uma maquininha.');
         }
 
@@ -182,7 +188,8 @@ class CardTerminalLinkService
     }
 
     /**
-     * Abre o vínculo gratuito de uma maquininha, cria o terminal pendente e pede o QR.
+     * Abre o vínculo de uma maquininha: pede o QR e, em conta com assinatura, soma a maquininha à
+     * fatura antes de devolvê-lo (quem confirma o valor é a tela).
      *
      * @return array{terminal: PaymentTerminal, qr_code: string, expires_at: ?int}
      *
@@ -198,27 +205,99 @@ class CardTerminalLinkService
             throw new PdvPaymentException('A filial informada não pertence a esta empresa.');
         }
 
+        $this->assertCanLink($company);
         $customer = $this->provisionCustomer($company, $branch);
+        // Só entra na fatura (e passa a aceitar a identificação) depois de cobrada.
+        $billed = $this->billing->billsCardTerminals($company);
 
-        $terminal = DB::transaction(function () use ($company, $name, $branchId, $customer) {
+        $terminal = DB::transaction(function () use ($company, $name, $branchId, $customer, $billed) {
             return PaymentTerminal::withoutGlobalScopes()->create([
                 'company_id' => $company->id,
                 'branch_id' => $branchId,
                 'card_terminal_customer_id' => $customer->id,
                 'name' => $name,
                 'mode' => PaymentTerminal::MODE_CONNECTTEF,
-                'status' => PaymentTerminal::STATUS_PENDING,
+                'status' => $billed ? PaymentTerminal::STATUS_INACTIVE : PaymentTerminal::STATUS_PENDING,
                 'identification_reference' => (string) Str::uuid(),
             ]);
         });
 
         try {
-            $qr = $this->gateway->requestIdentificationQr($customer->document, $terminal->identification_reference);
-        } catch (ConnectTefException $e) {
+            $qr = $this->requestQr($terminal, $customer);
+        } catch (PdvPaymentException $e) {
             // Sem QR a maquininha não pode ser vinculada: encerra a tentativa e avisa o operador.
             $terminal->update(['status' => PaymentTerminal::STATUS_INACTIVE]);
+
+            throw $e;
+        }
+
+        if ($billed) {
+            try {
+                $this->billing->addCardTerminal($company, fn () => $terminal->update(['status' => PaymentTerminal::STATUS_PENDING]));
+            } catch (CardPaymentDeclinedException $e) {
+                throw new PdvPaymentException('O cartão salvo foi recusado. Atualize o cartão em Assinatura e tente de novo.', previous: $e);
+            } catch (SubscriptionBillingException $e) {
+                throw new PdvPaymentException($e->getMessage(), previous: $e);
+            } catch (\Throwable $e) {
+                report($e);
+
+                throw new PdvPaymentException('Não foi possível atualizar sua assinatura agora. A maquininha não foi adicionada.', previous: $e);
+            }
+        }
+
+        return ['terminal' => $terminal, 'qr_code' => $qr['qr_code'], 'expires_at' => $qr['expires_at']];
+    }
+
+    /**
+     * Novo QR para uma maquininha que já está na fatura (QR vencido, troca de documento ou aparelho
+     * desvinculado no ConnectTEF): mesma vaga, sem cobrar de novo.
+     *
+     * @return array{terminal: PaymentTerminal, qr_code: string, expires_at: ?int}
+     *
+     * @throws PdvPaymentException
+     */
+    public function renewLinking(Company $company, PaymentTerminal $terminal): array
+    {
+        abort_unless((int) $terminal->company_id === (int) $company->id, 403);
+
+        $this->assertCanLink($company);
+        $branch = $terminal->branch_id
+            ? Branch::withoutGlobalScopes()->where('company_id', $company->id)->find($terminal->branch_id)
+            : null;
+        $customer = $this->provisionCustomer($company, $branch);
+
+        // Referência nova: um QR antigo ainda na tela de alguém deixa de valer.
+        $terminal->update([
+            'card_terminal_customer_id' => $customer->id,
+            'identification_reference' => (string) Str::uuid(),
+        ]);
+        $qr = $this->requestQr($terminal, $customer);
+
+        return ['terminal' => $terminal, 'qr_code' => $qr['qr_code'], 'expires_at' => $qr['expires_at']];
+    }
+
+    /** @throws PdvPaymentException */
+    private function assertCanLink(Company $company): void
+    {
+        try {
+            $this->billing->assertCanLinkCardTerminal($company);
+        } catch (SubscriptionBillingException $e) {
+            throw new PdvPaymentException($e->getMessage(), previous: $e);
+        }
+    }
+
+    /**
+     * @return array{qr_code: string, expires_at: ?int}
+     *
+     * @throws PdvPaymentException
+     */
+    private function requestQr(PaymentTerminal $terminal, CardTerminalCustomer $customer): array
+    {
+        try {
+            return $this->gateway->requestIdentificationQr($customer->document, $terminal->identification_reference);
+        } catch (ConnectTefException $e) {
             Log::channel('payments')->warning('Falha ao gerar QR de vínculo da maquininha', [
-                'company_id' => $company->id,
+                'company_id' => $terminal->company_id,
                 'terminal_id' => $terminal->id,
                 'code' => $e->codigo,
                 'http_status' => $e->httpStatus,
@@ -226,8 +305,6 @@ class CardTerminalLinkService
 
             throw new PdvPaymentException($this->failureMessage('Não foi possível gerar o QR de vínculo', $e), previous: $e);
         }
-
-        return ['terminal' => $terminal, 'qr_code' => $qr['qr_code'], 'expires_at' => $qr['expires_at']];
     }
 
     /**

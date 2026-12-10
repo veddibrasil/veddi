@@ -44,7 +44,7 @@
     {{ $lists->links() }}
 
     <flux:modal wire:model.self="showForm" class="w-full max-w-lg">
-        <form wire:submit="save" class="space-y-5">
+        <form wire:submit="save" x-enter-next class="space-y-5">
             <flux:heading size="lg" level="2">Nova lista de contatos externos</flux:heading>
             <flux:input wire:model="name" label="Nome da lista" placeholder="Ex.: Interessados no PDV" />
             <flux:textarea wire:model="source" label="Origem dos contatos" placeholder="Ex.: Formulário de interesse do site" rows="3" />

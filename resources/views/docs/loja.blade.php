@@ -44,7 +44,8 @@
     <div class="info-box">
         <p class="sub-title">Antes de começar</p>
         <ul class="list">
-            <li>Módulo PDV ativo (a integração em si não tem custo extra e não limita a quantidade de maquininhas)</li>
+            <li>Módulo PDV ativo na filial</li>
+            <li>R$ {{ number_format(\App\Services\Company\AddonModulePricing::terminalPrice(), 2, ',', '.') }}/mês por maquininha vinculada, na mesma fatura do plano. Ao vincular, o proporcional até o próximo vencimento é cobrado no cartão salvo. Inativar tira da fatura a partir do vencimento seguinte, sem estorno</li>
             <li>Uma Smart POS com o aplicativo <strong>ConnectTEF</strong></li>
             <li>Cartão ou Pix habilitado nas formas de pagamento da filial</li>
             <li>CPF ou CNPJ cadastrado: se a empresa ainda não tiver documento, informe o <strong>CPF/CNPJ da filial</strong> diretamente nesta tela</li>

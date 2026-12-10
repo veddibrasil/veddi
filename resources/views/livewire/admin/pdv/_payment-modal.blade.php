@@ -6,42 +6,23 @@
 <div class="pdv-checkout fixed inset-0 z-30 flex items-center justify-center overscroll-contain bg-amber-950/70 p-3 outline-none lg:p-6"
      x-trap.noautofocus="true" x-init="focusCheckout($el)" data-pdv-modal tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="pdv-checkout-title">
     <div class="flex max-h-full w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900">
-        <div class="shrink-0 border-b border-neutral-100 px-4 py-3 dark:border-zinc-800">
-            <div class="flex items-center justify-between gap-3">
-                <div class="flex items-center gap-3 min-w-0">
-                    <flux:button wire:click="backToCatalog" variant="ghost" icon="arrow-left" size="sm" aria-label="Voltar para o catálogo" />
-                    <div class="min-w-0">
-                        <p class="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Checkout</p>
-                        <h2 id="pdv-checkout-title" class="text-lg font-black text-neutral-900 dark:text-neutral-100">
-                            Finalizar pedido
-                        </h2>
-                    </div>
-                </div>
-                @include('livewire.admin.pdv._shortcuts-help', ['orderType' => true])
-                <div class="text-right">
-                    <p class="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Total</p>
-                    <p class="text-xl font-black text-neutral-900 dark:text-neutral-100">
-                        R$ {{ number_format($this->cartTotalAfterDiscount, 2, ',', '.') }}
-                    </p>
-                </div>
-            </div>
-        </div>
+        @include('livewire.admin.pdv._checkout-header', ['checkoutTitle' => 'Finalizar pedido', 'checkoutOrderType' => true])
 
         <div class="flex min-h-0 flex-1 flex-col overflow-hidden xl:flex-row">
-            <div class="flex-1 min-h-0 overflow-y-auto space-y-5 p-4 lg:p-5">
+            <div data-pdv-checkout-fields class="flex-1 min-h-0 min-w-0 overflow-y-auto space-y-5 p-4 lg:p-5">
                 <div class="grid gap-4 md:grid-cols-2">
                     <div class="space-y-1.5">
                         <flux:label class="text-xs font-semibold">Tipo de pedido</flux:label>
                         <flux:radio.group wire:model.live="deliveryType" variant="segmented" class="w-full">
-                            <flux:radio value="balcao" label="Balcão" data-pdv-order-type="balcao" />
-                            <flux:radio value="entrega" label="Entrega" data-pdv-order-type="entrega" />
-                            <flux:radio value="retirar" label="Retirar" data-pdv-order-type="retirar" />
+                            <flux:radio value="balcao" class="px-2!" data-pdv-order-type="balcao">Balcão <x-pdv.kbd>Alt+1</x-pdv.kbd></flux:radio>
+                            <flux:radio value="entrega" class="px-2!" data-pdv-order-type="entrega">Entrega <x-pdv.kbd>Alt+2</x-pdv.kbd></flux:radio>
+                            <flux:radio value="retirar" class="px-2!" data-pdv-order-type="retirar">Retirar <x-pdv.kbd>Alt+3</x-pdv.kbd></flux:radio>
                         </flux:radio.group>
                     </div>
 
                     @if ($manualDiscountAllowed)
                         <div class="space-y-1.5">
-                            <flux:label class="text-xs font-semibold">Desconto manual (opcional)</flux:label>
+                            <flux:label class="text-xs font-semibold">Desconto manual (opcional) <x-pdv.kbd>Alt+X</x-pdv.kbd></flux:label>
                             @if ($manualDiscountAmount > 0)
                                 <div class="flex items-center justify-between px-3 py-2 bg-green-50 border border-green-200 rounded-xl dark:bg-green-900/20 dark:border-green-700">
                                     <span class="text-sm font-semibold text-green-700 dark:text-green-300">
@@ -57,12 +38,13 @@
                                     </flux:select>
                                     <flux:input
                                         data-pdv-field="discount"
+                                        aria-label="Desconto manual"
                                         wire:model.live.debounce.500ms="manualDiscountInput"
                                         placeholder="{{ $manualDiscountType === 'percent' ? '0' : '0,00' }}"
                                         type="number"
                                         step="0.01"
                                         min="0"
-                                        class="flex-1"
+                                        class="flex-1 min-w-0"
                                     />
                                 </div>
                                 @error('manual_discount')
@@ -76,8 +58,8 @@
                 @if ($this->schedulingEnabled)
                     <div class="space-y-3 rounded-xl border p-3 dark:border-zinc-700">
                         <label class="flex cursor-pointer items-center gap-2">
-                            <flux:checkbox wire:model.live="isScheduled" aria-label="Agendar pedido para depois" />
-                            <span class="text-sm font-semibold">Agendar pedido para depois</span>
+                            <flux:checkbox data-pdv-toggle="schedule" wire:model.live="isScheduled" aria-label="Agendar pedido para depois" />
+                            <span class="text-sm font-semibold">Agendar pedido para depois <x-pdv.kbd>Alt+A</x-pdv.kbd></span>
                         </label>
 
                         @if ($isScheduled)
@@ -127,8 +109,8 @@
                         @if ($this->rawServiceFeeAmount > 0)
                             <label class="flex items-center justify-between gap-3 px-3 py-2 border rounded-xl dark:border-zinc-700 cursor-pointer">
                                 <span class="flex items-center gap-2">
-                                    <flux:checkbox wire:model.live="serviceFeeWaived" aria-label="Isentar taxa de serviço" />
-                                    <span class="text-sm">Remover taxa de serviço</span>
+                                    <flux:checkbox data-pdv-toggle="service-fee" wire:model.live="serviceFeeWaived" aria-label="Isentar taxa de serviço" />
+                                    <span class="text-sm">Remover taxa de serviço <x-pdv.kbd>Alt+S</x-pdv.kbd></span>
                                 </span>
                                 <span class="text-xs font-semibold {{ $serviceFeeWaived ? 'text-neutral-500 line-through' : 'text-neutral-600 dark:text-neutral-300' }}">
                                     R$ {{ number_format($this->rawServiceFeeAmount, 2, ',', '.') }}
@@ -138,8 +120,8 @@
                         @if ($this->rawCouvertFeeAmount > 0)
                             <label class="flex items-center justify-between gap-3 px-3 py-2 border rounded-xl dark:border-zinc-700 cursor-pointer">
                                 <span class="flex items-center gap-2">
-                                    <flux:checkbox wire:model.live="couvertFeeWaived" aria-label="Isentar couvert" />
-                                    <span class="text-sm">Remover couvert artístico</span>
+                                    <flux:checkbox data-pdv-toggle="couvert" wire:model.live="couvertFeeWaived" aria-label="Isentar couvert" />
+                                    <span class="text-sm">Remover couvert artístico <x-pdv.kbd>Alt+T</x-pdv.kbd></span>
                                 </span>
                                 <span class="text-xs font-semibold {{ $couvertFeeWaived ? 'text-neutral-500 line-through' : 'text-neutral-600 dark:text-neutral-300' }}">
                                     R$ {{ number_format($this->rawCouvertFeeAmount, 2, ',', '.') }}
@@ -213,16 +195,16 @@
                         <div class="space-y-1.5">
                             <flux:label class="text-xs font-semibold">Pagamento na entrega</flux:label>
                             <flux:radio.group wire:model.live="deliveryPaymentStatus" variant="segmented" class="w-full">
-                                <flux:radio value="paid" label="Já está pago" />
-                                <flux:radio value="on_delivery" label="Receber na entrega" />
+                                <flux:radio value="paid" data-pdv-cycle="settle">Já está pago <x-pdv.kbd>Alt+P</x-pdv.kbd></flux:radio>
+                                <flux:radio value="on_delivery" data-pdv-cycle="settle">Receber na entrega <x-pdv.kbd>Alt+P</x-pdv.kbd></flux:radio>
                             </flux:radio.group>
                         </div>
                     @elseif ($deliveryType === 'retirar')
                         <div class="space-y-1.5">
                             <flux:label class="text-xs font-semibold">Pagamento na retirada</flux:label>
                             <flux:radio.group wire:model.live="pickupPaymentStatus" variant="segmented" class="w-full">
-                                <flux:radio value="paid" label="Já está pago" />
-                                <flux:radio value="on_pickup" label="Pagar na retirada" />
+                                <flux:radio value="paid" data-pdv-cycle="settle">Já está pago <x-pdv.kbd>Alt+P</x-pdv.kbd></flux:radio>
+                                <flux:radio value="on_pickup" data-pdv-cycle="settle">Pagar na retirada <x-pdv.kbd>Alt+P</x-pdv.kbd></flux:radio>
                             </flux:radio.group>
                         </div>
                     @else
@@ -239,7 +221,7 @@
                 </div>
 
                 <div class="space-y-1.5">
-                    <flux:label class="text-xs font-semibold">Observação (opcional)</flux:label>
+                    <flux:label class="text-xs font-semibold">Observação (opcional) <x-pdv.kbd>Alt+O</x-pdv.kbd></flux:label>
                     <flux:textarea
                         data-pdv-field="notes"
                         wire:model="notes"

@@ -257,7 +257,7 @@ class TemplateRenderer
         $company = $companyId ? Company::withoutGlobalScopes()->find($companyId) : null;
 
         if (! $company) {
-            return self::variablesFor('Maria Souza', 'Coxinharia Exemplo', Plan::Pro);
+            return self::variablesFor('Maria Souza', 'Coxinharia Exemplo', Plan::Veddi);
         }
 
         $admin = $company->users()->wherePivot('role', 'company_admin')->orderBy('users.id')->first();

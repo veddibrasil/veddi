@@ -5,8 +5,6 @@ namespace App\Services\Company;
 use App\Contracts\AsaasServiceInterface;
 use App\DTOs\AsaasCustomerDTO;
 use App\DTOs\OnboardingDTO;
-use App\Enums\Plan;
-use App\Jobs\CreateAsaasSetupFee;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\User;
@@ -23,12 +21,11 @@ class OnboardingService
 
     /**
      * Handle the full onboarding flow atomically:
-     * Company + Branch + User + Asaas customer + setup fee job.
+     * Company + Branch + User + Asaas customer.
      *
-     * All plans start as PENDING_PAYMENT. The company is activated only
-     * after the R$99 setup fee is confirmed via Asaas webhook.
-     * For plans with monthly subscription, the subscription is created
-     * automatically by ProcessAsaasWebhook after the setup fee is paid.
+     * Every plan starts on a free trial (config plans.trial_days), already active and with nothing
+     * charged. Payment happens on the billing screen (ActivationPaymentService); when the trial
+     * ends without it, companies:enforce-billing-status suspends the account.
      *
      * The Asaas customer creation is intentionally called BEFORE the DB
      * transaction to fail fast without holding an open connection during
@@ -43,7 +40,7 @@ class OnboardingService
             cpfCnpj: $dto->asaasCpfCnpj,
         ));
 
-        // 2. Create all DB records atomically — all plans start as PENDING_PAYMENT
+        // 2. Create all DB records atomically (activated right below)
         $company = DB::transaction(function () use ($dto, $asaasCustomerId) {
             $company = Company::create([
                 'name' => $dto->companyName,
@@ -52,6 +49,7 @@ class OnboardingService
                 'status' => 'PENDING_PAYMENT',
                 'active' => false,
                 'asaas_customer_id' => $asaasCustomerId,
+                'trial_ends_at' => now()->addDays((int) config('plans.trial_days', 7)),
                 'order_prefix' => strtoupper(substr(preg_replace('/[^a-z0-9]/i', '', $dto->slug), 0, 3)) ?: 'ORD',
                 'subscription_payment_method' => $dto->paymentMethod,
                 'owner_cpf_cnpj' => preg_replace('/\D/', '', $dto->asaasCpfCnpj),
@@ -101,24 +99,13 @@ class OnboardingService
             return $company;
         });
 
-        // 3. Free plan: activate immediately (no setup fee). Paid plans: dispatch charge.
-        if (Plan::tryFrom($dto->plan) === Plan::Free) {
-            $company->update(['setup_fee_paid_at' => now()]);
-            $this->companyService->activate($company);
+        // 3. Trial starts now: activate() also sends the welcome e-mail and opens the Vindi account.
+        $this->companyService->activate($company);
 
-            Log::channel('payments')->info('Onboarding concluído — plano free ativado imediatamente', [
-                'company_id' => $company->id,
-                'plan' => $dto->plan,
-            ]);
-        } else {
-            CreateAsaasSetupFee::dispatch($company);
-
-            Log::channel('payments')->info('Onboarding concluído — aguardando taxa de ativação', [
-                'company_id' => $company->id,
-                'plan' => $dto->plan,
-                'status' => $company->status,
-            ]);
-        }
+        Log::channel('payments')->info('Onboarding concluído — teste grátis iniciado', [
+            'company_id' => $company->id,
+            'plan' => $dto->plan,
+        ]);
 
         return $company;
     }

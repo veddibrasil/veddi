@@ -4,7 +4,11 @@
     x-init="$watch(() => $wire.deletingId, val => val ? $flux.modal('confirm-delete-branch').show() : $flux.modal('confirm-delete-branch').close())">
     <x-admin.page-header
         :title="$branchScoped ? 'Minha filial' : 'Filiais'"
-        :description="'Endereço, horários, entrega, pagamentos e impressoras de cada loja.'.(! $isSuperAdmin && ! $branchScoped && $branchLimit > 0 ? ' '.$branchCount.'/'.$branchLimit.' '.($branchLimit > 1 ? 'filiais' : 'filial').' do plano.' : '')"
+        :description="'Endereço, horários, entrega, pagamentos e impressoras de cada loja.'.(match (true) {
+            $isSuperAdmin || $branchScoped => '',
+            $branchLimit === null => ' '.$branchCount.' '.($branchCount > 1 ? 'filiais' : 'filial').' · '.$includedBranches.' '.($includedBranches > 1 ? 'inclusas' : 'inclusa').' no plano.',
+            default => ' '.$branchCount.'/'.$branchLimit.' '.($branchLimit > 1 ? 'filiais' : 'filial').' do plano.',
+        })"
     >
         @if($canCreate)
             <x-slot:actions>
@@ -19,10 +23,8 @@
                         </span>
                         <p class="mt-1.5 text-xs text-neutral-600 dark:text-neutral-400">
                             Limite de {{ $branchLimit }} filial(ais) do plano atingido.
-                            @if($branchLimit < 5)
-                                Faça upgrade para o <span class="font-bold text-amber-700 dark:text-amber-400">PRO</span> ou <span class="font-bold text-blue-700 dark:text-blue-400">PDV</span> para ter mais.
-                                <a href="{{ route('admin.billing') }}" class="inline-block py-2 font-bold text-amber-700 hover:text-amber-800 underline underline-offset-2 dark:text-amber-400 dark:hover:text-amber-300">Ver planos →</a>
-                            @endif
+                            {{ app('current.company')->isVeddi() ? 'Assine o plano para criar mais filiais.' : 'No plano VEDDI não há limite de filiais.' }}
+                            <a href="{{ route('admin.billing') }}" class="inline-block py-2 font-bold text-amber-700 hover:text-amber-800 underline underline-offset-2 dark:text-amber-400 dark:hover:text-amber-300">Ver planos →</a>
                         </p>
                     </div>
                 @endif
@@ -30,6 +32,7 @@
         @endif
     </x-admin.page-header>
 
+    <x-admin.flash-error />
     <x-admin.flash-status />
 
     <div class="bg-white border rounded-xl shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
@@ -126,7 +129,7 @@
                 </div>
                 <div>
                     <flux:heading size="lg">Excluir {{ $deletingName !== '' ? '“'.$deletingName.'”' : 'filial' }}?</flux:heading>
-                    <flux:subheading class="mt-1">Esta ação não pode ser desfeita. A filial será removida permanentemente.</flux:subheading>
+                    <flux:subheading class="mt-1">Esta ação não pode ser desfeita. A filial será removida permanentemente e os módulos contratados nela saem da assinatura.</flux:subheading>
                 </div>
             </div>
             <div class="flex justify-end gap-3 pt-1">

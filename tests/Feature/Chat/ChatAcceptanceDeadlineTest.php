@@ -110,6 +110,7 @@ test('desativar prazo impede cancelamento e configurações persistem por empres
     app()->instance('current.company', $ctx['company']);
     $order = flowAuditChatOrder($ctx, status: 'paid');
     $admin = \App\Models\User::factory()->create();
+    $admin->companies()->attach($ctx['company']->id, ['role' => 'company_admin', 'branch_id' => null]);
     $this->actingAs($admin);
     Livewire::test(CompanySettings::class)->set('chatAcceptanceEnabled', true)->set('chatAcceptanceMinutes', 7)->call('save')->assertHasNoErrors();
     expect($ctx['company']->fresh()->chat_acceptance_timeout_minutes)->toBe(7)->and((int) $other['company']->fresh()->chat_acceptance_timeout_minutes)->toBe(0);

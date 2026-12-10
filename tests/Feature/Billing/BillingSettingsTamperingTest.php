@@ -1,9 +1,11 @@
 <?php
 
 use App\Contracts\AsaasServiceInterface;
+use App\Exceptions\SubscriptionBillingException;
 use App\Livewire\Admin\Settings\BillingSettings;
 use App\Models\Company;
 use App\Models\User;
+use App\Services\Company\SubscriptionBillingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
@@ -51,50 +53,24 @@ test('navegador não consegue alterar preço, plano ou módulos exibidos na tela
     expect(fn () => Livewire::actingAs($admin)->test(BillingSettings::class)->set($property, $value))
         ->toThrow(CannotUpdateLockedPropertyException::class);
 })->with([
-    ['pdvAddonAmount', 0.0],
-    ['fiscalAddonAmount', 0.0],
-    ['fiscalModuleEnabled', false],
+    ['moduleBranches', []],
+    ['selectedModule', 'pdv'],
+    ['selectedBranchId', 1],
+    ['combinedMonthlyAmount', 0.0],
     ['plan', 'pro'],
 ]);
 
-test('upgrade por PIX a partir do gratuito sempre cobra a taxa de ativação', function () {
-    [$company, $admin] = billingTamperingActors(['plan' => 'free', 'asaas_subscription_id' => null]);
+test('empresa com fatura em atraso não sai do bloqueio cancelando a assinatura', function () {
+    [$company] = billingTamperingActors(['status' => 'OVERDUE']);
 
-    $this->mock(AsaasServiceInterface::class, function ($mock) {
-        $mock->shouldReceive('createCharge')
-            ->once()
-            ->withArgs(fn ($customerId, $amount) => $amount === 99.0 + 59.0)
-            ->andReturn(['id' => 'pay_setup_001']);
-    });
+    $this->mock(AsaasServiceInterface::class, fn ($mock) => $mock->shouldNotReceive('cancelSubscription'));
 
-    Livewire::actingAs($admin)
-        ->test(BillingSettings::class)
-        ->call('confirmChangePlan', 'essencial')
-        ->set('acceptedTerms', true)
-        ->set('paymentMethod', 'pix')
-        ->call('changePlan');
-
-    expect($company->fresh()->asaas_setup_charge_id)->toBe('pay_setup_001');
-});
-
-test('empresa com fatura em atraso não sai do bloqueio mudando para o gratuito', function () {
-    [$company, $admin] = billingTamperingActors(['status' => 'OVERDUE']);
-
-    $this->mock(AsaasServiceInterface::class, function ($mock) {
-        $mock->shouldReceive('getSubscriptionPayments')->andReturn([]);
-        $mock->shouldNotReceive('cancelSubscription');
-    });
-
-    Livewire::actingAs($admin)
-        ->test(BillingSettings::class)
-        ->call('confirmChangePlan', 'free')
-        ->call('changePlan')
-        ->assertSet('planChangeError', 'Regularize a fatura em aberto antes de mudar para o plano gratuito.')
-        ->assertSet('confirmingPlanChange', true);
+    expect(fn () => app(SubscriptionBillingService::class)->cancelPlan($company))
+        ->toThrow(SubscriptionBillingException::class, 'Regularize');
 
     $company->refresh();
-    expect($company->plan->value)->toBe('essencial')
-        ->and($company->status)->toBe('OVERDUE')
+    expect($company->status)->toBe('OVERDUE')
+        ->and($company->cancels_at)->toBeNull()
         ->and($company->asaas_subscription_id)->toBe('sub_assinatura_001');
 });
 
@@ -105,28 +81,28 @@ test('troca de plano no cartão recusado apaga só a assinatura nova e mantém a
     $this->mock(AsaasServiceInterface::class, function ($mock) {
         $mock->shouldReceive('getSubscriptionPayments')->andReturn([]);
         $mock->shouldReceive('createSubscription')->once()->andReturn([
-            'id' => 'sub_nova_pro',
-            'value' => 119.0,
+            'id' => 'sub_nova_veddi',
+            'value' => 99.0,
             'nextDueDate' => now()->addMonth()->toDateString(),
         ]);
         $mock->shouldReceive('createCreditCardCharge')->once()->andReturn([
             'status' => 'DECLINED',
             'creditCard' => ['declineReason' => 'saldo insuficiente'],
         ]);
-        $mock->shouldReceive('cancelSubscription')->once()->with('sub_nova_pro');
+        $mock->shouldReceive('cancelSubscription')->once()->with('sub_nova_veddi');
         $mock->shouldNotReceive('cancelSubscription')->with('sub_assinatura_001');
     });
 
     $test = Livewire::actingAs($admin)
         ->test(BillingSettings::class)
-        ->call('confirmChangePlan', 'pro')
+        ->call('confirmChangePlan', 'veddi')
         ->set('acceptedTerms', true)
         ->set('paymentMethod', 'credit_card')
         ->call('changePlan');
 
     $company->refresh();
     expect($company->asaas_subscription_id)->toBe('sub_assinatura_001')
-        ->and($company->pending_plan->value)->toBe('pro');
+        ->and($company->pending_plan->value)->toBe('veddi');
 
     billingCardFields($test)
         ->call('submitCardForSubscription')

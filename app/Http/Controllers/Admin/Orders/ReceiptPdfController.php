@@ -11,6 +11,11 @@ class ReceiptPdfController extends Controller
 {
     public function __invoke(Order $order, ?string $station = null)
     {
+        // A impressora geral também pode abrir o PDF pelo endereço legado /receipt/geral.
+        if ($station === 'geral') {
+            $station = null;
+        }
+
         $user = auth()->user();
 
         if ($user->isSuperAdmin()) {

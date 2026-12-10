@@ -50,6 +50,79 @@ class CardChargeReconciliation extends Component
             ->get();
     }
 
+    #[Computed]
+    public function tableChargesToReview(): Collection
+    {
+        $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+
+        return Payment::query()->where('origin', 'pdv_table')->where('status', 'review')
+            ->whereHas('order', fn ($order) => $order->withoutGlobalScopes()->where('company_id', $company->id)
+                ->when($lockedBranchId !== null, fn ($query) => $query->where('branch_id', $lockedBranchId)))
+            ->with(['order:id,order_number,company_id,branch_id', 'terminal:id,name'])->latest('id')->get();
+    }
+
+    #[Computed]
+    public function allocatedTableCharges(): Collection
+    {
+        $company = app('current.company');
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+
+        return Payment::query()->where('origin', 'pdv_table')->where('status', 'allocated')
+            ->whereHas('order', fn ($order) => $order->withoutGlobalScopes()->where('company_id', $company->id)
+                ->when($lockedBranchId !== null, fn ($query) => $query->where('branch_id', $lockedBranchId)))
+            ->whereDoesntHave('refunds', fn ($refund) => $refund->whereIn('status', ['requested', 'in_progress', 'succeeded']))
+            ->with(['order:id,order_number,company_id,branch_id', 'terminal:id,name'])->latest('id')->limit(50)->get();
+    }
+
+    public function refundTableCharge(int $paymentId): void
+    {
+        abort_unless($this->canReconcile(), 403);
+        $charge = $this->allocatedTableCharges->firstWhere('id', $paymentId);
+        if (! $charge) {
+            return;
+        }
+
+        app(\App\Contracts\RefundServiceInterface::class)->initiateRefund(
+            $charge->order, $charge, (float) $charge->amount, 'admin', auth()->id(), 'customer_request'
+        );
+        unset($this->allocatedTableCharges);
+        $this->flash = 'Estorno integral da mesa solicitado à maquininha. Aguarde a confirmação.';
+    }
+
+    public function markTableChargeRefundedOutside(int $paymentId): void
+    {
+        abort_unless($this->canReconcile(), 403);
+        $charge = $this->tableChargesToReview->firstWhere('id', $paymentId);
+        if (! $charge) {
+            return;
+        }
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($charge) {
+            $locked = Payment::query()->whereKey($charge->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== 'review') {
+                return;
+            }
+            $locked->update([
+                'status' => 'failed',
+                'terminal_status' => 'reviewed',
+                'terminal_message' => 'Valor divergente devolvido ao cliente fora do sistema; registrado pelo gerente.',
+                'terminal_resolved_at' => now(),
+            ]);
+            \App\Models\PdvAuditLog::withoutGlobalScopes()->create([
+                'company_id' => $charge->order->company_id,
+                'branch_id' => $charge->order->branch_id,
+                'order_id' => $charge->order_id,
+                'user_id' => auth()->id(),
+                'action' => 'card_table_charge_refunded_outside',
+                'amount' => (float) $charge->amount,
+                'metadata' => ['payment_id' => $charge->id],
+            ]);
+        });
+        unset($this->tableChargesToReview);
+        $this->flash = 'Devolução externa registrada. A mesa pode ser cobrada novamente.';
+    }
+
     /**
      * Aprovadas na máquina depois de o PDV dar a cobrança por cancelada (pedido cancelado ou venda
      * refeita): o dinheiro entrou e precisa de estorno ou acerto com o cliente.

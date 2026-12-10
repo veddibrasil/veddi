@@ -43,7 +43,7 @@ class CashClosingReportService
         // caixa (mesmo critério de paymentTotals/orderStats deste relatório).
         $cashSales = (float) DB::table('orders')
             ->join('payments', 'payments.order_id', '=', 'orders.id')
-            ->where('orders.pdv_cash_session_id', $session->id)
+            ->whereRaw('COALESCE(payments.pdv_cash_session_id, orders.pdv_cash_session_id) = ?', [$session->id])
             ->whereNotIn('orders.status', ['cancelled', 'refunded'])
             ->where('payments.payment_gateway', 'cash')
             ->where('payments.status', 'paid')
@@ -85,8 +85,7 @@ class CashClosingReportService
     {
         $rows = DB::table('orders')
             ->join('payments', 'payments.order_id', '=', 'orders.id')
-            ->where('orders.pdv_cash_session_id', $sessionId)
-            ->where('orders.is_open_tab', false)
+            ->whereRaw('COALESCE(payments.pdv_cash_session_id, orders.pdv_cash_session_id) = ?', [$sessionId])
             ->whereNotIn('orders.status', ['cancelled', 'refunded'])
             ->where('payments.status', 'paid')
             ->selectRaw('payments.payment_gateway, payments.card_type, COALESCE(SUM(payments.amount), 0) as total')
@@ -108,42 +107,41 @@ class CashClosingReportService
     }
 
     /**
-     * Cartões da sessão (maquininha): totais por tipo e bandeira, quantos têm NSU e a lista com o
-     * comprovante. Mesmo filtro de paymentTotals(); não entra no "esperado em dinheiro".
+     * Cartões da sessão (maquininha): totais por tipo, integração e bandeira e contagem de NSU.
+     * Mesmo filtro de paymentTotals(); não entra no "esperado em dinheiro".
      *
-     * @return array{total: float, count: int, by_type: array<string, float>, by_brand: array<string, float>, by_integration: array<string, float>, with_nsu: int, without_nsu: int, items: array<int, array<string, mixed>>}
+     * @return array{total: float, count: int, by_type: array<string, float>, by_brand: array<string, float>, by_integration: array<string, float>, with_nsu: int, without_nsu: int}
      */
     private function cardTotals(int $sessionId): array
     {
         $rows = DB::table('orders')
             ->join('payments', 'payments.order_id', '=', 'orders.id')
-            ->where('orders.pdv_cash_session_id', $sessionId)
-            ->where('orders.is_open_tab', false)
+            ->whereRaw('COALESCE(payments.pdv_cash_session_id, orders.pdv_cash_session_id) = ?', [$sessionId])
             ->whereNotIn('orders.status', ['cancelled', 'refunded'])
             ->where('payments.status', 'paid')
             ->whereIn('payments.payment_gateway', ['card_machine', 'connecttef'])
             ->where(fn ($query) => $query->whereNull('payments.card_type')->orWhere('payments.card_type', '!=', 'pix'))
-            ->orderBy('payments.id')
             ->get([
-                'orders.order_number',
                 'payments.amount',
                 'payments.card_type',
                 'payments.card_brand',
-                'payments.installments',
                 'payments.acquirer_transaction_id',
                 'payments.integration_type',
-                'payments.paid_at',
             ]);
 
         $brandLabels = \App\DTOs\CardPaymentDetails::BRANDS;
         $byType = ['credit' => 0.0, 'debit' => 0.0, 'untyped' => 0.0];
         $byBrand = [];
         $byIntegration = ['integrated' => 0.0, 'manual' => 0.0];
-        $items = [];
+        $total = 0.0;
+        $count = 0;
         $withNsu = 0;
 
         foreach ($rows as $row) {
             $amount = round((float) $row->amount, 2);
+            $total += $amount;
+            $count++;
+
             $typeKey = $row->card_type ?: 'untyped';
             $byType[$typeKey] = ($byType[$typeKey] ?? 0.0) + $amount;
 
@@ -153,32 +151,19 @@ class CashClosingReportService
             $integration = $row->integration_type === 'integrated' ? 'integrated' : 'manual';
             $byIntegration[$integration] += $amount;
 
-            $hasNsu = filled($row->acquirer_transaction_id);
-            $withNsu += $hasNsu ? 1 : 0;
-
-            $items[] = [
-                'order_number' => $row->order_number,
-                'paid_at' => $row->paid_at,
-                'type' => $row->card_type,
-                'installments' => (int) ($row->installments ?? 1),
-                'brand' => $brand,
-                'nsu' => $row->acquirer_transaction_id,
-                'integrated' => $integration === 'integrated',
-                'amount' => $amount,
-            ];
+            if (filled($row->acquirer_transaction_id)) {
+                $withNsu++;
+            }
         }
 
-        $count = count($items);
-
         return [
-            'total' => round(array_sum(array_column($items, 'amount')), 2),
+            'total' => round($total, 2),
             'count' => $count,
             'by_type' => array_map(fn ($v) => round($v, 2), $byType),
             'by_brand' => array_map(fn ($v) => round($v, 2), $byBrand),
             'by_integration' => array_map(fn ($v) => round($v, 2), $byIntegration),
             'with_nsu' => $withNsu,
             'without_nsu' => $count - $withNsu,
-            'items' => $items,
         ];
     }
 
@@ -261,8 +246,10 @@ class CashClosingReportService
     public function pendingTerminalCount(int $sessionId): int
     {
         return \App\Models\Order::withoutGlobalScopes()
-            ->where('pdv_cash_session_id', $sessionId)
-            ->where('is_open_tab', false)
+            ->where(function ($query) use ($sessionId) {
+                $query->where('pdv_cash_session_id', $sessionId)
+                    ->orWhereHas('payments', fn ($payment) => $payment->where('pdv_cash_session_id', $sessionId));
+            })
             ->whereNotIn('status', ['cancelled', 'refunded'])
             ->where(function ($query) {
                 $query->whereHas('payments', fn ($p) => $p->where('payment_gateway', 'connecttef')->where('status', 'pending'))

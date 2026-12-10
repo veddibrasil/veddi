@@ -25,7 +25,7 @@ function sellCardWithNsu(Company $company, array $ctx, string $nsu, array $extra
         ->assertHasNoErrors();
 }
 
-test('fechamento de caixa soma cartões por tipo, bandeira e lista os NSU', function () {
+test('fechamento de caixa soma cartões por tipo, bandeira e NSU sem listar cada pedido', function () {
     $ctx = pdvContext();
     $this->actingAs($ctx['admin']);
 
@@ -33,7 +33,10 @@ test('fechamento de caixa soma cartões por tipo, bandeira e lista os NSU', func
     sellCardWithNsu($ctx['company'], $ctx, 'NSU-B2', ['type' => 'debit', 'brand' => 'elo']);
 
     $session = PdvCashSession::withoutGlobalScopes()->where('company_id', $ctx['company']->id)->firstOrFail();
-    $cards = app(CashClosingReportService::class)->build($session)['cards'];
+    $session->update(['closing_amount' => 0.0, 'expected_amount' => 0.0, 'closed_at' => now()]);
+
+    $report = app(CashClosingReportService::class)->build($session->fresh());
+    $cards = $report['cards'];
 
     expect($cards['count'])->toBe(2);
     expect($cards['total'])->toBe(16.0);
@@ -43,7 +46,25 @@ test('fechamento de caixa soma cartões por tipo, bandeira e lista os NSU', func
     expect($cards['by_brand']['Elo'])->toBe(8.0);
     expect($cards['with_nsu'])->toBe(2);
     expect($cards['without_nsu'])->toBe(0);
-    expect(collect($cards['items'])->pluck('nsu')->all())->toBe(['NSU-A1', 'NSU-B2']);
+    expect($cards)->not->toHaveKey('items');
+
+    $orderNumbers = Order::withoutGlobalScopes()->where('pdv_cash_session_id', $session->id)->pluck('order_number');
+    $html = view('livewire.admin.pdv.cash-closing-receipt', [
+        'report' => $report,
+        'company' => $ctx['company'],
+    ])->render();
+
+    expect($html)
+        ->toContain('CARTÕES (MAQUININHA)')
+        ->toContain('2 venda(s) · 2 com NSU · 0 sem NSU')
+        ->toContain('Visa')
+        ->toContain('Elo')
+        ->not->toContain('NSU-A1')
+        ->not->toContain('NSU-B2');
+
+    foreach ($orderNumbers as $number) {
+        expect($html)->not->toContain($number);
+    }
 });
 
 test('cartão não entra no esperado em dinheiro do fechamento', function () {

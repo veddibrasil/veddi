@@ -7,9 +7,11 @@ use App\DTOs\CardPaymentDetails;
 use App\Exceptions\CardTerminalBusyException;
 use App\Exceptions\ConnectTefException;
 use App\Exceptions\PdvPaymentException;
+use App\Models\Company;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentTerminal;
+use App\Services\Company\SubscriptionBillingService;
 use App\Support\CardTerminal\Acquirers;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -36,9 +38,9 @@ class CardTerminalPaymentService
      *
      * @throws PdvPaymentException
      */
-    public function start(Order $order, PaymentTerminal $terminal, CardPaymentDetails $details, float $amount, ?string $origin = null): Payment
+    public function start(Order $order, PaymentTerminal $terminal, CardPaymentDetails $details, float $amount, ?string $origin = null, ?int $cashSessionId = null, ?int $receivedBy = null): Payment
     {
-        return $this->send($this->open($order, $terminal, $details, $amount, $origin), $terminal, $details);
+        return $this->send($this->open($order, $terminal, $details, $amount, $origin, $cashSessionId, $receivedBy), $terminal, $details);
     }
 
     /**
@@ -48,13 +50,13 @@ class CardTerminalPaymentService
      *
      * @throws PdvPaymentException
      */
-    public function open(Order $order, PaymentTerminal $terminal, CardPaymentDetails $details, float $amount, ?string $origin = null): Payment
+    public function open(Order $order, PaymentTerminal $terminal, CardPaymentDetails $details, float $amount, ?string $origin = null, ?int $cashSessionId = null, ?int $receivedBy = null): Payment
     {
         if (! $terminal->external_terminal_id || $terminal->status !== PaymentTerminal::STATUS_ACTIVE) {
             throw new PdvPaymentException('A maquininha selecionada não está ativa. Vincule uma maquininha em Configurações.');
         }
 
-        return DB::transaction(function () use ($order, $terminal, $details, $amount, $origin) {
+        return DB::transaction(function () use ($order, $terminal, $details, $amount, $origin, $cashSessionId, $receivedBy) {
             // Uma cobrança por vez na máquina, venha do PDV ou do totem.
             $this->lockTerminal($terminal->id);
 
@@ -64,6 +66,8 @@ class CardTerminalPaymentService
 
             return Payment::query()->create([
                 'order_id' => $order->id,
+                'pdv_cash_session_id' => $cashSessionId,
+                'received_by' => $receivedBy,
                 'payment_gateway' => 'connecttef',
                 'amount' => round($amount, 2),
                 'pix_fee' => 0.0,
@@ -317,7 +321,10 @@ class CardTerminalPaymentService
 
         if ($e->codigo === 'SMARTPOS_NAO_ENCONTRADO') {
             // Maquininha trocada ou removida no ConnectTEF: sai do PDV até refazer o vínculo.
-            $terminal->update(['status' => PaymentTerminal::STATUS_INACTIVE]);
+            // Conta com assinatura: a vaga já é cobrada, então fica aguardando um novo QR (sem cobrar de novo).
+            $company = Company::withoutGlobalScopes()->find($terminal->company_id);
+            $keepsSlot = $company && app(SubscriptionBillingService::class)->billsCardTerminals($company);
+            $terminal->update(['status' => $keepsSlot ? PaymentTerminal::STATUS_PENDING : PaymentTerminal::STATUS_INACTIVE]);
         }
 
         Log::channel('payments')->warning('Cobrança na maquininha não enviada', [

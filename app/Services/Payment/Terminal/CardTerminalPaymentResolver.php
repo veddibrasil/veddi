@@ -33,6 +33,14 @@ class CardTerminalPaymentResolver
 
             $this->assertDocument($payment, $order->company_id, $dados);
 
+            if ($payment->origin === 'pdv_table') {
+                $items = is_array($dados['pagamentos'] ?? null) ? array_values($dados['pagamentos']) : [];
+                $data = $dados + (count($items) === 1 && is_array($items[0]) ? $items[0] : []);
+                app(\App\Services\Pdv\TableTerminalChargeService::class)->approved($payment, $data);
+
+                return null;
+            }
+
             // Já aplicado: nada a fazer (webhook reenviado ou duplicado).
             if ($payment->status === 'paid') {
                 return null;
@@ -88,7 +96,10 @@ class CardTerminalPaymentResolver
             // nem sai nota até o gerente decidir). Pedido já encerrado segue o aviso de revisão.
             $mismatch = $realCents !== $expectedCents;
             // No pagamento dividido não segura: o que faltar (ou sobrar) aparece no saldo que o caixa ainda recebe.
-            $held = $mismatch && $order->status === 'awaiting_payment' && $order->payment_method !== 'split';
+            $held = $mismatch && (
+                $payment->origin === 'pdv_tab'
+                || ($order->status === 'awaiting_payment' && $order->payment_method !== 'split')
+            );
 
             if ($mismatch) {
                 $needsReview = true;

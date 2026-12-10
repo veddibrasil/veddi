@@ -158,13 +158,13 @@ test('empresa ativa: pagamento confirmado segue ativando sem consultar o Asaas',
     expect($company->fresh()->status)->toBe('ACTIVE');
 });
 
-test('upgrade do gratuito por PIX: a taxa paga regrava a data da taxa zero do cadastro e aplica o plano', function () {
+test('troca de plano pendente: o pagamento aplica o plano sem regravar a data da ativação', function () {
     Queue::fake();
 
     $company = staleCompany([
         'status' => 'ACTIVE',
         'overdue_since' => null,
-        'plan' => 'free',
+        'plan' => 'essencial',
         'pending_plan' => 'essencial',
         'asaas_subscription_id' => null,
         'asaas_setup_charge_id' => 'pay_upgrade',
@@ -179,7 +179,7 @@ test('upgrade do gratuito por PIX: a taxa paga regrava a data da taxa zero do ca
     $company->refresh();
     expect($company->plan->value)->toBe('essencial')
         ->and($company->pending_plan)->toBeNull()
-        ->and($company->setup_fee_paid_at->toDateString())->toBe('2026-11-25');
+        ->and($company->setup_fee_paid_at->toDateString())->toBe('2026-09-01');
 
     Queue::assertPushed(CreateAsaasSubscription::class);
 });

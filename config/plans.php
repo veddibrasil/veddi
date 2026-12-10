@@ -11,39 +11,30 @@
  */
 return [
 
-    'free' => [
-        // Price charged per month (0 = no charge).
-        'monthly_price' => 0.00,
+    // Dias de teste grátis (sem cartão) no cadastro. Chave de topo: não é um plano.
+    'trial_days' => (int) env('PLAN_TRIAL_DAYS', 7),
 
-        // Per-order fee deducted from the order total (1% = 0.01).
-        'fee_percentage' => 0.01,
-
-        // Per-order fee after exceeding the monthly order limit.
-        'fee_percentage_over_limit' => 0.03,
-
-        // One-time setup fee charged on activation (0 = sem cobrança para o plano free).
-        'setup_fee' => 0.00,
-
-        // Whether this plan has a recurring monthly Asaas subscription.
-        'has_monthly_subscription' => false,
-
-        // Maximum orders per month (null = unlimited).
-        'max_orders_per_month' => 50,
-
-        // Maximum branches allowed.
-        'max_branches' => 1,
-
-        // Description sent to Asaas when creating the setup fee charge.
-        'asaas_description' => 'Taxa de ativação — Plano VEDDI FREE',
+    // Único plano à venda: 1 filial na mensalidade, cada filial ativa a mais soma extra_branch_price.
+    'veddi' => [
+        'monthly_price' => (float) env('PLAN_VEDDI_PRICE', 99.00),
+        'fee_percentage' => 0.00,
+        'setup_fee' => (float) env('PLAN_SETUP_FEE', 99.00),
+        'has_monthly_subscription' => true,
+        // null = sem limite de filiais.
+        'max_branches' => null,
+        'included_branches' => 1,
+        'extra_branch_price' => (float) env('PLAN_EXTRA_BRANCH_PRICE', 79.00),
+        'asaas_description' => 'Assinatura Plano VEDDI',
     ],
 
+    // Fora de venda (Plan::isLegacy): preço mantido para quem já assinava.
     'essencial' => [
         'monthly_price' => (float) env('PLAN_ESSENCIAL_PRICE', 59.00),
         'fee_percentage' => 0.00,
         'setup_fee' => (float) env('PLAN_SETUP_FEE', 99.00),
         'has_monthly_subscription' => true,
-        'max_orders_per_month' => null,
         'max_branches' => 1,
+        'included_branches' => 1,
         'asaas_description' => 'Assinatura Plano VEDDI ESSENCIAL',
     ],
 
@@ -52,8 +43,8 @@ return [
         'fee_percentage' => 0.00,
         'setup_fee' => (float) env('PLAN_SETUP_FEE', 99.00),
         'has_monthly_subscription' => true,
-        'max_orders_per_month' => null,
         'max_branches' => 3,
+        'included_branches' => 3,
         'asaas_description' => 'Assinatura Plano VEDDI PRO',
     ],
 

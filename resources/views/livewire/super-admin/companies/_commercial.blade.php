@@ -28,7 +28,7 @@
                 <a href="#commercial-messages" class="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-amber-900 underline underline-offset-4 dark:text-amber-200">Ver mensagem sugerida</a>
             @else
                 <h3 class="text-lg font-semibold text-neutral-900 dark:text-neutral-100">Acompanhar relacionamento</h3>
-                <p class="mt-2 text-sm text-neutral-700 dark:text-neutral-300">A empresa está no PRO com todos os módulos ativos. Aproveite o contato para revisar resultados e necessidades da operação.</p>
+                <p class="mt-2 text-sm text-neutral-700 dark:text-neutral-300">A empresa está no {{ $plan?->label() }} com todos os módulos ativos. Aproveite o contato para revisar resultados e necessidades da operação.</p>
             @endif
         </div>
 
@@ -96,21 +96,15 @@
                 </div>
                 <div>
                     <dt class="text-neutral-500 dark:text-neutral-400">Filiais utilizadas / limite</dt>
-                    <dd class="mt-1 font-medium text-neutral-800 dark:text-neutral-100">{{ $usage['branches'] }} / {{ $plan?->maxBranches() ?? '—' }}</dd>
+                    <dd class="mt-1 font-medium text-neutral-800 dark:text-neutral-100">{{ $usage['branches'] }} / {{ $plan?->maxBranches() ?? ($plan ? $plan->includedBranches().' '.($plan->includedBranches() > 1 ? 'inclusas' : 'inclusa') : '—') }}</dd>
                 </div>
                 <div>
                     <dt class="text-neutral-500 dark:text-neutral-400">Pedidos confirmados no mês</dt>
-                    <dd class="mt-1 font-medium text-neutral-800 dark:text-neutral-100">{{ $usage['month_orders'] }} · {{ $commercial['limit'] !== null ? 'faixa inicial de '.$commercial['limit'].' pedidos' : 'pedidos ilimitados' }}</dd>
-                    @if($commercial['limit'] !== null && $commercial['limit'] > 0)
-                        <progress aria-label="Uso da faixa inicial de pedidos" class="mt-2 h-2 w-full accent-amber-600" max="{{ $commercial['limit'] }}" value="{{ min($usage['month_orders'], $commercial['limit']) }}"></progress>
-                    @endif
+                    <dd class="mt-1 font-medium text-neutral-800 dark:text-neutral-100">{{ $usage['month_orders'] }}</dd>
                 </div>
                 <div>
                     <dt class="text-neutral-500 dark:text-neutral-400">Taxa de plano por pedido</dt>
                     <dd class="mt-1 font-medium text-neutral-800 dark:text-neutral-100">{{ number_format(($plan?->feePercentage() ?? 0) * 100, 2, ',', '.') }}%</dd>
-                    @if($company->isFree())
-                        <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{{ number_format(max($plan->feePercentage(), (float) config('plans.free.fee_percentage_over_limit', 0.03)) * 100, 2, ',', '.') }}% ao atingir a faixa mensal de pedidos confirmados.</p>
-                    @endif
                 </div>
                 <div>
                     <dt class="text-neutral-500 dark:text-neutral-400">Mudança de plano</dt>
@@ -135,7 +129,7 @@
                             @if($module['included'] ?? false)
                                 <p class="text-xs text-emerald-700 dark:text-emerald-400">Grátis (incluso com PDV + Fiscal)</p>
                             @else
-                                <p class="text-xs text-neutral-500 dark:text-neutral-400">R$ {{ number_format($module['price'], 2, ',', '.') }}/mês adicional</p>
+                                <p class="text-xs text-neutral-500 dark:text-neutral-400">R$ {{ number_format($module['price'], 2, ',', '.') }}/mês por filial</p>
                             @endif
                             @if($module['key'] === 'waiter')
                                 <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">Exige módulo PDV ativo.</p>
@@ -165,7 +159,26 @@
                     </div>
                 @endforeach
             </div>
-            <p class="mt-3 text-xs text-neutral-500 dark:text-neutral-400">Valores mensais de referência. A ativação pode ter cobrança proporcional conforme o ciclo da assinatura.</p>
+            @if(! empty($commercial['moduleBranches']))
+                <dl class="mt-4 space-y-1 border-t border-neutral-100 pt-3 text-xs dark:border-zinc-700">
+                    @foreach($commercial['moduleBranches'] as $moduleBranch)
+                        <div class="flex flex-wrap gap-x-1">
+                            <dt class="font-medium text-neutral-800 dark:text-neutral-100">{{ $moduleBranch['name'] }}:</dt>
+                            <dd class="text-neutral-500 dark:text-neutral-400">{{ $moduleBranch['modules'] ? implode(', ', $moduleBranch['modules']) : 'nenhum módulo' }}</dd>
+                        </div>
+                    @endforeach
+                </dl>
+            @endif
+            @php $terminals = $commercial['terminals']; @endphp
+            @if($terminals['linked'] > 0)
+                <p class="mt-3 border-t border-neutral-100 pt-3 text-xs text-neutral-600 dark:border-zinc-700 dark:text-neutral-300">
+                    Maquininhas: {{ $terminals['linked'] }} vinculada(s), {{ $terminals['billed'] }} cobrada(s) ·
+                    receita R$ {{ number_format($terminals['revenue'], 2, ',', '.') }} ·
+                    custo ConnectTEF R$ {{ number_format($terminals['cost'], 2, ',', '.') }} ·
+                    margem R$ {{ number_format($terminals['revenue'] - $terminals['cost'], 2, ',', '.') }}/mês
+                </p>
+            @endif
+            <p class="mt-3 text-xs text-neutral-500 dark:text-neutral-400">Valores mensais de referência, por filial. A ativação pode ter cobrança proporcional conforme o ciclo da assinatura.</p>
         </div>
     </div>
 
@@ -179,24 +192,23 @@
                         <th class="py-2 pr-4">Plano</th>
                         <th class="px-3 py-2">Mensalidade base</th>
                         <th class="px-3 py-2">Filiais</th>
-                        <th class="px-3 py-2">Pedidos/mês</th>
                         <th class="px-3 py-2">Taxa de plano</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-neutral-100 text-neutral-700 dark:divide-zinc-700 dark:text-neutral-200">
                     @foreach(\App\Enums\Plan::cases() as $option)
+                        @continue($option->isLegacy() && $option !== $plan)
                         <tr>
                             <th class="whitespace-nowrap py-3 pr-4 font-medium">{{ $option->label() }}{{ $option === $plan ? ' (atual)' : '' }}</th>
                             <td data-label="Mensalidade base" class="whitespace-nowrap px-3 py-3">R$ {{ number_format($option->monthlyPrice(), 2, ',', '.') }}</td>
-                            <td data-label="Filiais" class="px-3 py-3">{{ $option->maxBranches() }}</td>
-                            <td data-label="Pedidos/mês" class="px-3 py-3">{{ $option->maxOrdersPerMonth() ?? 'Ilimitados' }}</td>
-                            <td data-label="Taxa de plano" class="whitespace-nowrap px-3 py-3">{{ number_format($option->feePercentage() * 100, 2, ',', '.') }}%{{ $option === \App\Enums\Plan::Free ? ' / '.number_format(max($option->feePercentage(), (float) config('plans.free.fee_percentage_over_limit', 0.03)) * 100, 2, ',', '.').'% ao atingir a faixa' : '' }}</td>
+                            <td data-label="Filiais" class="px-3 py-3">{{ $option->maxBranches() ?? trim($option->branchesLabel().' '.$option->extraBranchLabel()) }}</td>
+                            <td data-label="Taxa de plano" class="whitespace-nowrap px-3 py-3">{{ number_format($option->feePercentage() * 100, 2, ',', '.') }}%</td>
                         </tr>
                     @endforeach
                 </tbody>
             </table>
         </div>
-        <p class="mt-3 text-xs text-neutral-500 dark:text-neutral-400">Módulos e taxas dos meios de pagamento são cobrados à parte. Na mudança do gratuito para um plano pago, a taxa de ativação é de R$ {{ number_format(\App\Enums\Plan::Essencial->setupFee(), 2, ',', '.') }} no Essencial e R$ {{ number_format(\App\Enums\Plan::Pro->setupFee(), 2, ',', '.') }} no PRO.</p>
+        <p class="mt-3 text-xs text-neutral-500 dark:text-neutral-400">Módulos e taxas dos meios de pagamento são cobrados à parte. Ao fim do teste grátis, a taxa de ativação é de R$ {{ number_format(\App\Enums\Plan::Veddi->setupFee(), 2, ',', '.') }}.</p>
     </details>
 
     @if(count($commercial['opportunities']))

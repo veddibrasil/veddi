@@ -1,5 +1,5 @@
 <flux:label class="text-xs font-semibold">
-    Cliente {{ $deliveryType === 'entrega' ? '(obrigatório para entrega)' : '(opcional)' }}
+    Cliente {{ $deliveryType === 'entrega' ? '(obrigatório para entrega)' : '(opcional)' }} <x-pdv.kbd>Alt+C</x-pdv.kbd>
 </flux:label>
 @if ($this->needsCustomerForDelivery)
     <p class="text-xs text-red-600 dark:text-red-400">Selecione ou cadastre um cliente para entrega.</p>
@@ -7,6 +7,7 @@
 <div class="flex gap-2">
     <flux:input
         data-pdv-field="customer"
+        aria-label="Buscar cliente"
         wire:keydown.enter="lookupCustomer"
         wire:model.live.debounce.300ms="customerQuery"
         placeholder="Nome, telefone, CPF ou CNPJ..."

@@ -25,7 +25,7 @@ class RestaurantTables extends Component
             $this->canSave = true;
         } elseif (app()->bound('current.company')) {
             $company = app('current.company');
-            abort_unless($company->pdv_module_enabled, 403, 'Módulo PDV não está habilitado para esta empresa.');
+            abort_unless($branch->hasModule('pdv'), 403, 'O módulo PDV não está ativo nesta filial.');
             $this->canSave = $user->hasPermission('branches.update', $company);
             // Sem ver filiais a tela nem abre (antes abria em modo leitura pela URL).
             abort_unless($this->canSave || $user->hasPermission('branches.view', $company), 403);

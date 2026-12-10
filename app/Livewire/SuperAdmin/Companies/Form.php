@@ -9,11 +9,16 @@ use App\Jobs\CreateVindiPartnerAccount;
 use App\Livewire\SuperAdmin\Concerns\RequiresSuperAdmin;
 use App\Mail\WelcomeUser;
 use App\Models\Company;
+use App\Models\PaymentTerminal;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Rules\ReservedSlug;
+use App\Services\Company\AddonModulePricing;
+use App\Services\Company\BranchModuleService;
 use App\Services\Company\UserPermissionService;
 use App\Services\SuperAdmin\AuditLog;
+use App\Support\Modules\ModuleAccess;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -67,7 +72,15 @@ class Form extends Component
 
     public ?int $kiosk_max_units = null;
 
-    public string $plan = 'free';
+    // Módulos por filial (edição): filial => módulo => off|paid|complimentary.
+    // Sem filial ativa, valem os checkboxes da empresa, que a primeira filial herda.
+    /** @var array<int, array<string, string>> */
+    public array $branchModules = [];
+
+    /** @var array<int, bool> Maquininha vinculada => isenta de cobrança. */
+    public array $terminalExempt = [];
+
+    public string $plan = 'veddi';
 
     public string $status = 'ACTIVE';
 
@@ -82,7 +95,7 @@ class Form extends Component
     public ?string $vindi_partner_id = null;
 
     // Controle de alteração de plano
-    public string $originalPlan = 'free';
+    public string $originalPlan = 'veddi';
 
     public bool $bypassPayment = false;
 
@@ -115,11 +128,12 @@ class Form extends Component
             'kiosk_module_enabled' => ['boolean'],
             'stock_module_enabled' => ['boolean'],
             'kiosk_max_units' => ['nullable', 'integer', 'min:1', 'max:50'],
-            'plan' => ['required', 'in:free,essencial,pro'],
-            'status' => ['required', 'in:ACTIVE,PENDING_PAYMENT,BLOCKED'],
+            'plan' => ['required', 'in:'.implode(',', Plan::values())],
+            'status' => ['required', 'in:ACTIVE,PENDING_PAYMENT,BLOCKED,CANCELLED'],
             'logo' => ['nullable', 'image', 'max:2048'],
             'vindi_affiliate_token' => ['nullable', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
+            'branchModules.*.*' => ['in:off,paid,complimentary'],
         ];
 
         if (! $this->isEditing && $this->create_manager) {
@@ -168,7 +182,7 @@ class Form extends Component
                 'secondary_color', 'secondary_color_light', 'accent_color',
                 'order_prefix', 'active'
             ));
-            $this->plan = $company->plan?->value ?? 'free';
+            $this->plan = $company->plan?->value ?? 'veddi';
             $this->originalPlan = $this->plan;
             $this->status = $company->status ?? 'ACTIVE';
             $this->fiscal_notes_enabled = (bool) $company->fiscal_notes_enabled;
@@ -179,6 +193,103 @@ class Form extends Component
             $this->vindi_affiliate_token = $company->vindi_affiliate_token;
             $this->email = $company->email;
             $this->vindi_partner_id = $company->vindi_partner_id;
+            $this->loadBranchModules($company);
+            $this->loadTerminals($company);
+        }
+    }
+
+    private function loadBranchModules(Company $company): void
+    {
+        $access = app(ModuleAccess::class);
+        $this->branchModules = [];
+
+        foreach ($access->activeBranches($company) as $branch) {
+            $contracted = $access->modulesOf($branch->id);
+
+            foreach (array_keys(AddonModulePricing::MODULES) as $module) {
+                $this->branchModules[$branch->id][$module] = match ($contracted[$module] ?? null) {
+                    null => 'off',
+                    true => 'complimentary',
+                    false => 'paid',
+                };
+            }
+        }
+    }
+
+    /**
+     * Grava a grade de módulos sem cobrar nada: o valor das filiais "cobradas" entra no próximo
+     * recálculo da assinatura. Só filiais ativas desta empresa são lidas da grade.
+     */
+    private function saveBranchModules(): void
+    {
+        $access = app(ModuleAccess::class);
+        $service = app(BranchModuleService::class);
+
+        foreach ($access->activeBranches($this->company) as $branch) {
+            $desired = $this->branchModules[$branch->id] ?? null;
+
+            if ($desired === null) {
+                continue;
+            }
+
+            $disable = function () use ($access, $service, $branch, $desired) {
+                foreach (array_keys(AddonModulePricing::MODULES) as $module) {
+                    if (($desired[$module] ?? null) === 'off' && array_key_exists($module, $access->modulesOf($branch->id))) {
+                        $service->disable($branch, $module);
+                    }
+                }
+            };
+
+            $disable();
+
+            // PDV vem antes do Garçom na lista de módulos, que depende dele.
+            foreach (array_keys(AddonModulePricing::MODULES) as $module) {
+                $state = $desired[$module] ?? 'off';
+
+                if ($state !== 'off' && ($access->modulesOf($branch->id)[$module] ?? null) !== ($state === 'complimentary')) {
+                    $service->enable($branch, $module, $state === 'complimentary');
+                }
+            }
+
+            // O combo PDV + Fiscal religa o estoque sozinho; o que foi desmarcado continua desligado.
+            $disable();
+        }
+    }
+
+    /** Maquininhas que ficariam na fatura com a grade como está na tela. */
+    private function billedTerminalsPreview(): int
+    {
+        return $this->licensedTerminals($this->company)->filter(fn (PaymentTerminal $terminal) => ! ($this->terminalExempt[$terminal->id] ?? $terminal->billing_exempt)
+            && ($terminal->branch_id === null || (($terminal->branch?->active ?? false) && ($this->branchModules[$terminal->branch_id]['pdv'] ?? null) !== 'off')))->count();
+    }
+
+    private function loadTerminals(Company $company): void
+    {
+        $this->terminalExempt = $this->licensedTerminals($company)
+            ->mapWithKeys(fn (PaymentTerminal $terminal) => [$terminal->id => $terminal->billing_exempt])
+            ->all();
+    }
+
+    /** @return Collection<int, PaymentTerminal> */
+    private function licensedTerminals(Company $company): Collection
+    {
+        return PaymentTerminal::withoutGlobalScopes()->with(['branch' => fn ($q) => $q->withoutGlobalScopes()])
+            ->where('company_id', $company->id)->licensed()->orderBy('id')->get();
+    }
+
+    private function saveTerminals(): void
+    {
+        foreach ($this->licensedTerminals($this->company) as $terminal) {
+            if (array_key_exists($terminal->id, $this->terminalExempt)) {
+                $terminal->update(['billing_exempt' => (bool) $this->terminalExempt[$terminal->id]]);
+            }
+        }
+
+        // Filial sem PDV não usa a maquininha: a cobrada sai da fatura.
+        foreach (app(ModuleAccess::class)->activeBranches($this->company) as $branch) {
+            if (($this->branchModules[$branch->id]['pdv'] ?? null) === 'off') {
+                $branch->releaseBilledCardTerminals();
+            }
         }
     }
 
@@ -202,6 +313,7 @@ class Form extends Component
         $companyData = collect($validated)
             ->except(['logo', 'manager_name', 'manager_email', 'manager_password', 'manager_password_confirmation'])
             ->toArray();
+        unset($companyData['branchModules']);
         $companyData['subdomain'] = $this->subdomain ?: null;
 
         if ($this->logo) {
@@ -213,11 +325,48 @@ class Form extends Component
 
         if ($this->isEditing) {
             $planChanged = $this->plan !== $this->originalPlan;
-            $pdvModuleChanged = $this->pdv_module_enabled !== (bool) $this->company->pdv_module_enabled;
+            $perBranch = $this->branchModules !== [];
+            $pdvModuleChanged = ! $perBranch && $this->pdv_module_enabled !== (bool) $this->company->pdv_module_enabled;
 
-            if ($this->stock_module_enabled && ! $this->company->stock_module_enabled_at) {
+            foreach ($this->branchModules as $branchId => $modules) {
+                if (($modules['waiter'] ?? 'off') !== 'off' && ($modules['pdv'] ?? 'off') === 'off') {
+                    $this->addError("branchModules.{$branchId}.waiter", 'O Garçom exige o PDV na mesma filial.');
+
+                    return;
+                }
+            }
+
+            if ($perBranch) {
+                // O agregado da empresa é calculado a partir das filiais.
+                $companyData = array_diff_key($companyData, array_flip(array_column(AddonModulePricing::MODULES, 'column')));
+            } elseif ($this->stock_module_enabled && ! $this->company->stock_module_enabled_at) {
                 $companyData['stock_module_enabled_at'] = now();
             }
+
+            // Reativação manual: sem isto o companies:enforce-billing-status suspenderia de novo.
+            if ($this->status === 'ACTIVE') {
+                if ($this->company->trial_ends_at?->isPast()) {
+                    $companyData['trial_ends_at'] = null;
+                }
+
+                if ($this->company->cancels_at?->isPast()) {
+                    $companyData['cancels_at'] = null;
+                }
+            }
+
+            if ($planChanged && ($error = $this->company->planChangeBranchError(Plan::from($this->plan)))) {
+                $this->addError('plan', $error);
+
+                return;
+            }
+
+            // Antes da troca de plano: a assinatura nova já nasce com os módulos da grade.
+            if ($perBranch) {
+                $this->saveBranchModules();
+                $this->company->refresh();
+            }
+
+            $this->saveTerminals();
 
             if ($planChanged) {
                 $this->handlePlanChange($companyData);
@@ -271,7 +420,15 @@ class Form extends Component
     {
         $asaasService = app(AsaasServiceInterface::class);
         $company = $this->company;
-        $targetPlan = Plan::tryFrom($this->plan);
+        $inTrial = $company->trial_ends_at !== null && ! array_key_exists('trial_ends_at', $baseData);
+
+        // Em teste (ou teste vencido) nada foi pago: só troca o plano, sem mexer na cobrança.
+        if ($inTrial && ! $this->bypassPayment) {
+            $baseData['active'] = $this->status === 'ACTIVE';
+            $company->update($baseData);
+
+            return;
+        }
 
         // Cancel existing subscription if any
         if ($company->asaas_subscription_id) {
@@ -287,39 +444,56 @@ class Form extends Component
                 ->update(['status' => 'cancelled']);
         }
 
-        if ($targetPlan === Plan::Free) {
-            // Downgrade to free: always ACTIVE (setup fee already paid)
+        $baseData['asaas_subscription_id'] = null;
+        $baseData['trial_ends_at'] = null;
+        $baseData['cancels_at'] = null;
+
+        if ($this->bypassPayment) {
+            // SuperAdmin override: activate immediately, no Asaas subscription
             $baseData['active'] = true;
             $baseData['status'] = 'ACTIVE';
-            $baseData['asaas_subscription_id'] = null;
             $company->update($baseData);
-        } else {
-            // Upgrade/crossgrade to paid plan
-            if ($this->bypassPayment) {
-                // SuperAdmin override: activate immediately, no Asaas subscription
-                $baseData['active'] = true;
-                $baseData['status'] = 'ACTIVE';
-                $baseData['asaas_subscription_id'] = null;
-                $company->update($baseData);
 
-                AuditLog::paymentBypassed(auth()->user(), $company, $this->plan);
-            } else {
-                // Normal flow: await payment via Asaas
-                $baseData['active'] = false;
-                $baseData['status'] = 'PENDING_PAYMENT';
-                $baseData['asaas_subscription_id'] = null;
-                $company->update($baseData);
+            AuditLog::paymentBypassed(auth()->user(), $company, $this->plan);
 
-                if ($company->asaas_customer_id) {
-                    CreateAsaasSubscription::dispatch($company->fresh());
-                }
-            }
+            return;
+        }
+
+        // Normal flow: await payment via Asaas
+        $baseData['active'] = false;
+        $baseData['status'] = 'PENDING_PAYMENT';
+        $company->update($baseData);
+
+        if ($company->asaas_customer_id) {
+            CreateAsaasSubscription::dispatch($company->fresh());
         }
     }
 
     public function render()
     {
-        return view('livewire.super-admin.companies.form')
+        $moduleBranches = collect();
+        $calculatedMonthly = null;
+        $subscriptionAmount = null;
+
+        if ($this->branchModules !== []) {
+            $moduleBranches = app(ModuleAccess::class)->activeBranches($this->company);
+            $overrides = array_map(
+                fn (array $modules) => array_map(fn (string $state) => $state === 'paid', $modules),
+                $this->branchModules,
+            );
+            $plan = Plan::tryFrom($this->plan) ?? $this->company->plan;
+            $calculatedMonthly = ($plan?->monthlyPrice() ?? 0.0)
+                + AddonModulePricing::extraFor($this->company, $overrides, $plan, terminals: $this->billedTerminalsPreview())['amount'];
+            $subscriptionAmount = $this->company->asaas_subscription_id
+                ? Subscription::where('company_id', $this->company->id)
+                    ->where('asaas_subscription_id', $this->company->asaas_subscription_id)
+                    ->value('amount')
+                : null;
+        }
+
+        $terminals = $this->terminalExempt !== [] ? $this->licensedTerminals($this->company) : collect();
+
+        return view('livewire.super-admin.companies.form', compact('moduleBranches', 'calculatedMonthly', 'subscriptionAmount', 'terminals'))
             ->layout('layouts.app', ['title' => $this->isEditing ? 'Super Admin — Editar empresa' : 'Super Admin — Nova empresa']);
     }
 }

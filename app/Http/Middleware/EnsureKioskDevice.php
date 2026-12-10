@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\Company;
 use App\Models\Kiosk;
 use App\Services\Kiosk\KioskPairingService;
+use App\Support\Modules\ModuleAccess;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -26,6 +27,7 @@ class EnsureKioskDevice
         $company = $kiosk ? Company::find($kiosk->company_id) : null;
 
         if (! $kiosk || ! $company || ! $kiosk->isActive() || ! $company->canUseKiosk()
+            || ! app(ModuleAccess::class)->has((int) $kiosk->branch_id, 'kiosk')
             || (! $company->isActive() && ! $company->isOverdue())) {
             return $this->deny($request);
         }

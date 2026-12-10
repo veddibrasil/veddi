@@ -204,6 +204,10 @@ window.Alpine.data('chatApp', () => ({
                 if (data.bairro) wire.set('neighborhood', data.bairro);
                 if (data.localidade) wire.set('city', data.localidade);
             }
+            // Só se a pessoa ainda estiver no CEP: número quando achou a rua, senão a rua.
+            if (document.activeElement?.id === 'addr-cep') {
+                document.getElementById(data.logradouro ? 'addr-number' : 'addr-street')?.focus();
+            }
         } catch(e) {}
         this.cepLoading = false;
     },

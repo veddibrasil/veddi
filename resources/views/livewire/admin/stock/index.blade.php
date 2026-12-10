@@ -225,7 +225,7 @@
 
     {{-- Modal de ajuste de estoque --}}
     <flux:modal name="adjust-stock" class="max-w-md" @close="$wire.set('adjustingProductId', null)">
-        <div class="space-y-5">
+        <div x-enter-next="$wire.applyAdjustment()" class="space-y-5">
             <div>
                 <flux:heading size="lg">Ajustar Estoque</flux:heading>
                 <flux:subheading class="mt-1">{{ $adjustProductName }}</flux:subheading>

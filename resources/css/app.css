@@ -799,9 +799,29 @@ body.pdv-fullscreen [data-flux-sidebar] { display: none !important; }
 body.pdv-fullscreen [data-flux-header] { display: none !important; }
 
 /* ─── PDV checkout (modal de pagamento da venda direta e das comandas) ───── */
+:is(.pdv-checkout, .pdv-cash-form) :is(input, textarea, select, button, ui-radio, ui-checkbox, ui-switch):focus {
+    outline: 3px solid var(--color-purple-700) !important;
+    outline-offset: 3px;
+    scroll-margin: 0.75rem;
+}
+.dark :is(.pdv-checkout, .pdv-cash-form) :is(input, textarea, select, button, ui-radio, ui-checkbox, ui-switch):focus {
+    outline-color: var(--color-amber-300) !important;
+}
+
 /* Operação rápida no caixa: a opção escolhida e os campos precisam ser lidos de relance.
    Os padrões do Flux ficam abaixo do AA aqui (segmentado selecionado 1.1:1 no claro,
    placeholder 2.5:1, bordas ~1.2:1). */
+.pdv-checkout ui-radio-group[data-flux-radio-group-segmented] {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 2.5rem;
+    max-width: 100%;
+    gap: 0.25rem;
+}
+.pdv-checkout ui-radio[data-flux-radio-segmented] {
+    flex: 1 1 auto;
+    min-height: 2rem;
+}
 .pdv-checkout ui-radio[data-flux-radio-segmented][data-checked] {
     background-color: var(--color-accent);
     color: var(--color-accent-foreground);
@@ -916,6 +936,34 @@ body.pdv-fullscreen [data-flux-header] { display: none !important; }
         justify-content: space-between;
         align-items: center;
         gap: 0.5rem;
+    }
+
+    /* Variante em grade: números lado a lado em 2 colunas, a primeira célula ocupa a linha toda. */
+    .table-stack--grid tbody tr,
+    .table-stack--grid tfoot tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.25rem 1rem;
+    }
+
+    .table-stack--grid tr > :first-child {
+        grid-column: 1 / -1;
+    }
+
+    .table-stack--grid tfoot th,
+    .table-stack--grid tfoot td {
+        display: block;
+        width: 100%;
+        padding: 0.25rem 0 !important;
+        text-align: left !important;
+    }
+
+    .table-stack--grid tfoot td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        font-size: 0.6875rem;
+        text-transform: uppercase;
+        opacity: 0.6;
     }
 
     .table-stack tfoot td {

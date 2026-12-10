@@ -1,4 +1,4 @@
-<div class="w-full space-y-6">
+<div x-enter-next="$wire.save()" class="w-full space-y-6">
     <x-admin.unsaved-guard />
     <x-admin.page-header
         :back-route="route('superadmin.companies.index')"
@@ -46,11 +46,12 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
                 <flux:select wire:model.live="plan" label="Plano">
-                    <flux:select.option value="free">Grátis</flux:select.option>
-                    <flux:select.option value="essencial">Essencial</flux:select.option>
-                    <flux:select.option value="pro">PRO</flux:select.option>
+                    @foreach(\App\Enums\Plan::cases() as $option)
+                        @continue($option->isLegacy() && $option->value !== $originalPlan)
+                        <flux:select.option value="{{ $option->value }}">{{ $option->label() }}{{ $option->isLegacy() ? ' (preço antigo)' : '' }}</flux:select.option>
+                    @endforeach
                 </flux:select>
-                <p class="text-xs text-neutral-500 mt-1 dark:text-neutral-400">Define mensalidade, taxa por pedido e limites.</p>
+                <p class="text-xs text-neutral-500 mt-1 dark:text-neutral-400">Define mensalidade e limite de filiais.</p>
             </div>
             @if($isEditing)
             <div>
@@ -58,6 +59,7 @@
                     <flux:select.option value="ACTIVE">Ativo</flux:select.option>
                     <flux:select.option value="PENDING_PAYMENT">Aguardando pagamento</flux:select.option>
                     <flux:select.option value="BLOCKED">Bloqueado</flux:select.option>
+                    <flux:select.option value="CANCELLED">Cancelado</flux:select.option>
                 </flux:select>
                 <p class="text-xs text-neutral-500 mt-1 dark:text-neutral-400">Situação financeira do cadastro. Normalmente muda sozinha pelo pagamento.</p>
             </div>
@@ -68,13 +70,13 @@
         <div class="rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 px-4 py-3 space-y-2">
             <p class="text-sm font-medium text-amber-800 dark:text-amber-300">
                 Alteração de plano detectada:
-                <span class="font-semibold">{{ ucfirst($originalPlan) }}</span> →
-                <span class="font-semibold">{{ ucfirst($plan) }}</span>
+                <span class="font-semibold">{{ \App\Enums\Plan::tryFrom($originalPlan)?->label() ?? $originalPlan }}</span> →
+                <span class="font-semibold">{{ \App\Enums\Plan::tryFrom($plan)?->label() ?? $plan }}</span>
             </p>
 
-            @if($plan === 'free')
+            @if($company?->trial_ends_at && ! $bypassPayment)
                 <p class="text-xs text-amber-700 dark:text-amber-400">
-                    A assinatura Asaas será cancelada e a empresa ficará <strong>Ativa</strong> sem cobrança mensal.
+                    Empresa em teste grátis: só o plano muda, nada é cobrado agora.
                 </p>
             @else
                 <div class="space-y-1">
@@ -87,7 +89,7 @@
                     </label>
                     @if($bypassPayment)
                     <p class="text-xs text-amber-600 dark:text-amber-500 pl-6">
-                        Nenhuma assinatura Asaas será criada. A empresa será ativada diretamente no plano {{ ucfirst($plan) }}.
+                        Nenhuma assinatura Asaas será criada. A empresa será ativada diretamente no plano {{ \App\Enums\Plan::tryFrom($plan)?->label() ?? $plan }}.
                     </p>
                     @endif
                 </div>
@@ -108,6 +110,77 @@
     <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
         <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Módulos / Add-ons</h2>
 
+        @if($moduleBranches->isNotEmpty())
+            <p class="text-sm text-neutral-500 dark:text-neutral-400">
+                Contratado por filial. Salvar aqui não cobra nada: o que estiver como <strong>cobrado</strong> entra no próximo
+                recálculo da assinatura; <strong>cortesia</strong> libera sem custo.
+            </p>
+
+            <div class="overflow-x-auto">
+                <table class="table-stack w-full text-sm">
+                    <thead>
+                        <tr class="text-left text-neutral-500 dark:text-neutral-400">
+                            <th class="py-2 pr-3 font-medium">Filial</th>
+                            @foreach(\App\Services\Company\AddonModulePricing::MODULES as $key => $module)
+                                <th class="py-2 pr-3 font-medium">{{ $module['label'] }}</th>
+                            @endforeach
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-zinc-100 dark:divide-zinc-700">
+                        @foreach($moduleBranches as $branch)
+                            <tr wire:key="branch-modules-{{ $branch->id }}">
+                                <td data-label="Filial" class="py-2 pr-3 font-medium text-neutral-800 dark:text-neutral-100">{{ $branch->name }}</td>
+                                @foreach(\App\Services\Company\AddonModulePricing::MODULES as $key => $module)
+                                    <td data-label="{{ $module['label'] }}" class="py-2 pr-3 align-top">
+                                        <flux:select size="sm" wire:model.live="branchModules.{{ $branch->id }}.{{ $key }}" aria-label="{{ $module['label'] }} em {{ $branch->name }}">
+                                            <option value="off">Desligado</option>
+                                            <option value="paid">Cobrado</option>
+                                            <option value="complimentary">Cortesia</option>
+                                        </flux:select>
+                                        @error("branchModules.{$branch->id}.{$key}") <p class="mt-1 text-xs text-red-500">{{ $message }}</p> @enderror
+                                    </td>
+                                @endforeach
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+
+            <p class="text-sm text-neutral-600 dark:text-neutral-300">
+                Mensalidade calculada: <strong>R$ {{ number_format($calculatedMonthly, 2, ',', '.') }}</strong>
+                @if($subscriptionAmount !== null)
+                    · assinatura atual: <strong>R$ {{ number_format((float) $subscriptionAmount, 2, ',', '.') }}</strong>
+                    @if(round((float) $subscriptionAmount, 2) !== round($calculatedMonthly, 2))
+                        <span class="font-medium text-yellow-800 dark:text-yellow-300">(diferente do calculado)</span>
+                    @endif
+                @endif
+            </p>
+
+            <p class="text-xs text-neutral-500 dark:text-neutral-400">Estoque Geral é grátis na filial com PDV + Nota Fiscal. Cartão no totem exige o PDV na filial.</p>
+
+            @if($terminals->isNotEmpty())
+                <fieldset class="space-y-2">
+                    <legend class="text-sm font-medium text-neutral-800 dark:text-neutral-100">
+                        Maquininhas (R$ {{ number_format(\App\Services\Company\AddonModulePricing::terminalPrice(), 2, ',', '.') }}/mês cada)
+                    </legend>
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400">Marque as isentas. Desligar o PDV de uma filial inativa as maquininhas cobradas dela.</p>
+                    @foreach($terminals as $terminal)
+                        <flux:checkbox wire:key="terminal-exempt-{{ $terminal->id }}" wire:model.live="terminalExempt.{{ $terminal->id }}"
+                                       :label="'Isenta: '.$terminal->name.' ('.($terminal->branch?->name ?? 'sem filial').')'" />
+                    @endforeach
+                </fieldset>
+            @endif
+
+            @if (! $company->canUseSupplyStock())
+                <p class="text-xs text-yellow-800 dark:text-yellow-300 font-medium">
+                    Atenção: o ambiente atual restringe o Estoque Geral via feature flag (<code>STOCK_ENABLED</code> / <code>STOCK_COMPANY_IDS</code>). Mesmo ligado aqui, as telas permanecerão bloqueadas até liberar a flag.
+                </p>
+            @endif
+
+            <div class="max-w-48">
+                <flux:input wire:model="kiosk_max_units" type="number" min="1" max="50" placeholder="Limite padrão ({{ config('kiosk.max_per_branch') }})" label="Limite de totens por filial" />
+            </div>
+        @else
         <div class="flex items-start gap-4 rounded-lg border border-neutral-100 dark:border-zinc-700 bg-neutral-50 dark:bg-zinc-700/40 px-4 py-3">
             <div class="pt-0.5">
                 <flux:checkbox wire:model="fiscal_notes_enabled" id="fiscal_notes_enabled" aria-label="Nota Fiscal Eletrônica" />
@@ -145,10 +218,10 @@
                     Módulo Totem
                 </label>
                 <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                    Libera os totens de autoatendimento (R$ 199/mês por empresa). Ativação manual aqui não gera cobrança. Cartão no totem ainda exige o módulo PDV (maquininha).
+                    Libera os totens de autoatendimento (R$ {{ number_format(\App\Services\Company\AddonModulePricing::price('kiosk'), 2, ',', '.') }}/mês por filial). Ativação manual aqui não gera cobrança. Cartão no totem ainda exige o módulo PDV (maquininha).
                 </p>
                 <div class="mt-2 max-w-48">
-                    <flux:input wire:model="kiosk_max_units" type="number" min="1" max="50" placeholder="Limite padrão ({{ config('kiosk.max_per_company') }})" label="Limite de totens" />
+                    <flux:input wire:model="kiosk_max_units" type="number" min="1" max="50" placeholder="Limite padrão ({{ config('kiosk.max_per_branch') }})" label="Limite de totens" />
                 </div>
             </div>
         </div>
@@ -171,6 +244,7 @@
                 @endif
             </div>
         </div>
+        @endif
 
     </div>
 

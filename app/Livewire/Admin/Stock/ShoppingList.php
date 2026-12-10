@@ -319,7 +319,7 @@ class ShoppingList extends Component
         $lockedBranchId = auth()->user()?->lockedBranchId($company);
         $effectiveBranchId = $lockedBranchId ?? $this->branchFilter;
 
-        $branches = Branch::where('company_id', $company->id)
+        $branches = Branch::withModule('stock')->where('company_id', $company->id)
             ->where('active', true)
             ->when($effectiveBranchId, fn ($q) => $q->whereKey($effectiveBranchId))
             ->get();
@@ -368,7 +368,7 @@ class ShoppingList extends Component
         $company = app('current.company');
         $lockedBranchId = auth()->user()?->lockedBranchId($company);
 
-        return Branch::where('company_id', $company->id)
+        return Branch::withModule('stock')->where('company_id', $company->id)
             ->where('active', true)
             ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
             ->orderBy('name')

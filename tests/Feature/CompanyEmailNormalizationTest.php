@@ -12,7 +12,7 @@ function companyWithEmail(?string $email): Company
         'slug' => 'empresa-email-'.uniqid(),
         'order_prefix' => 'EML',
         'active' => true,
-        'plan' => 'free',
+        'plan' => 'essencial',
         'status' => 'ACTIVE',
         'email' => $email,
     ]);

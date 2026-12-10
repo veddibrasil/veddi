@@ -51,12 +51,14 @@ class Order extends Model
         'table_label',
         'is_open_tab',
         'restaurant_table_id',
+        'pdv_table_settlement_id',
         'cancellation_reason',
         'cancelled_by',
         'cancelled_at',
         'supply_rules_applied_at',
         'supply_kept_on_cancel',
         'production_sent_at',
+        'bill_requested_at',
     ];
 
     protected $hidden = ['checkout_session_hash'];
@@ -80,6 +82,7 @@ class Order extends Model
         'kiosk_released_at' => 'datetime',
         'supply_rules_applied_at' => 'datetime',
         'production_sent_at' => 'datetime',
+        'bill_requested_at' => 'datetime',
         'supply_kept_on_cancel' => 'boolean',
     ];
 
@@ -386,6 +389,45 @@ class Order extends Model
         return round((float) $this->payments()->where('status', 'paid')->sum('amount'), 2);
     }
 
+    /** Total já recebido desta comanda. */
+    public function tabPaidAmount(): float
+    {
+        return round((float) $this->payments()->where('status', 'paid')->sum('amount'), 2);
+    }
+
+    /** Cobranças integradas ainda em andamento. */
+    public function tabPendingAmount(): float
+    {
+        $individual = (float) $this->payments()
+            ->where('origin', 'pdv_tab')
+            ->where('status', 'pending')
+            ->sum('amount');
+        $combinedCents = (int) \Illuminate\Support\Facades\DB::table('pdv_table_charge_allocations as allocation')
+            ->join('payments as charge', 'charge.id', '=', 'allocation.charge_payment_id')
+            ->where('allocation.order_id', $this->id)
+            ->whereIn('charge.status', ['pending', 'review'])
+            ->sum('allocation.amount_cents');
+
+        return round($individual + $combinedCents / 100, 2);
+    }
+
+    public function tabBalance(): float
+    {
+        return max(0.0, round((float) $this->total - $this->tabPaidAmount(), 2));
+    }
+
+    public function tabAvailableAmount(): float
+    {
+        return max(0.0, round($this->tabBalance() - $this->tabPendingAmount(), 2));
+    }
+
+    public function hasTabPayments(): bool
+    {
+        return $this->payments()->where('origin', 'pdv_tab')
+            ->whereIn('status', ['pending', 'paid'])->exists()
+            || $this->tabPendingAmount() > 0;
+    }
+
     /** Falta zero: só então uma aprovação na maquininha pode fechar o pedido (venda dividida paga aos poucos). */
     public function isCoveredByPayments(): bool
     {
@@ -398,9 +440,10 @@ class Order extends Model
      */
     public function hasPartialSplitPayment(): bool
     {
-        return $this->status === 'awaiting_payment'
+        return ($this->status === 'awaiting_payment'
             && $this->payment_method === 'split'
-            && $this->payments()->where('status', 'paid')->exists();
+            && $this->payments()->where('status', 'paid')->exists())
+            || ($this->is_open_tab && $this->hasTabPayments());
     }
 
     /**

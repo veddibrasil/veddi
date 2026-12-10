@@ -8,6 +8,7 @@ use App\Models\CompanyFiscalConfig;
 use App\Models\StockEntry;
 use App\Services\Fiscal\FiscalNoteService;
 use App\Services\Fiscal\FocusNfeService;
+use App\Support\Modules\ModuleAccess;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -102,6 +103,12 @@ class FocusReceivedNfeService
      *
      * @return int Quantidade de rascunhos criados nesta sincronização
      */
+    /** Configuração sem filial vale para a empresa inteira. */
+    private function branchHasStock(CompanyFiscalConfig $config): bool
+    {
+        return ! $config->branch_id || app(ModuleAccess::class)->has((int) $config->branch_id, 'stock');
+    }
+
     public function syncForConfig(CompanyFiscalConfig $config): int
     {
         if (! $config->received_nfe_enabled || blank($config->issuer_cnpj)) {
@@ -109,7 +116,7 @@ class FocusReceivedNfeService
         }
 
         $company = Company::withoutGlobalScopes()->find($config->company_id);
-        if (! $company || ! $company->canUseSupplyStock() || ! $company->stock_module_enabled) {
+        if (! $company || ! $company->canUseSupplyStock() || ! $company->stock_module_enabled || ! $this->branchHasStock($config)) {
             return 0;
         }
 
@@ -182,7 +189,7 @@ class FocusReceivedNfeService
         ?FocusNfeService $client = null,
     ): ?StockEntry {
         $company = Company::withoutGlobalScopes()->find($config->company_id);
-        if (! $company || ! $company->canUseSupplyStock() || ! $company->stock_module_enabled) {
+        if (! $company || ! $company->canUseSupplyStock() || ! $company->stock_module_enabled || ! $this->branchHasStock($config)) {
             return null;
         }
 

@@ -22,6 +22,8 @@ function legacyTerminalSubscription(array $attributes = []): Company
         'asaas_subscription_id' => 'sub_terminal',
     ], $attributes));
 
+    moduleBranch($company);
+
     Subscription::create([
         'company_id' => $company->id,
         'asaas_subscription_id' => 'sub_terminal',

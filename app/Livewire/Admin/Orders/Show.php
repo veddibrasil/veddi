@@ -28,6 +28,7 @@ use App\Services\Order\StockService;
 use App\Services\Payment\PaymentOrchestrator;
 use App\Services\Payment\Terminal\CardTerminalRefundResolver;
 use App\Services\Supply\SupplyStockService;
+use App\Support\Modules\ModuleAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Computed;
@@ -248,7 +249,8 @@ class Show extends Component
             // isso não significa que a empresa contratou o módulo fiscal em Faturamento —
             // sem essa segunda checagem o botão aparecia e a emissão só falhava depois,
             // dentro do job (RuntimeException não tratada em IssueFiscalNote::handle()).
-            $this->canIssueFiscal = $user->hasPermission('fiscal.issue', $company) && $company->canUseFiscalNotes();
+            $this->canIssueFiscal = $user->hasPermission('fiscal.issue', $company) && $company->canUseFiscalNotes()
+                && app(ModuleAccess::class)->has((int) $this->order->branch_id, 'fiscal');
             $this->canFixFiscalProducts = $this->canIssueFiscal && \App\Support\Fiscal\FiscalCorrectionLinks::canEditProducts($user, $company);
             $this->canViewHistory = $user->isCompanyAdmin($company);
 

@@ -1,4 +1,4 @@
-<div class="w-full space-y-6">
+<div class="w-full space-y-6" x-enter-next="$wire.save()">
     <x-admin.unsaved-guard :dirty-on="['addOptionGroup', 'attachExistingGroup', 'importProductAsOption', 'unlinkSourceProduct', 'removeOptionGroup', 'addOption', 'removeOption', 'clearGroupImage', 'clearOptionImage', 'moveOptionUp', 'moveOptionDown', 'moveOptionGroupUp', 'moveOptionGroupDown', 'selectAllBranches', 'deselectAllBranches']" :ignore="['productSearch']" />
     <x-admin.page-header
         :back-route="route('admin.products.index')"
@@ -148,7 +148,7 @@
                                     <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">A categoria será criada e selecionada automaticamente.</p>
                                 </div>
                                 <div>
-                                    <flux:input wire:model="newCategoryName" label="Nome da categoria" placeholder="Ex: Salgados" autofocus />
+                                    <flux:input wire:model="newCategoryName" wire:keydown.enter.prevent="saveCategory" label="Nome da categoria" placeholder="Ex: Salgados" autofocus />
                                 </div>
                                 <div class="flex justify-end gap-2 pt-1">
                                     <flux:button type="button" variant="ghost" x-on:click="$flux.modal('create-category').close()">

@@ -240,7 +240,7 @@
                             @endif
                             <li>Aceite o pedido no painel e avance até "Entregue", ou cancele</li>
                         </ol>
-                        <p class="text-sm text-neutral-500 dark:text-neutral-400">O pedido de teste aparece nos relatórios{{ $company->isFree() ? ' e conta no limite do plano Grátis' : '' }}. Cancele depois de conferir.</p>
+                        <p class="text-sm text-neutral-500 dark:text-neutral-400">O pedido de teste aparece nos relatórios. Cancele depois de conferir.</p>
                         <flux:button variant="primary" :href="route('admin.orders.index', ['origem' => 'guia', 'passo' => 'teste'])">Ver pedidos</flux:button>
                     </x-admin.form-card>
                 @else

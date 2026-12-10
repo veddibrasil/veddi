@@ -3,6 +3,7 @@
 namespace App\Services\Marketing;
 
 use App\DTOs\AudienceFilterData;
+use App\Enums\Plan;
 use App\Models\EmailSegment;
 use Illuminate\Support\Str;
 
@@ -86,18 +87,18 @@ class DefaultEmailSegments
                 'filters' => $active + ['roles' => ['branch_manager']],
             ],
             [
-                'name' => 'Plano Grátis ativo',
-                'description' => 'Donos no plano Grátis: público do upgrade.',
-                'filters' => $active + $owners + ['plans' => ['free']],
+                'name' => 'Em teste grátis',
+                'description' => 'Donos no período de teste: público da assinatura.',
+                'filters' => $active + $owners + ['on_trial' => true],
             ],
             [
-                'name' => 'Assinantes Essencial e PRO',
+                'name' => 'Assinantes',
                 'description' => 'Donos dos planos pagos.',
-                'filters' => $active + $owners + ['plans' => ['essencial', 'pro']],
+                'filters' => $active + $owners + ['plans' => Plan::values(), 'on_trial' => false],
             ],
             [
                 'name' => 'Cadastro não concluído',
-                'description' => 'Cadastrou e não pagou a ativação (qualquer data).',
+                'description' => 'Teste encerrado sem pagamento ou cadastro antigo não pago.',
                 'filters' => $owners + ['company_statuses' => ['PENDING_PAYMENT']],
             ],
             [

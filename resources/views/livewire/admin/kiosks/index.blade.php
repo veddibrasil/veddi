@@ -206,7 +206,7 @@
     @if ($showForm)
         <div id="kiosk-form" class="scroll-mt-6"></div>
         <x-admin.form-card :title="$editingId ? 'Configurar totem' : 'Novo totem'">
-            <form wire:submit="save" class="space-y-5">
+            <form wire:submit="save" x-enter-next class="space-y-5">
                 <div class="grid gap-4 sm:grid-cols-2">
                     <flux:input wire:model="name" label="Nome do totem" placeholder="Totem balcão" required />
                     <flux:select wire:model.live="branchId" label="Filial">

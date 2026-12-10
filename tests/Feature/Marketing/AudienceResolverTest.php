@@ -30,7 +30,7 @@ function audienceEmails(AudienceFilterData $filters): array
 
 test('filtro de plano, status e ativa retorna só quem deve', function () {
     $pro = marketingMember(['plan' => 'pro', 'status' => 'ACTIVE'], user: ['email' => 'pro@a.com']);
-    $free = marketingMember(['plan' => 'free', 'status' => 'ACTIVE'], user: ['email' => 'free@a.com']);
+    $free = marketingMember(['plan' => 'essencial', 'status' => 'ACTIVE'], user: ['email' => 'free@a.com']);
     $pending = marketingMember(['plan' => 'essencial', 'status' => 'PENDING_PAYMENT', 'active' => false], user: ['email' => 'lead@a.com']);
 
     expect(audienceEmails(new AudienceFilterData(plans: ['pro'])))->toBe(['pro@a.com'])
@@ -53,7 +53,7 @@ test('filtro de papel mantém o administrador; outros papéis nunca entram', fun
 test('segmento de gerentes alcança o administrador só das empresas filtradas', function () {
     $admin = marketingMember(['plan' => 'pro'], user: ['email' => 'dono@a.com']);
     marketingMember(['model' => $admin->companies()->first()], 'branch_manager', ['email' => 'gerente@a.com']);
-    marketingMember(['plan' => 'free'], user: ['email' => 'outro-dono@a.com']);
+    marketingMember(['plan' => 'essencial'], user: ['email' => 'outro-dono@a.com']);
 
     expect(audienceEmails(new AudienceFilterData(plans: ['pro'], roles: ['branch_manager'])))->toBe(['dono@a.com', 'gerente@a.com']);
 });
@@ -67,7 +67,7 @@ test('todo segmento padrão inclui o administrador da empresa', function () {
 test('e-mail da empresa entra no público sob legítimo interesse', function () {
     config(['marketing.require_opt_in' => false]);
     $admin = marketingMember(['email' => ' Contato@Loja.com ', 'plan' => 'pro'], user: ['name' => 'Ana Lima', 'email' => 'ana@a.com']);
-    marketingMember(['email' => 'free@loja.com', 'plan' => 'free'], user: ['email' => 'free@a.com']);
+    marketingMember(['email' => 'free@loja.com', 'plan' => 'essencial'], user: ['email' => 'free@a.com']);
     marketingMember(user: ['email' => 'sem-caixa@a.com']);
     marketingMember(['email' => '   '], user: ['email' => 'caixa-vazia@a.com']);
 
@@ -158,7 +158,7 @@ test('com legítimo interesse quem não deu aceite entra, mas quem saiu continua
 
 test('mesmo e-mail em duas empresas vira um destinatário', function () {
     $user = marketingMember(user: ['email' => 'socio@a.com']);
-    $other = Company::create(['name' => 'Outra', 'slug' => 'outra-'.uniqid(), 'order_prefix' => 'OUT', 'active' => true, 'plan' => 'free', 'status' => 'ACTIVE']);
+    $other = Company::create(['name' => 'Outra', 'slug' => 'outra-'.uniqid(), 'order_prefix' => 'OUT', 'active' => true, 'plan' => 'essencial', 'status' => 'ACTIVE']);
     $other->users()->attach($user->id, ['role' => 'company_admin']);
 
     expect(app(AudienceResolver::class)->count(new AudienceFilterData))->toBe(1)

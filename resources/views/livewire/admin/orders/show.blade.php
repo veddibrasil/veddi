@@ -205,9 +205,10 @@
 
                     @if ($editingAddress)
                         <div class="px-4 py-4 space-y-3"
+                             x-reveal x-enter-next="$wire.saveAddress()"
                              x-data="{
                                  cepLoading: false,
-                                 async fetchCep(val) {
+                                 async fetchCep(val, field) {
                                      const digits = val.replace(/\D/g, '');
                                      if (digits.length !== 8) return;
                                      this.cepLoading = true;
@@ -219,6 +220,7 @@
                                              if (d.bairro)     $wire.set('editDeliveryNeighborhood', d.bairro);
                                              if (d.localidade) $wire.set('editDeliveryCity', d.localidade);
                                          }
+                                         if (document.activeElement === field) this.$refs[!d.erro && d.logradouro ? 'number' : 'street']?.focus();
                                      } catch(e) {}
                                      this.cepLoading = false;
                                  }
@@ -228,7 +230,7 @@
                                     <label class="text-xs font-medium text-neutral-600 dark:text-neutral-400">CEP</label>
                                     <div class="relative">
                                         <flux:input wire:model="editDeliveryCep" type="text" maxlength="9"
-                                                    x-on:input.debounce.500ms="fetchCep($event.target.value)" />
+                                                    x-on:input.debounce.500ms="fetchCep($event.target.value, $event.target)" />
                                         <span x-show="cepLoading"
                                               class="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-neutral-500 dark:text-neutral-400">
                                             Buscando...
@@ -243,12 +245,12 @@
                             <div class="grid grid-cols-3 gap-3">
                                 <div class="col-span-2">
                                     <label class="text-xs font-medium text-neutral-600 dark:text-neutral-400">Rua / Avenida <span class="text-red-500">*</span></label>
-                                    <flux:input wire:model="editDeliveryAddress" type="text" />
+                                    <flux:input x-ref="street" wire:model="editDeliveryAddress" type="text" />
                                     @error('editDeliveryAddress') <p class="text-xs text-red-500 mt-0.5">{{ $message }}</p> @enderror
                                 </div>
                                 <div>
                                     <label class="text-xs font-medium text-neutral-600 dark:text-neutral-400">Número</label>
-                                    <flux:input wire:model="editDeliveryNumber" type="text" />
+                                    <flux:input x-ref="number" wire:model="editDeliveryNumber" type="text" />
                                 </div>
                             </div>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">

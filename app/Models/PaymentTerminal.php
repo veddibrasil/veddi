@@ -34,6 +34,7 @@ class PaymentTerminal extends Model
         'name',
         'mode',
         'status',
+        'billing_exempt',
         'acquirer_name',
         'acquirer_cnpj',
         'external_terminal_id',
@@ -45,6 +46,7 @@ class PaymentTerminal extends Model
     ];
 
     protected $casts = [
+        'billing_exempt' => 'boolean',
         'print_customer_receipt' => 'boolean',
         'print_store_receipt' => 'boolean',
         'last_operation_at' => 'datetime',
@@ -56,9 +58,25 @@ class PaymentTerminal extends Model
         return Attribute::get(fn (?string $value) => $value ?: (Acquirers::find($this->acquirer_name)['cnpj'] ?? null));
     }
 
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
     public function customer(): BelongsTo
     {
         return $this->belongsTo(CardTerminalCustomer::class, 'card_terminal_customer_id');
+    }
+
+    /** Maquininha que entra na fatura: vinculada (ou aguardando vínculo), sem isenção, em filial ativa. */
+    public function scopeBillable($query)
+    {
+        return $query->licensed()
+            ->where('billing_exempt', false)
+            ->where(fn ($q) => $q->whereNull('branch_id')->orWhereIn(
+                'branch_id',
+                Branch::withoutGlobalScopes()->select('id')->where('active', true),
+            ));
     }
 
     public function scopeLicensed($query)

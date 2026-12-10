@@ -61,8 +61,15 @@ class EscPosPrinterService implements PrinterServiceInterface
             $this->printHeader($paper, $order, $company, $isGeneralReceipt);
         }
 
-        $fulfillment = OrderFulfillment::for($order);
-        $paper->banner($fulfillment->isHandoff() ? '*** '.$fulfillment->banner().' ***' : $fulfillment->banner());
+        $isPreBill = $isGeneralReceipt && (bool) $order->is_open_tab;
+
+        if ($isPreBill) {
+            $paper->banner('CONFERENCIA DE CONTA');
+            $paper->line('Sem valor fiscal - mesa ainda aberta', center: true);
+        } else {
+            $fulfillment = OrderFulfillment::for($order);
+            $paper->banner($fulfillment->isHandoff() ? '*** '.$fulfillment->banner().' ***' : $fulfillment->banner());
+        }
 
         $label = self::STATION_LABELS[$station] ?? null;
 
@@ -133,10 +140,16 @@ class EscPosPrinterService implements PrinterServiceInterface
             }
 
             $paper->total('TOTAL', $this->money($order->total));
+            if ($isPreBill && $order->tabPaidAmount() > 0) {
+                $paper->row('Ja pago', $this->money($order->tabPaidAmount()));
+                $paper->total('SALDO', $this->money($order->tabBalance()));
+            }
             $paper->divider();
 
             // Pedido de marketplace: forma de pagamento e troco já saíram no bloco da plataforma.
-            if ($marketplace) {
+            if ($isPreBill) {
+                $paper->line('Status: CONTA ABERTA (CONFERENCIA)', bold: true, center: true);
+            } elseif ($marketplace) {
                 $paper->banner($marketplace->pendingAmount() > 0
                     ? 'COBRAR '.$this->money($marketplace->pendingAmount())
                     : 'PAGO NO '.mb_strtoupper($marketplace->channelLabel()));

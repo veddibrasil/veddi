@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\Plan;
+use App\Services\Company\ActivationPaymentService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -85,6 +86,9 @@ class Company extends Model
         'asaas_customer_id',
         'asaas_subscription_id',
         'setup_fee_paid_at',
+        'trial_ends_at',
+        'cancels_at',
+        'billing_notices',
         'owner_cpf_cnpj',
         'asaas_setup_charge_id',
         'subscription_payment_method',
@@ -147,6 +151,9 @@ class Company extends Model
         'pending_plan' => Plan::class,
         'status' => 'string',
         'setup_fee_paid_at' => 'datetime',
+        'trial_ends_at' => 'datetime',
+        'cancels_at' => 'datetime',
+        'billing_notices' => 'array',
         'terms_accepted_at' => 'datetime',
         'overdue_since' => 'date',
     ];
@@ -267,9 +274,25 @@ class Company extends Model
         return $this->plan === Plan::Essencial;
     }
 
-    public function isFree(): bool
+    public function isVeddi(): bool
     {
-        return $this->plan === Plan::Free;
+        return $this->plan === Plan::Veddi;
+    }
+
+    /** Teste grátis em andamento (os campos são limpos assim que o primeiro pagamento entra). */
+    public function isOnTrial(): bool
+    {
+        return $this->trial_ends_at !== null && $this->trial_ends_at->isFuture();
+    }
+
+    public function trialDaysLeft(): int
+    {
+        return $this->isOnTrial() ? (int) ceil(now()->diffInDays($this->trial_ends_at)) : 0;
+    }
+
+    public function isCancelled(): bool
+    {
+        return $this->status === 'CANCELLED';
     }
 
     /**
@@ -288,75 +311,65 @@ class Company extends Model
         return $this->setup_fee_paid_at !== null;
     }
 
-    /**
-     * Whether the company is within its plan's monthly order limit.
-     */
-    public function isWithinOrderLimit(): bool
-    {
-        $max = $this->plan instanceof Plan ? $this->plan->maxOrdersPerMonth() : null;
-
-        if ($max === null) {
-            return true;
-        }
-
-        $year = now()->year;
-        $month = now()->month;
-
-        $count = Cache::remember(
-            "order_count:active:company:{$this->id}:{$year}-{$month}",
-            now()->addSeconds(60),
-            fn () => $this->orders()
-                ->whereMonth('created_at', $month)
-                ->whereYear('created_at', $year)
-                ->whereNotIn('status', ['cancelled'])
-                ->count()
-        );
-
-        return $count < $max;
-    }
-
     public function feePercentageForOrder(?Order $order = null): float
     {
-        $rate = $this->plan instanceof Plan ? $this->plan->feePercentage() : 0.0;
-
-        if (! $this->isFree()) {
-            return $rate;
-        }
-
-        $max = $this->plan?->maxOrdersPerMonth();
-
-        if ($max === null) {
-            return $rate;
-        }
-
-        $reference = $order?->created_at ?? now();
-
-        // Count only confirmed (paid/delivered) orders to avoid abandoned pending checkouts
-        // inflating the monthly total and triggering the over-limit rate prematurely.
-        $monthlyOrderCount = Cache::remember(
-            "order_count:confirmed:company:{$this->id}:{$reference->year}-{$reference->month}",
-            now()->addSeconds(60),
-            fn () => $this->orders()
-                ->excludingStaffConsumption()
-                ->whereMonth('created_at', $reference->month)
-                ->whereYear('created_at', $reference->year)
-                ->whereIn('status', Order::CONFIRMED_STATUSES)
-                ->count()
-        );
-
-        if ($monthlyOrderCount < $max) {
-            return $rate;
-        }
-
-        return max($rate, (float) config('plans.free.fee_percentage_over_limit', 0.03));
+        return $this->plan instanceof Plan ? $this->plan->feePercentage() : 0.0;
     }
 
     /**
      * Maximum number of branches allowed by this company's plan.
      */
-    public function maxBranches(): int
+    /** Limite de filiais da empresa agora. Null = sem limite. */
+    public function maxBranches(): ?int
     {
-        return $this->plan instanceof Plan ? $this->plan->maxBranches() : 1;
+        if (! $this->plan instanceof Plan) {
+            return 1;
+        }
+
+        // Plano antigo com assinatura: filial a mais não é barrada, leva ao plano atual com confirmação.
+        if ($this->switchesPlanOnNewBranch()) {
+            return null;
+        }
+
+        // Plano ilimitado no teste (ou sem o 1º pagamento): só as filiais inclusas, sem cobrar extra.
+        return $this->plan->maxBranches()
+            ?? (ActivationPaymentService::isAwaitingActivation($this) ? $this->plan->includedBranches() : null);
+    }
+
+    /** Assinante de plano antigo: adicionar filial troca para o plano atual (Plan::Veddi). */
+    public function switchesPlanOnNewBranch(): bool
+    {
+        return $this->plan instanceof Plan
+            && $this->plan->isLegacy()
+            && $this->asaas_subscription_id !== null
+            && $this->cancels_at === null
+            && ! ActivationPaymentService::isAwaitingActivation($this);
+    }
+
+    public function canAddBranch(): bool
+    {
+        $max = $this->maxBranches();
+
+        return $max === null || $this->branches()->count() < $max;
+    }
+
+    /**
+     * Motivo para recusar a troca para $target, ou null. Sair do plano sem limite exige que as
+     * filiais ativas caibam no plano de destino.
+     */
+    public function planChangeBranchError(Plan $target): ?string
+    {
+        $max = $target->maxBranches();
+
+        if ($max === null || ! $this->plan instanceof Plan || $this->plan->maxBranches() !== null) {
+            return null;
+        }
+
+        $active = Branch::withoutGlobalScopes()->where('company_id', $this->id)->where('active', true)->count();
+
+        return $active > $max
+            ? "O plano {$target->label()} permite até {$max} filial(is) e há {$active} ativas. Desative filiais antes de trocar."
+            : null;
     }
 
     public function schedulingEnabled(): bool
@@ -423,6 +436,7 @@ class Company extends Model
             'PENDING_PAYMENT' => 'Aguardando pagamento',
             'OVERDUE' => 'Em atraso',
             'BLOCKED' => 'Bloqueada',
+            'CANCELLED' => 'Cancelada',
             default => (string) $this->status,
         };
     }
@@ -432,10 +446,10 @@ class Company extends Model
         return (bool) $this->kiosk_module_enabled;
     }
 
-    /** Limite de totens da empresa: sobrescrita do Super Admin ou o padrão de config('kiosk.max_per_company'). */
+    /** Limite de totens por filial: sobrescrita do Super Admin ou o padrão de config('kiosk.max_per_branch'). */
     public function kioskLimit(): int
     {
-        return (int) ($this->kiosk_max_units ?? config('kiosk.max_per_company', 3));
+        return (int) ($this->kiosk_max_units ?? config('kiosk.max_per_branch', 3));
     }
 
     public function canUseFiscalNotes(): bool
@@ -443,13 +457,10 @@ class Company extends Model
         return (bool) $this->fiscal_notes_enabled;
     }
 
-    /** Integrações de marketplace (iFood, 99Food, Keeta): plano pago ou algum módulo extra contratado. */
+    /** Integrações de marketplace (iFood, 99Food, Keeta): incluídas em todo plano, inclusive no teste. */
     public function canUseMarketplaceIntegrations(): bool
     {
-        return ! $this->isFree()
-            || (bool) $this->pdv_module_enabled
-            || (bool) $this->fiscal_notes_enabled
-            || (bool) $this->waiter_module_enabled;
+        return true;
     }
 
     /**
@@ -491,7 +502,15 @@ class Company extends Model
      */
     public function hasStockIncludedByBundle(): bool
     {
-        return (bool) $this->pdv_module_enabled && (bool) $this->fiscal_notes_enabled;
+        $access = app(\App\Support\Modules\ModuleAccess::class);
+
+        return $access->activeBranches($this)
+            ->contains(fn (Branch $branch) => \App\Support\Modules\ModuleAccess::stockIncluded($access->modulesOf($branch->id)));
+    }
+
+    public function branchModules(): HasMany
+    {
+        return $this->hasMany(BranchModule::class);
     }
 
     /**

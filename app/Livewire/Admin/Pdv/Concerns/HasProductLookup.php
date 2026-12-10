@@ -39,7 +39,9 @@ trait HasProductLookup
             ->first();
 
         if (! $product) {
-            $this->addError('barcode', "Código '{$barcode}' não encontrado.");
+            $message = "Código '{$barcode}' não encontrado.";
+            $this->addError('barcode', $message);
+            $this->dispatch('pdv-toast', message: $message, duration: 3500);
 
             return;
         }
@@ -108,7 +110,7 @@ trait HasProductLookup
         ];
     }
 
-    private function checkStockBeforeAdd(int $productId, string $productName): bool
+    private function checkStockBeforeAdd(int $productId, string $productName, int $quantity = 1): bool
     {
         $stocks = $this->productStocks;
 
@@ -126,7 +128,7 @@ trait HasProductLookup
             }
         }
 
-        if ($inCart >= $available) {
+        if ($inCart + max(1, $quantity) > $available) {
             $this->addError('stock', "Estoque insuficiente para \"{$productName}\": disponível {$available}.");
 
             return false;

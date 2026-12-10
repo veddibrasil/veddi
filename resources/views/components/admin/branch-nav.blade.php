@@ -2,7 +2,7 @@
 
 @php
     // Maquininha, taxa de serviço e mesas só têm efeito no PDV; a impressora também imprime o pedido aceito.
-    $showPdv = (bool) $branch->company?->pdv_module_enabled;
+    $showPdv = $branch->hasModule('pdv');
 
     $items = [
         'edit' => ['Dados e horários', route('admin.branches.edit', $branch), 'pencil-square'],

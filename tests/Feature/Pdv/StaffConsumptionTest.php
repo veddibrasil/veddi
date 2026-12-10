@@ -203,7 +203,7 @@ test('fechamento de caixa lista o consumo por funcionário, fora das vendas', fu
         'report' => app(CashClosingReportService::class)->build($session->fresh()),
         'company' => $session->company,
     ])->render();
-    expect($html)->toContain('CONSUMO DE FUNCIONÁRIOS')->toContain('Maria Cozinha')->toContain('R$ 24,00');
+    expect(str_replace('&nbsp;', ' ', $html))->toContain('CONSUMO DE FUNCIONÁRIOS')->toContain('Maria Cozinha')->toContain('R$ 24,00');
 });
 
 test('fechamento do dia separa o consumo de funcionário do total', function () {
@@ -250,5 +250,5 @@ test('relatório de pedidos mostra o consumo à parte e mantém receita só com 
         'orders' => Order::withoutGlobalScopes()->with(['customer', 'branch'])->get(),
         'company' => null,
     ])->render();
-    expect($html)->toContain('Receita: R$ 8,00')->toContain('Consumo de funcionários (fora da receita): 1 pedido(s), R$ 24,00');
+    expect(str_replace('&nbsp;', ' ', strip_tags($html)))->toContain('Receita: R$ 8,00')->toContain('Consumo de funcionários (fora da receita): 1 pedido(s), R$ 24,00');
 });

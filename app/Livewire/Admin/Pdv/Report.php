@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\Order;
 use App\Models\PdvCashSession;
 use App\Services\Pdv\CashClosingReportService;
+use App\Support\Modules\ModuleAccess;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
@@ -56,6 +57,12 @@ class Report extends Component
 
         $this->isCaixa = $user->roleForCompany($company) === 'caixa';
         $this->ownBranchId = $user->lockedBranchId($company);
+
+        abort_if(
+            $this->ownBranchId !== null && ! app(ModuleAccess::class)->has($this->ownBranchId, 'pdv'),
+            403,
+            'O módulo PDV não está ativo nesta filial.',
+        );
 
         $this->dateStart = $this->urlDate($this->dateStart, now()->startOfMonth());
         $this->dateEnd = $this->urlDate($this->dateEnd, now()->endOfMonth());
@@ -280,7 +287,7 @@ class Report extends Component
 
         $company = app('current.company');
         $branches = Branch::where('company_id', $company->id)
-            ->where('active', true)
+            ->whereIn('id', app(ModuleAccess::class)->branchesWith($company, 'pdv')->pluck('id'))
             ->when($this->ownBranchId !== null, fn ($q) => $q->where('id', $this->ownBranchId))
             ->orderBy('name')
             ->get(['id', 'name']);

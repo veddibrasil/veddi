@@ -183,14 +183,16 @@ export function autoPrintOrderReceipt(orderId, stations, onError) {
     });
 }
 
-// "Finalizar Pedido" da mesa: manda a comanda (filtrada por categoria do item)
+// "Enviar à produção" da mesa: manda a comanda (filtrada por categoria do item)
 // só pras impressoras de cozinha/bar da filial que têm item daquela estação —
 // nunca pra 'geral' (esse é o cupom de cliente/balcão, com preço e pagamento).
-export function autoPrintTabOrderTicket(orderId, stations, onError) {
-    console.log('[auto-print] autoPrintTabOrderTicket: chamado', { orderId, stations });
+// Quando batchId é enviado (envio incremental), imprime só os itens novos daquele lote.
+export function autoPrintTabOrderTicket(orderId, stations, onError, batchId = null) {
+    console.log('[auto-print] autoPrintTabOrderTicket: chamado', { orderId, stations, batchId });
+    const query = batchId ? `?batch=${encodeURIComponent(batchId)}` : '';
 
     (stations || []).forEach((station) => {
-        fetchAndPrint(`/admin/pdv/print/receipt/${orderId}/${station}`).catch((err) => {
+        fetchAndPrint(`/admin/pdv/print/receipt/${orderId}/${station}${query}`).catch((err) => {
             console.error('[auto-print] falha ao imprimir via da mesa', station, err);
             onError?.(station, err);
         });

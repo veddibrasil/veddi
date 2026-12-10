@@ -51,11 +51,19 @@
             'configure' => 'estoque',
         ],
     ];
+
+    // Mesmo corte da Assinatura: sem o estoque liberado não há card para contratar lá.
+    if (! $company->canUseSupplyStock()) {
+        unset($modules['stock']);
+    }
 @endphp
 
 <p class="text-sm text-neutral-600 dark:text-neutral-400">
     Todos são opcionais e dá para vender sem nenhum. Eles são cobrados junto com a assinatura. Ao tocar em
     <strong>Ver e contratar</strong> você confere o valor e os termos antes de qualquer cobrança.
+    @if ($company->isOnTrial())
+        No teste grátis, eles ficam disponíveis depois que você assinar o plano.
+    @endif
 </p>
 
 <div class="grid gap-4 xl:grid-cols-2">
@@ -103,13 +111,9 @@
 
 <x-admin.form-card :title="'Pedidos do '.\App\Support\Marketplaces::label($company)">
     <p class="text-sm text-neutral-600 dark:text-neutral-400">
-        Os pedidos do marketplace chegam no mesmo painel. Incluso nos planos pagos e para quem tem PDV, Nota fiscal ou Garçom, sem mensalidade própria.
+        Os pedidos do marketplace chegam no mesmo painel. Incluso em todos os planos, sem mensalidade própria.
     </p>
-    @if ($company->canUseMarketplaceIntegrations())
-        <flux:button icon-trailing="arrow-right" :href="$this->stepUrl('integracoes')">Configurar</flux:button>
-    @else
-        <flux:button icon-trailing="arrow-right" :href="route('admin.billing', ['origem' => 'guia'])">Ver planos</flux:button>
-    @endif
+    <flux:button icon-trailing="arrow-right" :href="$this->stepUrl('integracoes')">Configurar</flux:button>
 </x-admin.form-card>
 
 <x-admin.form-card title="Já incluso, sem custo extra">
