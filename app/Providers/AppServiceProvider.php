@@ -174,6 +174,13 @@ class AppServiceProvider extends ServiceProvider
         Product::observe(ProductObserver::class);
         Branch::observe(KeetaBranchObserver::class);
         Company::observe(KeetaCompanyObserver::class);
+        // Webhooks da API de pedidos (sistema externo de WhatsApp); cada observer sai cedo com a API desligada.
+        Order::observe(\App\Observers\OrderApiWebhookObserver::class);
+        \App\Models\Payment::observe(\App\Observers\PaymentApiWebhookObserver::class);
+        \App\Models\Coupon::observe(\App\Observers\StoreApiWebhookObserver::class);
+        \App\Models\BranchPause::observe(\App\Observers\StoreApiWebhookObserver::class);
+        \App\Models\DeliverySetting::observe(\App\Observers\StoreApiWebhookObserver::class);
+        Branch::observe(\App\Observers\StoreApiWebhookObserver::class);
 
         // E-mail marketing: envios por segundo somando todos os workers (conforme o plano do provedor).
         RateLimiter::for('marketing-send', function () {
@@ -187,6 +194,15 @@ class AppServiceProvider extends ServiceProvider
         // concentra muita gente no mesmo IP — o descadastro One-Click não pode virar 429.
         RateLimiter::for('marketing-links', fn (\Illuminate\Http\Request $request) => Limit::perMinute(60)
             ->by('marketing-links|'.$request->route('recipient').'|'.$request->ip()));
+
+        // API de pedidos (sistema externo de WhatsApp) e MCP: por chave, nunca por IP (o parceiro
+        // atende muitas lojas do mesmo servidor). Criação de pedido tem teto próprio.
+        $apiKey = fn (\Illuminate\Http\Request $request) => 'external-api|'.(app()->bound('current.api_credential')
+            ? app('current.api_credential')->id : 'ip:'.$request->ip());
+        RateLimiter::for('external-api', fn (\Illuminate\Http\Request $request) => Limit::perMinute(max(1, (int) config('external_api.rate_limit', 120)))
+            ->by($apiKey($request)));
+        RateLimiter::for('external-api-orders', fn (\Illuminate\Http\Request $request) => Limit::perMinute(max(1, (int) config('external_api.order_rate_limit', 30)))
+            ->by('orders|'.$apiKey($request)));
     }
 
     /**

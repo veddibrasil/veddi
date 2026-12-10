@@ -10,6 +10,12 @@
         </x-slot:actions>
     </x-admin.page-header>
 
+    <x-admin.flash-status />
+
+    @if ($company->plan?->isLegacy() && ! $company->isCancelled())
+        @include('livewire.super-admin.companies._plan-migration')
+    @endif
+
     @include('livewire.super-admin.companies._commercial')
 
     {{-- Status geral --}}

@@ -9,6 +9,7 @@ enum OrderChannel: string
     case Food99 = '99food';
     case Keeta = 'keeta';
     case Totem = 'totem';
+    case WhatsApp = 'whatsapp';
 
     public function label(): string
     {
@@ -18,6 +19,7 @@ enum OrderChannel: string
             self::Food99 => '99Food',
             self::Keeta => 'Keeta',
             self::Totem => 'Totem',
+            self::WhatsApp => 'WhatsApp (API)',
         };
     }
 
@@ -59,9 +61,41 @@ enum OrderChannel: string
         return $this === self::Totem;
     }
 
+    /**
+     * Pedido direto com a loja: chat público e sistema externo de WhatsApp pela API. Preço e
+     * cobrança do VEDDI, formas de pagamento do chat da filial e aceite manual no painel.
+     */
+    public function isDirect(): bool
+    {
+        return in_array($this, [self::Chat, self::WhatsApp], true);
+    }
+
+    /** Valor gravado em orders.channel é de pedido direto (nulo conta como chat, o padrão antigo). */
+    public static function isDirectValue(?string $channel): bool
+    {
+        return (bool) self::tryFrom($channel ?? self::Chat->value)?->isDirect();
+    }
+
+    /** @return array<int, string> */
+    public static function directValues(): array
+    {
+        return [self::Chat->value, self::WhatsApp->value];
+    }
+
     public static function isMarketplaceValue(?string $channel): bool
     {
         return (bool) self::tryFrom((string) $channel)?->isMarketplace();
+    }
+
+    /**
+     * Canais com valor próprio em orders.channel, fora do chat/PDV (que gravam 'chat'): filtros
+     * "Chat" e "PDV" excluem estes.
+     *
+     * @return array<int, string>
+     */
+    public static function separateValues(): array
+    {
+        return [...self::marketplaceValues(), self::Totem->value, self::WhatsApp->value];
     }
 
     /** @return array<int, string> */

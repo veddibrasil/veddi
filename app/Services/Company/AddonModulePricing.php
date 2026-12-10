@@ -67,9 +67,10 @@ class AddonModulePricing
 
     /**
      * Módulos das filiais ativas, com sobrescritas para simular a fatura depois de contratar ou
-     * cancelar: filial => módulo => true (contratado e pago) | false (sem o módulo).
+     * cancelar: filial => módulo => true (contratado e pago) | 'complimentary' (cortesia) |
+     * false (sem o módulo).
      *
-     * @param  array<int, array<string, bool>>  $overrides
+     * @param  array<int, array<string, bool|string>>  $overrides
      * @return array<int, array<string, bool>> filial => módulo => é cortesia
      */
     public static function branchState(Company $company, array $overrides = []): array
@@ -81,7 +82,9 @@ class AddonModulePricing
             $modules = $access->modulesOf($branch->id);
 
             foreach ($overrides[$branch->id] ?? [] as $module => $enabled) {
-                if ($enabled) {
+                if ($enabled === 'complimentary') {
+                    $modules[$module] = true;
+                } elseif ($enabled) {
                     $modules[$module] = false;
                 } else {
                     unset($modules[$module]);

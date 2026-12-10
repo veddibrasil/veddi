@@ -51,6 +51,7 @@ Tambem ha integracoes de pagamento e webhook:
 - `POST /webhooks/99food`: callbacks da 99Food (assinatura `didi-header-sign`, resposta sempre `{"errno":0,"errmsg":"ok"}`)
 - `POST /webhooks/keeta/orders` e `POST /webhooks/keeta/authorization`: eventos de pedido e autorizacoes 1301/1302 da Keeta (assinatura `X-App-Signature`, HMAC-SHA256)
 - `GET /integrations/keeta/merchant/{merchantRef}`: cardapio da filial no formato Open Delivery, buscado pela Keeta (`X-API-KEY` por loja)
+- `/api/v1/*` (Bearer `vdk_` por empresa) e `/mcp/v1`: API externa de pedidos para atendimento por WhatsApp; `GET /docs/api` e `GET /api/v1/openapi.yaml` publicos
 - `GET|POST /webhooks/whatsapp`: verificacao do endpoint e eventos da WhatsApp Cloud API (assinatura `X-Hub-Signature-256`)
 - `POST /webhooks/email`: eventos do provedor de e-mail marketing (Resend, assinatura Svix)
 - `GET|POST /email/u/{recipient}`, `GET /email/o/{recipient}`, `GET /email/c/{recipient}`: descadastro (One-Click), pixel e redirect de clique do e-mail marketing, todos com URL assinada
@@ -74,7 +75,7 @@ Principais modulos:
 - faturamento
 - carteira
 - whatsapp (conexao do numero e notificacoes de pedido)
-- integracoes (iFood, 99Food e Keeta, por filial)
+- integracoes (iFood, 99Food e Keeta, por filial; API de pedidos WhatsApp, por empresa)
 - usuarios e papeis
 - totens (`/admin/kiosks`, modulo pago)
 
@@ -272,6 +273,19 @@ Regras que nao podem quebrar:
 - dados `ENC_` nunca vao para campo de cliente; `batchDecrypt` so na entrega propria;
 - ids da Keeta sao int64: colunas string, `JSON_BIGINT_AS_STRING`; valores do pedido vem em reais, metadata de reembolso em centavos;
 - token, `client_secret`, `menu_api_key` e corpo das chamadas nunca vao pro log; consultas fora de request usam `withoutGlobalScopes()` com `company_id` explicito.
+
+### API externa de pedidos (WhatsApp)
+
+Sistema de terceiro (bot de WhatsApp) le loja/cardapio/cupons, cota, cria pedido e acompanha por `/api/v1` (Bearer `vdk_...`, uma chave por empresa gerada em `/admin/settings/api`) e pelo servidor MCP `/mcp/v1`. Pedido entra como `OrderChannel::WhatsApp` (`isDirect()`: mesmo aceite, alarme, expiracao e estorno do chat). Tudo atras de `EXTERNAL_API_ENABLED` + `EXTERNAL_API_COMPANY_IDS` (`Company::canUseExternalApi()`). Guia: `docs/api-pedidos-whatsapp.md`; doc publica `/docs/api`; especificacao `docs/openapi/api-v1.yaml` (rota nova entra no YAML, `ApiDocsTest` confere).
+
+Onde esta cada coisa: `app/Services/ExternalApi` (catalogo, loja, checkout, webhooks), `app/Http/Controllers/Api/V1`, `routes/api.php`, middleware `AuthenticateApiCredential`, observers `*ApiWebhookObserver`, `SendApiWebhookJob`, `app/Mcp`.
+
+Regras que nao podem quebrar:
+
+- tenant so do token; preco/total so no servidor (`expected_total` so detecta diferenca, 409 `price_changed`); cotacao e criacao pelo mesmo `ApiCheckoutService`;
+- um pedido por `Idempotency-Key`, um webhook por `(credencial, event_key)`; webhook assinado (`X-Veddi-Signature`), so https publico em producao (`WebhookUrlGuard`);
+- regra nova do chat que vale para pedido direto usa `OrderChannel::directValues()`; o aviso pelo nosso WhatsApp continua so `chat` (cliente da API e avisado pelo parceiro);
+- token, segredo, CPF, telefone, endereco e corpo do webhook nunca vao para log; so o hash do token no banco.
 
 ### Totem de autoatendimento
 

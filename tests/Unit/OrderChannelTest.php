@@ -17,6 +17,7 @@ class OrderChannelTest extends TestCase
             '99food' => true,
             'keeta' => true,
             'totem' => false,
+            'whatsapp' => false,
         ];
 
         foreach (OrderChannel::cases() as $channel) {

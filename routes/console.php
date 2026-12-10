@@ -319,6 +319,13 @@ Schedule::call(function () {
     }
 })->name('chat-security-prune')->daily()->withoutOverlapping()->onOneServer();
 
+// API externa: histórico de webhooks enviados (payload com dados do pedido) só fica X dias.
+Schedule::call(function () {
+    \Illuminate\Support\Facades\DB::table('api_webhook_deliveries')
+        ->where('created_at', '<', now()->subDays((int) config('external_api.webhooks.keep_days', 30)))
+        ->delete();
+})->name('external-api-webhook-prune')->daily()->withoutOverlapping()->onOneServer();
+
 Schedule::job(new \App\Jobs\ArchiveFiscalDocuments)->hourly()->withoutOverlapping()->onOneServer();
 
 // Estoque geral: reconcilia consumo de insumos dos pedidos das últimas 48 h (rede de segurança).

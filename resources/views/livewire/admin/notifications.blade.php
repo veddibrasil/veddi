@@ -20,7 +20,7 @@
                 timer: null,
                 init() {
                     this.$nextTick(() => { this.show = true });
-                    playNotificationSound(@js(($notification['channel'] ?? null) === 'chat' && ($notification['order_type'] ?? null) !== 'pdv' ? 'chat' : 'default'));
+                    playNotificationSound(@js(in_array($notification['channel'] ?? null, \App\Enums\OrderChannel::directValues(), true) && ($notification['order_type'] ?? null) !== 'pdv' ? 'chat' : 'default'));
                     incrementTabBadge();
                     let left = 8000;
                     this.timer = setInterval(() => {

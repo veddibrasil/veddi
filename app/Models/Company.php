@@ -88,6 +88,8 @@ class Company extends Model
         'setup_fee_paid_at',
         'trial_ends_at',
         'cancels_at',
+        'plan_migration_requested_at',
+        'plan_migration_selection',
         'billing_notices',
         'owner_cpf_cnpj',
         'asaas_setup_charge_id',
@@ -153,6 +155,8 @@ class Company extends Model
         'setup_fee_paid_at' => 'datetime',
         'trial_ends_at' => 'datetime',
         'cancels_at' => 'datetime',
+        'plan_migration_requested_at' => 'datetime',
+        'plan_migration_selection' => 'array',
         'billing_notices' => 'array',
         'terms_accepted_at' => 'datetime',
         'overdue_since' => 'date',
@@ -346,6 +350,16 @@ class Company extends Model
             && ! ActivationPaymentService::isAwaitingActivation($this);
     }
 
+    /** Assinante de plano antigo com assinatura ativa: sai dele pela migração, sem pagar de novo. */
+    public function canMigratePlan(): bool
+    {
+        return $this->plan instanceof Plan
+            && $this->plan->isLegacy()
+            && $this->asaas_subscription_id !== null
+            && ! $this->isCancelled()
+            && ! ActivationPaymentService::isAwaitingActivation($this);
+    }
+
     public function canAddBranch(): bool
     {
         $max = $this->maxBranches();
@@ -455,6 +469,32 @@ class Company extends Model
     public function canUseFiscalNotes(): bool
     {
         return (bool) $this->fiscal_notes_enabled;
+    }
+
+    /**
+     * Pode vender direto (chat público e API de pedidos por WhatsApp): mesma régua do painel
+     * (EnsureCompanyIsActive), só ACTIVE ou OVERDUE, com e-mail de repasse e, quando exigido, ao
+     * menos uma filial completa.
+     */
+    public function acceptsDirectOrders(): bool
+    {
+        return $this->active && ($this->isActive() || $this->isOverdue())
+            && ! $this->lacksPayoutEmail()
+            && (! $this->requiresCompleteBranch() || Branch::withoutGlobalScopes()
+                ->where('company_id', $this->id)->where('active', true)->get()
+                ->contains(fn (Branch $branch) => $branch->canReceiveChatOrders($this)));
+    }
+
+    /**
+     * API de pedidos para sistema externo de WhatsApp: ligada na plataforma e empresa em
+     * EXTERNAL_API_COMPANY_IDS (vazia = todas). Mesmo critério da 99Food e da Keeta.
+     */
+    public function canUseExternalApi(): bool
+    {
+        $allowed = (array) config('external_api.company_ids', []);
+
+        return (bool) config('external_api.enabled')
+            && ($allowed === [] || in_array($this->id, $allowed, true));
     }
 
     /** Integrações de marketplace (iFood, 99Food, Keeta): incluídas em todo plano, inclusive no teste. */

@@ -2,6 +2,7 @@
 
 namespace App\Models\Concerns;
 
+use App\Enums\OrderChannel;
 use App\Models\Company;
 use App\Models\Order;
 use Illuminate\Validation\ValidationException;
@@ -10,7 +11,7 @@ trait HasChatAcceptance
 {
     public function requiresChatAcceptance(): bool
     {
-        return ($this->channel ?? 'chat') === 'chat' && $this->order_type !== 'pdv'
+        return OrderChannel::isDirectValue($this->channel) && $this->order_type !== 'pdv'
             && ! $this->chat_accepted_at
             && in_array($this->status, ['pending', 'awaiting_payment', 'paid', 'scheduled'], true);
     }
@@ -31,7 +32,7 @@ trait HasChatAcceptance
     protected static function bootHasChatAcceptance(): void
     {
         static::saving(function (Order $order) {
-            if (($order->channel ?? 'chat') !== 'chat' || $order->order_type === 'pdv') {
+            if (! OrderChannel::isDirectValue($order->channel) || $order->order_type === 'pdv') {
                 return;
             }
             if ($order->chat_acceptance_expires_at && in_array($order->status, ['preparing', 'ready', 'out_for_delivery', 'delivered'], true)) {

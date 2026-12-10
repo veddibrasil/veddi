@@ -222,38 +222,7 @@ class Form extends Component
      */
     private function saveBranchModules(): void
     {
-        $access = app(ModuleAccess::class);
-        $service = app(BranchModuleService::class);
-
-        foreach ($access->activeBranches($this->company) as $branch) {
-            $desired = $this->branchModules[$branch->id] ?? null;
-
-            if ($desired === null) {
-                continue;
-            }
-
-            $disable = function () use ($access, $service, $branch, $desired) {
-                foreach (array_keys(AddonModulePricing::MODULES) as $module) {
-                    if (($desired[$module] ?? null) === 'off' && array_key_exists($module, $access->modulesOf($branch->id))) {
-                        $service->disable($branch, $module);
-                    }
-                }
-            };
-
-            $disable();
-
-            // PDV vem antes do Garçom na lista de módulos, que depende dele.
-            foreach (array_keys(AddonModulePricing::MODULES) as $module) {
-                $state = $desired[$module] ?? 'off';
-
-                if ($state !== 'off' && ($access->modulesOf($branch->id)[$module] ?? null) !== ($state === 'complimentary')) {
-                    $service->enable($branch, $module, $state === 'complimentary');
-                }
-            }
-
-            // O combo PDV + Fiscal religa o estoque sozinho; o que foi desmarcado continua desligado.
-            $disable();
-        }
+        app(BranchModuleService::class)->applySelection($this->company, $this->branchModules);
     }
 
     /** Maquininhas que ficariam na fatura com a grade como está na tela. */
@@ -356,6 +325,14 @@ class Form extends Component
 
             if ($planChanged && ($error = $this->company->planChangeBranchError(Plan::from($this->plan)))) {
                 $this->addError('plan', $error);
+
+                return;
+            }
+
+            // handlePlanChange cancela a assinatura e suspende a loja até pagar de novo; a saída do
+            // plano antigo é a migração, que mantém a loja no ar.
+            if ($planChanged && ! $this->bypassPayment && $this->company->canMigratePlan()) {
+                $this->addError('plan', 'Use "Migrar para o plano VEDDI" na página da empresa.');
 
                 return;
             }

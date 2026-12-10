@@ -417,6 +417,34 @@ class Branch extends Model
     }
 
     /**
+     * Aberta agora, inclusive na janela que vira a noite (ex.: 18:00–02:00), que isOpen() não
+     * cobre. Regra do chat público e da API de pedidos: precisa de `pauses` carregado ou consulta.
+     */
+    public function isOpenNow(): bool
+    {
+        if ($this->isPaused()) {
+            return false;
+        }
+        if ($this->isOpen()) {
+            return true;
+        }
+
+        $now = now(config('app.timezone'));
+        $day = (int) $now->format('w');
+
+        if ($this->available_days !== null && ! in_array($day, $this->available_days)) {
+            return false;
+        }
+
+        $hours = $this->hoursForDay($day);
+        $time = $now->format('H:i:s');
+
+        return $hours['opens_at'] && $hours['closes_at']
+            && $hours['opens_at'] > $hours['closes_at']
+            && ($time >= $hours['opens_at'] || $time <= $hours['closes_at']);
+    }
+
+    /**
      * Janelas de horário em que a filial aceita agendamento no dia informado.
      * Sem configuração específica, cai na janela única de funcionamento do dia.
      */

@@ -86,7 +86,7 @@ class OrderService implements OrderServiceInterface
         }
 
         $order = $this->transactionRetryingOnOrderNumberCollision(function () use ($customerId, $branchId, $cart, $notes, $paymentMethod, $orderType, $status, $deliveryFee, $products, $coupon, $currentCompany, $scheduledAt, $customer, $extraDiscount, $serviceFee, $couvertFee, $channel, $externalOrderId, $externalMetadata, $buyerData, $checkoutKey, $fiscalRecipient, $paymentOnDelivery, $expectedTotal, $checkoutSessionHash) {
-            if ($channel === OrderChannel::Chat->value && $orderType !== 'pdv') {
+            if (OrderChannel::isDirectValue($channel) && $orderType !== 'pdv') {
                 $branch = \App\Models\Branch::withoutGlobalScopes()->findOrFail($branchId);
                 $choice = BranchPaymentMethods::chatChoice($paymentMethod, $paymentOnDelivery);
                 if (! in_array($choice, $branch->paymentMethodsFor('chat', $orderType), true)) {
@@ -99,7 +99,7 @@ class OrderService implements OrderServiceInterface
             $optionPricing = app(CartOptionPricing::class);
             // Pedido do cliente no chat público: o servidor não confia que a UI travou item sem escolha
             // obrigatória ou sem preço. PDV (atendente) e iFood têm o próprio fluxo e ficam fora.
-            $enforceSelfServiceRules = $orderType !== 'pdv' && in_array($channel, [OrderChannel::Chat->value, OrderChannel::Totem->value], true);
+            $enforceSelfServiceRules = $orderType !== 'pdv' && in_array($channel, [...OrderChannel::directValues(), OrderChannel::Totem->value], true);
             foreach ($cart as $cartKey => $item) {
                 if (self::isUnlinkedMarketplaceItem($item, $channel)) {
                     $subtotal += self::unlinkedItemLine($item, $channel)['subtotal'];
@@ -741,13 +741,50 @@ class OrderService implements OrderServiceInterface
             throw new RuntimeException('Pedido não pertence ao cliente.');
         }
 
+        $this->applyCustomerCancel($order, $customerId, $reason, 'customer_cancel');
+    }
+
+    /**
+     * Cancelamento pedido pelo cliente no sistema externo (API de pedidos por WhatsApp). O dono já
+     * foi conferido pelo token (empresa) e pelo canal; só cancela antes de a loja aceitar, conferido
+     * de novo com o pedido travado (aceite concorrente vence). Pago online volta por estorno.
+     */
+    public function cancelOrderByIntegration(Order $order, ?string $reason = null): void
+    {
+        if ($order->channel !== OrderChannel::WhatsApp->value) {
+            throw new RuntimeException('Pedido não pertence à integração.');
+        }
+
+        $this->applyCustomerCancel($order, null, $reason, 'api_customer_cancel', function (Order $locked) {
+            if ($locked->chat_accepted_at !== null || ! in_array($locked->status, ['pending', 'awaiting_payment', 'paid', 'scheduled'], true)) {
+                throw new RuntimeException('Pedido já aceito pela loja não pode ser cancelado por aqui.');
+            }
+        });
+    }
+
+    /**
+     * @param  (callable(Order): void)|null  $guard  conferência extra com o pedido travado
+     */
+    private function applyCustomerCancel(Order $order, ?int $customerId, ?string $reason, string $source, ?callable $guard = null): void
+    {
         $policy = app(OrderCancellationPolicy::class);
         $policy->authorizeCustomerCancel($order);
 
         $previousStatus = $order->status;
 
-        DB::transaction(function () use ($order, $customerId, $reason, $previousStatus) {
-            $update = $order->channel === 'chat' ? [
+        DB::transaction(function () use ($order, $customerId, $reason, &$previousStatus, $policy, $guard, $source) {
+            $locked = Order::withoutGlobalScopes()->where('company_id', $order->company_id)->whereKey($order->id)->lockForUpdate()->first();
+            if (! $locked) {
+                throw new RuntimeException('Pedido não encontrado.');
+            }
+            $policy->authorizeCustomerCancel($locked);
+            if ($guard) {
+                $guard($locked);
+            }
+            $previousStatus = $locked->status;
+            $order->setRawAttributes($locked->getAttributes(), true);
+
+            $update = OrderChannel::isDirectValue($order->channel) ? [
                 'status' => 'cancelled',
                 'cancellation_reason' => $reason ?: 'Cancelado pelo cliente.',
                 'cancelled_at' => now(),
@@ -762,7 +799,7 @@ class OrderService implements OrderServiceInterface
             app(StockService::class)->restoreForOrder($order);
 
             $this->recordStatusHistory($order, null, $previousStatus, 'cancelled', $reason, [
-                'source' => 'customer_cancel',
+                'source' => $source,
                 'customer_id' => $customerId,
             ]);
         });
@@ -770,6 +807,7 @@ class OrderService implements OrderServiceInterface
         Log::channel('orders')->info('Pedido cancelado pelo cliente', [
             'order_id' => $order->id,
             'customer_id' => $customerId,
+            'source' => $source,
         ]);
 
         if ($policy->requiresRefund($order)) {
@@ -1002,7 +1040,7 @@ class OrderService implements OrderServiceInterface
     {
         $cancelled = DB::transaction(function () use ($order) {
             $locked = Order::withoutGlobalScopes()->where('company_id', $order->company_id)->whereKey($order->id)->lockForUpdate()->first();
-            if (! $locked || $locked->channel !== 'chat' || $locked->order_type === 'pdv' || $locked->chat_accepted_at
+            if (! $locked || ! OrderChannel::isDirectValue($locked->channel) || $locked->order_type === 'pdv' || $locked->chat_accepted_at
                 || ! $locked->chat_acceptance_expires_at || $locked->chat_acceptance_expires_at->isFuture()
                 || ! in_array($locked->status, ['pending', 'awaiting_payment', 'paid', 'scheduled'], true)
                 || ! Company::whereKey($locked->company_id)->where('chat_acceptance_timeout_minutes', '>', 0)->exists()) {

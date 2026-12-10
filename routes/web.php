@@ -130,6 +130,7 @@ Route::post('/api/validate-cpf', function (Request $request) {
 
 // --- Documentação pública ---
 Route::view('/docs', 'docs')->name('docs');
+Route::view('/docs/api', 'docs-api')->name('docs.api');
 
 // --- Termos legais públicos ---
 Route::view('/termos-de-uso', 'legal.terms')->name('legal.terms');
@@ -292,6 +293,7 @@ Route::middleware(['auth', 'verified', 'company.active'])
             Route::get('/settings/99food', \App\Livewire\Admin\Settings\Food99IntegrationSettings::class)->name('settings.99food');
             Route::get('/settings/keeta', \App\Livewire\Admin\Settings\KeetaIntegrationSettings::class)->name('settings.keeta');
             Route::get('/settings/keeta/callback', \App\Http\Controllers\Admin\KeetaAuthorizationCallbackController::class)->name('settings.keeta.callback');
+            Route::get('/settings/api', \App\Livewire\Admin\Settings\ApiIntegrationSettings::class)->name('settings.api');
             Route::get('/integrations', \App\Livewire\Admin\Integrations\Index::class)->name('integrations.index');
             Route::get('/reports/sold-items', \App\Livewire\Admin\Reports\SoldItems::class)->name('reports.sold-items');
 

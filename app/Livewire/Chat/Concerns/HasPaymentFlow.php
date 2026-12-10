@@ -370,26 +370,7 @@ trait HasPaymentFlow
 
     private function branchOpenNow(Branch $branch): bool
     {
-        if ($branch->isPaused()) {
-            return false;
-        }
-        if ($branch->isOpen()) {
-            return true;
-        }
-
-        $now = now(config('app.timezone'));
-        $day = (int) $now->format('w');
-
-        if ($branch->available_days !== null && ! in_array($day, $branch->available_days)) {
-            return false;
-        }
-
-        $hours = $branch->hoursForDay($day);
-        $time = $now->format('H:i:s');
-
-        return $hours['opens_at'] && $hours['closes_at']
-            && $hours['opens_at'] > $hours['closes_at']
-            && ($time >= $hours['opens_at'] || $time <= $hours['closes_at']);
+        return $branch->isOpenNow();
     }
 
     private function placeOrder(string $initialStatus): void

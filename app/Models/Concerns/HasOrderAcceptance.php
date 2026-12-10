@@ -74,7 +74,7 @@ trait HasOrderAcceptance
     {
         return $query
             ->where(fn ($q) => $q
-                ->where(fn ($q) => $q->where('channel', OrderChannel::Chat->value)
+                ->where(fn ($q) => $q->whereIn('channel', OrderChannel::directValues())
                     ->where('order_type', '!=', 'pdv')->whereNull('chat_accepted_at')
                     ->where(fn ($q) => $q->whereIn('status', ['paid', 'scheduled'])
                         ->orWhere(fn ($q) => $q->where('status', 'awaiting_payment')->where('payment_on_delivery', true))))

@@ -210,6 +210,7 @@
                 <flux:select.option value="pdv">PDV</flux:select.option>
                 @if (app('current.company')->canUseKiosk() || $channelFilter === 'totem')
                     <flux:select.option value="totem">Totem</flux:select.option>
+                    <flux:select.option value="whatsapp">WhatsApp (API)</flux:select.option>
                 @endif
             </optgroup>
             <optgroup label="Integrações">

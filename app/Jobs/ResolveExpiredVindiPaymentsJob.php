@@ -67,7 +67,7 @@ class ResolveExpiredVindiPaymentsJob implements ShouldQueue
         // Global maintenance: select chat orders across tenants, then retain their company on every order lookup.
         // PDV também grava channel 'chat': sem excluir order_type 'pdv', pedido a receber, agendado
         // ou comanda aberta era cancelado como checkout abandonado depois de 35 minutos.
-        $orders = Order::withoutGlobalScopes()->where('channel', 'chat')->where('order_type', '!=', 'pdv')
+        $orders = Order::withoutGlobalScopes()->whereIn('channel', \App\Enums\OrderChannel::directValues())->where('order_type', '!=', 'pdv')
             ->where('payment_on_delivery', false)
             ->whereIn('status', ['pending', 'awaiting_payment'])
             ->where('created_at', '<=', now()->subMinutes(max(1, (int) config('payments.chat_checkout_timeout_minutes', 35))))

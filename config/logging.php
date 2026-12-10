@@ -269,6 +269,21 @@ return [
             'replace_placeholders' => true,
         ],
 
+        // API de pedidos (sistema externo de WhatsApp) e MCP: só ids e códigos, nunca token,
+        // segredo, telefone, CPF, endereço ou corpo do webhook.
+        'external_api' => [
+            'driver' => 'stack',
+            'channels' => ['external_api_target', ...$nightwatch],
+            'ignore_exceptions' => false,
+        ],
+
+        'external_api_target' => [
+            'driver' => 'single',
+            'path' => storage_path('logs/laravel.log'),
+            'level' => 'debug',
+            'replace_placeholders' => true,
+        ],
+
         'webhook_target' => [
             'driver' => 'single',
             'path' => storage_path('logs/laravel.log'),

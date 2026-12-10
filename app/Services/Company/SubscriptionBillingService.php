@@ -7,9 +7,13 @@ use App\DTOs\CreditCardDTO;
 use App\DTOs\CreditCardHolderDTO;
 use App\Enums\Plan;
 use App\Exceptions\CardPaymentDeclinedException;
+use App\Exceptions\SavedCardUnavailableException;
 use App\Exceptions\SubscriptionBillingException;
+use App\Mail\BillingNotice;
 use App\Models\Branch;
 use App\Models\Company;
+use App\Models\CompanyNotification;
+use App\Models\Kiosk;
 use App\Models\PaymentTerminal;
 use App\Models\Subscription;
 use App\Support\Modules\ModuleAccess;
@@ -17,6 +21,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use RuntimeException;
 
 /**
@@ -886,6 +891,330 @@ class SubscriptionBillingService
     }
 
     /**
+     * O que a migração do plano antigo para o atual vai fazer na assinatura. Só lê no Asaas.
+     *
+     * path: value_update (muda o valor), replace_token (recria com o cartão salvo), needs_card
+     * (o cliente precisa informar o cartão), local_only (sem cobrança a mexer) ou blocked.
+     *
+     * @return array{path: string, blocked_reason: ?string, current_amount: float, next_due_date: ?CarbonImmutable}
+     */
+    public function migrationTerms(Company $company): array
+    {
+        $current = Subscription::where('company_id', $company->id)
+            ->where('asaas_subscription_id', $company->asaas_subscription_id)
+            ->latest('id')
+            ->value('amount');
+        $current = $current !== null ? (float) $current : $this->monthlyTotal($company, AddonModulePricing::extraFor($company));
+
+        $terms = fn (string $path, ?string $reason = null, ?CarbonImmutable $nextDueDate = null) => [
+            'path' => $path,
+            'blocked_reason' => $reason,
+            'current_amount' => $current,
+            'next_due_date' => $nextDueDate,
+        ];
+
+        if (! $company->plan?->isLegacy()) {
+            return $terms('blocked', 'Esta empresa já está no plano atual.');
+        }
+
+        if ($company->isCancelled()) {
+            return $terms('blocked', 'A assinatura está cancelada.');
+        }
+
+        if (! $company->asaas_subscription_id || $company->cancels_at !== null || ActivationPaymentService::isAwaitingActivation($company)) {
+            return $terms('local_only');
+        }
+
+        // Recriar a assinatura apagaria a fatura em aberto: quita antes.
+        if ($company->isOverdue() || $company->isBlocked()) {
+            return $terms('blocked', 'Há mensalidade em atraso. Quite a fatura antes de mudar de plano.');
+        }
+
+        try {
+            $active = $this->activeSubscription($company->asaas_subscription_id);
+        } catch (SubscriptionBillingException) {
+            return $terms('blocked', 'A assinatura não está ativa no momento. Fale com o suporte para regularizar.');
+        }
+
+        $path = match (true) {
+            $active['billing_type'] !== 'CREDIT_CARD' || ! $this->hasPaidInvoices($company->asaas_subscription_id) => 'value_update',
+            filled($company->asaas_credit_card_token) => 'replace_token',
+            default => 'needs_card',
+        };
+
+        return $terms($path, null, $active['next_charge_date']);
+    }
+
+    /**
+     * Mensalidade no plano atual com a grade escolhida. Cálculo local, sem consultar o Asaas.
+     *
+     * @param  array<int|string, array<string, mixed>>  $grid
+     * @return array{grid: array<int, array<string, string>>, extra: array{amount: float, description: string}, total: float, lines: list<array{label: string, quantity: int, unit: float, total: float}>, error: ?string}
+     */
+    public function migrationPrice(Company $company, array $grid, bool $allowComplimentary = false): array
+    {
+        $selection = $this->modules->normalizeSelection($company, $grid, $allowComplimentary);
+        $plan = Plan::Veddi;
+        $extra = AddonModulePricing::extraFor($company, $selection['overrides'], $plan);
+
+        $lines = [['label' => "Plano {$plan->label()} (1 filial)", 'quantity' => 1, 'unit' => $plan->monthlyPrice(), 'total' => $plan->monthlyPrice()]];
+        $line = function (string $label, int $quantity, float $unit) use (&$lines) {
+            if ($quantity > 0) {
+                $lines[] = ['label' => $label, 'quantity' => $quantity, 'unit' => $unit, 'total' => round($quantity * $unit, 2)];
+            }
+        };
+
+        $line('Filiais extras', AddonModulePricing::extraBranches($company, $plan), (float) $plan->extraBranchPrice());
+
+        foreach (AddonModulePricing::billableCounts($company, $selection['overrides']) as $module => $count) {
+            $line(AddonModulePricing::MODULES[$module]['label'], $count, AddonModulePricing::price($module));
+        }
+
+        if (AddonModulePricing::terminalPrice() > 0) {
+            $line('Maquininhas', AddonModulePricing::billableTerminalCount($company), AddonModulePricing::terminalPrice());
+        }
+
+        $error = null;
+
+        foreach ($selection['grid'] as $branchId => $states) {
+            if (($states['pdv'] ?? null) === 'off' && AddonModulePricing::billableTerminalCount($company, $branchId) > 0) {
+                $error = 'Desvincule as maquininhas da filial antes de remover o PDV dela.';
+            }
+        }
+
+        return [
+            'grid' => $selection['grid'],
+            'extra' => $extra,
+            'total' => round($plan->monthlyPrice() + $extra['amount'], 2),
+            'lines' => $lines,
+            'error' => $error,
+        ];
+    }
+
+    /**
+     * Passa a empresa do plano antigo para o atual com os módulos escolhidos por filial. Nada é
+     * cobrado agora: o valor novo vale a partir da próxima fatura. Sem cartão salvo para recriar a
+     * assinatura, nada muda e o cliente é avisado para informar o cartão (path needs_card).
+     *
+     * @param  array<int|string, array<string, mixed>>  $grid
+     * @return array{path: string, monthly_total: float}
+     *
+     * @throws SubscriptionBillingException
+     */
+    public function migrateToCurrentPlan(Company $company, array $grid, bool $allowComplimentary = false): array
+    {
+        return $this->withCompanyLock($company, function () use ($company, $grid, $allowComplimentary) {
+            $company->refresh();
+
+            $terms = $this->migrationTerms($company);
+
+            if ($terms['path'] === 'blocked') {
+                throw new SubscriptionBillingException($terms['blocked_reason']);
+            }
+
+            $price = $this->migrationPrice($company, $grid, $allowComplimentary);
+
+            if ($price['error']) {
+                throw new SubscriptionBillingException($price['error']);
+            }
+
+            $columns = ['plan' => Plan::Veddi->value, 'pending_plan' => null, 'plan_migration_requested_at' => null, 'plan_migration_selection' => null];
+
+            if ($terms['path'] === 'local_only') {
+                DB::transaction(function () use ($company, $columns, $price) {
+                    $company->update($columns);
+                    $this->applyMigrationModules($company, $price['grid']);
+                });
+
+                $this->logMigration($company, 'local_only', $price['total']);
+
+                return ['path' => 'local_only', 'monthly_total' => $price['total']];
+            }
+
+            $previousPlan = $company->plan;
+            $company->plan = Plan::Veddi;
+
+            try {
+                $this->updateSubscriptionAmount(
+                    $company,
+                    $company->asaas_subscription_id,
+                    $price['extra'],
+                    $price['total'],
+                    $columns,
+                    'migração para o plano VEDDI',
+                    function () use ($company, $price) {
+                        $this->applyMigrationModules($company, $price['grid']);
+
+                        Subscription::where('company_id', $company->id)
+                            ->where('asaas_subscription_id', $company->asaas_subscription_id)
+                            ->update(['plan' => Plan::Veddi->value]);
+                    },
+                );
+            } catch (SavedCardUnavailableException) {
+                $company->refresh();
+                $this->awaitMigrationCard($company, $price);
+
+                return ['path' => 'needs_card', 'monthly_total' => $price['total']];
+            } catch (\Throwable $e) {
+                $company->plan = $previousPlan;
+
+                throw $e;
+            }
+
+            Cache::forget("asaas_payments_{$company->asaas_subscription_id}");
+            $this->logMigration($company, $terms['path'], $price['total']);
+
+            return ['path' => $terms['path'], 'monthly_total' => $price['total']];
+        });
+    }
+
+    /**
+     * Migração de quem paga no cartão e não tem cartão salvo: cria a assinatura nova no mesmo
+     * vencimento da atual, sem cobrar, e só então cancela a antiga.
+     *
+     * @param  array<int|string, array<string, mixed>>  $grid
+     * @return array{path: string, monthly_total: float}
+     *
+     * @throws CardPaymentDeclinedException|SubscriptionBillingException
+     */
+    public function confirmMigrationCard(Company $company, array $grid, CreditCardDTO $creditCard, CreditCardHolderDTO $holderInfo, bool $allowComplimentary = false): array
+    {
+        return $this->withCompanyLock($company, function () use ($company, $grid, $creditCard, $holderInfo, $allowComplimentary) {
+            $company->refresh();
+
+            $terms = $this->migrationTerms($company);
+
+            if ($terms['path'] === 'blocked') {
+                throw new SubscriptionBillingException($terms['blocked_reason']);
+            }
+
+            if ($terms['path'] === 'local_only') {
+                throw new SubscriptionBillingException('Não há assinatura no cartão para confirmar.');
+            }
+
+            $oldSubscriptionId = $this->cardSubscriptionId($company);
+
+            if ($this->overdueInvoices($company, $oldSubscriptionId) !== []) {
+                throw new SubscriptionBillingException('Há fatura vencida. Use "Atualizar cartão e pagar" antes de mudar de plano.');
+            }
+
+            $price = $this->migrationPrice($company, $grid, $allowComplimentary);
+
+            if ($price['error']) {
+                throw new SubscriptionBillingException($price['error']);
+            }
+
+            $previousPlan = $company->plan;
+            $company->plan = Plan::Veddi;
+
+            try {
+                $this->replaceSubscription(
+                    company: $company,
+                    oldSubscriptionId: $oldSubscriptionId,
+                    extra: $price['extra'],
+                    monthlyAmount: $price['total'],
+                    nextChargeDate: $terms['next_due_date'],
+                    creditCard: $creditCard,
+                    holderInfo: $holderInfo,
+                    creditCardToken: null,
+                    chargeNow: 0.0,
+                    chargeDescription: '',
+                    externalReference: '',
+                    persist: function (string $newId) use ($company, $price) {
+                        $company->update([
+                            'plan' => Plan::Veddi->value,
+                            'pending_plan' => null,
+                            'asaas_subscription_id' => $newId,
+                            'subscription_payment_method' => 'CREDIT_CARD',
+                            'plan_migration_requested_at' => null,
+                            'plan_migration_selection' => null,
+                        ]);
+                        $this->applyMigrationModules($company, $price['grid']);
+                    },
+                );
+            } catch (\Throwable $e) {
+                $company->plan = $previousPlan;
+
+                throw $e;
+            }
+
+            Cache::forget("asaas_payments_{$oldSubscriptionId}");
+            $this->logMigration($company, 'card_confirmed', $price['total']);
+
+            return ['path' => 'card_confirmed', 'monthly_total' => $price['total']];
+        });
+    }
+
+    /**
+     * Grava a grade da migração. Filial que perde o Totem tem os aparelhos desativados, como no
+     * cancelamento do módulo.
+     *
+     * @param  array<int, array<string, string>>  $grid
+     */
+    private function applyMigrationModules(Company $company, array $grid): void
+    {
+        $this->modules->applySelection($company, $grid);
+
+        $withoutKiosk = array_keys(array_filter($grid, fn (array $states) => ($states['kiosk'] ?? null) === 'off'));
+
+        if ($withoutKiosk !== []) {
+            Kiosk::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->whereIn('branch_id', $withoutKiosk)
+                ->update(['status' => Kiosk::STATUS_DISABLED]);
+        }
+    }
+
+    /**
+     * Guarda a grade escolhida e avisa os administradores no sino e por e-mail.
+     *
+     * @param  array{grid: array<int, array<string, string>>, total: float}  $price
+     */
+    private function awaitMigrationCard(Company $company, array $price): void
+    {
+        $company->update([
+            'plan_migration_requested_at' => now(),
+            'plan_migration_selection' => $price['grid'],
+        ]);
+
+        $heading = 'Confirme o cartão da assinatura';
+        $body = 'Para concluir a mudança para o plano VEDDI (R$ '.number_format($price['total'], 2, ',', '.')
+            .'/mês), abra Assinatura no painel e confirme o cartão. Nada é cobrado na confirmação e, até lá, o valor atual continua.';
+
+        CompanyNotification::create([
+            'company_id' => $company->id,
+            'type' => 'billing_plan_migration',
+            'title' => $heading,
+            'subtitle' => $body,
+            'link' => route('admin.billing'),
+        ]);
+
+        foreach ($company->users()->wherePivot('role', 'company_admin')->get() as $admin) {
+            try {
+                Mail::to($admin->email)->queue(new BillingNotice($admin, $company, $heading, $body));
+            } catch (\Throwable $e) {
+                Log::channel('payments')->warning('Migração de plano: falha ao enfileirar o e-mail', [
+                    'company_id' => $company->id,
+                    'user_id' => $admin->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        $this->logMigration($company, 'needs_card', $price['total']);
+    }
+
+    private function logMigration(Company $company, string $path, float $monthlyTotal): void
+    {
+        Log::channel('payments')->info('Migração para o plano VEDDI', [
+            'company_id' => $company->id,
+            'path' => $path,
+            'monthly_total' => $monthlyTotal,
+            'subscription_id' => $company->asaas_subscription_id,
+        ]);
+    }
+
+    /**
      * Cria a assinatura no cartão e só depois cobra o valor imediato. Recusa em qualquer
      * dos dois passos não deixa nada para trás: a assinatura recém-criada é apagada.
      * Não grava nada no banco — quem chama persiste o resultado.
@@ -1152,7 +1481,7 @@ class SubscriptionBillingService
 
         if ($billingType === 'CREDIT_CARD' && $this->hasPaidInvoices($subscriptionId)) {
             if (! $company->asaas_credit_card_token) {
-                throw new SubscriptionBillingException('Não há cartão salvo para atualizar a assinatura. Cadastre um cartão em Faturamento e tente de novo.');
+                throw new SavedCardUnavailableException('Não há cartão salvo para atualizar a assinatura. Cadastre um cartão em Faturamento e tente de novo.');
             }
 
             try {
@@ -1177,7 +1506,7 @@ class SubscriptionBillingService
                     },
                 );
             } catch (CardPaymentDeclinedException) {
-                throw new SubscriptionBillingException('Não foi possível atualizar a assinatura com o cartão salvo. Atualize o cartão e tente de novo.');
+                throw new SavedCardUnavailableException('Não foi possível atualizar a assinatura com o cartão salvo. Atualize o cartão e tente de novo.');
             }
 
             Log::channel('payments')->info('Assinatura recriada ('.$reason.')', [
@@ -1413,9 +1742,8 @@ class SubscriptionBillingService
             throw $e;
         }
 
-        if ($charge) {
-            $company->saveAsaasCreditCardFromCharge($charge);
-        }
+        // Cartão digitado: guarda o token para as próximas mudanças de valor da assinatura.
+        $company->saveAsaasCreditCardFromCharge($charge ?? $subscription);
 
         $this->retireSubscription($company, $oldSubscriptionId);
 

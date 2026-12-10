@@ -2,26 +2,84 @@
 
 namespace App\Livewire\SuperAdmin\Companies;
 
+use App\Exceptions\SubscriptionBillingException;
+use App\Livewire\Concerns\ManagesPlanMigration;
 use App\Livewire\SuperAdmin\Concerns\RequiresSuperAdmin;
 use App\Models\Company;
 use App\Models\Order;
 use App\Models\Scopes\CompanyScope;
+use App\Services\Company\SubscriptionBillingService;
 use App\Services\Finance\BalanceService;
 use App\Services\SuperAdmin\CompanyCommercialInsights;
 use App\Support\LegacyPixMargin;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Livewire\Component;
 
 class Show extends Component
 {
-    use RequiresSuperAdmin;
+    use ManagesPlanMigration, RequiresSuperAdmin;
 
     public Company $company;
+
+    public ?string $migrationError = null;
 
     public function mount(Company $company): void
     {
         $this->company = $company;
+    }
+
+    public function openMigration(): void
+    {
+        $this->migrationError = null;
+
+        try {
+            $this->loadPlanMigration($this->company, allowComplimentary: true);
+        } catch (\Throwable $e) {
+            $this->logMigrationFailure($e);
+            $this->migrationError = 'Não foi possível consultar a assinatura no Asaas. Tente novamente em alguns minutos.';
+        }
+    }
+
+    public function migratePlan(SubscriptionBillingService $billing): void
+    {
+        $this->migrationError = null;
+        $this->modal('confirm-plan-migration')->close();
+
+        try {
+            $result = $billing->migrateToCurrentPlan($this->company, $this->migrationGrid, allowComplimentary: true);
+        } catch (SubscriptionBillingException $e) {
+            $this->migrationError = $e->getMessage();
+
+            return;
+        } catch (\Throwable $e) {
+            $this->logMigrationFailure($e);
+            $this->migrationError = 'Não foi possível migrar agora. Nada foi alterado.';
+
+            return;
+        }
+
+        $this->company->refresh();
+        $this->migrationTerms = null;
+        $this->migrationGrid = [];
+        Cache::forget("superadmin:company:{$this->company->id}:show");
+
+        $total = 'R$ '.number_format($result['monthly_total'], 2, ',', '.');
+
+        session()->flash('status', $result['path'] === 'needs_card'
+            ? "Cliente avisado para confirmar o cartão. O plano muda para {$total} quando confirmar."
+            : "Empresa migrada para o plano VEDDI: {$total}/mês.");
+    }
+
+    private function logMigrationFailure(\Throwable $e): void
+    {
+        Log::channel('discord')->error('Migração de plano: falha inesperada', [
+            'type' => 'payments',
+            'company_id' => $this->company->id,
+            'exception' => $e::class,
+            'error' => $e->getMessage(),
+        ]);
     }
 
     public function render()
@@ -130,6 +188,7 @@ class Show extends Component
             'commercial' => $commercial,
             'contacts' => $contacts,
             'branches' => $branches,
+            'migration' => $this->migrationTerms ? $this->planMigrationView($company, allowComplimentary: true) : null,
         ])->layout('layouts.app', ['title' => 'Super Admin — '.$company->name]);
     }
 }

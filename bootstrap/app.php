@@ -7,6 +7,9 @@ use Illuminate\Foundation\Configuration\Middleware;
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
+        // API de pedidos para sistema externo (WhatsApp) e servidor MCP: sem sessão, CSRF nem
+        // IdentifyCompany; o tenant vem da chave (AuthenticateApiCredential).
+        api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         channels: __DIR__.'/../routes/channels.php',
         health: '/up',
@@ -43,6 +46,12 @@ return Application::configure(basePath: dirname(__DIR__))
             before: \Illuminate\Routing\Middleware\SubstituteBindings::class,
             prepend: \App\Http\Middleware\IdentifyCompany::class,
         );
+        // Mesma razão do IdentifyCompany: o tenant da chave precisa existir antes do model binding,
+        // e antes do throttle, que conta por chave (external-api).
+        $middleware->prependToPriorityList(
+            before: \Illuminate\Routing\Middleware\ThrottleRequests::class,
+            prepend: \App\Http\Middleware\AuthenticateApiCredential::class,
+        );
         $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
         $middleware->alias([
             'identify.company' => \App\Http\Middleware\IdentifyCompany::class,
@@ -51,9 +60,22 @@ return Application::configure(basePath: dirname(__DIR__))
             'company.active' => \App\Http\Middleware\EnsureCompanyIsActive::class,
             'kiosk.device' => \App\Http\Middleware\EnsureKioskDevice::class,
             'stock.supply' => \App\Http\Middleware\EnsureSupplyStockEnabled::class,
+            'api.credential' => \App\Http\Middleware\AuthenticateApiCredential::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // API de pedidos e MCP: todo erro no formato {"error": {"code", "message", "details"}}.
+        $isExternalApi = fn (\Illuminate\Http\Request $request) => $request->is('api/v1', 'api/v1/*', 'mcp/v1');
+        $exceptions->shouldRenderJsonWhen(fn (\Illuminate\Http\Request $request) => $isExternalApi($request) || $request->expectsJson());
+        // Erro de negócio (loja fechada, preço mudou...) é resposta esperada, não falha: não vai pro log.
+        $exceptions->dontReport(\App\Exceptions\ExternalApiException::class);
+        $exceptions->render(function (\Throwable $e, \Illuminate\Http\Request $request) use ($isExternalApi) {
+            if (! $isExternalApi($request) || $e instanceof \App\Exceptions\ExternalApiException) {
+                return null;
+            }
+
+            return \App\Services\ExternalApi\ApiErrorRenderer::render($e);
+        });
         // Telas de entrada que ficam abertas por horas (tablet da cozinha, balcão): a sessão/CSRF
         // vence e o envio caía numa página "419 Page Expired" ou "429 Too Many Requests" seca, sem
         // formulário nem saída. Volta ao login com aviso (Livewire trata o 419 dele no próprio JS).

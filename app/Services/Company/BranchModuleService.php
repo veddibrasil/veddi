@@ -152,6 +152,104 @@ class BranchModuleService
         });
     }
 
+    /**
+     * Ajusta a grade filial × módulo escolhida na migração de plano. Só entram filiais ativas da
+     * empresa e módulos que a filial já tem (contratar módulo novo cobra proporcional e fica no
+     * fluxo de módulos). Cortesia só quando quem escolhe é a plataforma.
+     *
+     * @param  array<int|string, array<string, mixed>>  $grid  filial => módulo => off|paid|complimentary
+     * @return array{grid: array<int, array<string, string>>, overrides: array<int, array<string, bool|string>>}
+     */
+    public function normalizeSelection(Company $company, array $grid, bool $allowComplimentary = false): array
+    {
+        $this->access->flush();
+        $result = ['grid' => [], 'overrides' => []];
+
+        foreach ($this->access->activeBranches($company) as $branch) {
+            $contracted = $this->access->modulesOf($branch->id);
+            $states = [];
+
+            foreach (array_keys(AddonModulePricing::MODULES) as $module) {
+                if (! array_key_exists($module, $contracted)) {
+                    continue;
+                }
+
+                $state = $grid[$branch->id][$module] ?? 'paid';
+                $states[$module] = match (true) {
+                    $state === 'off' => 'off',
+                    $state === 'complimentary' && $allowComplimentary => 'complimentary',
+                    default => 'paid',
+                };
+            }
+
+            if ($states === []) {
+                continue;
+            }
+
+            $withoutPdv = ($states['pdv'] ?? 'off') === 'off';
+
+            if ($withoutPdv && isset($states['waiter'])) {
+                $states['waiter'] = 'off';
+            }
+
+            // O estoque que era de graça pelo combo sai junto quando o combo se desfaz.
+            if (isset($states['stock']) && ModuleAccess::stockIncluded($contracted)
+                && ($withoutPdv || ($states['fiscal'] ?? 'off') === 'off')) {
+                $states['stock'] = 'off';
+            }
+
+            $result['grid'][$branch->id] = $states;
+            $result['overrides'][$branch->id] = array_map(fn (string $state) => match ($state) {
+                'off' => false,
+                'complimentary' => 'complimentary',
+                default => true,
+            }, $states);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Grava a grade filial × módulo sem cobrar nada: quem chama cuida da assinatura. Só filiais
+     * ativas desta empresa são lidas; módulo fora da grade fica como está.
+     *
+     * @param  array<int|string, array<string, string>>  $grid  filial => módulo => off|paid|complimentary
+     */
+    public function applySelection(Company $company, array $grid): void
+    {
+        $this->access->flush();
+
+        foreach ($this->access->activeBranches($company) as $branch) {
+            $desired = $grid[$branch->id] ?? null;
+
+            if ($desired === null) {
+                continue;
+            }
+
+            $disable = function () use ($branch, $desired) {
+                foreach (array_keys(AddonModulePricing::MODULES) as $module) {
+                    if (($desired[$module] ?? null) === 'off' && array_key_exists($module, $this->access->modulesOf($branch->id))) {
+                        $this->disable($branch, $module);
+                    }
+                }
+            };
+
+            $disable();
+
+            // PDV vem antes do Garçom na lista de módulos, que depende dele.
+            foreach (array_keys(AddonModulePricing::MODULES) as $module) {
+                $state = $desired[$module] ?? 'off';
+
+                if ($state !== 'off' && ($this->access->modulesOf($branch->id)[$module] ?? null) !== ($state === 'complimentary')) {
+                    $this->enable($branch, $module, $state === 'complimentary');
+                }
+            }
+
+            // O combo PDV + Fiscal religa o estoque sozinho; o que foi desmarcado continua desligado.
+            $disable();
+        }
+    }
+
     public function inheritCompanyModules(Branch $branch): void
     {
         $company = Company::find($branch->company_id);

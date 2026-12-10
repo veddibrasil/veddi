@@ -90,10 +90,11 @@
             @endif
         </div>
 
-        @if(\App\Enums\Plan::tryFrom($plan)?->isLegacy() && $asaasSubscriptionId)
-            <p class="text-sm text-neutral-600 dark:text-neutral-400">
-                Você mantém o preço antigo deste plano. Ele deixa de valer se trocar de plano ou adicionar uma filial.
-            </p>
+        @if($migrationRequestedAt)
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-orange-50 border border-orange-200 rounded-lg px-4 py-3 text-sm text-orange-800 dark:bg-orange-900/20 dark:border-orange-700/50 dark:text-orange-300">
+                <span>Falta confirmar o cartão para concluir a mudança para o plano VEDDI (pedido em {{ $migrationRequestedAt }}). Até lá o valor atual continua.</span>
+                <flux:button size="sm" variant="primary" wire:click="openPlanMigration" class="shrink-0">Confirmar cartão</flux:button>
+            </div>
         @endif
 
         @if($trialDaysLeft > 0)
@@ -329,8 +330,22 @@
         foreach (array_keys($upgradePlans) as $key) {
             $upgradePlans[$key]['features'][] = 'Pedidos do '.$marketplaces.' no painel';
         }
-        $availableUpgrades = $cancelsAt ? collect() : collect($upgradePlans)->filter(fn($p, $key) => $key !== $plan);
+        $availableUpgrades = $cancelsAt || $canMigrate ? collect() : collect($upgradePlans)->filter(fn($p, $key) => $key !== $plan);
     @endphp
+
+    @if($canMigrate)
+        <div class="bg-white border rounded-xl shadow-sm p-6 dark:bg-zinc-800 dark:border-zinc-700">
+            <div class="flex items-center justify-between flex-wrap gap-4">
+                <div class="space-y-1 min-w-0 flex-1">
+                    <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Mudar para o VEDDI</h2>
+                    <p class="text-sm text-neutral-500 dark:text-neutral-400">
+                        R$ {{ number_format($veddi->monthlyPrice(), 2, ',', '.') }}/mês · {{ $veddi->branchesLabel() }} · {{ $veddi->extraBranchLabel() }}. Escolha os módulos de cada filial; nada é cobrado hoje.
+                    </p>
+                </div>
+                <flux:button variant="primary" wire:click="openPlanMigration" wire:loading.attr="disabled" wire:target="openPlanMigration">Montar meu plano</flux:button>
+            </div>
+        </div>
+    @endif
 
     @foreach($availableUpgrades as $planKey => $planData)
         <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
@@ -1070,6 +1085,50 @@
                         </flux:button>
                     </div>
                 @endif
+            @endif
+        </div>
+    </flux:modal>
+
+    {{-- Migração do plano antigo para o VEDDI --}}
+    <flux:modal name="plan-migration" class="w-full max-w-4xl">
+        <div class="space-y-5">
+            <flux:heading size="lg">Monte seu plano VEDDI</flux:heading>
+
+            @if($migrationDone)
+                <p role="status" class="text-sm text-neutral-700 dark:text-neutral-300">{{ $migrationDone }}</p>
+                <flux:button variant="primary" x-on:click="window.location.reload()">Fechar</flux:button>
+            @elseif($migration)
+                <x-billing.plan-migration-grid :migration="$migration" :terms="$migrationTerms">
+                    @if($migrationNeedsCard)
+                        <x-slot:extra>
+                            <div class="space-y-4 rounded-xl border border-zinc-200 p-4 dark:border-zinc-700">
+                                <p class="text-sm text-neutral-600 dark:text-neutral-400">Confirme o cartão da assinatura. Nada é cobrado agora.</p>
+                                @include('livewire.admin.settings._credit-card-fields')
+                            </div>
+                        </x-slot:extra>
+                    @endif
+
+                    <label class="flex items-start gap-3 cursor-pointer text-sm text-neutral-700 dark:text-neutral-300">
+                        <input type="checkbox" wire:model="migrationAcceptedTerms" class="mt-0.5 accent-[#7A00A3] shrink-0">
+                        <span>
+                            Li e aceito os
+                            <button type="button" x-on:click="$flux.modal('terms-modal').show()" class="text-[#7A00A3] hover:underline font-medium dark:text-purple-300">Termos de Responsabilidade</button>
+                        </span>
+                    </label>
+
+                    @if($migrationError)
+                        <p role="alert" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-400">{{ $migrationError }}</p>
+                    @endif
+
+                    <div class="flex flex-col gap-2">
+                        <flux:button variant="primary" class="w-full" wire:click="migratePlan" wire:loading.attr="disabled" wire:target="migratePlan" :disabled="$migration['error'] !== null">
+                            {{ $migrationNeedsCard ? 'Confirmar cartão e mudar' : 'Mudar de plano' }}
+                        </flux:button>
+                        <flux:modal.close>
+                            <flux:button variant="ghost" class="w-full">Cancelar</flux:button>
+                        </flux:modal.close>
+                    </div>
+                </x-billing.plan-migration-grid>
             @endif
         </div>
     </flux:modal>

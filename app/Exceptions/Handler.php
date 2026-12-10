@@ -22,9 +22,12 @@ class Handler extends ExceptionHandler
             // Requisição Livewire carrega o estado inteiro do componente (snapshot + updates):
             // senha de certificado, token, código de verificação, CPF e telefone de cliente
             // iriam pro log e pro Nightwatch — nada do payload é registrado.
-            $context['input'] = ($request->hasHeader('X-Livewire') || $request->routeIs('*livewire.update'))
-                ? ['livewire' => '[redacted]']
-                : $this->redact($request->all());
+            // API externa de pedidos e MCP: o corpo traz nome, telefone, CPF e endereço do cliente.
+            $context['input'] = match (true) {
+                $request->hasHeader('X-Livewire') || $request->routeIs('*livewire.update') => ['livewire' => '[redacted]'],
+                $request->is('api/v1', 'api/v1/*', 'mcp/v1') => ['external_api' => '[redacted]'],
+                default => $this->redact($request->all()),
+            };
         }
 
         try {

@@ -265,6 +265,8 @@ class AsaasService implements AsaasServiceInterface
             'status' => $data['status'],
             'nextDueDate' => $payload['nextDueDate'],
             'value' => $data['value'] ?? $amount,
+            // Token e final do cartão, quando a assinatura nasce no cartão.
+            'creditCard' => $data['creditCard'] ?? null,
         ];
     }
 

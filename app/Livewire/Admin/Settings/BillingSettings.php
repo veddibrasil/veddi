@@ -9,6 +9,7 @@ use App\Enums\Plan;
 use App\Exceptions\CardPaymentDeclinedException;
 use App\Exceptions\SubscriptionBillingException;
 use App\Jobs\CreateAsaasSubscription;
+use App\Livewire\Concerns\ManagesPlanMigration;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Kiosk;
@@ -31,6 +32,8 @@ use Livewire\Component;
 // podem ser alteradas pelo navegador.
 class BillingSettings extends Component
 {
+    use ManagesPlanMigration;
+
     #[Locked]
     public string $plan = 'veddi';
 
@@ -181,6 +184,25 @@ class BillingSettings extends Component
     #[Locked]
     public ?string $cardUpdateMessage = null;
 
+    // Migração do plano antigo: o card some para quem já está no plano atual.
+    #[Locked]
+    public bool $canMigrate = false;
+
+    /** Data em que a plataforma pediu o cartão para concluir a migração. */
+    #[Locked]
+    public ?string $migrationRequestedAt = null;
+
+    /** Passo do cartão: só quando a assinatura precisa ser recriada e não há cartão salvo. */
+    #[Locked]
+    public bool $migrationNeedsCard = false;
+
+    #[Locked]
+    public ?string $migrationDone = null;
+
+    public bool $migrationAcceptedTerms = false;
+
+    public ?string $migrationError = null;
+
     private const CANCELLATION_MESSAGES = [
         'pdv' => 'Módulo PDV cancelado (o módulo Garçom, que depende dele, também foi cancelado).',
         'fiscal' => 'Módulo Fiscal cancelado.',
@@ -205,6 +227,8 @@ class BillingSettings extends Component
         $this->trialDaysLeft = $company->trialDaysLeft();
         $this->cancelsAt = $company->isCancelled() ? null : $company->cancels_at?->format('d/m/Y');
         $this->canUseSupplyStock = $company->canUseSupplyStock();
+        $this->canMigrate = $company->canMigratePlan() && $company->cancels_at === null;
+        $this->migrationRequestedAt = $this->canMigrate ? $company->plan_migration_requested_at?->format('d/m/Y') : null;
         $this->refreshModules($company);
         $this->savedCardLabel = $company->savedAsaasCardLabel();
         $this->subscriptionOnCard = $company->asaas_subscription_id !== null
@@ -415,6 +439,102 @@ class BillingSettings extends Component
         $this->targetPlan = '';
         $this->acceptedTerms = false;
         $this->planChangeError = null;
+    }
+
+    // ---------------------------------------------------------------------
+    // Migração do plano antigo
+    // ---------------------------------------------------------------------
+
+    public function openPlanMigration(): void
+    {
+        $company = app('current.company');
+        abort_unless($company->canMigratePlan() && $company->cancels_at === null, 404);
+
+        $this->migrationError = null;
+        $this->migrationDone = null;
+        $this->migrationAcceptedTerms = false;
+        $this->resetErrorBag();
+        $this->clearCardData();
+
+        try {
+            $this->loadPlanMigration($company, allowComplimentary: false);
+        } catch (\Throwable $e) {
+            $this->logBillingFailure('consulta da migração de plano', $company, $e);
+            session()->flash('error', 'Não foi possível consultar a assinatura agora. Tente novamente em alguns minutos.');
+
+            return;
+        }
+
+        if ($this->migrationTerms['path'] === 'blocked') {
+            session()->flash('error', $this->migrationTerms['blocked_reason']);
+            $this->migrationTerms = null;
+
+            return;
+        }
+
+        // Já pediram o cartão (ou não há cartão salvo): a confirmação pede direto.
+        $this->migrationNeedsCard = $this->migrationTerms['path'] === 'needs_card'
+            || $company->plan_migration_requested_at !== null;
+
+        $this->modal('plan-migration')->show();
+    }
+
+    public function migratePlan(SubscriptionBillingService $billing): void
+    {
+        $company = app('current.company');
+        abort_unless($company->canMigratePlan() && $company->cancels_at === null, 404);
+
+        if (! $this->migrationAcceptedTerms) {
+            $this->migrationError = 'Você precisa aceitar os Termos de Responsabilidade para continuar.';
+
+            return;
+        }
+
+        if ($this->migrationNeedsCard) {
+            $this->validateCard();
+        }
+
+        $this->migrationError = null;
+        $choice = $this->migrationChoice($company, allowComplimentary: false);
+
+        try {
+            if ($this->migrationNeedsCard) {
+                [$creditCard, $holderInfo] = $this->cardPayload($company, useSavedCard: false);
+                $result = $billing->confirmMigrationCard($company, $choice, $creditCard, $holderInfo, allowComplimentary: true);
+            } else {
+                $result = $billing->migrateToCurrentPlan($company, $choice, allowComplimentary: true);
+            }
+        } catch (CardPaymentDeclinedException $e) {
+            $this->migrationError = $this->declineMessage($e);
+            $this->clearCardData();
+
+            return;
+        } catch (SubscriptionBillingException $e) {
+            $this->migrationError = $e->getMessage();
+            $this->clearCardData();
+
+            return;
+        } catch (\Throwable $e) {
+            $this->logBillingFailure('migração de plano', $company, $e);
+            $this->migrationError = 'Não foi possível mudar de plano agora. Nada foi alterado.';
+            $this->clearCardData();
+
+            return;
+        }
+
+        $this->clearCardData();
+
+        if ($result['path'] === 'needs_card') {
+            $this->migrationNeedsCard = true;
+            $this->migrationRequestedAt = now()->format('d/m/Y');
+
+            return;
+        }
+
+        $this->persistTermsAcceptance($company);
+        Cache::forget("asaas_payments_{$company->asaas_subscription_id}");
+
+        $this->migrationDone = 'Plano alterado para o VEDDI: R$ '.number_format($result['monthly_total'], 2, ',', '.').'/mês. Nada foi cobrado agora.';
     }
 
     // ---------------------------------------------------------------------
@@ -757,8 +877,11 @@ class BillingSettings extends Component
 
     public function render(): View
     {
-        return view('livewire.admin.settings.billing-settings')
-            ->layout('layouts.app', ['title' => 'Assinatura']);
+        return view('livewire.admin.settings.billing-settings', [
+            'migration' => $this->migrationTerms && $this->migrationDone === null
+                ? $this->planMigrationView(app('current.company'), allowComplimentary: false)
+                : null,
+        ])->layout('layouts.app', ['title' => 'Assinatura']);
     }
 
     // ---------------------------------------------------------------------

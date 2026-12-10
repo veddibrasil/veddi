@@ -53,7 +53,7 @@ class SoldItemsReportService
             return $channel;
         }
 
-        if ($channel === OrderChannel::Totem->value) {
+        if (in_array($channel, [OrderChannel::Totem->value, OrderChannel::WhatsApp->value], true)) {
             return $channel;
         }
 
@@ -131,14 +131,12 @@ class SoldItemsReportService
     /** Mesma precedência de channelOf(): marketplace (iFood, 99Food) > PDV > chat. */
     private function applyChannel(Builder $query, string $channel): void
     {
-        $marketplaces = OrderChannel::marketplaceValues();
-
         match ($channel) {
-            'ifood', '99food', 'keeta', 'totem' => $query->where('o.channel', $channel),
+            'ifood', '99food', 'keeta', 'totem', 'whatsapp' => $query->where('o.channel', $channel),
             'pdv' => $query->where('o.order_type', 'pdv')
-                ->where(fn ($q) => $q->whereNull('o.channel')->orWhereNotIn('o.channel', [...$marketplaces, OrderChannel::Totem->value])),
+                ->where(fn ($q) => $q->whereNull('o.channel')->orWhereNotIn('o.channel', OrderChannel::separateValues())),
             default => $query
-                ->where(fn ($q) => $q->whereNull('o.channel')->orWhereNotIn('o.channel', [...$marketplaces, OrderChannel::Totem->value]))
+                ->where(fn ($q) => $q->whereNull('o.channel')->orWhereNotIn('o.channel', OrderChannel::separateValues()))
                 ->where(fn ($q) => $q->whereNull('o.order_type')->orWhere('o.order_type', '<>', 'pdv')),
         };
     }
