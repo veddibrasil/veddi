@@ -367,6 +367,8 @@ const registerKiosk = () => {
                 if (raw.length >= 11) return;
                 this.cpf = this.maskCpf(raw + key);
                 this.$wire.$set('cpf', this.cpf, false);
+                // CPF completo: o teclado segue para o telefone.
+                if (raw.length === 10 && this.hasPhone) this.focus = 'phone';
             }
         },
 

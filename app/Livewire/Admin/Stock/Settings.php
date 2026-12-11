@@ -7,7 +7,10 @@ use App\Models\Company;
 use App\Models\CompanyFiscalConfig;
 use App\Models\OrderSupplyRule;
 use App\Models\StockItem;
+use App\Services\Company\AddonModulePricing;
+use App\Services\Company\BranchModuleService;
 use App\Services\Supply\FocusReceivedNfeService;
+use App\Support\Modules\ModuleAccess;
 use Flux\Flux;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -56,7 +59,7 @@ class Settings extends Component
 
         $this->stockEnabled = (bool) ($company->stock_module_enabled ?? false);
         $this->stockIncludedByBundle = (bool) ($company->hasStockIncludedByBundle() ?? false);
-        $this->stockAddonAmount = \App\Services\Company\AddonModulePricing::price('stock');
+        $this->stockAddonAmount = AddonModulePricing::price('stock');
     }
 
     protected function rules(): array
@@ -89,17 +92,38 @@ class Settings extends Component
 
         $newValue = ! $company->stock_module_enabled;
 
-        $update = ['stock_module_enabled' => $newValue];
-        if ($newValue) {
-            // Atualiza o carimbo ao ligar/religar para evitar baixa retroativa de pedidos das últimas 48h.
-            $update['stock_module_enabled_at'] = now();
+        // Contrato pago em alguma filial só se desfaz em Assinatura, onde o valor é recalculado.
+        if (! $newValue && ! $user->isSuperAdmin() && AddonModulePricing::billableCounts($company)['stock'] > 0) {
+            abort(403, 'A ativação ou cancelamento do módulo Estoque Geral deve ser feita em Assinatura.');
         }
-        $company->update($update);
-        if (! $newValue) {
-            app(\App\Services\Order\StockService::class)->unblockAllBySupplyForCompany($company->id);
-        }
+
+        $this->toggleStockOnBranches($company, $newValue);
         $this->stockEnabled = $newValue;
         session()->flash('status', $newValue ? 'Estoque de insumos ligado.' : 'Estoque de insumos desligado.');
+    }
+
+    /** Liga o estoque de graça nas filiais do combo (super admin sem combo: cortesia em todas). */
+    private function toggleStockOnBranches(Company $company, bool $enable): void
+    {
+        $modules = app(BranchModuleService::class);
+
+        if (! $enable) {
+            $modules->disableEverywhere($company, 'stock');
+
+            return;
+        }
+
+        $branches = app(ModuleAccess::class)->activeBranches($company);
+        // Combo: basta ligar uma filial; o serviço cobre as demais que também têm PDV + Fiscal.
+        $combo = $branches->first(fn (Branch $branch) => $branch->hasModule('stock'));
+
+        if ($combo) {
+            $modules->enable($combo, 'stock');
+
+            return;
+        }
+
+        $branches->each(fn (Branch $branch) => $modules->enable($branch, 'stock', complimentary: true));
     }
 
     public function openCreateRule(): void
@@ -195,7 +219,7 @@ class Settings extends Component
         abort_unless($itemExists, 404);
 
         if ($data['rule_branch_id'] !== null) {
-            $branchExists = Branch::withoutGlobalScopes()
+            $branchExists = Branch::withModule('stock')->withoutGlobalScopes()
                 ->where('company_id', $company->id)
                 ->where('id', $data['rule_branch_id'])
                 ->exists();
@@ -233,7 +257,7 @@ class Settings extends Component
     {
         $company = $this->authorizeSupplyEnabled();
         abort_unless(in_array($value, ['to_go', 'dine_in'], true), 422);
-        $branch = Branch::withoutGlobalScopes()->findOrFail($branchId);
+        $branch = Branch::withModule('stock')->withoutGlobalScopes()->findOrFail($branchId);
         abort_unless($branch->company_id === $company->id, 404);
         $branch->update(['counter_supply_context' => $value]);
         session()->flash('status', 'Configuração de balcão salva.');
@@ -313,7 +337,7 @@ class Settings extends Component
     {
         $company = $this->currentCompany();
 
-        $branches = Branch::withoutGlobalScopes()
+        $branches = Branch::withModule('stock')->withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->where('active', true)
             ->orderBy('name')

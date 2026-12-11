@@ -1,6 +1,6 @@
-import { autoPrintOrderReceipt, autoPrintTabOrderTicket, listenForFiscalNoteAuthorization } from './pdv-printer.js';
+import { autoPrintOrderReceipt, autoPrintTabOrderTicket, listenForFiscalNoteAuthorization, printStationReceipt } from './pdv-printer.js';
 import { createBarcodeWedge } from './barcode-wedge.js';
-import { looksLikeBarcode, resolvePdvShortcut } from './pdv-shortcuts.js';
+import { looksLikeBarcode, nextSplitPartIndex, parseQuickQtySearch, resolvePdvShortcut, resolveTabViewShortcut, worksOutsideCheckout } from './pdv-shortcuts.js';
 
 // O terminal usa wire:navigate (SPA, sem reload de pagina) — cada vez que o
 // caixa sai e volta pra tela do PDV, o Alpine destroi e recria o <div
@@ -19,10 +19,24 @@ function bindPdvGlobalListenersOnce() {
     pdvGlobalListenersBound = true;
 
     window.addEventListener('pdv-barcode-processed', () => pdvActiveInstance?._focusBarcode());
-    window.addEventListener('product-added-to-cart', (e) => pdvActiveInstance?.showToast(`${e.detail.name} adicionado ao carrinho`));
+    window.addEventListener('product-added-to-cart', (e) => {
+        const qty = Number(e.detail?.quantity || 1);
+        const prefix = qty > 1 ? `${qty}x ` : '';
+        const suffix = e.detail?.isTab ? 'lançado na comanda' : 'adicionado ao carrinho';
+        pdvActiveInstance?.showToast(`${prefix}${e.detail.name} ${suffix}`);
+    });
     window.addEventListener('order-paid', (e) => pdvActiveInstance?._handleOrderPaid(e.detail));
     window.addEventListener('tab-order-finalized', (e) => pdvActiveInstance?._handleTabOrderFinalized(e.detail));
+    window.addEventListener('tab-prebill-print', (e) => pdvActiveInstance?._handlePrebillPrint(e.detail));
     window.addEventListener('pdv-toast', (e) => pdvActiveInstance?.showToast(e.detail.message, e.detail.duration));
+
+    window.addEventListener('focusin', (e) => {
+        if (e.target.closest?.('.pdv-checkout')) pdvActiveInstance?._trackCheckoutFocus(e.target);
+    });
+    window.addEventListener('resize', () => {
+        const active = document.activeElement;
+        if (active?.closest('.pdv-checkout')) pdvActiveInstance?._trackCheckoutFocus(active);
+    });
 
     const pdvWedge = createBarcodeWedge({
         maxGapMs: 50,
@@ -39,6 +53,10 @@ function bindPdvGlobalListenersOnce() {
         const tag = e.target.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
         if (e.target.isContentEditable) return;
+
+        // No mapa de mesas / escolha de comanda não há leitura de EAN de produto.
+        const pdvView = instance._currentPdvView();
+        if (pdvView === 'tables' || pdvView === 'table-choice') return;
 
         const code = pdvWedge.handleKey(e);
         if (code) {
@@ -60,11 +78,19 @@ function bindPdvGlobalListenersOnce() {
         const wire = instance._wire();
 
         if (!wire) return;
-        const step = wire.get('step');
+        const step = document.querySelector('[data-pdv-tab-payment]') ? 'payment' : wire.get('step');
+        const pdvView = instance._currentPdvView();
 
-        // Janela por cima do checkout (dados da nota, cancelar pedido): o teclado é dela. Sem isso o
-        // Esc que fecha a janela também fechava o pagamento por baixo e apagava o preenchido.
-        if (document.querySelector('dialog[open], [data-pdv-blocking]')) return;
+        // Modal bloqueante (transferir/unir, dados da nota, cancelar pedido): Esc fecha se for o
+        // modal de transferir/unir; o restante das teclas pertence ao modal.
+        const blockingEl = document.querySelector('dialog[open], [data-pdv-blocking]');
+        if (blockingEl) {
+            if (e.key === 'Escape' && blockingEl.hasAttribute('data-pdv-blocking') && wire.get('showTransferMergeModal')) {
+                e.preventDefault();
+                wire.call('closeTransferMergeModal');
+            }
+            return;
+        }
 
         const modal = document.querySelector('[data-pdv-modal]');
 
@@ -76,12 +102,79 @@ function bindPdvGlobalListenersOnce() {
             return;
         }
 
+        // Dividindo: Enter num campo do pagamento vai para o valor do próximo (no último, não faz nada).
+        if (e.key === 'Enter' && step === 'payment' && modal && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey
+            && e.target.matches?.('input:not([type=checkbox]):not([type=radio])') && e.target.closest('[data-pdv-split-part]')) {
+            e.preventDefault();
+            instance._moveSplitPart(modal, 'next');
+            return;
+        }
+
+        if (e.key === 'Enter' && step === 'payment' && modal && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey
+            && !e.isComposing && !e.defaultPrevented && !e.target.hasAttribute('wire:keydown.enter')
+            && e.target.matches?.('input:not([type=checkbox]):not([type=radio])')) {
+            e.preventDefault();
+            if (e.target.reportValidity()) instance.advanceCheckoutFocus(modal);
+            return;
+        }
+
+        // Overlay de opções/adicionais aberto: 1..9 marca opção, Enter confirma, Esc fecha.
+        if (instance.selectingProduct !== null && step !== 'payment') {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                instance.selectingProduct = null;
+                instance.pendingSelections = {};
+                instance.pendingItemNotes = '';
+                instance.pendingOptionQty = 1;
+                return;
+            }
+            const optShortcut = resolveTabViewShortcut('options', {
+                key: e.key, code: e.code, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, typing,
+            });
+            if (optShortcut) {
+                e.preventDefault();
+                if (!e.repeat) instance._runTabViewShortcut(optShortcut, wire);
+                return;
+            }
+        }
+
+        // Atalhos contextuais das telas de Mesas/Comandas (fora do checkout).
+        if (step !== 'payment' && pdvView && pdvView !== 'payment') {
+            // Digitar dígito direto no mapa de mesas joga o foco pro salto rápido de mesa (ex: "12" + Enter).
+            if (pdvView === 'tables' && !typing && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && /^[0-9]$/.test(e.key)) {
+                const tableSearch = document.getElementById('pdv-table-search');
+                if (tableSearch) {
+                    tableSearch.focus();
+                    return;
+                }
+            }
+
+            // Navegação por setas entre cards de mesa no mapa.
+            if (pdvView === 'tables' && !typing && ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(e.key)) {
+                if (instance._navigateTableCards(e.key)) {
+                    e.preventDefault();
+                    return;
+                }
+            }
+
+            const tabShortcut = resolveTabViewShortcut(pdvView, {
+                key: e.key, code: e.code, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, typing,
+            });
+            if (tabShortcut) {
+                e.preventDefault();
+                if (!e.repeat) instance._runTabViewShortcut(tabShortcut, wire);
+                return;
+            }
+        }
+
         // Teclas de função e Alt+tecla não digitam nada, então funcionam mesmo com foco num campo.
         const shortcut = resolvePdvShortcut(e);
 
         if (shortcut) {
-            // Fora do checkout só F1/F2 são nossos; o resto fica com o navegador.
-            if (step !== 'payment' && !['help', 'proceed', 'confirm'].includes(shortcut.type)) return;
+            // Fora do checkout só F1/F2/F10 e os atalhos do catálogo são nossos; o resto fica com o navegador.
+            if (step === 'awaiting_terminal') {
+                if (shortcut.type !== 'help' && !shortcut.awaiting) return;
+            } else if (step !== 'payment' && !worksOutsideCheckout(shortcut)) return;
 
             e.preventDefault();
             if (!e.repeat) instance._runShortcut(shortcut, step, modal);
@@ -94,30 +187,51 @@ function bindPdvGlobalListenersOnce() {
                 return;
             }
 
-            // Num campo, o 1º Esc só sai do campo; o 2º fecha. Um Esc de hábito não descarta o pagamento.
+            // Num campo, o 1º Esc limpa busca ou só sai do campo; o 2º volta. Um Esc de hábito não descarta o pagamento.
             if (typing) {
-                if (modal && modal.contains(e.target)) modal.focus({ preventScroll: true });
+                if (modal && modal.contains(e.target)) {
+                    modal.focus({ preventScroll: true });
+                } else if ((e.target.id === 'pdv-product-search' || e.target.id === 'pdv-table-search') && e.target.value !== '') {
+                    e.preventDefault();
+                    e.target.value = '';
+                    e.target.dispatchEvent(new Event('input', { bubbles: true }));
+                    instance.pendingQtyPrefix = 1;
+                    instance.highlightedProductIndex = 0;
+                    wire.set(e.target.id === 'pdv-table-search' ? 'tableSearch' : 'search', '');
+                } else {
+                    e.target.blur?.();
+                }
                 return;
             }
 
             instance.selectingProduct = null;
             instance.pendingSelections = {};
+            instance.pendingItemNotes = '';
+            instance.pendingOptionQty = 1;
+
             if (step === 'payment') {
                 e.preventDefault();
-                wire.call('backToCatalog');
+                wire.call(modal?.hasAttribute('data-pdv-tab-payment') ? 'closeTabPaymentModal' : 'backToCatalog');
                 instance._focusBarcode();
+            } else if (pdvView === 'table-choice' || pdvView === 'tab-catalog') {
+                e.preventDefault();
+                wire.call('deselectOpenTab');
             }
             return;
         }
 
-        if (!typing && e.key === '?' && step === 'payment') {
+        if (!typing && e.key === '?') {
             instance.shortcutsHelp = !instance.shortcutsHelp;
             return;
         }
 
         if (!typing && e.key === '/' && step !== 'payment') {
             e.preventDefault();
-            instance._focusSearch();
+            if (pdvView === 'tables') {
+                instance._focusTableSearch();
+            } else {
+                instance._focusSearch();
+            }
         }
     });
 }
@@ -126,9 +240,16 @@ function registerPdvApp() {
 window.Alpine.data('pdvApp', () => ({
     selectingProduct: null,
     pendingSelections: {},
+    pendingItemNotes: '',
+    pendingOptionQty: 1,
     sidebarHidden: false,
+    compactCatalog: false,
+    highlightedProductIndex: 0,
+    pendingQtyPrefix: 1,
     mobileCartOpen: false,
     shortcutsHelp: false,
+    checkoutFocusLabel: 'Escolha como receber',
+    _checkoutLastFocused: null,
     _prevPdvStep: null,
     toastMessage: '',
     _toastTimer: null,
@@ -144,8 +265,168 @@ window.Alpine.data('pdvApp', () => ({
         bindPdvGlobalListenersOnce();
 
         this.sidebarHidden = localStorage.getItem('pdv_sidebar_hidden') === '1';
+        this.compactCatalog = localStorage.getItem('pdv_compact_catalog') === '1';
         this._applySidebarState();
         this._focusBarcode();
+    },
+
+    _currentPdvView() {
+        return this.$el?.getAttribute?.('data-pdv-view') ?? document.querySelector('[data-pdv-view]')?.getAttribute('data-pdv-view') ?? null;
+    },
+
+    toggleCompactCatalog() {
+        this.compactCatalog = !this.compactCatalog;
+        localStorage.setItem('pdv_compact_catalog', this.compactCatalog ? '1' : '0');
+    },
+
+    onProductSearchInput(event) {
+        const parsed = parseQuickQtySearch(event.target.value);
+        this.pendingQtyPrefix = parsed.qty;
+        this.highlightedProductIndex = 0;
+    },
+
+    moveProductHighlight(delta) {
+        const items = [...document.querySelectorAll('[data-pdv-product-item]')].filter((el) => el.offsetParent !== null);
+        if (items.length === 0) return;
+
+        const next = (this.highlightedProductIndex + delta + items.length) % items.length;
+        this.highlightedProductIndex = next;
+        items[next]?.scrollIntoView({ block: 'nearest' });
+    },
+
+    async launchHighlightedProduct(wire) {
+        if (this._launchingProduct) return;
+        this._launchingProduct = true;
+
+        try {
+            const searchEl = document.getElementById('pdv-product-search');
+            const raw = searchEl?.value ?? '';
+
+            // Enter logo depois de digitar chega antes do debounce da busca: a lista na tela ainda
+            // é a antiga e o Enter lançaria o produto errado. Manda a busca e espera a lista nova
+            // (mesmo com o valor já no estado local, a resposta pode ainda não ter chegado).
+            if (raw !== '') {
+                await wire.set('search', raw);
+                await new Promise((resolve) => requestAnimationFrame(resolve));
+            }
+
+            const items = [...document.querySelectorAll('[data-pdv-product-item]')].filter((el) => el.offsetParent !== null);
+            if (items.length === 0) {
+                if (raw !== '') this.showToast('Nenhum produto encontrado.');
+                return;
+            }
+
+            const target = items[this.highlightedProductIndex] ?? items[0];
+            if (!target || target.disabled) return;
+
+            const { qty } = parseQuickQtySearch(raw);
+            const productId = Number(target.getAttribute('data-product-id'));
+            const hasOptions = target.getAttribute('data-has-options') === '1';
+
+            if (hasOptions) {
+                this.pendingOptionQty = qty;
+                target.click();
+            } else if (productId > 0) {
+                wire.addProduct(productId, qty);
+            }
+
+            if (searchEl) {
+                searchEl.value = '';
+                wire.set('search', '');
+            }
+            this.pendingQtyPrefix = 1;
+            this.highlightedProductIndex = 0;
+        } finally {
+            this._launchingProduct = false;
+        }
+    },
+
+    _navigateTableCards(arrowKey) {
+        const cards = [...document.querySelectorAll('[data-pdv-table-card]')].filter((el) => el.offsetParent !== null);
+        if (cards.length === 0) return false;
+
+        const currentIdx = cards.indexOf(document.activeElement);
+        if (currentIdx === -1) {
+            cards[0].focus();
+            return true;
+        }
+
+        // Estima colunas reais da grade pela posição vertical dos primeiros cards.
+        const firstTop = cards[0].getBoundingClientRect().top;
+        let cols = cards.findIndex((el) => Math.abs(el.getBoundingClientRect().top - firstTop) > 10);
+        if (cols <= 0) cols = cards.length;
+
+        let nextIdx = currentIdx;
+        if (arrowKey === 'ArrowRight') nextIdx = Math.min(cards.length - 1, currentIdx + 1);
+        else if (arrowKey === 'ArrowLeft') nextIdx = Math.max(0, currentIdx - 1);
+        else if (arrowKey === 'ArrowDown') nextIdx = Math.min(cards.length - 1, currentIdx + cols);
+        else if (arrowKey === 'ArrowUp') nextIdx = Math.max(0, currentIdx - cols);
+
+        cards[nextIdx]?.focus();
+        cards[nextIdx]?.scrollIntoView({ block: 'nearest' });
+        return true;
+    },
+
+    _runTabViewShortcut(shortcut, wire) {
+        const press = (el) => {
+            if (!el || el.disabled || el.hasAttribute('disabled')) return false;
+            el.click();
+            return true;
+        };
+
+        if (shortcut.type === 'help') {
+            this.shortcutsHelp = !this.shortcutsHelp;
+            return;
+        }
+
+        this.shortcutsHelp = false;
+
+        if (shortcut.type === 'table-filter') {
+            press(document.querySelector(`[data-pdv-table-filter="${shortcut.value}"]`));
+        } else if (shortcut.type === 'focus-kiosk') {
+            const firstKiosk = document.querySelector('[data-pdv-kiosk-card]');
+            if (firstKiosk) {
+                firstKiosk.focus();
+                firstKiosk.scrollIntoView({ block: 'nearest' });
+            } else {
+                this.showToast('Nenhum pedido do totem aguardando no caixa.');
+            }
+        } else if (shortcut.type === 'go-checkout-terminal') {
+            press(document.querySelector('[data-pdv-go-checkout-terminal]'));
+        } else if (shortcut.type === 'go-tabs-terminal') {
+            // O carrinho da Venda Direta não sobrevive à troca de tela: um Alt+M sem querer não pode apagá-lo.
+            if (Object.keys(wire.get('cart') ?? {}).length > 0) {
+                this.showToast('Finalize ou limpe o carrinho (Alt+L) antes de ir para as mesas.', 4000);
+                return;
+            }
+            press(document.querySelector('[data-pdv-go-tabs-terminal]'));
+        } else if (shortcut.type === 'pick-choice') {
+            press(document.querySelector(`[data-pdv-choice-index="${shortcut.value}"]`));
+        } else if (shortcut.type === 'select-category') {
+            press(document.querySelector(`[data-pdv-cat-index="${shortcut.value}"]`));
+            this.highlightedProductIndex = 0;
+        } else if (shortcut.type === 'press') {
+            press(document.querySelector(`[data-pdv-press="${shortcut.value}"]`));
+        } else if (shortcut.type === 'focus-tab-notes') {
+            const el = document.getElementById('pdv-tab-notes-input');
+            el?.focus();
+            el?.select();
+        } else if (shortcut.type === 'focus-tab-customer') {
+            const el = document.getElementById('pdv-tab-customer-name-input');
+            el?.focus();
+            el?.select();
+        } else if (shortcut.type === 'adjust-last-item') {
+            wire.call('adjustLastTabItem', shortcut.value);
+        } else if (shortcut.type === 'adjust-last-cart-item') {
+            wire.call('adjustLastCartItem', shortcut.value);
+        } else if (shortcut.type === 'pick-option') {
+            // Só o seletor tem esses botões; não filtra por visível porque logo após abrir ele
+            // ainda está na transição de entrada.
+            const buttons = [...document.querySelectorAll('[data-pdv-option-plus]')];
+            press(buttons[shortcut.value - 1]);
+        } else if (shortcut.type === 'confirm-options') {
+            press(document.querySelector('[data-pdv-option-confirm]'));
+        }
     },
 
     // Cupom imprime na hora (config auto_print da filial); a nota fiscal so
@@ -170,12 +451,16 @@ window.Alpine.data('pdvApp', () => ({
         this.mobileCartOpen = false;
     },
 
-    // Garçom manda a comanda pra produção (botão "Finalizar Pedido") — a via
-    // completa (sem filtro por categoria) vai pra CADA impressora configurada da
-    // filial (geral, cozinha, bar), servindo tanto de ticket de preparo quanto de
-    // guia de entrega pro garçom.
-    _handleTabOrderFinalized({ orderId, stations }) {
-        autoPrintTabOrderTicket(orderId, stations, () => this.showToast('Falha ao imprimir pedido da mesa'));
+    // Garçom/caixa manda a comanda pra produção — quando há batchId (envio incremental),
+    // imprime apenas os itens novos na cozinha/bar.
+    _handleTabOrderFinalized({ orderId, stations, batchId = null }) {
+        autoPrintTabOrderTicket(orderId, stations, () => this.showToast('Falha ao imprimir pedido da mesa'), batchId);
+    },
+
+    // Pré-conta (conferência da mesa): imprime na térmica 'geral' se pareada, ou cai pro PDF.
+    _handlePrebillPrint({ orderId, fallbackUrl }) {
+        if (!orderId) return;
+        printStationReceipt(orderId, 'geral', fallbackUrl);
     },
 
     showToast(message, duration = 2200) {
@@ -184,22 +469,6 @@ window.Alpine.data('pdvApp', () => ({
         this._toastTimer = setTimeout(() => { this.toastMessage = ''; }, duration);
     },
 
-    // Alça de arrasto genérica pra redimensionar uma seção do carrinho (QA/teste de
-    // responsividade) — troca a seção pra altura fixa em px e segue o ponteiro/dedo.
-    // O footer é protegido de forma ESTRUTURAL (fica fora da região rolável no blade),
-    // não por conta de altura — uma versão anterior calculava um teto a partir da altura
-    // "atual" dos irmãos, mas um dos irmãos é flex-1 (preenche o espaço que sobra), então
-    // esse teto sempre dava ≈ a própria altura de partida: dava pra encolher mas nunca
-    // crescer de novo (ou vice-versa, dependendo da seção) — travava numa direção só.
-    // Sem teto calculado, isso não existe mais: a região do meio tem overflow-y-auto e
-    // absorve qualquer excesso rolando por dentro.
-    //
-    // Tenta Pointer Capture (mouse/touch soltos fora da janela nunca disparam mouseup, o
-    // listener de mousemove fica grudado pra sempre e qualquer movimento depois mexe na
-    // seção de novo — trava o carrinho). Mas setPointerCapture pode lançar exceção em
-    // alguns navegadores/pointerId; sem o try/catch a função abortava ANTES de anexar
-    // pointermove/pointerup — a seção ficava travada logo após o 1º solto, sem mais reagir
-    // a nada. Guard de reentrância evita 2 arrastos simultâneos na mesma seção.
     startResize(el, event) {
         if (el._resizing) return;
         event.preventDefault();
@@ -248,7 +517,7 @@ window.Alpine.data('pdvApp', () => ({
         // Aciona o próprio botão/campo da tela: o atalho herda as regras de quem está visível e
         // habilitado, sem duplicá-las aqui, e vale igual em Terminal e TabTerminal.
         const press = (el) => {
-            if (!el || el.disabled || el.hasAttribute('disabled')) return false;
+            if (!el || el.disabled || el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true' || !el.getClientRects().length) return false;
             el.click();
             return true;
         };
@@ -264,7 +533,21 @@ window.Alpine.data('pdvApp', () => ({
             return;
         }
 
-        if (step !== 'payment' || !modal) return;
+        if (shortcut.catalog) {
+            // Há duas versões do botão (tela baixa e normal): vale a que está visível.
+            if (step === 'catalog') {
+                press([...document.querySelectorAll(`[data-pdv-press="${shortcut.value}"]`)].find((el) => el.offsetParent !== null));
+            }
+            return;
+        }
+
+        if (shortcut.type === 'confirm' && step === 'catalog') {
+            // Comanda: F10 manda os itens novos para a produção (botão "Enviar à produção").
+            press(document.getElementById('pdv-finalize-tab-btn'));
+            return;
+        }
+
+        if (!['payment', 'awaiting_terminal'].includes(step) || !modal) return;
 
         if (shortcut.type === 'confirm') {
             // O clique reaproveita o botão, que envia o valor atual de "Valor recebido" (o campo
@@ -279,11 +562,50 @@ window.Alpine.data('pdvApp', () => ({
 
         if (shortcut.type === 'method') {
             this._chooseMethod(shortcut.value, modal);
+        } else if (shortcut.type === 'card') {
+            this._chooseCard(shortcut.value, modal);
+        } else if (shortcut.type === 'cycle') {
+            // Grupo de duas opções (maquininha/manual, já pago/na entrega): troca para a outra.
+            const options = [...modal.querySelectorAll(`[data-pdv-cycle="${shortcut.value}"]`)];
+            press(options.find((option) => !option.hasAttribute('data-checked')));
+        } else if (shortcut.type === 'checkout-tab') {
+            const tabs = [...modal.querySelectorAll('[data-pdv-scope-tab]')];
+            const current = tabs.findIndex((tab) => tab.getAttribute('aria-pressed') === 'true' || tab === document.activeElement);
+            const next = current < 0 ? (shortcut.value > 0 ? 0 : tabs.length - 1) : (current + shortcut.value + tabs.length) % tabs.length;
+            press(tabs[next]);
+        } else if (shortcut.type === 'split-nav') {
+            this._moveSplitPart(modal, shortcut.value);
+        } else if (shortcut.type === 'press') {
+            // Com o foco numa ficha, vale só ela (Alt+R completa o valor dela, não o de outra).
+            const { part } = this._paymentScope(modal);
+            const selector = `[data-pdv-press="${shortcut.value}"]`;
+            const before = modal.querySelectorAll('[data-pdv-split-part]').length;
+            const pressed = press(shortcut.value === 'split-fill' && part ? part.querySelector(selector) : modal.querySelector(selector));
+
+            // Alt+=: a ficha nova chega na resposta do Livewire; o cursor vai para o valor dela.
+            if (pressed && shortcut.value === 'split-add') this._focusNewSplitPart(modal, before);
         } else if (shortcut.type === 'order-type') {
-            press(modal.querySelector(`[data-pdv-order-type="${shortcut.value}"]`));
+            const orderTypeBtn = modal.querySelector(`[data-pdv-order-type="${shortcut.value}"]`);
+            if (orderTypeBtn) {
+                press(orderTypeBtn);
+            } else {
+                // Em Mesas/Comandas não existe tipo de pedido: Alt+2 e Alt+3 dividem igualmente.
+                const equalMap = { entrega: 2, retirar: 3 };
+                const people = equalMap[shortcut.value];
+                if (people) press(modal.querySelector(`[data-pdv-split-equal="${people}"]`));
+            }
+        } else if (shortcut.type === 'split-equal') {
+            press(modal.querySelector(`[data-pdv-split-equal="${shortcut.value}"]`));
         } else if (shortcut.type === 'toggle') {
             press(modal.querySelector(`[data-pdv-toggle="${shortcut.value}"]`));
         } else if (shortcut.type === 'field') {
+            const { part } = this._paymentScope(modal);
+            const splitInput = part?.querySelector(shortcut.value === 'cash-received' ? 'input[data-split-cash]' : shortcut.value === 'current-amount' ? 'input[data-split-amount]' : ':not(*)');
+            if (splitInput) {
+                splitInput.focus();
+                splitInput.select();
+                return;
+            }
             const field = modal.querySelector(`[data-pdv-field="${shortcut.value}"]`);
             const input = field?.matches('input, textarea') ? field : field?.querySelector('input, textarea');
             input?.focus();
@@ -291,30 +613,114 @@ window.Alpine.data('pdvApp', () => ({
         }
     },
 
-    // Dividindo o pagamento, F7/F8/F9 valem para a ficha onde está o foco (ou a primeira aberta).
+    // Dividindo o pagamento, a forma vale para a ficha onde está o foco; sem foco numa ficha, a última
+    // que teve foco (destacada na tela) ou, na falta dela, a primeira aberta.
+    _paymentScope(modal) {
+        const part = document.activeElement?.closest('[data-pdv-split-part]')
+            ?? modal.querySelector('[data-pdv-split-part][data-split-active]')
+            ?? modal.querySelector('[data-pdv-split-part]');
+        const parts = [...modal.querySelectorAll('[data-pdv-split-part]')];
+
+        return { part, index: part ? parts.indexOf(part) : -1 };
+    },
+
+    // O Livewire pode trocar o elemento da ficha ao redesenhar: busca de novo pela posição.
+    _scopeAt(modal, index) {
+        return index >= 0 ? modal.querySelectorAll('[data-pdv-split-part]')[index] ?? null : modal;
+    },
+
+    // Foca e seleciona o valor de uma ficha (pronto para digitar por cima).
+    _focusSplitAmount(part) {
+        const input = part?.querySelector('input[data-split-amount]');
+        if (!input) return false;
+        input.focus();
+        input.select();
+        return true;
+    },
+
+    // Alt+↓ / Alt+↑ (step 1/-1, dá a volta) e Enter ('next', para no último).
+    _moveSplitPart(modal, step) {
+        const parts = [...modal.querySelectorAll('[data-pdv-split-part]')];
+        const { part } = this._paymentScope(modal);
+        const focusedInPart = !!document.activeElement?.closest('[data-pdv-split-part]');
+        // Sem foco em nenhuma ficha, Alt+↓/↑ começa pela destacada (não pula ela).
+        const current = parts.indexOf(part);
+        const target = !focusedInPart && step !== 'next' && current >= 0
+            ? current
+            : nextSplitPartIndex(current, parts.length, step);
+
+        if (target >= 0) this._focusSplitAmount(parts[target]);
+    },
+
+    _focusNewSplitPart(modal, before, attempts = 120) {
+        const parts = modal.isConnected ? modal.querySelectorAll('[data-pdv-split-part]') : [];
+        if (parts.length > before) {
+            this._focusSplitAmount(parts[parts.length - 1]);
+        } else if (attempts > 0) {
+            requestAnimationFrame(() => this._focusNewSplitPart(modal, before, attempts - 1));
+        }
+    },
+
     _chooseMethod(method, modal) {
-        const part = document.activeElement?.closest('[data-pdv-split-part]') ?? modal.querySelector('[data-pdv-split-part]');
-        const scope = part ?? modal;
-        const option = scope.querySelector(`[data-pdv-method="${method}"]`);
+        const { part, index } = this._paymentScope(modal);
+        const option = (part ?? modal).querySelector(`[data-pdv-method="${method}"]`);
 
         if (!option) return;
 
-        // Cartão já escolhido: F9 de novo alterna Crédito/Débito.
-        if (method === 'credit_card' && option.hasAttribute('data-checked')) {
-            const types = [...scope.querySelectorAll('[data-pdv-card-type]')];
-            types.find((type) => !type.hasAttribute('data-checked'))?.click();
-            return;
+        // Dividindo: F7 de novo numa ficha que já é dinheiro vai para o "valor entregue" (troco).
+        if (part && method === 'cash' && option.hasAttribute('data-checked')) {
+            const cash = part.querySelector('input[data-split-cash]');
+            if (cash) {
+                cash.focus();
+                cash.select();
+                return;
+            }
         }
 
         option.click();
 
         if (part) {
-            part.querySelector('input[data-split-amount]')?.focus();
+            // Mantém o cursor na ficha escolhida mesmo que o Livewire a redesenhe.
+            this._focusSplitAmount(part.isConnected ? part : this._scopeAt(modal, index));
         } else if (method === 'cash') {
-            this._focusWhenReady('#pdv-cash-received-input');
+            this._focusWhenReady(modal.querySelector('[data-pdv-table-amount]')
+                ? '[data-pdv-modal] [data-pdv-table-amount]' : '[data-pdv-modal] [data-pdv-field="cash-received"]');
         } else {
-            modal.focus({ preventScroll: true });
+            this._focusWhenReady(`[data-pdv-modal] [data-pdv-method="${method}"][data-checked]`);
         }
+    },
+
+    // F9 = Crédito, F4 = Débito: escolhe Cartão (se ainda não estiver) e o tipo, numa tecla só.
+    // Crédito/Débito só aparecem depois da resposta do Livewire, então espera o botão surgir.
+    _chooseCard(type, modal) {
+        const directOption = modal.querySelector(`[data-pdv-card-method="${type}"]`);
+        if (directOption) {
+            directOption.click();
+            directOption.focus();
+            return;
+        }
+
+        const { part, index } = this._paymentScope(modal);
+        const option = (part ?? modal).querySelector('[data-pdv-method="credit_card"]');
+
+        if (!option) return;
+        if (!option.hasAttribute('data-checked')) option.click();
+
+        const pickType = (attempts) => {
+            const scope = this._scopeAt(modal, index);
+            const target = scope?.querySelector(`[data-pdv-card-type="${type}"]`);
+
+            if (target) {
+                if (!target.hasAttribute('data-checked')) target.click();
+                if (!part) target.focus();
+                this.showToast(type === 'debit' ? 'Cartão de débito' : 'Cartão de crédito', 1500);
+            } else if (attempts > 0 && scope?.querySelector('[data-pdv-method="credit_card"]')) {
+                setTimeout(() => pickType(attempts - 1), 50);
+            }
+        };
+
+        pickType(60);
+
     },
 
     // O campo só existe depois da resposta do Livewire.
@@ -322,7 +728,8 @@ window.Alpine.data('pdvApp', () => ({
         const el = document.querySelector(selector);
         if (el) {
             el.focus();
-            el.select();
+            el.select?.();
+            this._trackCheckoutFocus(el);
         } else if (attempts > 0) {
             requestAnimationFrame(() => this._focusWhenReady(selector, attempts - 1));
         }
@@ -331,18 +738,56 @@ window.Alpine.data('pdvApp', () => ({
     // Foco inicial do checkout. Em tela de toque não foca campo (abriria o teclado virtual).
     focusCheckout(modal) {
         this.shortcutsHelp = false;
+        this.checkoutFocusLabel = 'Escolha como receber';
+        this._checkoutLastFocused = null;
 
         setTimeout(() => {
             // O split já foca o 1º valor sozinho.
             if (modal.querySelector('input[data-split-amount]')) return;
 
-            const cash = modal.querySelector('#pdv-cash-received-input');
-            if (cash && window.matchMedia('(pointer: fine)').matches) {
-                cash.focus({ preventScroll: true });
+            const initial = modal.querySelector('[data-pdv-press="checkout-all"][data-checked]')
+                ?? modal.querySelector('#pdv-cash-received-input')
+                ?? modal.querySelector('[data-pdv-method][data-checked]');
+            if (initial && window.matchMedia('(pointer: fine)').matches) {
+                initial.focus({ preventScroll: true });
             } else {
                 modal.focus({ preventScroll: true });
             }
         }, 60);
+    },
+
+    _trackCheckoutFocus(el) {
+        if (el.closest('[data-pdv-focus-guide]')) {
+            this.checkoutFocusLabel = 'Próximo campo';
+            return;
+        }
+        if (el.hasAttribute('data-pdv-modal')) {
+            this.checkoutFocusLabel = 'Escolha um campo ou use Próximo campo';
+            return;
+        }
+        this._checkoutLastFocused = el;
+        const isField = el.matches('input, textarea, select');
+        const label = el.labels?.[0] ?? (isField ? el.closest('[data-flux-field]')?.querySelector(':scope > [data-flux-label]') : null);
+        const copy = (label ?? el).cloneNode(true);
+        copy.querySelectorAll('kbd').forEach((kbd) => kbd.remove());
+        const labelledBy = (el.getAttribute('aria-labelledby') || '').split(/\s+/)
+            .map((id) => document.getElementById(id)?.textContent.trim()).filter(Boolean).join(' ');
+        this.checkoutFocusLabel = el.getAttribute('aria-label') || labelledBy || (label || !isField
+            ? copy.textContent.trim().replace(/\s+/g, ' ') : el.getAttribute('placeholder')) || 'Campo de pagamento';
+        requestAnimationFrame(() => {
+            if (el.isConnected && document.activeElement === el) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        });
+    },
+
+    // Avança o foco sem clicar: receber ou fechar continua exigindo confirmação explícita.
+    advanceCheckoutFocus(modal) {
+        const fields = [...modal.querySelectorAll('[data-pdv-checkout-fields] :is(input, textarea, select, button, ui-radio, ui-checkbox, ui-switch)')]
+            .filter((el) => el.tabIndex >= 0 && !el.disabled && !el.readOnly && !el.closest('[disabled], [aria-disabled="true"], [data-disabled]') && el.getClientRects().length);
+        const current = fields.indexOf(this._checkoutLastFocused);
+        const next = current < 0 ? fields[0] : fields[current + 1];
+        const target = next ?? modal.querySelector('#pdv-confirm-order-btn:not([disabled])');
+        target?.focus();
+        if (target?.matches('input:not([type=checkbox]):not([type=radio])')) target.select();
     },
 
     toggleSidebar() {
@@ -366,16 +811,23 @@ window.Alpine.data('pdvApp', () => ({
         this._prevPdvStep = step;
     },
 
-    // O componente Livewire dono deste x-data (Terminal/TabTerminal). Antes buscava o primeiro
-    // [wire:id] da página, que é o sino de notificações do layout: F2, F10, Esc e o leitor de
-    // código de barras mandavam as chamadas pro componente errado e nunca chegavam ao PDV.
     _wire() {
         return this.$wire;
     },
 
     _focusSearch() {
         requestAnimationFrame(() => {
-            document.getElementById('pdv-product-search')?.focus();
+            const el = document.getElementById('pdv-product-search');
+            el?.focus();
+            el?.select();
+        });
+    },
+
+    _focusTableSearch() {
+        requestAnimationFrame(() => {
+            const el = document.getElementById('pdv-table-search');
+            el?.focus();
+            el?.select();
         });
     },
 
@@ -388,12 +840,17 @@ window.Alpine.data('pdvApp', () => ({
     openOptionSelector(product) {
         this.selectingProduct = product;
         this.pendingSelections = {};
+        this.pendingItemNotes = '';
         product.groups.forEach(group => {
             this.pendingSelections[group.id] = {};
             group.options.forEach(opt => {
                 this.pendingSelections[group.id][opt.id] = opt.prefilledQty || 0;
             });
         });
+
+        // Aberto pelo Enter da busca, o foco ficaria no campo e o "1" digitaria lá em vez de
+        // marcar a opção: tira o foco do campo pra 1..9 e Enter valerem no seletor.
+        if (document.activeElement?.id === 'pdv-product-search') document.activeElement.blur();
     },
 
     addOrOpenOptionSelector(product, wire) {
@@ -409,7 +866,13 @@ window.Alpine.data('pdvApp', () => ({
                     }
                 });
             });
-            wire.addProductWithOptions(product.id, selections);
+            const qty = this.pendingOptionQty || 1;
+            this.pendingOptionQty = 1;
+            if (qty > 1) {
+                wire.addProductWithOptions(product.id, selections, qty);
+            } else {
+                wire.addProductWithOptions(product.id, selections);
+            }
         } else {
             this.openOptionSelector(product);
         }
@@ -476,9 +939,20 @@ window.Alpine.data('pdvApp', () => ({
                 }
             });
         });
-        wire.addProductWithOptions(this.selectingProduct.id, selections);
+
+        const qty = this.pendingOptionQty || 1;
+        const itemNotes = (this.pendingItemNotes || '').trim() || null;
+
+        if (qty > 1 || itemNotes !== null) {
+            wire.addProductWithOptions(this.selectingProduct.id, selections, qty, itemNotes);
+        } else {
+            wire.addProductWithOptions(this.selectingProduct.id, selections);
+        }
+
         this.selectingProduct = null;
         this.pendingSelections = {};
+        this.pendingItemNotes = '';
+        this.pendingOptionQty = 1;
     },
 }));
 }

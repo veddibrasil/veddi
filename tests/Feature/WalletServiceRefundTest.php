@@ -12,13 +12,13 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 uses(RefreshDatabase::class);
 
 test('WalletService debitForRefund desfaz o crédito líquido do pedido', function () {
-    config()->set('plans.free.fee_percentage', 0.02);
+    config()->set('plans.essencial.fee_percentage', 0.02);
 
     $company = Company::create([
         'name' => 'Empresa Wallet',
         'slug' => 'empresa-wallet',
         'order_prefix' => 'WAL',
-        'plan' => 'free',
+        'plan' => 'essencial',
         'pix_fee_absorbed_by_company' => true,
         'card_fee_absorbed_by_company' => true,
         'active' => true,

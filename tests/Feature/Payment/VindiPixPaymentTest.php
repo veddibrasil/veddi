@@ -359,7 +359,6 @@ test('PaymentOrchestrator.processPix cria Payment com vindi_transaction_token', 
 test('PaymentOrchestrator.processPix envia somente afiliado da empresa com taxa da plataforma descontada em plano pago', function () {
     config()->set('payments.vindi_token_account', 'tok_test');
     config()->set('payments.vindi_reseller_token', 'res_test');
-    config()->set('payments.vindi_pix_platform_rate', 0.0014);
 
     $capturedPayload = null;
 
@@ -399,14 +398,13 @@ test('PaymentOrchestrator.processPix envia somente afiliado da empresa com taxa 
     expect($capturedPayload['affiliates'])->toHaveCount(1);
 
     expect($capturedPayload['affiliates'][0]['account_email'])->toBe('empresa@test.com')
-        ->and($capturedPayload['affiliates'][0]['commission_amount'])->toBe('49.51');
+        ->and($capturedPayload['affiliates'][0]['commission_amount'])->toBe('49.58');
 });
 
-test('PaymentOrchestrator.processPix adiciona 1 por cento para conta master quando plano free', function () {
+test('PaymentOrchestrator.processPix desconta a taxa percentual do plano para a conta master', function () {
     config()->set('payments.vindi_token_account', 'tok_test');
     config()->set('payments.vindi_reseller_token', 'res_test');
     config()->set('payments.vindi_pix_rate', 0.0085);
-    config()->set('payments.vindi_pix_platform_rate', 0.0014);
 
     $capturedPayload = null;
 
@@ -430,10 +428,12 @@ test('PaymentOrchestrator.processPix adiciona 1 por cento para conta master quan
         },
     ]);
 
+    config()->set('plans.essencial.fee_percentage', 0.01);
+
     $ctx = vindiPixContext();
     $ctx['company']->update([
-        'email' => 'empresa-free@test.com',
-        'plan' => 'free',
+        'email' => 'empresa-fee@test.com',
+        'plan' => 'essencial',
     ]);
 
     app(PaymentOrchestrator::class)->processPix(
@@ -445,8 +445,8 @@ test('PaymentOrchestrator.processPix adiciona 1 por cento para conta master quan
     assert(is_array($capturedPayload));
     expect($capturedPayload['affiliates'])->toHaveCount(1);
 
-    expect($capturedPayload['affiliates'][0]['account_email'])->toBe('empresa-free@test.com')
-        ->and($capturedPayload['affiliates'][0]['commission_amount'])->toBe('49.01');
+    expect($capturedPayload['affiliates'][0]['account_email'])->toBe('empresa-fee@test.com')
+        ->and($capturedPayload['affiliates'][0]['commission_amount'])->toBe('49.08');
 });
 
 test('PIX simulado criado quando sem credenciais Vindi', function () {
@@ -539,7 +539,6 @@ test('PIX com frete: shipping_price enviado separado e comissao sobre subtotal',
     config()->set('payments.vindi_token_account', 'tok_test');
     config()->set('payments.vindi_reseller_token', 'res_test');
     config()->set('payments.vindi_pix_rate', 0.0085);
-    config()->set('payments.vindi_pix_platform_rate', 0.0014);
 
     $capturedPayload = null;
 
@@ -560,8 +559,10 @@ test('PIX com frete: shipping_price enviado separado e comissao sobre subtotal',
         },
     ]);
 
+    config()->set('plans.essencial.fee_percentage', 0.01);
+
     $ctx = vindiPixContext();
-    $ctx['company']->update(['email' => 'empresa-frete@test.com', 'plan' => 'free']);
+    $ctx['company']->update(['email' => 'empresa-frete@test.com', 'plan' => 'essencial']);
 
     $order = $ctx['order'];
     $order->update(['subtotal' => 40.00, 'delivery_fee' => 10.00, 'total' => 50.00]);
@@ -575,12 +576,12 @@ test('PIX com frete: shipping_price enviado separado e comissao sobre subtotal',
         ->and($capturedPayload['transaction']['shipping_type'])->toBe('Entrega')
         ->and($capturedPayload['transaction_product'][0]['price_unit'])->toBe('40.00');
 
-    // netAfterGateway = round(50*(1-0.0085-0.0014), 3) = 49.505
-    // platformFeeBase = netAfterGateway - delivery(10) = 39.505 (frete carve-out, not subtotal)
-    // commissionAmount = round(39.505*0.01, 3) = 0.395 → affiliateAmount = 49.110
-    // affiliatePercentual = 98.22 → Vindi commission_amount = 49.11
+    // netAfterGateway = round(50*(1-0.0085), 3) = 49.575
+    // platformFeeBase = netAfterGateway - delivery(10) = 39.575 (frete carve-out, not subtotal)
+    // commissionAmount = round(39.575*0.01, 3) = 0.396 → affiliateAmount = 49.179
+    // affiliatePercentual = 98.358 → Vindi commission_amount = 49.18
     expect($capturedPayload['affiliates'])->toHaveCount(1)
-        ->and($capturedPayload['affiliates'][0]['commission_amount'])->toBe('49.11');
+        ->and($capturedPayload['affiliates'][0]['commission_amount'])->toBe('49.18');
 });
 
 test('PIX de visitante na retirada usa o endereço da filial quando o checkout grava endereço em branco', function () {

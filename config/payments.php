@@ -13,7 +13,6 @@ return [
     | Liquidação PIX: 2×/dia (10h e 15h), D+1 útil no pior caso.
     */
     'vindi_pix_rate' => (float) env('VINDI_PIX_RATE', 0.0085),         // Vindi gateway fee
-    'vindi_pix_platform_rate' => (float) env('VINDI_PIX_PLATFORM_RATE', 0.0014), // platform margin (total = 0.99%)
     'vindi_token_account' => env('VINDI_TOKEN_ACCOUNT'),
     'vindi_reseller_token' => env('VINDI_RESELLER_TOKEN'),
     'vindi_consumer_key' => env('VINDI_CONSUMER_KEY'),

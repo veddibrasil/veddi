@@ -9,13 +9,16 @@ use App\Enums\Plan;
 use App\Exceptions\CardPaymentDeclinedException;
 use App\Exceptions\SubscriptionBillingException;
 use App\Jobs\CreateAsaasSubscription;
+use App\Livewire\Concerns\ManagesPlanMigration;
+use App\Models\Branch;
 use App\Models\Company;
+use App\Models\Kiosk;
+use App\Models\PaymentTerminal;
 use App\Models\Subscription;
 use App\Services\Company\ActivationPaymentService;
 use App\Services\Company\AddonModulePricing;
-use App\Services\Company\CompanyService;
 use App\Services\Company\SubscriptionBillingService;
-use App\Services\Company\UserPermissionService;
+use App\Support\Modules\ModuleAccess;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -23,14 +26,16 @@ use Illuminate\View\View;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
-// Assinatura da empresa: troca de plano e módulos adicionais (PDV, Fiscal, Garçom).
+// Assinatura da empresa: troca de plano e módulos adicionais, contratados por filial.
 // Todo valor cobrado é calculado no servidor a partir da empresa e do config
 // (AddonModulePricing) — as propriedades #[Locked] abaixo são só exibição e não
 // podem ser alteradas pelo navegador.
 class BillingSettings extends Component
 {
+    use ManagesPlanMigration;
+
     #[Locked]
-    public string $plan = 'free';
+    public string $plan = 'veddi';
 
     #[Locked]
     public string $status = 'ACTIVE';
@@ -50,6 +55,14 @@ class BillingSettings extends Component
 
     #[Locked]
     public ?string $activationInvoiceUrl = null;
+
+    /** Dias que faltam do teste grátis (0 = não está em teste). */
+    #[Locked]
+    public int $trialDaysLeft = 0;
+
+    /** Data em que o acesso termina quando a assinatura foi cancelada. */
+    #[Locked]
+    public ?string $cancelsAt = null;
 
     #[Locked]
     public ?float $amount = null;
@@ -105,18 +118,26 @@ class BillingSettings extends Component
 
     public ?string $planChangeError = null;
 
-    // Módulo PDV (cobrado junto com a assinatura do plano, mesma fatura)
-    #[Locked]
-    public bool $pdvModuleEnabled = false;
-
-    #[Locked]
-    public float $pdvAddonAmount = 99.00;
-
+    // Módulos por filial: cobrados na mesma fatura da assinatura (AddonModulePricing)
     #[Locked]
     public float $combinedMonthlyAmount = 0.0;
 
-    // Cotação do módulo em ativação (PDV, Fiscal ou Garçom — um modal por vez), calculada
-    // no servidor ao abrir a confirmação. null = Asaas indisponível, valor sai na confirmação.
+    /** @var list<array{id: int, name: string, modules: array<string, string>}> */
+    #[Locked]
+    public array $moduleBranches = [];
+
+    #[Locked]
+    public bool $canUseSupplyStock = false;
+
+    // Módulo e filial da confirmação aberta (um modal por vez).
+    #[Locked]
+    public ?string $selectedModule = null;
+
+    #[Locked]
+    public ?int $selectedBranchId = null;
+
+    // Cotação do módulo em ativação, calculada no servidor ao abrir a confirmação.
+    // null = Asaas indisponível, valor sai na confirmação.
     #[Locked]
     public ?float $activationChargeNow = null;
 
@@ -129,101 +150,17 @@ class BillingSettings extends Component
     #[Locked]
     public ?string $activationNextDueDate = null;
 
-    public bool $confirmingPdvActivation = false;
+    public bool $confirmingModuleActivation = false;
 
-    public bool $confirmingPdvCancellation = false;
+    public bool $confirmingModuleCancellation = false;
 
-    public bool $pdvAcceptedTerms = false;
+    public bool $moduleAcceptedTerms = false;
 
-    public bool $pdvProcessing = false;
+    public bool $moduleProcessing = false;
 
-    public ?string $pdvError = null;
+    public ?string $moduleError = null;
 
-    public bool $pdvSuccess = false;
-
-    // Módulo Fiscal (cobrado junto com a assinatura do plano, mesma fatura — mesmo padrão do PDV)
-    #[Locked]
-    public bool $fiscalModuleEnabled = false;
-
-    #[Locked]
-    public float $fiscalAddonAmount = 149.00;
-
-    public bool $confirmingFiscalActivation = false;
-
-    public bool $confirmingFiscalCancellation = false;
-
-    public bool $fiscalAcceptedTerms = false;
-
-    public bool $fiscalProcessing = false;
-
-    public ?string $fiscalError = null;
-
-    public bool $fiscalSuccess = false;
-
-    // Módulo Garçom (cobrado junto com a assinatura do plano, mesma fatura — mesmo padrão do PDV/Fiscal).
-    // Exige o módulo PDV já ativo, pois o garçom só opera dentro de mesas/comandas do PDV.
-    #[Locked]
-    public bool $waiterModuleEnabled = false;
-
-    #[Locked]
-    public float $waiterAddonAmount = 99.00;
-
-    public bool $confirmingWaiterActivation = false;
-
-    public bool $confirmingWaiterCancellation = false;
-
-    public bool $waiterAcceptedTerms = false;
-
-    public bool $waiterProcessing = false;
-
-    public ?string $waiterError = null;
-
-    public bool $waiterSuccess = false;
-
-    // Módulo Totem (cobrado junto com a assinatura do plano, mesma fatura — mesmo padrão do PDV/Fiscal/Garçom).
-    // Preço por empresa, não por aparelho; Pix e pagar no caixa não exigem PDV (cartão exige).
-    #[Locked]
-    public bool $kioskModuleEnabled = false;
-
-    #[Locked]
-    public float $kioskAddonAmount = 199.00;
-
-    public bool $confirmingKioskActivation = false;
-
-    public bool $confirmingKioskCancellation = false;
-
-    public bool $kioskAcceptedTerms = false;
-
-    public bool $kioskProcessing = false;
-
-    public ?string $kioskError = null;
-
-    public bool $kioskSuccess = false;
-
-    // Módulo Estoque Geral: R$ 49,00/mês avulso, ou grátis quando PDV + Fiscal estão ativos.
-    #[Locked]
-    public bool $canUseSupplyStock = false;
-
-    #[Locked]
-    public bool $stockModuleEnabled = false;
-
-    #[Locked]
-    public bool $stockIncludedByBundle = false;
-
-    #[Locked]
-    public float $stockAddonAmount = 49.00;
-
-    public bool $confirmingStockActivation = false;
-
-    public bool $confirmingStockCancellation = false;
-
-    public bool $stockAcceptedTerms = false;
-
-    public bool $stockProcessing = false;
-
-    public ?string $stockError = null;
-
-    public bool $stockSuccess = false;
+    public bool $moduleSuccess = false;
 
     // Cartão da assinatura: a troca paga as faturas vencidas com o cartão novo e deixa as
     // próximas mensalidades no automático (ver SubscriptionBillingService::updateCard).
@@ -247,12 +184,31 @@ class BillingSettings extends Component
     #[Locked]
     public ?string $cardUpdateMessage = null;
 
+    // Migração do plano antigo: o card some para quem já está no plano atual.
+    #[Locked]
+    public bool $canMigrate = false;
+
+    /** Data em que a plataforma pediu o cartão para concluir a migração. */
+    #[Locked]
+    public ?string $migrationRequestedAt = null;
+
+    /** Passo do cartão: só quando a assinatura precisa ser recriada e não há cartão salvo. */
+    #[Locked]
+    public bool $migrationNeedsCard = false;
+
+    #[Locked]
+    public ?string $migrationDone = null;
+
+    public bool $migrationAcceptedTerms = false;
+
+    public ?string $migrationError = null;
+
     private const CANCELLATION_MESSAGES = [
-        'pdv' => 'Módulo PDV cancelado (o módulo Garçom, que depende dele, também foi cancelado). O valor foi debitado da sua assinatura a partir do próximo vencimento.',
-        'fiscal' => 'Módulo Fiscal cancelado. O valor foi debitado da sua assinatura a partir do próximo vencimento.',
-        'waiter' => 'Módulo Garçom cancelado. O valor foi debitado da sua assinatura a partir do próximo vencimento.',
-        'kiosk' => 'Módulo Totem cancelado. Os totens são desativados e o valor foi debitado da sua assinatura a partir do próximo vencimento.',
-        'stock' => 'Módulo Estoque Geral cancelado. O histórico permanece salvo e o valor foi debitado da sua assinatura a partir do próximo vencimento.',
+        'pdv' => 'Módulo PDV cancelado (o módulo Garçom, que depende dele, também foi cancelado).',
+        'fiscal' => 'Módulo Fiscal cancelado.',
+        'waiter' => 'Módulo Garçom cancelado.',
+        'kiosk' => 'Módulo Totem cancelado. Os totens da filial foram desativados.',
+        'stock' => 'Módulo Estoque Geral cancelado. O histórico permanece salvo.',
     ];
 
     public function mount(AsaasServiceInterface $asaasService): void
@@ -261,29 +217,22 @@ class BillingSettings extends Component
         $this->fromSetup = request()->query('origem') === 'guia';
         $this->setupReturn = request()->query('volta') === 'pronto' ? 'pronto' : 'modulos';
 
-        $this->plan = $company->plan?->value ?? 'free';
+        $this->plan = $company->plan?->value ?? 'veddi';
         $this->status = $company->status ?? 'ACTIVE';
         $this->asaasSubscriptionId = $company->asaas_subscription_id;
         $this->setupFeePaidAt = $company->setup_fee_paid_at?->format('d/m/Y');
         $this->awaitingActivation = ActivationPaymentService::isAwaitingActivation($company);
-        $this->activationInvoiceUrl = $company->asaas_setup_invoice_url;
-        $this->pdvModuleEnabled = (bool) $company->pdv_module_enabled;
-        $this->pdvAddonAmount = AddonModulePricing::price('pdv');
-        $this->fiscalModuleEnabled = (bool) $company->fiscal_notes_enabled;
-        $this->fiscalAddonAmount = AddonModulePricing::price('fiscal');
-        $this->waiterModuleEnabled = (bool) $company->waiter_module_enabled;
-        $this->waiterAddonAmount = AddonModulePricing::price('waiter');
-        $this->kioskModuleEnabled = (bool) $company->kiosk_module_enabled;
-        $this->kioskAddonAmount = AddonModulePricing::price('kiosk');
+        // Fatura de ativação antiga de quem já pagou não vale mais.
+        $this->activationInvoiceUrl = $company->setup_fee_paid_at === null ? $company->asaas_setup_invoice_url : null;
+        $this->trialDaysLeft = $company->trialDaysLeft();
+        $this->cancelsAt = $company->isCancelled() ? null : $company->cancels_at?->format('d/m/Y');
         $this->canUseSupplyStock = $company->canUseSupplyStock();
-        $this->stockModuleEnabled = (bool) $company->stock_module_enabled;
-        $this->stockIncludedByBundle = AddonModulePricing::isIncludedByBundle('stock', $company);
-        $this->stockAddonAmount = AddonModulePricing::price('stock');
+        $this->canMigrate = $company->canMigratePlan() && $company->cancels_at === null;
+        $this->migrationRequestedAt = $this->canMigrate ? $company->plan_migration_requested_at?->format('d/m/Y') : null;
+        $this->refreshModules($company);
         $this->savedCardLabel = $company->savedAsaasCardLabel();
         $this->subscriptionOnCard = $company->asaas_subscription_id !== null
             && $company->subscription_payment_method === 'CREDIT_CARD';
-        $this->combinedMonthlyAmount = ($company->plan?->monthlyPrice() ?? 0.0)
-            + AddonModulePricing::extraFor($company)['amount'];
 
         /** @var Subscription|null $subscription */
         $subscription = $company->subscriptions()->latest()->first();
@@ -333,37 +282,100 @@ class BillingSettings extends Component
         $company = app('current.company');
         $targetPlan = Plan::tryFrom($this->targetPlan);
 
-        if (! $targetPlan) {
+        // Plano antigo não se contrata mais.
+        if (! $targetPlan || $targetPlan->isLegacy()) {
             $this->confirmingPlanChange = false;
 
             return;
         }
 
-        $goingToFree = $targetPlan === Plan::Free;
-
-        if (! $goingToFree && ActivationPaymentService::isAwaitingActivation($company)) {
+        if ($company->cancels_at !== null && ! $company->isCancelled()) {
             $this->confirmingPlanChange = false;
-            session()->flash('error', 'Pague a ativação da conta antes de trocar de plano.');
+            session()->flash('error', 'Desfaça o cancelamento antes de trocar de plano.');
 
             return;
         }
 
-        if (! $goingToFree && ! $this->acceptedTerms) {
+        if ($error = $company->planChangeBranchError($targetPlan)) {
+            $this->confirmingPlanChange = false;
+            session()->flash('error', $error);
+
+            return;
+        }
+
+        // Em teste (ou sem o primeiro pagamento) só troca o plano: a cobrança sai na assinatura.
+        if (ActivationPaymentService::isAwaitingActivation($company)) {
+            if ($company->asaas_setup_charge_id !== null && $company->setup_fee_paid_at === null) {
+                $this->confirmingPlanChange = false;
+                session()->flash('error', 'Há uma cobrança em aberto. Pague-a antes de trocar de plano.');
+
+                return;
+            }
+
+            $company->update(['plan' => $targetPlan->value, 'pending_plan' => null]);
+            session()->flash('status', "Plano alterado para {$targetPlan->label()}.");
+            $this->redirectRoute('admin.billing');
+
+            return;
+        }
+
+        if (! $this->acceptedTerms) {
             session()->flash('error', 'Você precisa aceitar os Termos de Responsabilidade para continuar.');
 
             return;
         }
 
-        $completed = $goingToFree
-            ? $this->downgradeToFree($asaasService, $company)
-            : $this->upgradeToPaidPlan($asaasService, $company, $targetPlan);
-
-        if (! $completed) {
+        if (! $this->upgradeToPaidPlan($asaasService, $company, $targetPlan)) {
             return;
         }
 
         $this->confirmingPlanChange = false;
         $this->targetPlan = '';
+    }
+
+    public function cancelSubscription(SubscriptionBillingService $billing): void
+    {
+        $company = app('current.company');
+        try {
+            $endsAt = $billing->cancelPlan($company);
+        } catch (SubscriptionBillingException $e) {
+            session()->flash('error', $e->getMessage());
+
+            return;
+        } catch (\Throwable $e) {
+            $this->logBillingFailure('cancelamento da assinatura', $company, $e);
+            session()->flash('error', 'Não foi possível cancelar agora. Tente novamente em alguns minutos.');
+
+            return;
+        }
+
+        $this->cancelsAt = $endsAt->format('d/m/Y');
+        $this->asaasSubscriptionId = null;
+        $this->subscriptionOnCard = false;
+        $this->nextDueDate = null;
+        $this->payments = [];
+        session()->flash('status', "Assinatura cancelada. Seu acesso continua até {$this->cancelsAt}.");
+    }
+
+    public function resumeSubscription(SubscriptionBillingService $billing): void
+    {
+        $company = app('current.company');
+
+        try {
+            $subscription = $billing->resumePlan($company);
+        } catch (SubscriptionBillingException $e) {
+            session()->flash('error', $e->getMessage());
+
+            return;
+        } catch (\Throwable $e) {
+            $this->logBillingFailure('retomada da assinatura', $company, $e);
+            session()->flash('error', 'Não foi possível retomar a assinatura agora. Tente novamente em alguns minutos.');
+
+            return;
+        }
+
+        session()->flash('status', 'Cancelamento desfeito. Nada foi cobrado agora.');
+        $this->redirectRoute('admin.billing');
     }
 
     public function submitCardForSubscription(SubscriptionBillingService $billing): void
@@ -429,233 +441,375 @@ class BillingSettings extends Component
         $this->planChangeError = null;
     }
 
-    public function confirmPdvActivation(): void
-    {
-        $this->openActivationConfirmation('pdv');
-    }
+    // ---------------------------------------------------------------------
+    // Migração do plano antigo
+    // ---------------------------------------------------------------------
 
-    public function cancelPdvActivation(): void
-    {
-        $this->closeActivationConfirmation('pdv');
-    }
-
-    public function confirmPdvCancellation(): void
-    {
-        $this->pdvError = null;
-        $this->confirmingPdvCancellation = true;
-    }
-
-    public function cancelPdvCancellation(): void
-    {
-        $this->confirmingPdvCancellation = false;
-    }
-
-    public function proceedToPdvCardModal(): void
-    {
-        $this->proceedToCardModal('pdv');
-    }
-
-    public function activatePdvModule(SubscriptionBillingService $billing): void
-    {
-        $this->activateModule('pdv', $billing);
-    }
-
-    public function cancelPdvModule(SubscriptionBillingService $billing): void
-    {
-        $this->cancelModule('pdv', $billing);
-    }
-
-    public function confirmFiscalActivation(): void
-    {
-        $this->openActivationConfirmation('fiscal');
-    }
-
-    public function cancelFiscalActivation(): void
-    {
-        $this->closeActivationConfirmation('fiscal');
-    }
-
-    public function confirmFiscalCancellation(): void
-    {
-        $this->fiscalError = null;
-        $this->confirmingFiscalCancellation = true;
-    }
-
-    public function cancelFiscalCancellation(): void
-    {
-        $this->confirmingFiscalCancellation = false;
-    }
-
-    public function proceedToFiscalCardModal(): void
-    {
-        $this->proceedToCardModal('fiscal');
-    }
-
-    public function activateFiscalModule(SubscriptionBillingService $billing): void
-    {
-        $this->activateModule('fiscal', $billing);
-    }
-
-    public function cancelFiscalModule(SubscriptionBillingService $billing): void
-    {
-        $this->cancelModule('fiscal', $billing);
-    }
-
-    public function confirmWaiterActivation(): void
-    {
-        if (! app('current.company')->pdv_module_enabled) {
-            session()->flash('error', 'Ative o módulo PDV antes de ativar o módulo Garçom.');
-
-            return;
-        }
-
-        $this->openActivationConfirmation('waiter');
-    }
-
-    public function cancelWaiterActivation(): void
-    {
-        $this->closeActivationConfirmation('waiter');
-    }
-
-    public function confirmWaiterCancellation(): void
-    {
-        $this->waiterError = null;
-        $this->confirmingWaiterCancellation = true;
-    }
-
-    public function cancelWaiterCancellation(): void
-    {
-        $this->confirmingWaiterCancellation = false;
-    }
-
-    public function proceedToWaiterCardModal(): void
-    {
-        $this->proceedToCardModal('waiter');
-    }
-
-    public function activateWaiterModule(SubscriptionBillingService $billing): void
-    {
-        $this->activateModule('waiter', $billing);
-    }
-
-    public function cancelWaiterModule(SubscriptionBillingService $billing): void
-    {
-        $this->cancelModule('waiter', $billing);
-    }
-
-    public function confirmKioskActivation(): void
-    {
-        $this->openActivationConfirmation('kiosk');
-    }
-
-    public function cancelKioskActivation(): void
-    {
-        $this->closeActivationConfirmation('kiosk');
-    }
-
-    public function confirmKioskCancellation(): void
-    {
-        $this->kioskError = null;
-        $this->confirmingKioskCancellation = true;
-    }
-
-    public function cancelKioskCancellation(): void
-    {
-        $this->confirmingKioskCancellation = false;
-    }
-
-    public function proceedToKioskCardModal(): void
-    {
-        $this->proceedToCardModal('kiosk');
-    }
-
-    public function activateKioskModule(SubscriptionBillingService $billing): void
-    {
-        $this->activateModule('kiosk', $billing);
-    }
-
-    public function cancelKioskModule(SubscriptionBillingService $billing): void
-    {
-        $this->cancelModule('kiosk', $billing);
-    }
-
-    public function confirmStockActivation(): void
+    public function openPlanMigration(): void
     {
         $company = app('current.company');
+        abort_unless($company->canMigratePlan() && $company->cancels_at === null, 404);
 
-        if (! $company->canUseSupplyStock()) {
-            session()->flash('error', 'O módulo Estoque Geral ainda não está liberado para esta empresa.');
+        $this->migrationError = null;
+        $this->migrationDone = null;
+        $this->migrationAcceptedTerms = false;
+        $this->resetErrorBag();
+        $this->clearCardData();
+
+        try {
+            $this->loadPlanMigration($company, allowComplimentary: false);
+        } catch (\Throwable $e) {
+            $this->logBillingFailure('consulta da migração de plano', $company, $e);
+            session()->flash('error', 'Não foi possível consultar a assinatura agora. Tente novamente em alguns minutos.');
 
             return;
         }
 
-        if (AddonModulePricing::isIncludedByBundle('stock', $company)) {
-            $this->activateIncludedStockModule(app(SubscriptionBillingService::class));
+        if ($this->migrationTerms['path'] === 'blocked') {
+            session()->flash('error', $this->migrationTerms['blocked_reason']);
+            $this->migrationTerms = null;
 
             return;
         }
 
-        $this->openActivationConfirmation('stock');
+        // Já pediram o cartão (ou não há cartão salvo): a confirmação pede direto.
+        $this->migrationNeedsCard = $this->migrationTerms['path'] === 'needs_card'
+            || $company->plan_migration_requested_at !== null;
+
+        $this->modal('plan-migration')->show();
     }
 
-    public function cancelStockActivation(): void
-    {
-        $this->closeActivationConfirmation('stock');
-    }
-
-    public function confirmStockCancellation(): void
-    {
-        $this->stockError = null;
-        $this->confirmingStockCancellation = true;
-    }
-
-    public function cancelStockCancellation(): void
-    {
-        $this->confirmingStockCancellation = false;
-    }
-
-    public function proceedToStockCardModal(): void
-    {
-        $this->proceedToCardModal('stock');
-    }
-
-    public function activateStockModule(SubscriptionBillingService $billing): void
-    {
-        $this->activateModule('stock', $billing);
-    }
-
-    public function activateIncludedStockModule(SubscriptionBillingService $billing): void
+    public function migratePlan(SubscriptionBillingService $billing): void
     {
         $company = app('current.company');
+        abort_unless($company->canMigratePlan() && $company->cancels_at === null, 404);
 
-        if (! $company->canUseSupplyStock()) {
-            session()->flash('error', 'O módulo Estoque Geral ainda não está liberado para esta empresa.');
+        if (! $this->migrationAcceptedTerms) {
+            $this->migrationError = 'Você precisa aceitar os Termos de Responsabilidade para continuar.';
 
             return;
         }
 
-        if (! AddonModulePricing::isIncludedByBundle('stock', $company)) {
-            session()->flash('error', 'O módulo Estoque Geral gratuito está disponível apenas com PDV + Nota Fiscal ativos.');
+        if ($this->migrationNeedsCard) {
+            $this->validateCard();
+        }
+
+        $this->migrationError = null;
+        $choice = $this->migrationChoice($company, allowComplimentary: false);
+
+        try {
+            if ($this->migrationNeedsCard) {
+                [$creditCard, $holderInfo] = $this->cardPayload($company, useSavedCard: false);
+                $result = $billing->confirmMigrationCard($company, $choice, $creditCard, $holderInfo, allowComplimentary: true);
+            } else {
+                $result = $billing->migrateToCurrentPlan($company, $choice, allowComplimentary: true);
+            }
+        } catch (CardPaymentDeclinedException $e) {
+            $this->migrationError = $this->declineMessage($e);
+            $this->clearCardData();
 
             return;
+        } catch (SubscriptionBillingException $e) {
+            $this->migrationError = $e->getMessage();
+            $this->clearCardData();
+
+            return;
+        } catch (\Throwable $e) {
+            $this->logBillingFailure('migração de plano', $company, $e);
+            $this->migrationError = 'Não foi possível mudar de plano agora. Nada foi alterado.';
+            $this->clearCardData();
+
+            return;
+        }
+
+        $this->clearCardData();
+
+        if ($result['path'] === 'needs_card') {
+            $this->migrationNeedsCard = true;
+            $this->migrationRequestedAt = now()->format('d/m/Y');
+
+            return;
+        }
+
+        $this->persistTermsAcceptance($company);
+        Cache::forget("asaas_payments_{$company->asaas_subscription_id}");
+
+        $this->migrationDone = 'Plano alterado para o VEDDI: R$ '.number_format($result['monthly_total'], 2, ',', '.').'/mês. Nada foi cobrado agora.';
+    }
+
+    // ---------------------------------------------------------------------
+    // Módulos por filial
+    // ---------------------------------------------------------------------
+
+    public function confirmModuleActivation(string $module, int $branchId): void
+    {
+        $company = app('current.company');
+        $branch = $this->moduleBranch($company, $module, $branchId);
+
+        if (ActivationPaymentService::isAwaitingActivation($company)) {
+            session()->flash('error', 'Assine o plano antes de contratar módulos.');
+
+            return;
+        }
+
+        // Sem isso o modal calculava a mensalidade inteira como "cobrado agora" (não há assinatura ativa).
+        if ($company->cancels_at !== null) {
+            session()->flash('error', 'Sua assinatura está cancelada ao fim do ciclo. Desfaça o cancelamento antes de contratar módulos.');
+
+            return;
+        }
+
+        if ($module === 'waiter' && ! $branch->hasModule('pdv')) {
+            session()->flash('error', 'Ative o módulo PDV nesta filial antes de ativar o módulo Garçom.');
+
+            return;
+        }
+
+        $this->selectedModule = $module;
+        $this->selectedBranchId = $branch->id;
+        $this->moduleError = null;
+        $this->moduleSuccess = false;
+        $this->moduleAcceptedTerms = false;
+
+        if ($module === 'stock') {
+            if (! $company->canUseSupplyStock()) {
+                session()->flash('error', 'O módulo Estoque Geral ainda não está liberado para esta empresa.');
+
+                return;
+            }
+
+            if ($branch->hasModule('stock')) {
+                $this->activateIncludedStock($company, $branch);
+
+                return;
+            }
         }
 
         try {
-            $result = $billing->activateModule($company, 'stock', null, null);
-            $company->refresh();
-            $this->canUseSupplyStock = $company->canUseSupplyStock();
-            $this->stockModuleEnabled = (bool) $company->stock_module_enabled;
-            $this->stockIncludedByBundle = AddonModulePricing::isIncludedByBundle('stock', $company);
-            $this->combinedMonthlyAmount = $result['monthly_total'];
-            session()->flash('status', 'Módulo Estoque Geral ativado gratuitamente (incluso no combo PDV + Nota Fiscal).');
+            $quote = app(SubscriptionBillingService::class)->quoteModuleActivation($company, $module, $branch);
+
+            $this->activationChargeNow = $quote['charge_now'];
+            $this->activationProrated = $quote['prorated'];
+            $this->activationMonthlyTotal = $quote['monthly_total'];
+            $this->activationNextDueDate = $quote['next_due_date']->format('d/m/Y');
         } catch (SubscriptionBillingException $e) {
             session()->flash('error', $e->getMessage());
+
+            return;
+        } catch (\Throwable $e) {
+            // Asaas fora do ar: o modal abre sem o valor proporcional, que é recalculado
+            // (e só então cobrado) na confirmação.
+            $this->activationChargeNow = null;
+            $this->activationProrated = false;
+            $this->activationMonthlyTotal = ($company->plan?->monthlyPrice() ?? 0.0)
+                + AddonModulePricing::extraFor($company, [$branch->id => [$module => true]])['amount'];
+            $this->activationNextDueDate = null;
+        }
+
+        $this->confirmingModuleActivation = true;
+    }
+
+    public function cancelModuleActivation(): void
+    {
+        $this->confirmingModuleActivation = false;
+        $this->moduleAcceptedTerms = false;
+    }
+
+    public function proceedToCardModal(): void
+    {
+        if (! $this->moduleAcceptedTerms) {
+            session()->flash('error', 'Você precisa aceitar os Termos de Responsabilidade para continuar.');
+
+            return;
+        }
+
+        $this->useSavedCard = app('current.company')->hasSavedAsaasCard();
+        $this->confirmingModuleActivation = false;
+        $this->dispatch('open-module-card-modal');
+    }
+
+    public function activateModule(SubscriptionBillingService $billing): void
+    {
+        abort_if($this->selectedModule === null || $this->selectedBranchId === null, 404);
+
+        $company = app('current.company');
+        $module = $this->selectedModule;
+        $branch = $this->moduleBranch($company, $module, $this->selectedBranchId);
+
+        if (ActivationPaymentService::isAwaitingActivation($company)) {
+            $this->moduleError = 'Assine o plano antes de contratar módulos.';
+
+            return;
+        }
+
+        $useSavedCard = $this->useSavedCard && $company->hasSavedAsaasCard();
+
+        if (! $useSavedCard) {
+            $this->validateCard();
+        }
+
+        $this->moduleProcessing = true;
+        $this->moduleError = null;
+
+        try {
+            [$creditCard, $holderInfo, $creditCardToken] = $this->cardPayload($company, $useSavedCard);
+
+            // O módulo entra na MESMA fatura da assinatura do plano. Com assinatura ativa ela só
+            // ganha o valor do módulo (sem recriar nem reautorizar o cartão) e o cartão paga o
+            // proporcional até o próximo vencimento — o plano já pago não é cobrado de novo.
+            $result = $billing->activateModule($company, $module, $branch, $creditCard, $holderInfo, $creditCardToken);
+
+            $this->persistTermsAcceptance($company);
+
+            Cache::forget("asaas_payments_{$result['subscription_id']}");
+
+            $this->refreshModules($company->refresh());
+            $this->asaasSubscriptionId = $result['subscription_id'];
+            $this->amount = $result['monthly_total'];
+            $this->nextDueDate = $result['next_due_date']->format('d/m/Y');
+            $this->combinedMonthlyAmount = $result['monthly_total'];
+            $this->moduleSuccess = true;
+        } catch (CardPaymentDeclinedException $e) {
+            $this->moduleError = $this->declineMessage($e);
+        } catch (SubscriptionBillingException $e) {
+            $this->moduleError = $e->getMessage();
+        } catch (\Throwable $e) {
+            $this->logBillingFailure("ativação do módulo {$module}", $company, $e);
+            $this->moduleError = 'Não foi possível ativar o módulo agora. Tente novamente em alguns minutos ou fale com o suporte.';
+        } finally {
+            $this->moduleProcessing = false;
+            $this->clearCardData();
         }
     }
 
-    public function cancelStockModule(SubscriptionBillingService $billing): void
+    public function confirmModuleCancellation(string $module, int $branchId): void
     {
-        $this->cancelModule('stock', $billing);
+        $branch = $this->moduleBranch(app('current.company'), $module, $branchId);
+
+        $this->selectedModule = $module;
+        $this->selectedBranchId = $branch->id;
+        $this->moduleError = null;
+        $this->confirmingModuleCancellation = true;
+    }
+
+    public function keepModule(): void
+    {
+        $this->confirmingModuleCancellation = false;
+    }
+
+    public function cancelModule(SubscriptionBillingService $billing): void
+    {
+        abort_if($this->selectedModule === null || $this->selectedBranchId === null, 404);
+
+        $company = app('current.company');
+        $module = $this->selectedModule;
+        $branch = $this->moduleBranch($company, $module, $this->selectedBranchId);
+        $hadStock = $branch->hasModule('stock') && $company->stock_module_enabled;
+
+        try {
+            $result = $billing->cancelModule($company, $module, $branch);
+        } catch (SubscriptionBillingException $e) {
+            $this->moduleError = $e->getMessage();
+
+            return;
+        } catch (\Throwable $e) {
+            $this->logBillingFailure("cancelamento do módulo {$module}", $company, $e);
+            $this->moduleError = 'Erro ao cancelar o módulo no Asaas. Tente novamente em alguns instantes.';
+
+            return;
+        }
+
+        $previousSubscriptionId = $this->asaasSubscriptionId;
+        $this->asaasSubscriptionId = $result['subscription_id'];
+        $this->amount = $result['subscription_id'] ? $result['monthly_total'] : null;
+
+        if ($previousSubscriptionId) {
+            Cache::forget("asaas_payments_{$previousSubscriptionId}");
+        }
+
+        if ($module === 'kiosk') {
+            // Totens saem do ar já; pedidos em aberto seguem o fluxo normal (pagamento, cozinha).
+            Kiosk::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->where('branch_id', $branch->id)
+                ->update(['status' => Kiosk::STATUS_DISABLED]);
+        }
+
+        $this->refreshModules($company->refresh());
+        $this->combinedMonthlyAmount = $result['monthly_total'];
+        $this->confirmingModuleCancellation = false;
+
+        $message = self::CANCELLATION_MESSAGES[$module]." Filial: {$branch->name}. A mensalidade passa a valer a partir do próximo vencimento.";
+
+        if (in_array($module, ['pdv', 'fiscal'], true) && $hadStock && ! $branch->hasModule('stock')) {
+            $message .= ' O módulo Estoque Geral (incluso no combo PDV + Fiscal) também foi desativado nesta filial e pode ser contratado avulso.';
+        }
+
+        session()->flash('status', $message);
+    }
+
+    /** Estoque de graça pelo combo PDV + Fiscal da filial: liga sem cobrança. */
+    private function activateIncludedStock(Company $company, Branch $branch): void
+    {
+        try {
+            $result = app(SubscriptionBillingService::class)->activateModule($company, 'stock', $branch, null, null);
+        } catch (SubscriptionBillingException $e) {
+            session()->flash('error', $e->getMessage());
+
+            return;
+        }
+
+        $this->refreshModules($company->refresh());
+        $this->combinedMonthlyAmount = $result['monthly_total'];
+        session()->flash('status', 'Módulo Estoque Geral ativado gratuitamente (incluso no combo PDV + Nota Fiscal).');
+    }
+
+    private function moduleBranch(Company $company, string $module, int $branchId): Branch
+    {
+        abort_unless(array_key_exists($module, AddonModulePricing::MODULES), 404);
+
+        return Branch::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('active', true)
+            ->findOrFail($branchId);
+    }
+
+    /** Estado de cada módulo em cada filial ativa e a mensalidade total, só para exibição. */
+    private function refreshModules(Company $company): void
+    {
+        $access = app(ModuleAccess::class);
+        $access->flush();
+
+        $this->moduleBranches = $access->activeBranches($company)->map(function (Branch $branch) use ($access, $company) {
+            $contracted = $access->modulesOf($branch->id);
+            $states = [];
+
+            foreach (array_keys(AddonModulePricing::MODULES) as $module) {
+                $complimentary = $contracted[$module] ?? null;
+                $included = $module === 'stock' && ModuleAccess::stockIncluded($contracted);
+
+                $states[$module] = match (true) {
+                    $included && $company->stock_module_enabled => 'included',
+                    $included => 'included_off',
+                    $complimentary === true => 'complimentary',
+                    $complimentary === false => 'active',
+                    $module === 'waiter' && ! array_key_exists('pdv', $contracted) => 'needs_pdv',
+                    default => 'off',
+                };
+            }
+
+            return [
+                'id' => $branch->id,
+                'name' => $branch->name,
+                'modules' => $states,
+                'terminals' => PaymentTerminal::withoutGlobalScopes()->where('company_id', $company->id)
+                    ->where('branch_id', $branch->id)->licensed()->count(),
+                'billed_terminals' => AddonModulePricing::billableTerminalCount($company, $branch->id),
+            ];
+        })->values()->all();
+
+        $this->combinedMonthlyAmount = ($company->plan?->monthlyPrice() ?? 0.0)
+            + AddonModulePricing::extraFor($company)['amount'];
     }
 
     public function openCardUpdate(SubscriptionBillingService $billing): void
@@ -723,85 +877,16 @@ class BillingSettings extends Component
 
     public function render(): View
     {
-        return view('livewire.admin.settings.billing-settings')
-            ->layout('layouts.app', ['title' => 'Assinatura']);
+        return view('livewire.admin.settings.billing-settings', [
+            'migration' => $this->migrationTerms && $this->migrationDone === null
+                ? $this->planMigrationView(app('current.company'), allowComplimentary: false)
+                : null,
+        ])->layout('layouts.app', ['title' => 'Assinatura']);
     }
 
     // ---------------------------------------------------------------------
     // Troca de plano
     // ---------------------------------------------------------------------
-
-    /**
-     * @return bool false quando o downgrade foi recusado (o modal continua aberto com o erro)
-     */
-    private function downgradeToFree(AsaasServiceInterface $asaasService, Company $company): bool
-    {
-        // Mudar para o gratuito cancela a assinatura e reativaria a empresa — com fatura
-        // em atraso isso viraria um jeito de sair do bloqueio sem pagar.
-        if ($company->isOverdue() || $company->isBlocked()) {
-            $this->planChangeError = 'Regularize a fatura em aberto antes de mudar para o plano gratuito.';
-
-            return false;
-        }
-
-        // Quem nunca pagou a ativação não está fazendo downgrade: é a primeira ativação da conta.
-        if (ActivationPaymentService::isAwaitingActivation($company)) {
-            $this->activateOnFreePlan($company);
-
-            return true;
-        }
-
-        // Downgrade to free: cancel subscription, keep ACTIVE (setup fee already paid)
-        if ($company->asaas_subscription_id) {
-            $this->cancelCurrentSubscription($asaasService, $company);
-        }
-
-        $company->update([
-            'plan' => 'free',
-            'status' => 'ACTIVE',
-            'active' => true,
-            'asaas_subscription_id' => null,
-        ]);
-
-        // Módulos adicionais são plano-independentes: se ainda há cobrança de módulos, recria a
-        // assinatura (agora só dos módulos, já que o plano gratuito não tem mensalidade).
-        if (AddonModulePricing::extraFor($company)['amount'] > 0) {
-            CreateAsaasSubscription::dispatch($company->fresh());
-        }
-
-        $this->plan = 'free';
-        $this->status = 'ACTIVE';
-        $this->asaasSubscriptionId = null;
-        $this->amount = null;
-        $this->nextDueDate = null;
-        $this->lastPaymentAt = null;
-        $this->payments = [];
-        $this->combinedMonthlyAmount = AddonModulePricing::extraFor($company)['amount'];
-
-        return true;
-    }
-
-    /**
-     * Mesmo caminho do cadastro no plano Grátis: CompanyService::activate() dispara
-     * CompanyActivated (e-mail de boas-vindas e conta Vindi).
-     */
-    private function activateOnFreePlan(Company $company): void
-    {
-        $company->update([
-            'plan' => 'free',
-            'pending_plan' => null,
-            'setup_fee_paid_at' => now(),
-        ]);
-
-        app(CompanyService::class)->activate($company);
-
-        $this->plan = 'free';
-        $this->status = 'ACTIVE';
-        $this->awaitingActivation = false;
-
-        session()->flash('status', 'Conta ativada no plano Grátis.');
-        $this->redirectRoute('admin.dashboard');
-    }
 
     /**
      * @return bool false quando o fluxo não termina aqui: erro (modal continua aberto com
@@ -817,10 +902,6 @@ class BillingSettings extends Component
         }
 
         $this->persistTermsAcceptance($company);
-
-        // Plano atual sempre do banco: o estado da tela vem do navegador e decidia se a
-        // taxa de ativação era cobrada.
-        $isFromFree = $company->plan === Plan::Free;
 
         $billingType = match ($this->paymentMethod) {
             'credit_card' => 'CREDIT_CARD',
@@ -860,31 +941,7 @@ class BillingSettings extends Component
         $this->lastPaymentAt = null;
         $this->payments = [];
 
-        if ($isFromFree) {
-            // Upgrade from free: charge setup fee + first month (+ módulos ativos) as one-time charge.
-            // After webhook confirms, ProcessAsaasWebhook will apply pending_plan and create subscription
-            // (CreateAsaasSubscription já soma os módulos automaticamente a partir do 2º mês).
-            $extra = AddonModulePricing::extraFor($company);
-            $firstAmount = $targetPlan->setupFee() + $targetPlan->monthlyPrice() + $extra['amount'];
-            $description = "Taxa de ativação + 1º mês ({$targetPlan->label()}) — {$company->name}";
-            if ($extra['amount'] > 0) {
-                $description .= ' + '.$extra['description'];
-            }
-
-            $charge = $asaasService->createCharge(
-                $company->asaas_customer_id,
-                $firstAmount,
-                $description,
-                $billingType,
-            );
-
-            $company->update(['asaas_setup_charge_id' => $charge['id']]);
-
-            session()->flash('success', 'Cobrança gerada! Você receberá um e-mail com as instruções de pagamento para concluir o upgrade.');
-        } else {
-            // Cross-grade between paid plans: create subscription directly (no setup fee)
-            CreateAsaasSubscription::dispatch($company->fresh());
-        }
+        CreateAsaasSubscription::dispatch($company->fresh());
 
         return true;
     }
@@ -896,188 +953,6 @@ class BillingSettings extends Component
             'terms_accepted_by_user_id' => auth()->id(),
             'terms_version' => now()->format('Y-m-d'),
         ]);
-    }
-
-    // ---------------------------------------------------------------------
-    // Módulos adicionais (pdv, fiscal, waiter) — mesmo fluxo para os três
-    // ---------------------------------------------------------------------
-
-    private function openActivationConfirmation(string $module): void
-    {
-        $company = app('current.company');
-
-        if (ActivationPaymentService::isAwaitingActivation($company)) {
-            session()->flash('error', 'Pague a ativação da conta antes de contratar módulos.');
-
-            return;
-        }
-
-        try {
-            $quote = app(SubscriptionBillingService::class)->quoteModuleActivation($company, $module);
-
-            $this->activationChargeNow = $quote['charge_now'];
-            $this->activationProrated = $quote['prorated'];
-            $this->activationMonthlyTotal = $quote['monthly_total'];
-            $this->activationNextDueDate = $quote['next_due_date']->format('d/m/Y');
-        } catch (SubscriptionBillingException $e) {
-            session()->flash('error', $e->getMessage());
-
-            return;
-        } catch (\Throwable $e) {
-            // Asaas fora do ar: o modal abre sem o valor proporcional, que é recalculado
-            // (e só então cobrado) na confirmação.
-            $this->activationChargeNow = null;
-            $this->activationProrated = false;
-            $this->activationMonthlyTotal = ($company->plan?->monthlyPrice() ?? 0.0)
-                + AddonModulePricing::extraFor($company, [$module => true])['amount'];
-            $this->activationNextDueDate = null;
-        }
-
-        $this->{"{$module}Error"} = null;
-        $this->{"{$module}Success"} = false;
-        $this->{"{$module}AcceptedTerms"} = false;
-        $this->{'confirming'.ucfirst($module).'Activation'} = true;
-    }
-
-    private function closeActivationConfirmation(string $module): void
-    {
-        $this->{'confirming'.ucfirst($module).'Activation'} = false;
-        $this->{"{$module}AcceptedTerms"} = false;
-    }
-
-    private function proceedToCardModal(string $module): void
-    {
-        if (! $this->{"{$module}AcceptedTerms"}) {
-            session()->flash('error', 'Você precisa aceitar os Termos de Responsabilidade para continuar.');
-
-            return;
-        }
-
-        $this->useSavedCard = app('current.company')->hasSavedAsaasCard();
-        $this->{'confirming'.ucfirst($module).'Activation'} = false;
-        $this->dispatch("open-{$module}-card-modal");
-    }
-
-    private function activateModule(string $module, SubscriptionBillingService $billing): void
-    {
-        $company = app('current.company');
-
-        if (ActivationPaymentService::isAwaitingActivation($company)) {
-            $this->{"{$module}Error"} = 'Pague a ativação da conta antes de contratar módulos.';
-
-            return;
-        }
-
-        if ($module === 'waiter' && ! $company->pdv_module_enabled) {
-            $this->waiterError = 'Ative o módulo PDV antes de ativar o módulo Garçom.';
-
-            return;
-        }
-
-        if ($module === 'stock' && ! $company->canUseSupplyStock()) {
-            $this->stockError = 'O módulo Estoque Geral ainda não está liberado para esta empresa.';
-
-            return;
-        }
-
-        $useSavedCard = $this->useSavedCard && $company->hasSavedAsaasCard();
-
-        if (! $useSavedCard) {
-            $this->validateCard();
-        }
-
-        $this->{"{$module}Processing"} = true;
-        $this->{"{$module}Error"} = null;
-
-        try {
-            [$creditCard, $holderInfo, $creditCardToken] = $this->cardPayload($company, $useSavedCard);
-
-            // O módulo entra na MESMA fatura da assinatura do plano. Com assinatura ativa ela só
-            // ganha o valor do módulo (sem recriar nem reautorizar o cartão) e o cartão paga o
-            // proporcional até o próximo vencimento — o plano já pago não é cobrado de novo.
-            $result = $billing->activateModule($company, $module, $creditCard, $holderInfo, $creditCardToken);
-
-            $this->persistTermsAcceptance($company);
-
-            Cache::forget("asaas_payments_{$result['subscription_id']}");
-
-            $this->{"{$module}ModuleEnabled"} = true;
-            $company->refresh();
-            $this->canUseSupplyStock = $company->canUseSupplyStock();
-            $this->stockModuleEnabled = (bool) $company->stock_module_enabled;
-            $this->stockIncludedByBundle = AddonModulePricing::isIncludedByBundle('stock', $company);
-            $this->asaasSubscriptionId = $result['subscription_id'];
-            $this->amount = $result['monthly_total'];
-            $this->nextDueDate = $result['next_due_date']->format('d/m/Y');
-            $this->combinedMonthlyAmount = $result['monthly_total'];
-            $this->{"{$module}Success"} = true;
-        } catch (CardPaymentDeclinedException $e) {
-            $this->{"{$module}Error"} = $this->declineMessage($e);
-        } catch (SubscriptionBillingException $e) {
-            $this->{"{$module}Error"} = $e->getMessage();
-        } catch (\Throwable $e) {
-            $this->logBillingFailure("ativação do módulo {$module}", $company, $e);
-            $this->{"{$module}Error"} = 'Não foi possível ativar o módulo agora. Tente novamente em alguns minutos ou fale com o suporte.';
-        } finally {
-            $this->{"{$module}Processing"} = false;
-            $this->clearCardData();
-        }
-    }
-
-    private function cancelModule(string $module, SubscriptionBillingService $billing): void
-    {
-        $company = app('current.company');
-
-        $wasStockIncludedByBundle = AddonModulePricing::isIncludedByBundle('stock', $company) && $company->stock_module_enabled;
-
-        try {
-            $result = $billing->cancelModule($company, $module);
-        } catch (SubscriptionBillingException $e) {
-            $this->{"{$module}Error"} = $e->getMessage();
-
-            return;
-        } catch (\Throwable $e) {
-            $this->logBillingFailure("cancelamento do módulo {$module}", $company, $e);
-            $this->{"{$module}Error"} = 'Erro ao cancelar o módulo no Asaas. Tente novamente em alguns instantes.';
-
-            return;
-        }
-
-        $previousSubscriptionId = $this->asaasSubscriptionId;
-        $this->asaasSubscriptionId = $result['subscription_id'];
-        $this->amount = $result['subscription_id'] ? $result['monthly_total'] : null;
-
-        if ($previousSubscriptionId) {
-            Cache::forget("asaas_payments_{$previousSubscriptionId}");
-        }
-
-        $company->refresh();
-        $this->pdvModuleEnabled = (bool) $company->pdv_module_enabled;
-        $this->fiscalModuleEnabled = (bool) $company->fiscal_notes_enabled;
-        $this->waiterModuleEnabled = (bool) $company->waiter_module_enabled;
-        $this->kioskModuleEnabled = (bool) $company->kiosk_module_enabled;
-        $this->canUseSupplyStock = $company->canUseSupplyStock();
-        $this->stockModuleEnabled = (bool) $company->stock_module_enabled;
-        $this->stockIncludedByBundle = AddonModulePricing::isIncludedByBundle('stock', $company);
-
-        if ($module === 'pdv') {
-            UserPermissionService::revokePdvPermissions($company);
-        }
-
-        if ($module === 'kiosk') {
-            // Totens saem do ar já; pedidos em aberto seguem o fluxo normal (pagamento, cozinha).
-            \App\Models\Kiosk::withoutGlobalScopes()->where('company_id', $company->id)->update(['status' => \App\Models\Kiosk::STATUS_DISABLED]);
-        }
-
-        $this->combinedMonthlyAmount = $result['monthly_total'];
-        $this->{'confirming'.ucfirst($module).'Cancellation'} = false;
-
-        $message = self::CANCELLATION_MESSAGES[$module];
-        if (in_array($module, ['pdv', 'fiscal'], true) && $wasStockIncludedByBundle && ! $company->stock_module_enabled) {
-            $message .= ' O módulo Estoque Geral (incluso no combo PDV + Fiscal) também foi desativado e pode ser contratado avulso se desejar.';
-        }
-
-        session()->flash('status', $message);
     }
 
     // ---------------------------------------------------------------------

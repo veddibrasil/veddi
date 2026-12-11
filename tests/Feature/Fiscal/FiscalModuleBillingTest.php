@@ -77,9 +77,10 @@ test('ativação do módulo fiscal no meio do ciclo cobra só o proporcional do 
 
     $test = Livewire::actingAs($admin)->test(BillingSettings::class);
     fiscalBillingCreditCardFields($test)
-        ->call('activateFiscalModule')
+        ->call('confirmModuleActivation', 'fiscal', moduleBranch($company)->id)
+        ->call('activateModule')
         ->assertHasNoErrors()
-        ->assertSet('fiscalError', null);
+        ->assertSet('moduleError', null);
 
     $company->refresh();
     expect($company->fiscal_notes_enabled)->toBeTrue();
@@ -105,7 +106,8 @@ test('cancelamento do módulo fiscal debita valor da assinatura mantendo apenas 
 
     Livewire::actingAs($admin)
         ->test(BillingSettings::class)
-        ->call('cancelFiscalModule')
+        ->call('confirmModuleCancellation', 'fiscal', moduleBranch($company)->id)
+        ->call('cancelModule')
         ->assertHasNoErrors();
 
     expect($company->fresh()->fiscal_notes_enabled)->toBeFalse();
@@ -137,7 +139,8 @@ test('ativação do módulo fiscal soma ao módulo PDV já ativo sem cobrar o PD
 
     $test = Livewire::actingAs($admin)->test(BillingSettings::class);
     fiscalBillingCreditCardFields($test)
-        ->call('activateFiscalModule')
+        ->call('confirmModuleActivation', 'fiscal', moduleBranch($company)->id)
+        ->call('activateModule')
         ->assertHasNoErrors();
 
     expect($company->fresh()->fiscal_notes_enabled)->toBeTrue();
@@ -164,9 +167,10 @@ test('quem vem do guia mantém o caminho de volta depois de ativar o módulo', f
 
     // Depois de ativar, o caminho de volta continua na tela e o passo do módulo passa a existir no guia.
     fiscalBillingCreditCardFields($test)
-        ->call('activateFiscalModule')
+        ->call('confirmModuleActivation', 'fiscal', moduleBranch($company)->id)
+        ->call('activateModule')
         ->assertHasNoErrors()
-        ->assertSet('fiscalError', null)
+        ->assertSet('moduleError', null)
         ->assertSee('Voltar aos primeiros passos');
 
     expect(app(\App\Services\Company\SetupProgress::class)->steps($company->fresh()))

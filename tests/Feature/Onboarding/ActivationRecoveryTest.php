@@ -1,15 +1,12 @@
 <?php
 
 use App\Contracts\AsaasServiceInterface;
-use App\Events\CompanyActivated;
 use App\Livewire\Admin\Settings\ActivationPayment;
 use App\Livewire\Admin\Settings\BillingSettings;
-use App\Livewire\Onboarding\RegisterForm;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Event;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -57,29 +54,6 @@ function payActivation($component)
         ->call('submitCard', ['number' => '4539 6560 4839 2220', 'expiry' => '12/35', 'cvv' => '123']);
 }
 
-test('cadastro recarregado antes de pagar volta direto ao pagamento', function () {
-    [$company] = pendingActivationCompany();
-    session()->put('onboarding.pending_company_id', $company->id);
-
-    Livewire::test(RegisterForm::class)
-        ->assertSet('pendingCompanyId', $company->id)
-        ->assertSee('Falta só o pagamento')
-        ->call('submit')
-        ->assertDispatched('open-card-modal')
-        ->assertHasNoErrors();
-});
-
-test('pagar no cadastro já entra no painel', function () {
-    [$company, $admin] = pendingActivationCompany();
-    session()->put('onboarding.pending_company_id', $company->id);
-    fakeApprovedActivation();
-
-    payActivation(Livewire::test(RegisterForm::class))->assertRedirect(route('admin.dashboard'));
-
-    $this->assertAuthenticatedAs($admin);
-    expect($company->refresh()->status)->toBe('ACTIVE');
-});
-
 test('quem saiu do cadastro sem pagar consegue pagar pela Assinatura', function () {
     [$company, $admin] = pendingActivationCompany();
     $this->actingAs($admin);
@@ -110,23 +84,25 @@ test('pagamento da ativação não cobra empresa já ativa', function () {
     payActivation(Livewire::test(ActivationPayment::class))->assertSet('cardSuccess', false);
 });
 
-test('sem pagar a ativação não há módulos nem troca para outro plano pago', function () {
+test('sem pagar a ativação não há módulos, e trocar de plano não cobra nada', function () {
     [$company, $admin] = pendingActivationCompany();
     $this->actingAs($admin);
     app()->instance('current.company', $company);
 
     Livewire::test(BillingSettings::class)
         ->assertSee('Pague para ativar sua conta')
-        ->assertDontSeeHtml('wire:click="confirmPdvActivation"')
+        ->assertDontSeeHtml('wire:click="confirmModuleActivation')
         ->assertDontSee('link PIX por e-mail')
-        ->set('targetPlan', 'pro')
+        ->set('targetPlan', 'veddi')
         ->set('acceptedTerms', true)
         ->call('changePlan');
 
     $company->refresh();
 
-    expect($company->plan->value)->toBe('essencial')
-        ->and($company->pending_plan)->toBeNull();
+    // Só o plano escolhido muda; a cobrança sai quando pagar a ativação.
+    expect($company->plan->value)->toBe('veddi')
+        ->and($company->status)->toBe('PENDING_PAYMENT')
+        ->and($company->asaas_subscription_id)->toBeNull();
 });
 
 test('endereço mostrado ao cliente leva número e bairro', function () {
@@ -137,27 +113,4 @@ test('endereço mostrado ao cliente leva número e bairro', function () {
     ]);
 
     expect($branch->fresh()->displayAddress())->toBe('Avenida Brasil, 100 — Zona 01, Maringá');
-});
-
-test('pendente que escolhe o plano Grátis passa pela ativação normal da conta', function () {
-    Event::fake([CompanyActivated::class]);
-    [$company, $admin] = pendingActivationCompany(['pending_plan' => 'pro']);
-    $this->actingAs($admin);
-    app()->instance('current.company', $company);
-
-    Livewire::test(BillingSettings::class)
-        ->call('confirmChangePlan', 'free')
-        ->assertSee('Ficar no plano Grátis?')
-        ->assertDontSee('a taxa de ativação já foi paga')
-        ->call('changePlan')
-        ->assertRedirect(route('admin.dashboard'));
-
-    $company->refresh();
-
-    expect($company->status)->toBe('ACTIVE')
-        ->and($company->plan->value)->toBe('free')
-        ->and($company->pending_plan)->toBeNull()
-        ->and($company->setup_fee_paid_at)->not->toBeNull();
-
-    Event::assertDispatchedTimes(CompanyActivated::class, 1);
 });

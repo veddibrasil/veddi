@@ -199,6 +199,76 @@ test('decrementar a 0 remove item do carrinho', function () {
         ->assertSet('cart', []);
 });
 
+test('busca "3*nome" + Enter lança a quantidade de uma vez, limitada a 99', function () {
+    ['admin' => $admin, 'product' => $product] = pdvContext();
+
+    $this->actingAs($admin);
+
+    $key = (string) $product->id;
+
+    Livewire::test(Terminal::class)
+        ->call('addProduct', $product->id, 3)
+        ->assertSet("cart.{$key}.qty", 3)
+        ->assertSet('lastCartKey', $key)
+        ->assertDispatched('product-added-to-cart', name: 'Coxinha', quantity: 3)
+        ->call('addProduct', $product->id, 500)
+        ->assertSet("cart.{$key}.qty", 102);
+});
+
+test('+ e − do teclado ajustam o último item lançado na Venda Direta', function () {
+    ['admin' => $admin, 'product' => $product, 'company' => $company, 'branch' => $branch] = pdvContext();
+
+    $other = Product::withoutGlobalScopes()->create([
+        'company_id' => $company->id,
+        'product_category_id' => $product->product_category_id,
+        'name' => 'Pastel',
+        'price' => 10.00,
+        'active' => true,
+        'sort_order' => 2,
+    ]);
+    DB::table('branch_product')->insert(['branch_id' => $branch->id, 'product_id' => $other->id, 'available' => 1]);
+
+    $this->actingAs($admin);
+
+    $component = Livewire::test(Terminal::class)
+        ->call('addProduct', $other->id)
+        ->call('addProduct', $product->id)
+        ->call('adjustLastCartItem', 1)
+        ->assertSet('cart.'.$product->id.'.qty', 2)
+        ->assertDispatched('pdv-toast', message: 'Coxinha: 2x')
+        ->call('adjustLastCartItem', -1)
+        ->call('adjustLastCartItem', -1);
+
+    expect($component->get('cart'))->toHaveKey((string) $other->id)->not->toHaveKey((string) $product->id);
+
+    // Sem a linha do último lançamento, vale a última do carrinho; delta fora de ±1 é ignorado.
+    $component->call('adjustLastCartItem', 1)
+        ->assertSet('cart.'.$other->id.'.qty', 2)
+        ->call('adjustLastCartItem', 5)
+        ->assertSet('cart.'.$other->id.'.qty', 2);
+});
+
+test('Venda Direta mostra os atalhos de categoria e Mesas no catálogo', function () {
+    ['admin' => $admin] = pdvContext();
+
+    $this->actingAs($admin);
+
+    Livewire::test(Terminal::class)
+        ->assertSeeHtml('data-pdv-view="direct-catalog"')
+        ->assertSeeHtml('data-pdv-cat-index="1"')
+        ->assertSeeHtml('data-pdv-product-item')
+        ->assertSeeHtml('data-pdv-go-tabs-terminal')
+        ->assertSee('Ir para Mesas/Comandas')
+        ->assertSeeHtml('data-pdv-press="cash-supply"')
+        ->assertSeeHtml('data-pdv-press="cash-withdrawal"')
+        ->assertSeeHtml('data-pdv-press="close-cash"')
+        ->assertSee(['Alt+=', 'Alt+-', 'Alt+F'])
+        // No pagamento Alt+= é da divisão: a dica some dos botões do caixa.
+        ->set('step', 'payment')
+        ->assertSeeHtml('data-pdv-press="cash-supply"')
+        ->assertDontSee('Alt+F');
+});
+
 test('produto com available_in_pdv false não aparece nem pode ser adicionado no PDV', function () {
     ['admin' => $admin, 'product' => $product] = pdvContext();
 
@@ -1517,7 +1587,8 @@ test('caixa fecha o próprio caixa, vê só o próprio resumo e o "voltar" não 
 test('taxa de serviço e couvert da filial são aplicados automaticamente no pedido de balcão', function () {
     ['company' => $company, 'admin' => $admin, 'product' => $product, 'branch' => $branch] = pdvContext();
 
-    $company->update(['plan' => 'free']);
+    $company->update(['plan' => 'essencial']);
+    config()->set('plans.essencial.fee_percentage', 0.01);
 
     BranchServiceCharge::create([
         'branch_id' => $branch->id,

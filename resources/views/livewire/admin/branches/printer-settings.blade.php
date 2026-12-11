@@ -107,7 +107,7 @@
     </x-admin.form-card>
 
     @if ($canSave)
-    <x-admin.form-card :title="$editingId ? 'Editar impressora' : 'Adicionar impressora'">
+    <x-admin.form-card :title="$editingId ? 'Editar impressora' : 'Adicionar impressora'" x-reveal="editingId" x-enter-next="$wire.save()">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
                 <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Estação</label>

@@ -2,7 +2,6 @@
 
 namespace App\Services\Order;
 
-use App\Enums\Plan;
 use App\Models\Company;
 
 class FeeCalculator
@@ -17,13 +16,7 @@ class FeeCalculator
      */
     public function calculate(Company $company, float $productBase, float $orderTotal): array
     {
-        $plan = $company->plan instanceof Plan ? $company->plan : Plan::Free;
-
-        $feePercentage = $plan->feePercentage();
-
-        if ($company->isFree() && ! $company->isWithinOrderLimit()) {
-            $feePercentage = 0.03;
-        }
+        $feePercentage = $company->feePercentageForOrder();
 
         if ($feePercentage > 0) {
             $fee = round($productBase * $feePercentage, 2);

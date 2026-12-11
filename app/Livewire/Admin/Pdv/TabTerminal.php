@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Admin\Pdv;
 
+use App\DTOs\CardPaymentDetails;
+use App\Exceptions\PdvPaymentException;
 use App\Livewire\Admin\Pdv\Concerns\HasBranchContext;
 use App\Livewire\Admin\Pdv\Concerns\HasCashSession;
 use App\Livewire\Admin\Pdv\Concerns\HasCatalog;
@@ -12,10 +14,18 @@ use App\Livewire\Admin\Pdv\Concerns\HasOrderTotals;
 use App\Livewire\Admin\Pdv\Concerns\HasPaymentState;
 use App\Livewire\Admin\Pdv\Concerns\HasProductLookup;
 use App\Livewire\Admin\Pdv\Concerns\HasSplitPayment;
+use App\Livewire\Admin\Pdv\Concerns\HasTableItemPayments;
+use App\Livewire\Admin\Pdv\Concerns\HasTabPayments;
+use App\Models\Payment;
 use App\Models\PdvAuditLog;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\Company\UserCreationService;
+use App\Services\Order\OrderService;
+use App\Services\Pdv\TableTerminalChargeService;
+use App\Services\Pdv\TabPaymentService;
+use App\Support\Modules\ModuleAccess;
+use App\Support\MoneyInput;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -33,11 +43,24 @@ class TabTerminal extends Component
     use HasPaymentState;
     use HasProductLookup;
     use HasSplitPayment;
+    use HasTableItemPayments;
+    use HasTabPayments;
 
     // ── Estado da interface ──────────────────────────────────────────────────
     public string $step = 'catalog'; // catalog | payment | pix
 
     public bool $showSessionHistory = false;
+
+    public string $tableTerminalMethod = 'credit';
+
+    public string $tablePaymentMethod = 'credit';
+
+    public string $tablePaymentAmount = '';
+
+    public string $tablePaymentChannel = 'integrated';
+
+    #[Locked]
+    public ?int $pendingTableChargeId = null;
 
     // ── Filial ───────────────────────────────────────────────────────────────
     public ?int $selectedBranchId = null;
@@ -114,6 +137,34 @@ class TabTerminal extends Component
 
     public bool $lastOrderWasKiosk = false;
 
+    public function supportsIntegratedCharge(): bool
+    {
+        $order = $this->findOpenTab($this->closingTabOrderId);
+
+        return $order && app(TabPaymentService::class)->enabledFor($order);
+    }
+
+    /** O divisor legado não envia uma cobrança única para comandas diferentes. */
+    public function splitChargeAvailable(): bool
+    {
+        return false;
+    }
+
+    public function isIntegratedCardCharge(): bool
+    {
+        return $this->paymentMethod === 'credit_card'
+            && $this->cardChannel === 'integrated'
+            && ! $this->isSplitPayment;
+    }
+
+    public function isIntegratedSingleCharge(): bool
+    {
+        return $this->isIntegratedCardCharge()
+            || ($this->paymentMethod === 'pix'
+                && $this->pixChannel === 'integrated'
+                && ! $this->isSplitPayment);
+    }
+
     // ── Cliente novo (criação inline) ─────────────────────────────────────────
     public bool $showCreateCustomer = false;
 
@@ -133,6 +184,20 @@ class TabTerminal extends Component
     public ?int $selectedTableId = null;
 
     public string $newTableNumber = '';
+
+    public string $tableSearch = '';
+
+    public string $tableStatusFilter = 'all'; // all | occupied | free | bill_requested
+
+    public bool $showTransferMergeModal = false;
+
+    public ?int $transferTargetTableId = null;
+
+    public ?int $mergeTargetOrderId = null;
+
+    public ?int $editingItemNotesId = null;
+
+    public string $editingItemNotesInput = '';
 
     // Nome opcional informado ao abrir comanda — só usado quando a mesa ainda não tem
     // comanda vinculada nesta seleção (ver HasOpenTabs::buildTabLabel).
@@ -203,9 +268,9 @@ class TabTerminal extends Component
         $this->manualDiscountAllowed = (bool) $company->pdv_manual_discount_enabled;
         $this->canManageUsers = ! $this->isWaiter && (bool) $user?->hasPermission('users.manage', $company);
         $this->waiterModuleEnabled = (bool) $company->waiter_module_enabled;
-        $this->canUseFiscalNotes = $company->canUseFiscalNotes();
 
         $this->selectedBranchId = $this->resolveInitialBranch($company, $user)?->id;
+        abort_unless($this->selectedBranchId, 403, $this->isWaiter ? 'O módulo Garçom não está ativo nesta filial.' : 'O módulo PDV não está ativo nesta filial.');
         $this->syncFiscalAutoIssueDefault();
 
         if ($this->isWaiter) {
@@ -237,10 +302,16 @@ class TabTerminal extends Component
 
         $this->activeCategoryId = null;
         $this->search = '';
+        $this->tableSearch = '';
+        $this->tableStatusFilter = 'all';
         $this->openTabOrderId = null;
         $this->selectedTableId = null;
         $this->tabCustomerName = '';
         $this->openingNewTabForTable = false;
+        $this->notes = '';
+        $this->showTransferMergeModal = false;
+        $this->editingItemNotesId = null;
+        $this->editingItemNotesInput = '';
         unset($this->branchServiceCharge);
 
         $company = app()->bound('current.company') ? app('current.company') : null;
@@ -264,11 +335,13 @@ class TabTerminal extends Component
     }
 
     /** Lançamento direto na comanda — sem carrinho pendente, ao contrário do Terminal. */
-    public function addProduct(int $productId): void
+    public function addProduct(int $productId, int $quantity = 1, ?string $itemNotes = null): void
     {
         if (! $this->selectedBranchId) {
             return;
         }
+
+        $quantity = max(1, min(99, $quantity));
 
         $product = Product::withoutGlobalScopes()
             ->whereHas('branches', fn ($q) => $q
@@ -279,22 +352,24 @@ class TabTerminal extends Component
             ->where('available_in_pdv', true)
             ->find($productId);
 
-        if (! $product || ! $this->checkStockBeforeAdd($productId, $product->name)) {
+        if (! $product || ! $this->checkStockBeforeAdd($productId, $product->name, $quantity)) {
             return;
         }
 
-        $this->sendProductToComanda($product);
+        $this->sendProductToComanda($product, [], $quantity, $itemNotes);
 
         if ($this->getErrorBag()->isEmpty()) {
-            $this->dispatch('product-added-to-cart', name: $product->name);
+            $this->dispatch('product-added-to-cart', name: $product->name, quantity: $quantity, isTab: true);
         }
     }
 
-    public function addProductWithOptions(int $productId, array $optionSelections): void
+    public function addProductWithOptions(int $productId, array $optionSelections, int $quantity = 1, ?string $itemNotes = null): void
     {
         if (! $this->selectedBranchId) {
             return;
         }
+
+        $quantity = max(1, min(99, $quantity));
 
         $product = Product::withoutGlobalScopes()
             ->with('optionGroups')
@@ -306,14 +381,14 @@ class TabTerminal extends Component
             ->where('available_in_pdv', true)
             ->find($productId);
 
-        if (! $product || ! $this->checkStockBeforeAdd($productId, $product->name)) {
+        if (! $product || ! $this->checkStockBeforeAdd($productId, $product->name, $quantity)) {
             return;
         }
 
-        $this->sendProductToComanda($product, $optionSelections);
+        $this->sendProductToComanda($product, $optionSelections, $quantity, $itemNotes);
 
         if ($this->getErrorBag()->isEmpty()) {
-            $this->dispatch('product-added-to-cart', name: $product->name);
+            $this->dispatch('product-added-to-cart', name: $product->name, quantity: $quantity, isTab: true);
         }
     }
 
@@ -329,7 +404,7 @@ class TabTerminal extends Component
         $lockedBranchId = $user->lockedBranchId($company);
         $allowedBranchIds = $lockedBranchId !== null
             ? [$lockedBranchId]
-            : [0, ...\App\Models\Branch::where('company_id', $company->id)->pluck('id')->all()];
+            : [0, ...app(ModuleAccess::class)->branchesWith($company, 'waiter')->pluck('id')->all()];
 
         $this->validate([
             'quickWaiterName' => 'required|string|max:255',
@@ -379,6 +454,17 @@ class TabTerminal extends Component
 
     public function backToCatalog(): void
     {
+        if ($this->pendingTableChargeId) {
+            $this->addError('order', 'Conclua ou concilie a cobrança da mesa antes de sair.');
+
+            return;
+        }
+        if ($this->tabCloseAfterTerminal && $this->pendingTabPayment?->status === 'pending') {
+            $this->addError('order', 'Conclua ou cancele a cobrança antes de sair do fechamento.');
+
+            return;
+        }
+        $this->showTabPaymentModal = false;
         $this->closingTabOrderId = null;
         $this->closingTableId = null;
         $this->step = 'catalog';
@@ -389,14 +475,236 @@ class TabTerminal extends Component
     public function confirmCloseTab(?string $cashReceived = null): void
     {
         $this->syncCashReceivedFromClient($cashReceived);
+        $order = $this->findOpenTab($this->closingTabOrderId);
+        if ($this->isSplitPayment && $order && app(TabPaymentService::class)->enabledFor($order)) {
+            if ($this->tabPendingPaymentId) {
+                $this->addError('order', 'Aguarde a confirmação da maquininha.');
+
+                return;
+            }
+            if ($order->tabBalance() > 0) {
+                $this->receiveCheckoutTabSplit();
+
+                return;
+            }
+            $this->isSplitPayment = false;
+            $this->splitPayments = [];
+            $this->paymentMethod = 'cash';
+        }
+        if ($this->isIntegratedSingleCharge() && $this->startIntegratedTabClose()) {
+            return;
+        }
         $this->closeTab();
+    }
+
+    private function receiveCheckoutTabSplit(): void
+    {
+        $order = $this->findOpenTab($this->closingTabOrderId);
+        if (! $order) {
+            $this->addError('order', 'Comanda não encontrada.');
+
+            return;
+        }
+
+        try {
+            if (! $order->hasTabPayments()) {
+                if ($error = $this->manualDiscountError(app('current.company'))) {
+                    throw new PdvPaymentException($error);
+                }
+                app(OrderService::class)->applyManualDiscountToOrder(
+                    $order, $this->manualDiscountAmount, $this->serviceFeeWaived, $this->couvertFeeWaived,
+                );
+            }
+            $this->tabPaymentOrderId = $order->id;
+            $this->receiveTabPayment();
+            unset($this->closingTabOrder, $this->cartTotalAfterDiscount, $this->openTabs);
+        } catch (\Throwable $e) {
+            $this->addError('order', $e instanceof PdvPaymentException ? $e->getMessage() : 'Não foi possível receber esta parte.');
+        }
     }
 
     /** Confirma o pagamento combinado de todas as comandas da mesa — wrapper público pro closeTableTabs() privado de HasOpenTabs. */
     public function confirmCloseTableTabs(?string $cashReceived = null): void
     {
+        if ($this->pendingTableChargeId) {
+            $this->addError('order', 'Aguarde a cobrança da mesa ou resolva a pendência na conciliação.');
+
+            return;
+        }
         $this->syncCashReceivedFromClient($cashReceived);
+        if ($this->isIntegratedSingleCharge()) {
+            $this->addError('order', 'Na fase atual, feche cada comanda separadamente para usar a maquininha integrada.');
+
+            return;
+        }
         $this->closeTableTabs();
+    }
+
+    public function startCombinedTableCharge(): void
+    {
+        abort_unless(! $this->isWaiter, 403);
+        if ($this->pendingTableChargeId) {
+            return;
+        }
+        $company = app('current.company');
+        $session = $this->currentTabCashSession();
+        $terminal = $this->selectedIntegratedTerminal();
+        if (! $this->closingTableId || ! $session || ! $terminal || ! $this->selectedBranchId) {
+            $this->addError('order', 'Mesa, caixa ou maquininha não disponível.');
+
+            return;
+        }
+        if (! in_array($this->tablePaymentMethod, ['credit', 'debit', 'pix'], true)) {
+            $this->addError('order', 'Escolha crédito, débito ou Pix.');
+
+            return;
+        }
+        $paymentMethod = $this->tablePaymentMethod === 'pix' ? 'pix' : 'credit_card';
+        if (! in_array($paymentMethod, $this->availablePaymentMethods, true)) {
+            $this->addError('order', 'Forma de pagamento indisponível nesta filial.');
+
+            return;
+        }
+
+        try {
+            $selections = $this->prepareTableItemReceipt();
+            $amount = MoneyInput::toFloat($this->tablePaymentAmount);
+            $details = $this->tablePaymentMethod === 'pix'
+                ? CardPaymentDetails::pix()
+                : new CardPaymentDetails($this->tablePaymentMethod);
+            $charge = app(TableTerminalChargeService::class)->start(
+                $this->closingTableId, $company->id, $this->selectedBranchId,
+                $terminal, $details, $session, auth()->user(),
+                $this->serviceFeeAmount, $this->couvertFeeAmount,
+                $this->companyCustomerId(), $this->checkoutFiscalRecipient(), $this->checkoutFiscalPreference(),
+                $this->issueFiscalNote && $this->canUseFiscalNotes, $this->fiscalDecision?->model, $amount,
+                $selections, $this->tablePayerName, $this->tableReceiptToken,
+            );
+            $this->pendingTableChargeId = $charge->id;
+            unset($this->closingTableOrders, $this->openTabs);
+        } catch (\Throwable $e) {
+            $this->addError('order', $e instanceof PdvPaymentException ? $e->getMessage() : 'Não foi possível iniciar a cobrança da mesa.');
+        }
+    }
+
+    public function receiveCombinedTablePayment(): void
+    {
+        abort_unless(! $this->isWaiter, 403);
+        $this->resetErrorBag('order');
+        if ($this->pendingTableChargeId) {
+            return;
+        }
+        if (! in_array($this->tablePaymentChannel, ['integrated', 'manual'], true)) {
+            $this->addError('order', 'Escolha maquininha integrada ou registro manual.');
+
+            return;
+        }
+        try {
+            $selections = $this->prepareTableItemReceipt();
+        } catch (PdvPaymentException $exception) {
+            $this->addError('order', $exception->getMessage());
+
+            return;
+        }
+        $amount = MoneyInput::toFloat($this->tablePaymentAmount);
+        if ($amount <= 0 || $amount > $this->cartTotalAfterDiscount + 0.001) {
+            $this->addError('order', 'Informe um valor maior que zero e até o saldo da mesa.');
+
+            return;
+        }
+        if ($this->tablePaymentMethod !== 'cash' && $this->tablePaymentChannel === 'integrated') {
+            $this->startCombinedTableCharge();
+
+            return;
+        }
+        $method = match ($this->tablePaymentMethod) {
+            'cash' => 'cash',
+            'pix' => 'pix_manual',
+            'credit', 'debit' => 'card_machine',
+            default => null,
+        };
+        $availableMethod = $method === 'card_machine' ? 'credit_card' : ($method === 'pix_manual' ? 'pix' : 'cash');
+        if (! $method || ! in_array($availableMethod, $this->availablePaymentMethods, true)) {
+            $this->addError('order', 'Forma de pagamento indisponível nesta filial.');
+
+            return;
+        }
+        $session = $this->currentTabCashSession();
+        if (! $this->closingTableId || ! $session || ! $this->selectedBranchId) {
+            $this->addError('order', 'Mesa ou caixa não disponível.');
+
+            return;
+        }
+        try {
+            $card = null;
+            if ($method === 'card_machine') {
+                $input = array_replace($this->cardDetails, ['type' => $this->tablePaymentMethod]);
+                if ($error = CardPaymentDetails::validationError($input, $this->cardDetailsMode)) {
+                    throw new PdvPaymentException($error);
+                }
+                $card = CardPaymentDetails::fromInput($input);
+            }
+            app(TableTerminalChargeService::class)->receiveManual(
+                $this->closingTableId, app('current.company')->id, $this->selectedBranchId,
+                $amount, $session, auth()->user(), $this->serviceFeeAmount, $this->couvertFeeAmount,
+                $method, $card,
+                $selections, $this->tablePayerName, $this->tableReceiptToken,
+            );
+            unset($this->closingTableOrders, $this->openTabs, $this->cartTotalAfterDiscount);
+            $this->afterCombinedTablePayment('Pagamento recebido. Saldo restante atualizado.');
+        } catch (\Throwable $e) {
+            $this->addError('order', $e instanceof PdvPaymentException ? $e->getMessage() : 'Não foi possível receber o pagamento da mesa.');
+        }
+    }
+
+    private function afterCombinedTablePayment(string $message): void
+    {
+        $this->resetTableItemReceipt();
+        $remaining = \App\Models\Order::withoutGlobalScopes()
+            ->where('company_id', app('current.company')->id)
+            ->where('branch_id', $this->selectedBranchId)
+            ->where('restaurant_table_id', $this->closingTableId)
+            ->where('is_open_tab', true)->exists();
+        if (! $remaining) {
+            $this->closingTableId = null;
+            $this->selectedTableId = null;
+            $this->step = 'catalog';
+            $message = 'Mesa paga e fechada.';
+        } else {
+            $this->tablePaymentAmount = $this->tablePaymentMode === 'items' ? '0.00' : number_format($this->cartTotalAfterDiscount, 2, '.', '');
+        }
+        $this->dispatch('pdv-toast', message: $message);
+    }
+
+    public function pollCombinedTableCharge(): void
+    {
+        $company = app('current.company');
+        $charge = Payment::query()->whereKey($this->pendingTableChargeId)->where('origin', 'pdv_table')
+            ->whereHas('order', fn ($query) => $query->withoutGlobalScopes()->where('company_id', $company->id)
+                ->where('branch_id', $this->selectedBranchId))->first();
+        if (! $charge || $charge->status === 'pending') {
+            return;
+        }
+
+        if ($charge->status === 'allocated') {
+            $orderIds = \Illuminate\Support\Facades\DB::table('pdv_table_charge_allocations')
+                ->where('charge_payment_id', $charge->id)->pluck('order_id');
+            foreach (\App\Models\Order::withoutGlobalScopes()->whereIn('id', $orderIds)->get() as $order) {
+                $printFiscalNote = (bool) \Illuminate\Support\Facades\DB::table('pdv_table_charge_allocations')
+                    ->where('charge_payment_id', $charge->id)->where('order_id', $order->id)->value('issue_fiscal_note');
+                $this->dispatchAutoPrintPayload($order, includeReceiptStations: false, printFiscalNote: $printFiscalNote);
+            }
+            $this->pendingTableChargeId = null;
+            unset($this->closingTableOrders, $this->openTabs, $this->cartTotalAfterDiscount);
+            $this->afterCombinedTablePayment('Pagamento aprovado na maquininha. Saldo restante atualizado.');
+        } elseif ($charge->status === 'failed') {
+            $this->pendingTableChargeId = null;
+            $this->tableReceiptToken = (string) \Illuminate\Support\Str::uuid();
+            $this->addError('order', 'Cobrança recusada. Confira a maquininha antes de tentar novamente.');
+        } else {
+            $this->addError('order', 'Cobrança exige conciliação. Confira o valor na maquininha.');
+        }
+        unset($this->closingTableOrders, $this->openTabs);
     }
 
     /**
@@ -466,6 +774,7 @@ class TabTerminal extends Component
     {
         // Total mudou (desconto, taxa, entrega): as partes automáticas acompanham.
         $this->balanceAutoSplitParts();
+        $this->refreshTabItemQuote();
 
         return view('livewire.admin.pdv.tab-terminal')
             ->layout('layouts.app.pdv', ['title' => 'Mesas e comandas']);

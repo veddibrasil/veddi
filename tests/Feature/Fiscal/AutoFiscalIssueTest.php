@@ -578,7 +578,9 @@ test('PDV com a automática desligada continua desmarcado e sem marcar o pedido'
     Bus::assertNotDispatched(AutoIssueFiscalNote::class);
 });
 
-test('comanda aberta não emite; fechar desmarcado grava a escolha e fechar marcado emite pela tela', function (bool $issueNow) {
+test('comanda aberta não emite; fechar desmarcado grava a escolha e fechar marcado emite pela tela', function (bool $issueNow, bool $tabPayments) {
+    config()->set('pdv.tab_payments.enabled', $tabPayments);
+    config()->set('pdv.tab_payments.company_ids', []);
     ['admin' => $admin, 'product' => $product, 'company' => $company, 'branch' => $branch] = pdvContext();
     $table = openTable($company, $branch);
     $company->update(['fiscal_notes_enabled' => true]);
@@ -606,7 +608,7 @@ test('comanda aberta não emite; fechar desmarcado grava a escolha e fechar marc
         ? Bus::assertDispatched(IssueFiscalNote::class, fn ($job) => $job->orderId === $orderId)
         : Bus::assertNotDispatched(IssueFiscalNote::class);
     Bus::assertNotDispatched(AutoIssueFiscalNote::class);
-})->with(['desmarcado' => false, 'marcado' => true]);
+})->with(['desmarcado' => false, 'marcado' => true])->with(['fechamento direto' => false, 'com pagamento parcial' => true]);
 
 test('configuração: ligar marca o início, retomar fecha o disjuntor', function () {
     ['branch' => $branch, 'config' => $config] = autoIssueContext(autoIssue: false);

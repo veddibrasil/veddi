@@ -87,10 +87,10 @@
                                 @endforelse
                             </div>
                         </td>
-                        <td data-label="Filiais" class="px-4 py-3 text-center text-neutral-700 dark:text-neutral-300">{{ $company->branches_count }} / {{ $company->plan?->maxBranches() ?? '—' }}</td>
+                        <td data-label="Filiais" class="px-4 py-3 text-center text-neutral-700 dark:text-neutral-300">{{ $company->branches_count }} / {{ $company->plan?->maxBranches() ?? '∞' }}</td>
                         <td data-label="Pedidos" class="px-4 py-3 text-center text-neutral-700 dark:text-neutral-300">
                             <p>{{ $company->orders_count }} no total</p>
-                            <p class="whitespace-nowrap text-xs text-neutral-500 dark:text-neutral-400">{{ $company->confirmed_orders_this_month }} confirmados/mês{{ $company->plan?->maxOrdersPerMonth() !== null ? ' · faixa de '.$company->plan->maxOrdersPerMonth() : '' }}</p>
+                            <p class="whitespace-nowrap text-xs text-neutral-500 dark:text-neutral-400">{{ $company->confirmed_orders_this_month }} confirmados/mês</p>
                         </td>
                         <td data-label="Status" class="px-4 py-3 text-center">
                             <button wire:click="toggleActive({{ $company->id }})"

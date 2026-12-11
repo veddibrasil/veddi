@@ -35,7 +35,7 @@
         <div class="bg-white border rounded-xl shadow-sm mt-4 overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
             <div class="px-4 py-3 border-b dark:border-zinc-700">
                 <h3 class="font-semibold text-sm text-neutral-700 dark:text-neutral-200">Empresas por plano</h3>
-                <p class="text-[11px] text-neutral-500 mt-0.5 dark:text-neutral-400">Distribuição do total de empresas agrupadas pelo plano contratado (Grátis, Essencial, PRO).</p>
+                <p class="text-[11px] text-neutral-500 mt-0.5 dark:text-neutral-400">Distribuição do total de empresas agrupadas pelo plano contratado (VEDDI e os planos antigos Essencial e PRO).</p>
             </div>
             <div class="p-4 flex flex-wrap gap-3">
                 @forelse($companiesByPlan as $plan => $count)
@@ -59,7 +59,7 @@
                 <p class="text-[11px] text-neutral-500 mt-1 dark:text-neutral-400">Receita recorrente mensal somando todos os módulos abaixo, das empresas ativas.</p>
                 <div class="mt-2 pt-2 border-t border-neutral-100 dark:border-zinc-700 space-y-1">
                     <div class="flex items-center justify-between text-xs">
-                        <span class="text-neutral-500 dark:text-neutral-400">Planos (Essencial/PRO)</span>
+                        <span class="text-neutral-500 dark:text-neutral-400">Planos</span>
                         <span class="font-semibold text-neutral-700 dark:text-neutral-200">R$ {{ number_format($mrrPlans, 2, ',', '.') }}</span>
                     </div>
                     <div class="flex items-center justify-between text-xs">
@@ -83,7 +83,7 @@
             <div class="bg-white border rounded-xl p-4 shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
                 <p class="text-xs text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Taxa plataforma (mês)</p>
                 <p class="text-xl font-bold mt-1 text-neutral-800 dark:text-neutral-100">R$ {{ number_format($platformFeeThisMonth, 2, ',', '.') }}</p>
-                <p class="text-[11px] text-neutral-500 mt-1 dark:text-neutral-400">Taxa do plano (campo "fee") + margem PIX Vindi (VINDI_PIX_PLATFORM_RATE) nos pedidos pagos/entregues no mês corrente.</p>
+                <p class="text-[11px] text-neutral-500 mt-1 dark:text-neutral-400">Taxa do plano (campo "fee") + margem PIX retida em pagamentos antigos, nos pedidos pagos/entregues no mês. Hoje as duas são zero.</p>
                 <div class="mt-2 pt-2 border-t border-neutral-100 dark:border-zinc-700 space-y-1">
                     <div class="flex items-center justify-between text-xs">
                         <span class="text-neutral-500 dark:text-neutral-400">Taxa do plano</span>
@@ -98,7 +98,7 @@
             <div class="bg-white border rounded-xl p-4 shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
                 <p class="text-xs text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Taxa plataforma (total)</p>
                 <p class="text-xl font-bold mt-1 text-neutral-800 dark:text-neutral-100">R$ {{ number_format($totalPlatformFee, 2, ',', '.') }}</p>
-                <p class="text-[11px] text-neutral-500 mt-1 dark:text-neutral-400">Taxa do plano + margem PIX Vindi, soma histórica desde sempre.</p>
+                <p class="text-[11px] text-neutral-500 mt-1 dark:text-neutral-400">Taxa do plano + margem PIX de pagamentos antigos, soma histórica.</p>
                 <div class="mt-2 pt-2 border-t border-neutral-100 dark:border-zinc-700 space-y-1">
                     <div class="flex items-center justify-between text-xs">
                         <span class="text-neutral-500 dark:text-neutral-400">Taxa do plano</span>

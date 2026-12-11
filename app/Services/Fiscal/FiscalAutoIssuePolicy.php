@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Models\CompanyFiscalConfig;
 use App\Models\FiscalNote;
 use App\Models\Order;
+use App\Support\Modules\ModuleAccess;
 
 /**
  * Quando um pedido recebe NFC-e sem ninguém pedir. Única fonte da regra: o observer do pedido
@@ -53,7 +54,7 @@ class FiscalAutoIssuePolicy
         // Sem loadMissing: chamado de dentro do save (observer), não pode pendurar relação no
         // pedido de quem está gravando.
         $company = $order->relationLoaded('company') ? $order->company : Company::find($order->company_id);
-        if (! $company?->canUseFiscalNotes()) {
+        if (! $company?->canUseFiscalNotes() || ! app(ModuleAccess::class)->has((int) $order->branch_id, 'fiscal')) {
             return null;
         }
 

@@ -5,32 +5,22 @@ namespace App\Livewire\Onboarding;
 use App\DTOs\OnboardingDTO;
 use App\Enums\Plan;
 use App\Helpers\Validation;
-use App\Livewire\Concerns\PaysActivationByCard;
 use App\Models\Company;
 use App\Rules\ReservedSlug;
-use App\Services\Company\ActivationPaymentService;
 use App\Services\Company\OnboardingService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
-use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class RegisterForm extends Component
 {
-    use PaysActivationByCard;
-
-    /**
-     * Empresa criada por este navegador em submit(), aguardando o cartão.
-     * submitCard() só aceita o id que estiver aqui e na sessão.
-     */
-    private const SESSION_PENDING_COMPANY = 'onboarding.pending_company_id';
-
     // O throttle:5,1 da rota POST /cadastro não vale para /livewire/update,
-    // que é por onde esta tela cria a conta e cobra o cartão.
+    // que é por onde esta tela cria a conta.
     private const SUBMIT_MAX_ATTEMPTS = 3;
 
     private const SUBMIT_DECAY_SECONDS = 3600;
@@ -62,16 +52,14 @@ class RegisterForm extends Component
     // (Alpine lendo $wire.userPassword), a senha não vai ao servidor a cada tecla.
     public string $userPassword = '';
 
-    // Termos de Responsabilidade: obrigatórios nos planos pagos, conferidos no servidor.
+    // Termos de Responsabilidade: obrigatórios, conferidos no servidor.
     public bool $termsAccepted = false;
 
     // Aceite de e-mail marketing (LGPD): opcional, desmarcado por padrão.
     public bool $marketingOptIn = false;
 
     // Step 4: Plan
-    public string $plan = 'free';
-
-    public string $paymentMethod = 'CREDIT_CARD';
+    public string $plan = 'veddi';
 
     public string $asaasCpfCnpj = '';
 
@@ -83,17 +71,6 @@ class RegisterForm extends Component
 
     public ?string $errorMessage = null;
 
-    // Locked: sem isso, um visitante anônimo trocava o id e cobrava/reativava
-    // empresa de terceiro (inclusive BLOCKED) pelo submitCard().
-    #[Locked]
-    public ?int $pendingCompanyId = null;
-
-    #[Computed]
-    public function firstPaymentTotal(): float
-    {
-        return ActivationPaymentService::amountFor(Plan::tryFrom($this->plan));
-    }
-
     #[Computed]
     public function planMonthlyPrice(): float
     {
@@ -101,9 +78,9 @@ class RegisterForm extends Component
     }
 
     #[Computed]
-    public function planHasMonthly(): bool
+    public function planSetupFee(): float
     {
-        return (bool) (Plan::tryFrom($this->plan)?->hasMonthlySubscription() ?? false);
+        return (float) (Plan::tryFrom($this->plan)?->setupFee() ?? 0.0);
     }
 
     public function updatedCompanyName(string $value): void
@@ -294,14 +271,11 @@ class RegisterForm extends Component
             3 => [
                 'userName' => ['required', 'string', 'max:100'],
                 'userEmail' => ['required', 'email', 'unique:users,email'],
-                'userPassword' => ['required', 'min:8'],
+                'userPassword' => ['required', Password::min(8)->letters()->numbers()],
             ],
             4 => [
-                'plan' => ['required', 'in:'.implode(',', Plan::values())],
-                'termsAccepted' => Plan::tryFrom($this->plan) === Plan::Free ? ['boolean'] : ['accepted'],
-                'paymentMethod' => Plan::tryFrom($this->plan) === Plan::Free
-                    ? ['nullable']
-                    : ['required', 'in:CREDIT_CARD'],
+                'plan' => ['required', 'in:'.implode(',', array_column(Plan::sellable(), 'value'))],
+                'termsAccepted' => ['accepted'],
                 'asaasCpfCnpj' => ['required', 'string', function (string $attr, mixed $value, \Closure $fail) {
                     $digits = preg_replace('/\D/', '', $value);
                     if (strlen($digits) === 11 && ! Validation::isValidCpf($digits)) {
@@ -337,13 +311,13 @@ class RegisterForm extends Component
                 'userEmail.unique' => 'Este e-mail já está cadastrado.',
                 'userPassword.required' => 'Informe uma senha.',
                 'userPassword.min' => 'A senha deve ter no mínimo 8 caracteres.',
+                'userPassword.password.letters' => 'A senha deve ter pelo menos uma letra.',
+                'userPassword.password.numbers' => 'A senha deve ter pelo menos um número.',
             ],
             4 => [
                 'plan.required' => 'Selecione um plano.',
                 'termsAccepted.accepted' => 'Aceite os Termos de Responsabilidade para continuar.',
                 'plan.in' => 'Selecione um plano válido.',
-                'paymentMethod.required' => 'Selecione uma forma de pagamento.',
-                'paymentMethod.in' => 'Forma de pagamento inválida.',
                 'asaasCpfCnpj.required' => 'CPF ou CNPJ é obrigatório para a conta de pagamento.',
                 'asaasCpfCnpj.min' => 'Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.',
             ],
@@ -367,13 +341,6 @@ class RegisterForm extends Component
 
     public function submit(): void
     {
-        // Conta já criada neste navegador: só falta pagar.
-        if ($this->pendingCompany()) {
-            $this->dispatch('open-card-modal');
-
-            return;
-        }
-
         // submit() é chamável direto por /livewire/update, sem passar pelos
         // nextStep(): revalida todos os passos (inclusive slug, e-mail e senha)
         // antes de chamar o Asaas e volta a tela para o passo com erro.
@@ -411,82 +378,21 @@ class RegisterForm extends Component
                 userName: $this->userName,
                 userEmail: $this->userEmail,
                 userPassword: $this->userPassword,
-                paymentMethod: $this->paymentMethod,
+                paymentMethod: 'CREDIT_CARD',
                 marketingOptIn: $this->marketingOptIn,
-                termsAccepted: $this->termsAccepted && Plan::tryFrom($this->plan) !== Plan::Free,
+                termsAccepted: $this->termsAccepted,
             );
 
             $company = app(OnboardingService::class)->handle($dto);
 
-            // Free plan: activated immediately, no payment required
-            if (Plan::tryFrom($this->plan) === Plan::Free) {
-                $this->submitting = false;
-                $this->signIn($company);
-
-                return;
-            }
-
-            // Paid plans: wait for setup fee payment
-            if ($this->paymentMethod === 'CREDIT_CARD') {
-                $this->pendingCompanyId = $company->id;
-                session()->put(self::SESSION_PENDING_COMPANY, $company->id);
-                $this->cardCpfCnpj = $this->asaasCpfCnpj;
-                $this->submitting = false;
-                $this->dispatch('open-card-modal');
-
-                return;
-            }
-
-            $this->redirectRoute('login');
+            // Teste grátis: a conta já nasce ativa, nada é cobrado agora.
+            $this->submitting = false;
+            $this->signIn($company);
         } catch (\Throwable $e) {
             $this->submitting = false;
             $this->errorMessage = 'Ocorreu um erro ao criar sua conta. Por favor, tente novamente.';
             Log::error('Onboarding falhou', ['error' => $e->getMessage()]);
         }
-    }
-
-    public function mount(): void
-    {
-        // Recarregou a página ou fechou o formulário do cartão antes de pagar: volta
-        // direto ao pagamento em vez de mandar refazer o cadastro ("endereço já em uso").
-        $this->pendingCompanyId = (int) session(self::SESSION_PENDING_COMPANY) ?: null;
-        $company = $this->pendingCompany();
-
-        if (! $company) {
-            $this->pendingCompanyId = null;
-
-            return;
-        }
-
-        $this->currentStep = 4;
-        $this->plan = $company->plan->value;
-        $this->slug = $company->slug;
-        $document = (string) $company->owner_cpf_cnpj;
-        $this->cardCpfCnpj = strlen($document) === 14 ? $this->formatCnpj($document) : $this->formatCpf($document);
-        $this->userEmail = (string) $company->users()->value('email');
-    }
-
-    /** Descarta o pagamento pendente deste navegador para cadastrar outra empresa. */
-    public function startOver(): void
-    {
-        session()->forget(self::SESSION_PENDING_COMPANY);
-        $this->redirectRoute('register.create');
-    }
-
-    protected function activationCompany(): ?Company
-    {
-        return $this->pendingCompany();
-    }
-
-    protected function activationUnavailableMessage(): string
-    {
-        return 'Não foi possível continuar o pagamento. Entre na sua conta e pague em Assinatura.';
-    }
-
-    protected function afterActivation(Company $company): void
-    {
-        session()->forget(self::SESSION_PENDING_COMPANY);
-        $this->signIn($company);
     }
 
     /** Quem acabou de criar a conta entra direto: o guia de primeiros passos abre no Dashboard. */
@@ -503,27 +409,6 @@ class RegisterForm extends Component
         Auth::login($admin);
         session()->regenerate();
         $this->redirectRoute('admin.dashboard');
-    }
-
-    /**
-     * Empresa que este navegador acabou de criar e que ainda espera a taxa de
-     * ativação. O id precisa bater com o da sessão (gravado em submit()) e a
-     * empresa precisa seguir PENDING_PAYMENT sem taxa paga: nunca reativa nem
-     * troca a assinatura de empresa BLOCKED/ACTIVE.
-     */
-    private function pendingCompany(): ?Company
-    {
-        $companyId = $this->pendingCompanyId;
-
-        if (! $companyId || (int) session(self::SESSION_PENDING_COMPANY) !== $companyId) {
-            return null;
-        }
-
-        return Company::query()
-            ->whereKey($companyId)
-            ->where('status', 'PENDING_PAYMENT')
-            ->whereNull('setup_fee_paid_at')
-            ->first();
     }
 
     public function render()

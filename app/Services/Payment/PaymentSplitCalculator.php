@@ -16,25 +16,25 @@ use App\Models\Payment;
  * o que a empresa vê é o que o gateway efetivamente repassou.
  *
  * Regra: a comissão do plano (feePercentageForOrder) incide sobre o que sobra
- * depois da taxa do gateway, sem a taxa de entrega.
+ * depois da taxa do gateway, sem a taxa de entrega. A plataforma não tem margem
+ * própria sobre o PIX: só a taxa do gateway sai da venda.
  */
 class PaymentSplitCalculator
 {
     public function pix(Order $order, Company $company, float $chargeAmount): PaymentSplitDTO
     {
         $gatewayRate = (float) config('payments.vindi_pix_rate', 0.0085);
-        $platformRate = (float) config('payments.vindi_pix_platform_rate', 0.0014);
         $planExtraRate = $company->feePercentageForOrder($order);
 
-        $netAfterGateway = round($chargeAmount * (1.0 - $gatewayRate - $platformRate), 3);
+        $netAfterGateway = round($chargeAmount * (1.0 - $gatewayRate), 3);
         $platformFeeBase = round($netAfterGateway - (float) ($order->delivery_fee ?? 0), 3);
         $commissionAmount = round($platformFeeBase * $planExtraRate, 3);
         $affiliateAmount = round($netAfterGateway - $commissionAmount, 3);
         $affiliatePercentual = $chargeAmount > 0
             ? round($affiliateAmount / $chargeAmount * 100, 4)
-            : round((1.0 - $gatewayRate - $platformRate - $planExtraRate) * 100, 4);
+            : round((1.0 - $gatewayRate - $planExtraRate) * 100, 4);
 
-        $platformFee = round($chargeAmount * $platformRate + $commissionAmount, 2);
+        $platformFee = round($commissionAmount, 2);
         $companyNet = round($affiliateAmount, 2);
 
         return new PaymentSplitDTO(

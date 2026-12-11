@@ -7,11 +7,14 @@ use Livewire\Attributes\Computed;
 
 trait HasCartManagement
 {
-    public function addProduct(int $productId): void
+    /** $quantity vem do atalho "3*nome" + Enter da busca (mesmo limite do lançamento na comanda). */
+    public function addProduct(int $productId, int $quantity = 1): void
     {
         if (! $this->selectedBranchId) {
             return;
         }
+
+        $quantity = max(1, min(99, $quantity));
 
         $this->assertSelectedBranchBelongsToCurrentCompany();
 
@@ -28,34 +31,37 @@ trait HasCartManagement
             return;
         }
 
-        if (! $this->checkStockBeforeAdd($productId, $product->name)) {
+        if (! $this->checkStockBeforeAdd($productId, $product->name, $quantity)) {
             return;
         }
 
         $cartKey = (string) $productId;
 
         if (isset($this->cart[$cartKey])) {
-            $this->cart[$cartKey]['qty']++;
+            $this->cart[$cartKey]['qty'] += $quantity;
         } else {
             $this->cart[$cartKey] = [
                 'product_id' => $productId,
                 'name' => $product->name,
                 'price' => (float) $product->effective_price,
                 'image_url' => $product->image_url,
-                'qty' => 1,
+                'qty' => $quantity,
             ];
         }
 
         $this->cart = $this->cart;
+        $this->lastCartKey = $cartKey;
 
-        $this->dispatch('product-added-to-cart', name: $product->name);
+        $this->dispatch('product-added-to-cart', name: $product->name, quantity: $quantity);
     }
 
-    public function addProductWithOptions(int $productId, array $optionSelections): void
+    public function addProductWithOptions(int $productId, array $optionSelections, int $quantity = 1): void
     {
         if (! $this->selectedBranchId) {
             return;
         }
+
+        $quantity = max(1, min(99, $quantity));
 
         $this->assertSelectedBranchBelongsToCurrentCompany();
 
@@ -73,7 +79,7 @@ trait HasCartManagement
             return;
         }
 
-        if (! $this->checkStockBeforeAdd($productId, $product->name)) {
+        if (! $this->checkStockBeforeAdd($productId, $product->name, $quantity)) {
             return;
         }
 
@@ -83,14 +89,14 @@ trait HasCartManagement
         if ($allFixed) {
             $key = (string) $productId;
             if (isset($this->cart[$key])) {
-                $this->cart[$key]['qty']++;
+                $this->cart[$key]['qty'] += $quantity;
             } else {
                 $this->cart[$key] = [
                     'product_id' => $productId,
                     'name' => $product->name,
                     'price' => (float) $product->effective_price,
                     'image_url' => $product->image_url,
-                    'qty' => 1,
+                    'qty' => $quantity,
                     'options' => $optionSelections,
                 ];
             }
@@ -99,19 +105,45 @@ trait HasCartManagement
             while (isset($this->cart["{$productId}_{$index}"])) {
                 $index++;
             }
-            $this->cart["{$productId}_{$index}"] = [
+            $key = "{$productId}_{$index}";
+            $this->cart[$key] = [
                 'product_id' => $productId,
                 'name' => $product->name,
                 'price' => (float) $product->effective_price,
                 'image_url' => $product->image_url,
-                'qty' => 1,
+                'qty' => $quantity,
                 'options' => $optionSelections,
             ];
         }
 
         $this->cart = $this->cart;
+        $this->lastCartKey = $key;
 
-        $this->dispatch('product-added-to-cart', name: $product->name);
+        $this->dispatch('product-added-to-cart', name: $product->name, quantity: $quantity);
+    }
+
+    /** +/− do teclado: ajusta a linha que recebeu o último lançamento (ou a última do carrinho). */
+    public function adjustLastCartItem(int $delta): void
+    {
+        if (! in_array($delta, [-1, 1], true) || $this->cart === [] || $this->step !== 'catalog') {
+            return;
+        }
+
+        $key = $this->lastCartKey !== null && isset($this->cart[$this->lastCartKey])
+            ? $this->lastCartKey
+            : (string) array_key_last($this->cart);
+
+        $name = $this->cart[$key]['name'];
+        $newQty = (int) $this->cart[$key]['qty'] + $delta;
+
+        $this->resetErrorBag('stock');
+        $this->updateCartQty($key, $newQty);
+
+        if ($this->getErrorBag()->has('stock')) {
+            return;
+        }
+
+        $this->dispatch('pdv-toast', message: $newQty <= 0 ? "{$name} removido" : "{$name}: {$newQty}x");
     }
 
     /** Teto por linha — só barra digitação absurda (ex.: 99999999); o estoque real é conferido logo abaixo e no commit. */
@@ -203,6 +235,7 @@ trait HasCartManagement
         }
 
         $this->cart = [];
+        $this->lastCartKey = null;
         $this->step = 'catalog';
         $this->showSessionHistory = false;
         $this->resetPaymentState();

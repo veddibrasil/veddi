@@ -5,6 +5,7 @@ namespace App\Livewire\SuperAdmin\Marketing\Templates;
 use App\Livewire\SuperAdmin\Concerns\RequiresSuperAdmin;
 use App\Models\EmailTemplate;
 use App\Services\Marketing\DefaultEmailTemplates;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -13,6 +14,7 @@ class Index extends Component
     use RequiresSuperAdmin;
     use WithPagination;
 
+    #[Url(as: 'busca', except: '')]
     public string $search = '';
 
     public ?int $deletingId = null;

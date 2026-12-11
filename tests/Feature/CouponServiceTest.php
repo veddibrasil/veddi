@@ -220,7 +220,7 @@ test('calculateDiscount calcula desconto percentual sobre pedido', function () {
 
 test('calculateDiscount não confia no additional_price do client-side (usa DB)', function () {
     $ctx = setupCouponContext();
-    config()->set('plans.free.fee_percentage', 0.0);
+    config()->set('plans.essencial.fee_percentage', 0.0);
 
     $group = ProductOptionGroup::withoutGlobalScopes()->create([
         'company_id' => $ctx['company']->id,

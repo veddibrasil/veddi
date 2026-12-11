@@ -29,7 +29,7 @@
 
     {{-- Formulário --}}
     @if ($showForm)
-        <div class="bg-white border rounded-xl shadow-sm p-5 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
+        <div x-reveal x-enter-next class="bg-white border rounded-xl shadow-sm p-5 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
             <div class="flex items-center justify-between">
                 <h2 class="text-base font-semibold text-neutral-800 dark:text-neutral-100">Nova perda / uso interno</h2>
                 <flux:button size="sm" variant="ghost" wire:click="$set('showForm', false)">Cancelar</flux:button>
@@ -280,7 +280,7 @@
 
     @if ($canManage)
         <flux:modal wire:model.self="showQuickItemModal" class="w-full max-w-md">
-            <div class="space-y-4">
+            <div x-enter-next="$wire.saveQuickItem()" class="space-y-4">
                 <div>
                     <flux:heading size="lg">Novo insumo rápido</flux:heading>
                     <flux:subheading class="mt-1">O insumo será criado e selecionado automaticamente nesta perda.</flux:subheading>

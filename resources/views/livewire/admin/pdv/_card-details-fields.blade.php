@@ -11,10 +11,12 @@
     'rounded-xl border border-neutral-200 bg-neutral-50/60 p-2 dark:border-zinc-700 dark:bg-zinc-900/40' => ! $compact,
     'space-y-2',
 ]) id="{{ $idPrefix }}-card">
+    @unless ($hideType ?? false)
     <flux:radio.group wire:model.live="{{ $model }}.type" variant="segmented" size="sm" class="w-full" aria-label="Tipo de cartão">
-        <flux:radio value="credit" label="Crédito" data-pdv-card-type />
-        <flux:radio value="debit" label="Débito" data-pdv-card-type />
+        <flux:radio value="credit" data-pdv-card-type="credit">Crédito <x-pdv.kbd>F9</x-pdv.kbd></flux:radio>
+        <flux:radio value="debit" data-pdv-card-type="debit">Débito <x-pdv.kbd>F4</x-pdv.kbd></flux:radio>
     </flux:radio.group>
+    @endunless
 
     @if (in_array($mode, [\App\DTOs\CardPaymentDetails::MODE_BRAND, \App\DTOs\CardPaymentDetails::MODE_FULL], true))
         <flux:select wire:model="{{ $model }}.brand" size="sm" aria-label="Bandeira" id="{{ $idPrefix }}-brand">

@@ -220,11 +220,11 @@ class User extends Authenticatable
 
         if (! $this->isCustomRole($company)) {
             // PDV é módulo pago: com ele desligado a tela do caixa/garçom devolveria 403.
-            if ($role === 'caixa' && ! $company->pdv_module_enabled) {
+            if ($role === 'caixa' && ! $this->canReachModule($company, 'pdv')) {
                 return $this->hasPermission('orders.view', $company) ? 'admin.orders.index' : self::NO_ACCESS_ROUTE;
             }
 
-            if ($role === 'garcom' && ! ($company->pdv_module_enabled && $company->waiter_module_enabled)) {
+            if ($role === 'garcom' && ! $this->canReachModule($company, 'waiter')) {
                 return self::NO_ACCESS_ROUTE;
             }
 
@@ -232,6 +232,19 @@ class User extends Authenticatable
         }
 
         return $this->customRoleHomeRoute($company);
+    }
+
+    /**
+     * PDV ou Garçom ao alcance do usuário: quem é preso a uma filial depende do módulo nela;
+     * os demais, de alguma filial da empresa.
+     */
+    public function canReachModule(Company $company, string $module): bool
+    {
+        $branchId = $this->lockedBranchId($company);
+
+        return $branchId !== null
+            ? app(\App\Support\Modules\ModuleAccess::class)->has($branchId, $module)
+            : (bool) $company->{\App\Services\Company\AddonModulePricing::MODULES[$module]['column']};
     }
 
     /** Tela inicial de cada papel do sistema (ver homeRouteName). */
@@ -257,12 +270,12 @@ class User extends Authenticatable
             return 'admin.dashboard';
         }
 
-        $pdv = (bool) $company->pdv_module_enabled;
+        $pdv = $this->canReachModule($company, 'pdv');
         $stockPrimaryRoute = \App\Support\Stock\StockNavigation::primaryRoute($this, $company);
         $candidates = [
             ['pdv.operate', 'admin.pdv', $pdv],
             ['pdv.sell', 'admin.pdv', $pdv],
-            ['pdv.waiter_operate', 'admin.pdv.tabs', $pdv && $company->waiter_module_enabled],
+            ['pdv.waiter_operate', 'admin.pdv.tabs', $this->canReachModule($company, 'waiter')],
             ['products.view', 'admin.products.index', true],
             ['categories.view', 'admin.categories.index', true],
             ['stock.view', 'admin.stock.index', true],

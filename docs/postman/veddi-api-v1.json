@@ -1,0 +1,440 @@
+{
+  "info": {
+    "name": "VEDDI — API de pedidos (WhatsApp)",
+    "description": "API REST para sistemas externos (bots de WhatsApp) venderem pelos restaurantes da VEDDI.\n\n**Autenticação:** `Authorization: Bearer {{api_key}}`\n\nConfigura as variáveis `base_url` e `api_key` na coleção antes de usar.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "version": "1.0.0"
+  },
+  "variable": [
+    { "key": "base_url", "value": "https://diocese-boogieman-retinal.ngrok-free.dev/api/v1", "type": "string" },
+    { "key": "api_key", "value": "vdk_...", "type": "string" },
+    { "key": "branch_id", "value": "19", "type": "string" },
+    { "key": "product_id", "value": "65", "type": "string" },
+    { "key": "order_id", "value": "", "type": "string" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{api_key}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "Meta",
+      "item": [
+        {
+          "name": "GET /meta",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/meta",
+            "description": "Listas fixas: status de pedido, formas de pagamento, tipos de cupom, códigos de erro, eventos de webhook e versão da API."
+          }
+        },
+        {
+          "name": "GET /openapi.yaml",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/openapi.yaml",
+            "description": "Especificação OpenAPI 3.1 (público, sem autenticação).",
+            "auth": { "type": "noauth" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Loja",
+      "item": [
+        {
+          "name": "GET /company",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/company",
+            "description": "Dados da empresa: nome, slug, se aceita pedidos, configuração de agendamento."
+          }
+        },
+        {
+          "name": "GET /branches",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/branches",
+            "description": "Filiais aptas a receber pedidos com status atual, horários, formas de pagamento e entrega."
+          }
+        },
+        {
+          "name": "GET /branches/:branch",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/branches/{{branch_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["branches", "{{branch_id}}"]
+            }
+          }
+        },
+        {
+          "name": "GET /branches/:branch/status",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/branches/{{branch_id}}/status",
+              "host": ["{{base_url}}"],
+              "path": ["branches", "{{branch_id}}", "status"]
+            },
+            "description": "Leve — só verifica se a filial está aberta agora."
+          }
+        },
+        {
+          "name": "GET /branches/:branch/hours",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/branches/{{branch_id}}/hours",
+              "host": ["{{base_url}}"],
+              "path": ["branches", "{{branch_id}}", "hours"]
+            }
+          }
+        },
+        {
+          "name": "GET /branches/:branch/pauses",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/branches/{{branch_id}}/pauses",
+              "host": ["{{base_url}}"],
+              "path": ["branches", "{{branch_id}}", "pauses"]
+            }
+          }
+        },
+        {
+          "name": "GET /branches/:branch/schedule-slots",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/branches/{{branch_id}}/schedule-slots?date=2026-12-11",
+              "host": ["{{base_url}}"],
+              "path": ["branches", "{{branch_id}}", "schedule-slots"],
+              "query": [{ "key": "date", "value": "2026-12-11" }]
+            }
+          }
+        },
+        {
+          "name": "GET /branches/:branch/delivery",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/branches/{{branch_id}}/delivery",
+              "host": ["{{base_url}}"],
+              "path": ["branches", "{{branch_id}}", "delivery"]
+            },
+            "description": "Regras completas de entrega: tipo de taxa, bairros, faixas de km, raio, mínimo e frete grátis."
+          }
+        },
+        {
+          "name": "POST /branches/:branch/delivery/fee",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{base_url}}/branches/{{branch_id}}/delivery/fee",
+              "host": ["{{base_url}}"],
+              "path": ["branches", "{{branch_id}}", "delivery", "fee"]
+            },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"address\": {\n    \"street\": \"Avenida Paulista\",\n    \"number\": \"1000\",\n    \"neighborhood\": \"Bela Vista\",\n    \"city\": \"São Paulo\",\n    \"state\": \"SP\",\n    \"cep\": \"01310100\"\n  },\n  \"subtotal\": 50\n}"
+            },
+            "description": "Calcula a taxa de entrega para um endereço específico. Informe `subtotal` para verificar frete grátis."
+          }
+        },
+        {
+          "name": "GET /branches/:branch/payment-methods",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/branches/{{branch_id}}/payment-methods?order_type=delivery",
+              "host": ["{{base_url}}"],
+              "path": ["branches", "{{branch_id}}", "payment-methods"],
+              "query": [{ "key": "order_type", "value": "delivery" }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Endereço",
+      "item": [
+        {
+          "name": "GET /address/lookup",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/address/lookup?cep=01310100",
+              "host": ["{{base_url}}"],
+              "path": ["address", "lookup"],
+              "query": [{ "key": "cep", "value": "01310100", "description": "CEP com ou sem máscara" }]
+            },
+            "description": "Busca logradouro, bairro, cidade e estado pelo CEP (ViaCEP). Use para pré-preencher o endereço de entrega."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cardápio",
+      "item": [
+        {
+          "name": "GET /branches/:branch/catalog",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/branches/{{branch_id}}/catalog",
+              "host": ["{{base_url}}"],
+              "path": ["branches", "{{branch_id}}", "catalog"]
+            },
+            "description": "Cardápio completo em uma chamada: categorias → produtos → grupos de opção. Suporta ETag para cache (304 quando não mudou). Grave o ETag e envie em `If-None-Match` para economizar banda."
+          }
+        },
+        {
+          "name": "GET /categories",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/categories?branch_id={{branch_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["categories"],
+              "query": [{ "key": "branch_id", "value": "{{branch_id}}" }]
+            }
+          }
+        },
+        {
+          "name": "GET /categories/:category",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/categories/34?branch_id={{branch_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["categories", "34"],
+              "query": [{ "key": "branch_id", "value": "{{branch_id}}" }]
+            }
+          }
+        },
+        {
+          "name": "GET /products",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/products?branch_id={{branch_id}}&available=true",
+              "host": ["{{base_url}}"],
+              "path": ["products"],
+              "query": [
+                { "key": "branch_id", "value": "{{branch_id}}" },
+                { "key": "available", "value": "true" },
+                { "key": "q", "value": "", "disabled": true },
+                { "key": "category_id", "value": "", "disabled": true },
+                { "key": "page", "value": "", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /products/:product",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/products/{{product_id}}?branch_id={{branch_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["products", "{{product_id}}"],
+              "query": [{ "key": "branch_id", "value": "{{branch_id}}" }]
+            }
+          }
+        },
+        {
+          "name": "GET /products/:product/availability",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/products/{{product_id}}/availability",
+              "host": ["{{base_url}}"],
+              "path": ["products", "{{product_id}}", "availability"]
+            }
+          }
+        },
+        {
+          "name": "GET /products/:product/option-groups",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/products/{{product_id}}/option-groups",
+              "host": ["{{base_url}}"],
+              "path": ["products", "{{product_id}}", "option-groups"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cupons",
+      "item": [
+        {
+          "name": "GET /coupons",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/coupons?branch_id={{branch_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["coupons"],
+              "query": [{ "key": "branch_id", "value": "{{branch_id}}" }]
+            }
+          }
+        },
+        {
+          "name": "GET /coupons/:code",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/coupons/BEMVINDO",
+              "host": ["{{base_url}}"],
+              "path": ["coupons", "BEMVINDO"]
+            }
+          }
+        },
+        {
+          "name": "POST /coupons/validate",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/coupons/validate",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"coupon_code\": \"BEMVINDO\",\n  \"branch_id\": {{branch_id}},\n  \"items\": [\n    { \"product_id\": {{product_id}}, \"quantity\": 1, \"options\": [] }\n  ],\n  \"customer\": { \"phone\": \"44999990000\" },\n  \"payment_method\": \"cash\"\n}"
+            },
+            "description": "Valida o cupom e retorna o desconto calculado. Use antes de criar o pedido."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cliente",
+      "item": [
+        {
+          "name": "GET /customers",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/customers?phone=44999990000",
+              "host": ["{{base_url}}"],
+              "path": ["customers"],
+              "query": [{ "key": "phone", "value": "44999990000" }]
+            },
+            "description": "Busca dados do cliente pelo telefone para pré-preencher no atendimento."
+          }
+        },
+        {
+          "name": "GET /customers/:phone/orders",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/customers/44999990000/orders?limit=5",
+              "host": ["{{base_url}}"],
+              "path": ["customers", "44999990000", "orders"],
+              "query": [{ "key": "limit", "value": "5" }]
+            },
+            "description": "Últimos pedidos do cliente para a opção 'repetir pedido'."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cotação e Pedidos",
+      "item": [
+        {
+          "name": "POST /branches/:branch/quote",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{base_url}}/branches/{{branch_id}}/quote",
+              "host": ["{{base_url}}"],
+              "path": ["branches", "{{branch_id}}", "quote"]
+            },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_type\": \"delivery\",\n  \"items\": [\n    { \"product_id\": {{product_id}}, \"quantity\": 2, \"options\": [] }\n  ],\n  \"address\": {\n    \"street\": \"Avenida Paulista\",\n    \"number\": \"1000\",\n    \"neighborhood\": \"Bela Vista\",\n    \"city\": \"São Paulo\",\n    \"state\": \"SP\",\n    \"cep\": \"01310100\"\n  },\n  \"payment_method\": \"cash\",\n  \"coupon_code\": null\n}"
+            },
+            "description": "Calcula o total com preço do servidor. **Sempre cote antes de criar o pedido** e use o `quote_total` como `expected_total` no POST /orders."
+          }
+        },
+        {
+          "name": "GET /orders",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/orders",
+              "host": ["{{base_url}}"],
+              "path": ["orders"],
+              "query": [
+                { "key": "status", "value": "", "disabled": true },
+                { "key": "updated_since", "value": "", "disabled": true },
+                { "key": "external_id", "value": "", "disabled": true }
+              ]
+            },
+            "description": "Lista pedidos do canal WhatsApp (API). Use `updated_since` para polling incremental."
+          }
+        },
+        {
+          "name": "POST /orders",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/orders",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "conv-{{$guid}}", "description": "Identificador único do atendimento. Repita com a mesma chave para recuperar o pedido sem duplicar." }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"branch_id\": {{branch_id}},\n  \"order_type\": \"delivery\",\n  \"customer\": {\n    \"name\": \"João Silva\",\n    \"phone\": \"44999990000\",\n    \"tax_id\": null\n  },\n  \"address\": {\n    \"street\": \"Avenida Paulista\",\n    \"number\": \"1000\",\n    \"complement\": \"Apto 42\",\n    \"neighborhood\": \"Bela Vista\",\n    \"city\": \"São Paulo\",\n    \"state\": \"SP\",\n    \"cep\": \"01310100\"\n  },\n  \"items\": [\n    {\n      \"product_id\": {{product_id}},\n      \"quantity\": 1,\n      \"notes\": \"sem cebola\",\n      \"options\": []\n    }\n  ],\n  \"payment\": {\n    \"method\": \"cash\",\n    \"change_for\": 50.00\n  },\n  \"coupon_code\": null,\n  \"notes\": \"\",\n  \"expected_total\": 20.00\n}"
+            },
+            "description": "Cria pedido. Exige `Idempotency-Key`. O `expected_total` deve ser o total da última cotação. Se o preço mudou, responde 409 `price_changed` com cotação nova.\n\nFormas de pagamento aceitas: `cash` (com `change_for`), `card_on_receipt`, `pix_on_receipt`, `pix_online` (exige `customer.tax_id`)."
+          }
+        },
+        {
+          "name": "GET /orders/:order",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{base_url}}/orders/{{order_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["orders", "{{order_id}}"]
+            }
+          }
+        },
+        {
+          "name": "POST /orders/:order/cancel",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{base_url}}/orders/{{order_id}}/cancel",
+              "host": ["{{base_url}}"],
+              "path": ["orders", "{{order_id}}", "cancel"]
+            },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Cliente desistiu\"\n}"
+            },
+            "description": "Cancela o pedido antes do aceite da loja. Se já foi pago, inicia o estorno automaticamente."
+          }
+        },
+        {
+          "name": "POST /orders/:order/pix",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{base_url}}/orders/{{order_id}}/pix",
+              "host": ["{{base_url}}"],
+              "path": ["orders", "{{order_id}}", "pix"]
+            },
+            "description": "Gera novo Pix para pedido com Pix vencido (status `awaiting_payment`, método `pix_online`)."
+          }
+        }
+      ]
+    }
+  ]
+}

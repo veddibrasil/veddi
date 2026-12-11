@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\BranchStockItem;
 use App\Models\StockItem;
 use App\Models\StockItemMovement;
+use App\Support\Modules\ModuleAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -49,6 +50,14 @@ class StockTransferService
 
         $reference = 'TRF-'.now()->format('Ymd').'-'.strtoupper(Str::random(4));
         $cleanNotes = $notes !== null && trim($notes) !== '' ? trim($notes) : null;
+
+        if ($fromBranch && $toBranch) {
+            $access = app(ModuleAccess::class);
+
+            if (! $access->has($fromBranch, 'stock') || ! $access->has($toBranch, 'stock')) {
+                throw new \DomainException('A transferência exige o módulo Estoque Geral nas duas filiais.');
+            }
+        }
 
         DB::transaction(function () use ($companyId, $fromBranch, $toBranch, $lines, $userId, $reference, $cleanNotes) {
             foreach ($lines as $line) {

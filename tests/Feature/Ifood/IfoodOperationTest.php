@@ -471,7 +471,7 @@ test('pausa recorrente ou longa demais não vai pro iFood', function () {
 
 // ─── Cadastro de produto ────────────────────────────────────────────────────
 
-test('canal iFood no produto só aparece (e só limita nome e foto) com o módulo de integrações', function () {
+test('canal iFood no produto aparece e limita nome e foto', function () {
     Bus::fake();
     $ctx = ifoodContext('produto-modulo');
     $admin = ifoodOperationAdmin($ctx);
@@ -481,17 +481,6 @@ test('canal iFood no produto só aparece (e só limita nome e foto) com o módul
     Livewire::actingAs($admin)->test(\App\Livewire\Admin\Products\Form::class, ['product' => $ctx['product']->fresh()])
         ->assertSee('Disponível no iFood')
         ->assertSee('O iFood aceita fotos JPG ou PNG. Troque a foto deste produto.');
-
-    $ctx['company']->update(['plan' => \App\Enums\Plan::Free]);
-    app()->instance('current.company', $ctx['company']->fresh());
-
-    Livewire::actingAs($admin)->test(\App\Livewire\Admin\Products\Form::class, ['product' => $ctx['product']->fresh()])
-        ->assertDontSee('Disponível no iFood')
-        ->assertDontSee('Troque a foto deste produto')
-        ->set('name', str_repeat('b', 120))
-        ->set('price', '10.00')
-        ->call('save')
-        ->assertHasNoErrors('name');
 });
 
 test('falha no envio do cardápio aparece na aba Cardápio sem derrubar a tela', function () {

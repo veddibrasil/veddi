@@ -16,8 +16,10 @@ use App\Services\Order\OrderService;
 use App\Services\Payment\PaymentOrchestrator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 
 trait HasOpenTabs
@@ -44,14 +46,163 @@ trait HasOpenTabs
 
     public function selectOpenTab(int $orderId): void
     {
-        if (! $this->findOpenTab($orderId)) {
+        $tab = $this->findOpenTab($orderId);
+
+        if (! $tab) {
             $this->addError('order', 'Comanda não encontrada ou já fechada.');
             unset($this->openTabs);
 
             return;
         }
 
-        $this->openTabOrderId = $orderId;
+        $this->openTabOrderId = $tab->id;
+        $this->selectedTableId = $tab->restaurant_table_id;
+        $this->openingNewTabForTable = false;
+        $this->notes = (string) ($tab->notes ?? '');
+        $this->editingItemNotesId = null;
+        $this->editingItemNotesInput = '';
+    }
+
+    /**
+     * Clique no card da mesa no mapa:
+     * - 0 comandas abertas -> abre catálogo para iniciar nova comanda na mesa;
+     * - 1 comanda aberta -> entra direto nela (elimina clique extra na tela de escolha);
+     * - 2+ comandas abertas -> abre tela de escolha de comanda da mesa.
+     */
+    public function openTableCard(int $tableId): void
+    {
+        $table = $this->availableTables->firstWhere('id', $tableId);
+
+        if (! $table) {
+            return;
+        }
+
+        $tableTabs = $this->openTabs->where('restaurant_table_id', $tableId)->values();
+
+        if ($tableTabs->count() === 1) {
+            $tab = $tableTabs->first();
+            $this->selectedTableId = $tableId;
+            $this->openTabOrderId = $tab->id;
+            $this->openingNewTabForTable = false;
+            $this->notes = (string) ($tab->notes ?? '');
+
+            return;
+        }
+
+        $this->selectedTableId = $tableId;
+        $this->openTabOrderId = null;
+        $this->openingNewTabForTable = false;
+        $this->notes = '';
+    }
+
+    /**
+     * Salto rápido por teclado no mapa de mesas: aceita número da mesa, senha do totem
+     * ou nome da comanda. Com $closeDirectly=true (Shift+Enter, só caixa), pula direto
+     * para o modal de fechamento da mesa/comanda/senha.
+     */
+    public function jumpToTable(?string $rawQuery = null, bool $closeDirectly = false): void
+    {
+        $query = trim((string) ($rawQuery ?? $this->tableSearch));
+
+        if ($query === '') {
+            return;
+        }
+
+        $normalizedDigits = preg_match('/^\d+$/', $query) ? ltrim($query, '0') : null;
+        if ($normalizedDigits === '') {
+            $normalizedDigits = '0';
+        }
+
+        if ($normalizedDigits !== null) {
+            $table = $this->availableTables->first(fn ($t) => (string) $t->number === $normalizedDigits);
+
+            if ($table) {
+                $this->tableSearch = '';
+
+                if ($closeDirectly && ! $this->isWaiter) {
+                    $tabs = $this->openTabs->where('restaurant_table_id', $table->id)->values();
+
+                    if ($tabs->count() === 1) {
+                        $this->proceedToCloseTab($tabs->first()->id);
+
+                        return;
+                    }
+
+                    if ($tabs->count() > 1) {
+                        $this->proceedToCloseTableTabs($table->id);
+
+                        return;
+                    }
+                }
+
+                $this->openTableCard($table->id);
+
+                return;
+            }
+
+            if (! $this->isWaiter) {
+                $kioskOrder = $this->kioskCounterOrders->first(
+                    fn ($k) => ltrim((string) $k->pickup_code, '0') === $normalizedDigits
+                        || str_pad((string) $k->pickup_code, 3, '0', STR_PAD_LEFT) === $query
+                );
+
+                if ($kioskOrder) {
+                    $this->tableSearch = '';
+                    $this->proceedToCloseTab($kioskOrder->id);
+
+                    return;
+                }
+            }
+        }
+
+        $needle = mb_strtolower($query);
+        $matchingTabs = $this->openTabs->filter(
+            fn ($t) => str_contains(mb_strtolower((string) $t->table_label), $needle)
+        )->values();
+
+        if ($matchingTabs->count() === 1) {
+            $tab = $matchingTabs->first();
+            $this->tableSearch = '';
+
+            if ($closeDirectly && ! $this->isWaiter) {
+                $this->proceedToCloseTab($tab->id);
+
+                return;
+            }
+
+            $this->selectOpenTab($tab->id);
+
+            return;
+        }
+
+        if ($matchingTabs->count() > 1) {
+            $tableIds = $matchingTabs->pluck('restaurant_table_id')->filter()->unique();
+            if ($tableIds->count() === 1) {
+                $this->tableSearch = '';
+                $this->selectedTableId = (int) $tableIds->first();
+                $this->openTabOrderId = null;
+                $this->openingNewTabForTable = false;
+
+                return;
+            }
+        }
+
+        $this->dispatch('pdv-toast', message: "Nenhuma mesa ou comanda encontrada para \"{$query}\".");
+    }
+
+    /** Inicia uma comanda adicional na mesa atualmente aberta sem precisar voltar pro mapa. */
+    public function startNewTabOnCurrentTable(): void
+    {
+        if (! $this->selectedTableId) {
+            return;
+        }
+
+        $this->openTabOrderId = null;
+        $this->openingNewTabForTable = true;
+        $this->tabCustomerName = '';
+        $this->notes = '';
+        $this->editingItemNotesId = null;
+        $this->editingItemNotesInput = '';
     }
 
     public function toggleTabItems(int $orderId): void
@@ -71,6 +222,15 @@ trait HasOpenTabs
         $this->selectedTableId = null;
         $this->tabCustomerName = '';
         $this->openingNewTabForTable = false;
+        $this->notes = '';
+        $this->editingItemNotesId = null;
+        $this->editingItemNotesInput = '';
+        $this->showTransferMergeModal = false;
+        $this->transferTargetTableId = null;
+        $this->mergeTargetOrderId = null;
+
+        // Celular: a próxima mesa abre no catálogo, não na comanda em tela cheia da anterior.
+        $this->dispatch('pdv-tab-deselected');
     }
 
     /** Cadastro rápido de mesa direto do terminal, sem sair pra tela de configurações da filial. */
@@ -117,15 +277,18 @@ trait HasOpenTabs
     }
 
     /**
-     * Lança um produto direto na comanda — chamado no clique do catálogo quando o modo é 'mesa'.
-     * Sem mesa/comanda aberta ainda, cria a comanda já com esse primeiro item (e mantém selecionada,
-     * diferente de openTab(), pra continuar recebendo cliques direto no catálogo).
+     * Lança um produto direto na comanda — chamado no clique do catálogo ou atalho de teclado.
+     * Sem mesa/comanda aberta ainda, cria a comanda já com esse primeiro item (e mantém selecionada
+     * pra continuar recebendo lançamentos direto no catálogo).
      */
-    public function sendProductToComanda(Product $product, array $optionSelections = []): void
+    public function sendProductToComanda(Product $product, array $optionSelections = [], int $quantity = 1, ?string $itemNotes = null): void
     {
         if (! $this->selectedBranchId) {
             return;
         }
+
+        $quantity = max(1, min(99, $quantity));
+        $normalizedItemNotes = filled($itemNotes) ? mb_substr(trim((string) $itemNotes), 0, 500) : null;
 
         $this->assertSelectedBranchBelongsToCurrentCompany();
 
@@ -152,7 +315,7 @@ trait HasOpenTabs
                     return;
                 }
 
-                app(OrderService::class)->addOrIncrementItem($order, $product, $optionSelections);
+                app(OrderService::class)->addOrIncrementItem($order, $product, $optionSelections, $quantity, $normalizedItemNotes);
             } else {
                 $table = $this->availableTables->firstWhere('id', $this->selectedTableId);
 
@@ -167,11 +330,16 @@ trait HasOpenTabs
 
                 // Envolve createOrder + update da mesa numa única transação para o
                 // SyncOrderSuppliesJob nunca ler a comanda pela metade (§5.4 do plano).
-                $order = DB::transaction(function () use ($customerId, $product, $optionSelections, $table) {
+                $order = DB::transaction(function () use ($customerId, $product, $optionSelections, $quantity, $normalizedItemNotes, $table) {
                     $newOrder = app(OrderService::class)->createOrder(
                         customerId: $customerId,
                         branchId: $this->selectedBranchId,
-                        cart: [(string) $product->id => ['product_id' => $product->id, 'qty' => 1, 'options' => $optionSelections]],
+                        cart: [(string) $product->id => [
+                            'product_id' => $product->id,
+                            'qty' => $quantity,
+                            'options' => $optionSelections,
+                            'notes' => $normalizedItemNotes,
+                        ]],
                         notes: $this->notes,
                         paymentMethod: '',
                         fiscalRecipient: null,
@@ -194,6 +362,8 @@ trait HasOpenTabs
                 app(OrderService::class)->applyManualDiscountToOrder($order, 0.0);
 
                 $this->openTabOrderId = $order->id;
+                $this->tabCustomerName = '';
+                $this->openingNewTabForTable = false;
 
                 // Notifica cozinha/bar já na abertura da comanda — mesmo canal usado pro PDV
                 // balcão e pro chat.
@@ -211,23 +381,16 @@ trait HasOpenTabs
             return;
         }
 
-        unset($this->openTabs);
-        unset($this->availableTables);
+        unset($this->openTabs, $this->availableTables, $this->activeTabItems, $this->activeTabProductQuantities);
     }
 
     /**
-     * Envia a comanda pra produção — dispara a impressão da comanda (filtrada por
-     * categoria do item) só nas estações cozinha/bar que a filial tem ativas e que
-     * realmente têm item pertencente àquela estação nesse pedido. Nunca vai pra
-     * 'geral' (esse é o cupom de cliente/balcão, com preço e status de pagamento —
-     * não faz sentido pra comanda de mesa ainda aberta) nem pra 'entrega' — não
-     * faz sentido pra pedido de mesa.
-     * Disponível pro garçom: é o passo dele, não do caixa — não fecha nem cobra a
-     * comanda, só avisa a produção. Pode ser chamado de novo se entrar item depois
-     * (reimprime o pedido inteiro daquela estação; não há rastreio de "já enviado"
-     * por item).
+     * Envia a comanda pra produção de forma incremental — na 1ª vez manda o pedido inteiro;
+     * em envios seguintes da mesma comanda manda somente os itens/quantidades novos pra cada
+     * estação (cozinha/bar), evitando que a cozinha refaça pratos já entregues. Com
+     * $reprintAll=true reimprime todos os itens da estação.
      */
-    public function finalizeOrder(): void
+    public function finalizeOrder(bool $reprintAll = false): void
     {
         if (! $this->openTabOrderId) {
             return;
@@ -241,34 +404,90 @@ trait HasOpenTabs
             return;
         }
 
-        if (! OrderItem::where('order_id', $order->id)->exists()) {
+        $order->load('items.product.category');
+
+        if ($order->items->isEmpty()) {
             return;
         }
 
-        // Registra envio à produção para decisão de devolução de insumos em eventual cancelamento (§6.6).
-        if ($order->production_sent_at === null) {
-            $order->update(['production_sent_at' => now()]);
+        $alreadySentBefore = $order->production_sent_at !== null;
+        $pendingByStation = ['cozinha' => [], 'bar' => []];
+
+        foreach ($order->items as $item) {
+            foreach (['cozinha', 'bar'] as $station) {
+                $pendingQty = $item->pendingQuantityForStation($station);
+                if ($pendingQty > 0) {
+                    $pendingByStation[$station][] = [
+                        'item_id' => $item->id,
+                        'qty' => $pendingQty,
+                    ];
+                }
+            }
         }
 
-        $stations = $order->branch->printers()
+        $hasAnyPending = $pendingByStation['cozinha'] !== [] || $pendingByStation['bar'] !== [];
+
+        if (! $reprintAll && ! $hasAnyPending) {
+            $this->dispatch('pdv-toast', message: "Todos os itens de {$order->table_label} já foram enviados pra produção.");
+
+            return;
+        }
+
+        // Registra envio à produção (timestamp geral + contadores por item/estação) atomicamente.
+        DB::transaction(function () use ($order) {
+            if ($order->production_sent_at === null) {
+                $order->update(['production_sent_at' => now()]);
+            }
+
+            foreach ($order->items as $item) {
+                $updates = [];
+
+                if ($item->matchesStation('cozinha') && (int) $item->kitchen_sent_quantity < $item->quantity) {
+                    $updates['kitchen_sent_quantity'] = $item->quantity;
+                }
+                if ($item->matchesStation('bar') && (int) $item->bar_sent_quantity < $item->quantity) {
+                    $updates['bar_sent_quantity'] = $item->quantity;
+                }
+
+                if ($updates !== []) {
+                    $item->update($updates);
+                }
+            }
+        });
+
+        $activePrinters = $order->branch->printers()
             ->where('active', true)
             ->whereIn('station', ['cozinha', 'bar'])
             ->get(['station'])
-            ->pluck('station')
-            ->filter(fn (string $station) => $order->hasItemsForStation($station))
+            ->pluck('station');
+
+        $useDeltaBatch = ! $reprintAll && $alreadySentBefore;
+        $stations = $activePrinters
+            ->filter(fn (string $station) => $useDeltaBatch
+                ? ($pendingByStation[$station] !== [])
+                : $order->hasItemsForStation($station)
+            )
             ->values();
 
-        // Broadcast em vez de dispatch local: quem clica "Finalizar Pedido" pode ser o
-        // garçom no celular, sem QZ Tray nenhum. Quem tem que imprimir é a tela de PDV
-        // que estiver com a impressora de verdade pareada — não necessariamente esta.
+        $batchId = null;
+
+        if ($useDeltaBatch && $stations->isNotEmpty()) {
+            $batchId = (string) Str::uuid();
+            Cache::put("pdv:production-batch:{$order->id}:{$batchId}", $pendingByStation, now()->addMinutes(5));
+        }
+
+        // Broadcast em vez de dispatch local: quem clica pode ser o garçom no celular,
+        // sem QZ Tray. Quem tem que imprimir é a tela de PDV com a impressora pareada.
         if ($stations->isNotEmpty()) {
             Log::channel('orders')->info('[auto-print] Finalizar Pedido: disparando TabOrderSentToProduction', [
                 'order_id' => $order->id,
                 'branch_id' => $order->branch_id,
                 'stations' => $stations->all(),
+                'batch_id' => $batchId,
+                'reprint' => $reprintAll,
             ]);
 
-            TabOrderSentToProduction::dispatch($order, $stations->all());
+            TabOrderSentToProduction::dispatch($order, $stations->all(), $batchId);
         } else {
             Log::channel('orders')->info('[auto-print] Finalizar Pedido: nenhuma impressora ativa na filial, não broadcasta', [
                 'order_id' => $order->id,
@@ -276,20 +495,290 @@ trait HasOpenTabs
             ]);
         }
 
-        $this->dispatch('pdv-toast', message: "Pedido de {$order->table_label} enviado pra produção.");
+        $toastMessage = $reprintAll
+            ? "Comanda {$order->table_label} reenviada pra produção."
+            : "Pedido de {$order->table_label} enviado pra produção.";
+
+        $this->dispatch('pdv-toast', message: $toastMessage);
 
         $this->audit('tab_order_finalized', [
             'order_id' => $order->id,
             'reason' => $order->table_label,
+            'metadata' => ['incremental' => $useDeltaBatch, 'reprint' => $reprintAll],
         ]);
 
+        unset($this->openTabs, $this->activeTabItems);
+
         // Comanda continua aberta (só foi enviada pra produção, não fechada/paga) — volta
-        // pra seleção de mesas/comandas em vez de travar o operador na comanda atual, mesmo
-        // comportamento de "voltar pra próxima" já usado em closeTab().
-        $this->openTabOrderId = null;
-        $this->selectedTableId = null;
-        $this->tabCustomerName = '';
-        $this->openingNewTabForTable = false;
+        // pra seleção de mesas/comandas em vez de travar o operador na comanda atual.
+        $this->deselectOpenTab();
+    }
+
+    /** Salva observação geral de preparo na comanda ativa antes do envio à produção. */
+    public function saveTabNotes(): void
+    {
+        if (! $this->openTabOrderId) {
+            return;
+        }
+
+        $order = $this->findOpenTab($this->openTabOrderId);
+
+        if (! $order) {
+            $this->addError('order', 'Comanda não encontrada ou já fechada.');
+
+            return;
+        }
+
+        $notes = trim($this->notes);
+        $order->update(['notes' => $notes !== '' ? mb_substr($notes, 0, 1000) : null]);
+
+        unset($this->openTabs);
+        $this->dispatch('pdv-toast', message: 'Observação da comanda salva.');
+    }
+
+    public function startEditItemNotes(int $orderItemId): void
+    {
+        $order = $this->findOpenTab($this->openTabOrderId);
+        if (! $order) {
+            return;
+        }
+
+        $item = OrderItem::where('order_id', $order->id)->find($orderItemId);
+        if (! $item) {
+            return;
+        }
+
+        $this->editingItemNotesId = $item->id;
+        $this->editingItemNotesInput = (string) ($item->notes ?? '');
+    }
+
+    public function cancelEditItemNotes(): void
+    {
+        $this->editingItemNotesId = null;
+        $this->editingItemNotesInput = '';
+    }
+
+    public function saveItemNotes(): void
+    {
+        if (! $this->editingItemNotesId || ! $this->openTabOrderId) {
+            return;
+        }
+
+        $order = $this->findOpenTab($this->openTabOrderId);
+        if (! $order) {
+            $this->cancelEditItemNotes();
+
+            return;
+        }
+
+        $item = OrderItem::where('order_id', $order->id)->find($this->editingItemNotesId);
+        if (! $item) {
+            $this->cancelEditItemNotes();
+
+            return;
+        }
+
+        $trimmed = trim($this->editingItemNotesInput);
+        $item->update(['notes' => $trimmed !== '' ? mb_substr($trimmed, 0, 500) : null]);
+
+        $this->cancelEditItemNotes();
+        unset($this->activeTabItems);
+        $this->dispatch('pdv-toast', message: 'Observação do item salva.');
+    }
+
+    /** Atalho de teclado +/- ajusta o último item mexido na comanda ativa. */
+    public function adjustLastTabItem(int $delta): void
+    {
+        if (! $this->openTabOrderId || ! in_array($delta, [-1, 1], true)) {
+            return;
+        }
+
+        $order = $this->findOpenTab($this->openTabOrderId);
+        if (! $order) {
+            return;
+        }
+
+        $item = OrderItem::where('order_id', $order->id)
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->first();
+
+        if (! $item) {
+            return;
+        }
+
+        $newQty = $item->quantity + $delta;
+        $this->updateTabItemQuantity($item->id, $newQty);
+
+        if ($this->getErrorBag()->isEmpty()) {
+            $label = $newQty <= 0 ? "{$item->product_name} removido" : "{$item->product_name}: {$newQty}x";
+            $this->dispatch('pdv-toast', message: $label);
+        }
+    }
+
+    /**
+     * Marca "Conta pedida" na comanda (fica visível no mapa de mesas pro caixa e garçons)
+     * e dispara impressão da pré-conta (conferência) na impressora geral ou PDF do navegador.
+     */
+    public function requestBill(?int $orderId = null): void
+    {
+        $targetId = $orderId ?? $this->openTabOrderId;
+        $order = $this->findOpenTab($targetId);
+
+        if (! $order) {
+            $this->addError('order', 'Comanda não encontrada ou já fechada.');
+
+            return;
+        }
+
+        $order->update(['bill_requested_at' => now()]);
+
+        $this->audit('tab_bill_requested', [
+            'order_id' => $order->id,
+            'amount' => (float) $order->total,
+            'reason' => $order->table_label,
+        ]);
+
+        unset($this->openTabs);
+
+        $this->dispatch(
+            'tab-prebill-print',
+            orderId: $order->id,
+            fallbackUrl: route('admin.orders.receipt', ['order' => $order->id]),
+        );
+        $this->dispatch('pdv-toast', message: "Pré-conta solicitada para {$order->table_label}.");
+    }
+
+    public function clearBillRequest(int $orderId): void
+    {
+        $order = $this->findOpenTab($orderId);
+
+        if (! $order) {
+            return;
+        }
+
+        $order->update(['bill_requested_at' => null]);
+        unset($this->openTabs);
+    }
+
+    public function openTransferMergeModal(): void
+    {
+        if (! $this->openTabOrderId) {
+            return;
+        }
+
+        $this->resetValidation(['transferTargetTableId', 'mergeTargetOrderId']);
+        $this->transferTargetTableId = null;
+        $this->mergeTargetOrderId = null;
+        $this->showTransferMergeModal = true;
+    }
+
+    public function closeTransferMergeModal(): void
+    {
+        $this->showTransferMergeModal = false;
+        $this->transferTargetTableId = null;
+        $this->mergeTargetOrderId = null;
+        $this->resetValidation(['transferTargetTableId', 'mergeTargetOrderId']);
+    }
+
+    /** Transfere a comanda ativa para outra mesa ativa da mesma filial, preservando nome do cliente. */
+    public function transferActiveTab(): void
+    {
+        $order = $this->findOpenTab($this->openTabOrderId);
+
+        if (! $order) {
+            $this->addError('transferTargetTableId', 'Comanda não encontrada ou já fechada.');
+
+            return;
+        }
+
+        $targetTable = $this->availableTables->firstWhere('id', $this->transferTargetTableId);
+
+        if (! $targetTable) {
+            $this->addError('transferTargetTableId', 'Selecione uma mesa de destino válida.');
+
+            return;
+        }
+
+        if ((int) $order->restaurant_table_id === (int) $targetTable->id) {
+            $this->addError('transferTargetTableId', 'A comanda já está nesta mesa.');
+
+            return;
+        }
+
+        $fromTableId = $order->restaurant_table_id;
+        $fromLabel = (string) $order->table_label;
+        $customerSuffix = str_contains($fromLabel, ' · ') ? trim((string) Str::after($fromLabel, ' · ')) : '';
+        $newLabel = $this->buildTabLabel($targetTable, $customerSuffix);
+
+        $order->update([
+            'restaurant_table_id' => $targetTable->id,
+            'table_label' => $newLabel,
+        ]);
+
+        $this->audit('tab_transferred', [
+            'order_id' => $order->id,
+            'reason' => "{$fromLabel} → {$newLabel}",
+            'metadata' => [
+                'from_table_id' => $fromTableId,
+                'to_table_id' => $targetTable->id,
+                'from_label' => $fromLabel,
+                'to_label' => $newLabel,
+            ],
+        ]);
+
+        $this->selectedTableId = $targetTable->id;
+        $this->closeTransferMergeModal();
+        unset($this->openTabs);
+        $this->dispatch('pdv-toast', message: "Comanda transferida para {$newLabel}.");
+    }
+
+    /** Une todos os itens da comanda ativa em outra comanda aberta da mesma filial. */
+    public function mergeActiveTabIntoTarget(): void
+    {
+        $source = $this->findOpenTab($this->openTabOrderId);
+        $target = $this->findOpenTab($this->mergeTargetOrderId);
+
+        if (! $source) {
+            $this->addError('mergeTargetOrderId', 'Comanda atual não encontrada ou já fechada.');
+
+            return;
+        }
+
+        if (! $target || $target->id === $source->id) {
+            $this->addError('mergeTargetOrderId', 'Selecione outra comanda aberta para unir.');
+
+            return;
+        }
+
+        $sourceLabel = (string) $source->table_label;
+        $targetLabel = (string) $target->table_label;
+
+        try {
+            $merged = app(OrderService::class)->mergeOpenTabs($source, $target);
+        } catch (\Throwable $e) {
+            $this->addError('mergeTargetOrderId', $e->getMessage());
+
+            return;
+        }
+
+        $this->audit('tab_merged', [
+            'order_id' => $merged->id,
+            'amount' => (float) $merged->total,
+            'reason' => "{$sourceLabel} → {$targetLabel}",
+            'metadata' => [
+                'source_order_id' => $source->id,
+                'source_label' => $sourceLabel,
+                'target_label' => $targetLabel,
+            ],
+        ]);
+
+        $this->openTabOrderId = $merged->id;
+        $this->selectedTableId = $merged->restaurant_table_id;
+        $this->notes = (string) ($merged->notes ?? '');
+        $this->closeTransferMergeModal();
+        unset($this->openTabs, $this->activeTabItems, $this->activeTabProductQuantities);
+        $this->dispatch('pdv-toast', message: "Itens de {$sourceLabel} unidos em {$targetLabel}.");
     }
 
     /** Remove um item já lançado da comanda ativa. Disponível para garçom e caixa. */
@@ -365,9 +854,28 @@ trait HasOpenTabs
             return;
         }
 
+        $this->closingTableId = null;
         $this->closingTabOrderId = $orderId;
+        unset($this->closingTabOrder, $this->closingTableOrders, $this->cartTotalAfterDiscount);
+        $this->showTabPaymentModal = false;
+        $this->tabCloseAfterTerminal = false;
+        $this->tabPaymentMode = 'all';
+        $this->tabItemSelections = [];
+        $this->tabPayerName = '';
+        $this->tabReceiptToken = (string) \Illuminate\Support\Str::uuid();
+        $this->tabPaymentFeedback = '';
         $this->step = 'payment';
         $this->resetPaymentState();
+        if (! $this->supportsIntegratedCharge()) {
+            $this->cardChannel = 'manual';
+            $this->pixChannel = 'manual';
+        }
+        $this->tabPaymentOrderId = $orderId;
+        unset($this->tabPaymentOrder, $this->tabPaymentItems, $this->tabPaymentHistory, $this->pendingTabPayment, $this->tabPaymentSiblings);
+        $this->tabPaymentMethod = $this->paymentMethod;
+        $this->tabPaymentAmount = number_format($this->cartTotalAfterDiscount, 2, '.', '');
+        $this->tabPendingPaymentId = $this->findClosableOrder($orderId)?->payments()
+            ->where('origin', 'pdv_tab')->where('status', 'pending')->latest()->value('id');
 
         // Cliente do fechamento anterior não pode ir junto: gravaria o cliente (e o CPF da nota) errado.
         $this->customerId = null;
@@ -377,6 +885,9 @@ trait HasOpenTabs
         $this->customerResults = [];
 
         $this->prefillKioskFiscalDocument($this->findClosableOrder($orderId));
+        if ($this->findOpenTab($orderId)) {
+            $this->selectOpenTab($orderId);
+        }
     }
 
     /** CPF que o cliente informou no totem já vem no campo da nota, pra não ser apagado nem redigitado. */
@@ -405,9 +916,41 @@ trait HasOpenTabs
     {
         abort_unless(! $this->isWaiter, 403);
 
+        $this->tablePaymentMode = 'value';
+        $this->resetTableItemReceipt();
+
         $this->closingTableId = $tableId;
+        $this->closingTabOrderId = null;
+        $this->tabPaymentOrderId = null;
+        $this->tabPendingPaymentId = null;
+        $this->showTabPaymentModal = false;
+        $this->tabCloseAfterTerminal = false;
+        unset($this->closingTableOrders, $this->closingTabOrder, $this->cartTotalAfterDiscount);
         $this->step = 'payment';
         $this->resetPaymentState();
+        $this->cardChannel = 'manual';
+        $this->pixChannel = 'manual';
+        $this->isSplitPayment = false;
+        $this->splitPayments = [];
+        $this->pendingTableChargeId = \Illuminate\Support\Facades\DB::table('pdv_table_charge_allocations as allocation')
+            ->join('payments as charge', 'charge.id', '=', 'allocation.charge_payment_id')
+            ->join('orders as tab', 'tab.id', '=', 'allocation.order_id')
+            ->where('tab.restaurant_table_id', $tableId)
+            ->where('tab.company_id', app('current.company')->id)
+            ->where('tab.branch_id', $this->selectedBranchId)
+            ->whereIn('charge.status', ['pending', 'review'])
+            ->orderByDesc('charge.id')->value('charge.id');
+
+        $this->tablePaymentAmount = number_format($this->cartTotalAfterDiscount, 2, '.', '');
+        $this->tablePaymentChannel = $this->integratedTerminals->isNotEmpty() ? 'integrated' : 'manual';
+        $this->tablePaymentMethod = $this->integratedTerminals->isNotEmpty() && in_array('credit_card', $this->availablePaymentMethods, true)
+            ? 'credit'
+            : (in_array('cash', $this->availablePaymentMethods, true) ? 'cash' : 'pix');
+
+        if ($this->closingTableOrders->isNotEmpty()
+            && $this->closingTableOrders->every(fn (Order $order) => app(\App\Services\Pdv\TabPaymentService::class)->enabledFor($order))) {
+            return;
+        }
 
         $tableFees = $this->serviceFeeAmount + $this->couvertFeeAmount;
 
@@ -415,16 +958,25 @@ trait HasOpenTabs
             return;
         }
 
+        if ($this->cartTotalAfterDiscount <= 0) {
+            $this->isSplitPayment = false;
+            $this->splitPayments = [];
+
+            return;
+        }
+
         $methods = $this->availablePaymentMethods;
         $nonCash = in_array('credit_card', $methods, true) ? 'credit_card' : 'pix';
 
-        $this->isSplitPayment = true;
-        $this->splitPayments = $this->closingTableOrders->values()->map(function (Order $order, int $index) use ($tableFees, $methods, $nonCash) {
-            $amount = number_format((float) $order->subtotal + ($index === 0 ? $tableFees : 0.0), 2, '.', '');
+        $parts = $this->closingTableOrders->values()->map(function (Order $order, int $index) use ($tableFees, $methods, $nonCash) {
+            $amount = number_format(max(0, (float) $order->subtotal + ($index === 0 ? $tableFees : 0.0) - $order->tabPaidAmount()), 2, '.', '');
             $method = $index === 0 && in_array('cash', $methods, true) ? 'cash' : $nonCash;
 
             return $this->newSplitPart($method, $amount, $method === 'cash' ? $amount : '');
-        })->all();
+        })->filter(fn (array $part) => (float) $part['amount'] > 0)->values();
+
+        $this->isSplitPayment = $parts->count() > 1;
+        $this->splitPayments = $this->isSplitPayment ? $parts->all() : [];
     }
 
     private function closeTab(): void
@@ -490,6 +1042,8 @@ trait HasOpenTabs
         }
 
         $isPaidOnCreate = $this->isSplitPayment || in_array($this->paymentMethod, ['cash', 'credit_card', 'pix']);
+        $usesTabPayments = ! $isKioskOrder
+            && (app(\App\Services\Pdv\TabPaymentService::class)->enabledFor($order) || $order->hasTabPayments());
         $customerId = $this->companyCustomerId();
 
         // Fora da transação: erro de CPF/CNPJ na nota volta como erro de campo, não como
@@ -497,7 +1051,7 @@ trait HasOpenTabs
         $fiscalRecipient = $this->checkoutFiscalRecipient();
 
         try {
-            DB::transaction(function () use ($order, $isPaidOnCreate, $customerId, $fiscalRecipient, $isKioskOrder) {
+            DB::transaction(function () use ($order, $isPaidOnCreate, $customerId, $fiscalRecipient, $isKioskOrder, $usesTabPayments) {
                 if ($isKioskOrder) {
                     // O recebimento entra no caixa de quem recebeu: a sessão precisa estar aberta agora.
                     $sessionOpen = $this->cashSessionId && \App\Models\PdvCashSession::withoutGlobalScopes()
@@ -523,18 +1077,45 @@ trait HasOpenTabs
                     // Outra tela pode ter mudado a linha: o objeto usado nos efeitos depois do commit precisa do estado atual.
                     $order->refresh();
                 } else {
-                    app(OrderService::class)->applyManualDiscountToOrder(
-                        $order,
-                        $this->manualDiscountAmount,
-                        $this->serviceFeeWaived,
-                        $this->couvertFeeWaived,
-                    );
+                    if (! $usesTabPayments || ! $order->hasTabPayments()) {
+                        app(OrderService::class)->applyManualDiscountToOrder(
+                            $order,
+                            $this->manualDiscountAmount,
+                            $this->serviceFeeWaived,
+                            $this->couvertFeeWaived,
+                        );
+                    }
+
+                    if ($usesTabPayments) {
+                        $order->refresh();
+                        $balance = $order->tabBalance();
+                        $parts = $balance <= 0 ? [] : ($this->isSplitPayment
+                            ? $this->buildSplitPartsForOrchestrator()
+                            : [[
+                                'method' => $this->paymentMethod,
+                                'amount' => $balance,
+                                ...($this->paymentMethod === 'cash' ? ['cash_received' => $this->resolveCashReceived($balance)] : []),
+                                ...($this->paymentMethod === 'credit_card' ? ['card' => $this->cardDetails] : []),
+                            ]]);
+                        $session = \App\Models\PdvCashSession::withoutGlobalScopes()->findOrFail($this->cashSessionId);
+                        // Antes de fechar: o close() marca como paga e o observer fiscal já leria a decisão do caixa.
+                        $order->update($this->checkoutFiscalAutoAttributes('paid'));
+                        app(\App\Services\Pdv\TabPaymentService::class)->close(
+                            $order, $parts, $session, auth()->user()
+                        );
+                        $order->refresh();
+                        if ($this->fillSplitCash($order, $parts)) {
+                            $this->changeAmount = (float) $order->cash_change;
+                        }
+                    }
                 }
 
                 $order->update([
-                    'payment_method' => $this->effectivePaymentMethod(),
-                    'status' => $isPaidOnCreate ? 'paid' : 'awaiting_payment',
-                    'is_open_tab' => false,
+                    ...($usesTabPayments ? [] : [
+                        'payment_method' => $this->effectivePaymentMethod(),
+                        'status' => $isPaidOnCreate ? 'paid' : 'awaiting_payment',
+                        'is_open_tab' => false,
+                    ]),
                     ...($isKioskOrder ? [] : ['notes' => $this->notes]),
                     // Reatribui à sessão de quem está fechando/recebendo agora — a comanda pode ter
                     // sido aberta sem sessão (garçom) ou por outro operador; sem isso o dinheiro
@@ -548,14 +1129,14 @@ trait HasOpenTabs
                     ...$this->checkoutFiscalAutoAttributes($isPaidOnCreate ? 'paid' : 'awaiting_payment'),
                 ]);
 
-                if ($isPaidOnCreate) {
+                if ($isPaidOnCreate && ! $usesTabPayments) {
                     $this->settleOrderPayment($order);
                 }
 
                 $this->audit($isKioskOrder ? 'kiosk_order_received' : 'tab_closed', [
                     'order_id' => $order->id,
                     'amount' => (float) $order->total,
-                    'metadata' => ['payment_method' => $this->effectivePaymentMethod()],
+                    'metadata' => ['payment_method' => $order->payment_method],
                 ]);
             });
         } catch (\Throwable $e) {
@@ -631,6 +1212,15 @@ trait HasOpenTabs
             return;
         }
 
+        $usesTabPayments = $orders->contains(fn (Order $order) => $order->hasTabPayments())
+            || $orders->every(fn (Order $order) => app(\App\Services\Pdv\TabPaymentService::class)->enabledFor($order));
+
+        if ($usesTabPayments && $orders->contains(fn (Order $order) => $order->tabPendingAmount() > 0)) {
+            $this->addError('order', 'Cancele ou conclua as cobranças pendentes antes de fechar a mesa.');
+
+            return;
+        }
+
         if ($this->isSplitPayment) {
             if ($error = $this->validateSplitPayments()) {
                 $this->addError('order', $error);
@@ -683,8 +1273,11 @@ trait HasOpenTabs
         $fiscalRecipient = $this->checkoutFiscalRecipient();
 
         try {
-            DB::transaction(function () use (&$closedOrders, &$totalChangeCents, &$pool, $orders, $tableServiceFee, $tableCouvertFee, $customerId, $fiscalRecipient) {
+            DB::transaction(function () use (&$closedOrders, &$totalChangeCents, &$pool, $orders, $tableServiceFee, $tableCouvertFee, $customerId, $fiscalRecipient, $usesTabPayments) {
                 $lastMethod = $pool[0]['method'];
+                $session = $usesTabPayments
+                    ? \App\Models\PdvCashSession::withoutGlobalScopes()->findOrFail($this->cashSessionId)
+                    : null;
 
                 foreach ($orders as $orderIndex => $order) {
                     $order = app(OrderService::class)->applyGroupFeesToOrder(
@@ -693,7 +1286,7 @@ trait HasOpenTabs
                         $orderIndex === 0 ? $tableCouvertFee : 0.0,
                     );
 
-                    $orderCents = (int) round((float) $order->total * 100);
+                    $orderCents = (int) round(($usesTabPayments ? $order->tabBalance() : (float) $order->total) * 100);
                     $orderParts = [];
 
                     while ($orderCents > 0) {
@@ -744,15 +1337,20 @@ trait HasOpenTabs
 
                     $order->update([
                         'payment_method' => $this->effectivePaymentMethod(),
-                        'status' => 'paid',
-                        'is_open_tab' => false,
+                        ...($usesTabPayments ? [] : ['status' => 'paid', 'is_open_tab' => false]),
                         'pdv_cash_session_id' => $this->cashSessionId,
                         ...($customerId ? ['customer_id' => $customerId] : []),
                         ...($fiscalRecipient !== null ? ['fiscal_recipient' => $fiscalRecipient, 'fiscal_document_preference' => $this->checkoutFiscalPreference()] : []),
                         ...$this->checkoutFiscalAutoAttributes('paid'),
                     ]);
 
-                    app(PaymentOrchestrator::class)->processSplit($order, $orderParts);
+                    if ($usesTabPayments) {
+                        $order = app(\App\Services\Pdv\TabPaymentService::class)->close(
+                            $order, $orderParts, $session, auth()->user()
+                        );
+                    } else {
+                        app(PaymentOrchestrator::class)->processSplit($order, $orderParts);
+                    }
 
                     $closedOrders[] = $order;
                 }
@@ -915,8 +1513,13 @@ trait HasOpenTabs
         // Escopo por filial (não por sessão de caixa): comandas abertas precisam ficar visíveis
         // pra qualquer operador da filial — garçom sem sessão abre, caixa de outra sessão fecha.
         return $this->openTabsQuery()
+            ->withSum('items as items_quantity', 'quantity')
             ->latest()
-            ->get(['id', 'order_number', 'table_label', 'subtotal', 'service_fee', 'couvert_fee', 'manual_discount', 'total', 'restaurant_table_id']);
+            ->get([
+                'id', 'order_number', 'table_label', 'subtotal', 'service_fee', 'couvert_fee', 'pdv_table_settlement_id',
+                'manual_discount', 'total', 'restaurant_table_id', 'notes',
+                'created_at', 'production_sent_at', 'bill_requested_at',
+            ]);
     }
 
     #[Computed]
@@ -933,7 +1536,90 @@ trait HasOpenTabs
     {
         $order = $this->findOpenTab($this->openTabOrderId);
 
-        return $order ? OrderItem::where('order_id', $order->id)->get() : collect();
+        return $order
+            ? OrderItem::with('product.category')->where('order_id', $order->id)->get()
+            : collect();
+    }
+
+    /** Quantidade total de unidades ainda não enviadas à produção na comanda ativa. */
+    #[Computed]
+    public function activeTabPendingUnits(): int
+    {
+        return (int) $this->activeTabItems->sum(function (OrderItem $item) {
+            $sent = max((int) $item->kitchen_sent_quantity, (int) $item->bar_sent_quantity);
+
+            return max(0, $item->quantity - $sent);
+        });
+    }
+
+    /** Outras comandas abertas da mesma filial disponíveis para fusão (excluindo a comanda ativa). */
+    #[Computed]
+    public function mergeableTabs(): Collection
+    {
+        if (! $this->openTabOrderId) {
+            return collect();
+        }
+
+        return $this->openTabs
+            ->where('id', '!=', $this->openTabOrderId)
+            ->values();
+    }
+
+    /** Mesas filtradas pela barra de busca e abas de status do salão. */
+    #[Computed]
+    public function filteredTables(): Collection
+    {
+        $tabsByTable = $this->openTabs->groupBy('restaurant_table_id');
+        $search = mb_strtolower(trim($this->tableSearch ?? ''));
+        $status = $this->tableStatusFilter ?? 'all';
+
+        return $this->availableTables->filter(function ($table) use ($tabsByTable, $search, $status) {
+            $tabs = $tabsByTable->get($table->id, collect());
+            $isOccupied = $tabs->isNotEmpty();
+            $hasBillRequested = $tabs->contains(fn ($t) => $t->bill_requested_at !== null);
+
+            if ($status === 'occupied' && ! $isOccupied) {
+                return false;
+            }
+            if ($status === 'free' && $isOccupied) {
+                return false;
+            }
+            if ($status === 'bill_requested' && ! $hasBillRequested) {
+                return false;
+            }
+
+            if ($search !== '') {
+                $matchesNumber = str_contains((string) $table->number, $search)
+                    || str_contains('mesa '.$table->number, $search);
+                $matchesTabLabel = $tabs->contains(
+                    fn ($t) => str_contains(mb_strtolower((string) $t->table_label), $search)
+                );
+
+                return $matchesNumber || $matchesTabLabel;
+            }
+
+            return true;
+        })->values();
+    }
+
+    /** Resumo rápido do salão (ocupação e pré-contas). Sem valor em aberto: o caixa não vê totais do salão. */
+    #[Computed]
+    public function salonSummary(): array
+    {
+        $tabsByTable = $this->openTabs->groupBy('restaurant_table_id');
+        $totalTables = $this->availableTables->count();
+        $occupiedTables = $this->availableTables->filter(fn ($t) => $tabsByTable->has($t->id))->count();
+        $billRequestedTables = $this->availableTables->filter(
+            fn ($t) => $tabsByTable->get($t->id, collect())->contains(fn ($o) => $o->bill_requested_at !== null)
+        )->count();
+
+        return [
+            'total_tables' => $totalTables,
+            'occupied_tables' => $occupiedTables,
+            'free_tables' => max(0, $totalTables - $occupiedTables),
+            'bill_requested_tables' => $billRequestedTables,
+            'open_tabs_count' => $this->openTabs->count(),
+        ];
     }
 
     /** product_id => quantidade total já lançada na comanda ativa, pra marcar no grid do catálogo. */

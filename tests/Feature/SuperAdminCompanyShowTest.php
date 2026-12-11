@@ -16,7 +16,7 @@ test('super admin visualiza detalhes da empresa com metricas', function () {
         'slug' => 'empresa-detalhes-'.uniqid(),
         'order_prefix' => 'DET',
         'active' => true,
-        'plan' => 'free',
+        'plan' => 'essencial',
         'status' => 'ACTIVE',
     ]);
 
@@ -65,7 +65,7 @@ test('metricas da empresa ficam cacheadas por alguns minutos, sem recalcular a c
         'slug' => 'empresa-cache-'.uniqid(),
         'order_prefix' => 'CCH',
         'active' => true,
-        'plan' => 'free',
+        'plan' => 'essencial',
         'status' => 'ACTIVE',
     ]);
 
@@ -121,15 +121,13 @@ test('metricas da empresa ficam cacheadas por alguns minutos, sem recalcular a c
         ->assertDontSee('R$ 50,00');
 });
 
-test('taxa da plataforma soma margem PIX Vindi alem da taxa do plano', function () {
-    config(['payments.vindi_pix_platform_rate' => 0.0014]);
-
+test('taxa da plataforma soma a margem PIX retida em pagamentos antigos', function () {
     $company = Company::create([
         'name' => 'Empresa PIX',
         'slug' => 'empresa-pix-'.uniqid(),
         'order_prefix' => 'PIX',
         'active' => true,
-        'plan' => 'free',
+        'plan' => 'essencial',
         'status' => 'ACTIVE',
     ]);
 
@@ -167,9 +165,20 @@ test('taxa da plataforma soma margem PIX Vindi alem da taxa do plano', function 
         'paid_at' => now(),
     ]);
 
+    // Pagamento atual: sem margem, não soma nada.
+    Payment::create([
+        'order_id' => $order->id,
+        'payment_gateway' => 'vindi',
+        'amount' => 200,
+        'platform_fee' => 0,
+        'company_net_amount' => 198.30,
+        'status' => 'paid',
+        'paid_at' => now(),
+    ]);
+
     $superAdmin = User::factory()->create(['is_super_admin' => true]);
 
-    // Taxa do plano (R$1,00) + margem PIX Vindi (100 * 0,14% = R$0,14) = R$1,14.
+    // Taxa do plano (R$1,00) + margem do PIX antigo (100 * 0,14% = R$0,14) = R$1,14.
     $this->actingAs($superAdmin)
         ->get(route('superadmin.companies.show', $company))
         ->assertOk()

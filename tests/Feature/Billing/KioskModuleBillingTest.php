@@ -4,7 +4,6 @@ use App\Contracts\AsaasServiceInterface;
 use App\DTOs\CreditCardDTO;
 use App\DTOs\CreditCardHolderDTO;
 use App\Livewire\Admin\Settings\BillingSettings;
-use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Kiosk;
 use App\Models\Subscription;
@@ -44,6 +43,8 @@ function kbmCompany(array $attributes = []): Company
         ]);
     }
 
+    moduleBranch($company);
+
     return $company;
 }
 
@@ -71,7 +72,7 @@ function kbmActivate(Company $company, string $module): array
 {
     [$card, $holder] = kbmCard();
 
-    return app(SubscriptionBillingService::class)->activateModule($company, $module, $card, $holder);
+    return app(SubscriptionBillingService::class)->activateModule($company, $module, moduleBranch($company), $card, $holder);
 }
 
 beforeEach(function () {
@@ -121,7 +122,7 @@ test('tela Assinatura: cancelar o Totem desativa os totens e mantém o históric
     $this->travelTo(now()->setDate(2026, 11, 9)->setTime(9, 0));
     $company = kbmCompany(['kiosk_module_enabled' => true]);
     app()->instance('current.company', $company);
-    $branch = Branch::withoutGlobalScopes()->create(['company_id' => $company->id, 'name' => 'Matriz', 'address' => 'R', 'city' => 'SP', 'active' => true]);
+    $branch = moduleBranch($company);
     $kiosk = Kiosk::withoutGlobalScopes()->create(['company_id' => $company->id, 'branch_id' => $branch->id, 'name' => 'T1']);
     $admin = User::factory()->create();
     $admin->companies()->attach($company->id, ['role' => 'company_admin']);
@@ -133,9 +134,11 @@ test('tela Assinatura: cancelar o Totem desativa os totens e mantém o históric
 
     Livewire::actingAs($admin)->test(BillingSettings::class)
         ->assertSee('Módulo Totem')
-        ->assertSet('kioskModuleEnabled', true)
-        ->call('cancelKioskModule')
-        ->assertSet('kioskModuleEnabled', false);
+        ->assertSet('moduleBranches.0.modules.kiosk', 'active')
+        ->call('confirmModuleCancellation', 'kiosk', $branch->id)
+        ->call('cancelModule')
+        ->assertSet('moduleError', null)
+        ->assertSet('moduleBranches.0.modules.kiosk', 'off');
 
     expect($company->fresh()->kiosk_module_enabled)->toBeFalse()
         ->and(Kiosk::withoutGlobalScopes()->find($kiosk->id)->status)->toBe(Kiosk::STATUS_DISABLED);
@@ -149,5 +152,5 @@ test('estado do módulo Totem na tela não é forjável pelo cliente (Locked)', 
 
     $this->mock(AsaasServiceInterface::class, fn ($mock) => kbmActiveSubscription($mock));
 
-    Livewire::actingAs($admin)->test(BillingSettings::class)->set('kioskModuleEnabled', true);
+    Livewire::actingAs($admin)->test(BillingSettings::class)->set('moduleBranches', []);
 })->throws(\Exception::class, 'Cannot update locked property');

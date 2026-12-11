@@ -101,7 +101,9 @@ test('ativação do módulo Garçom exige o módulo PDV ativo', function () {
 
     Livewire::actingAs($admin)
         ->test(BillingSettings::class)
-        ->call('activateWaiterModule');
+        ->call('confirmModuleActivation', 'waiter', moduleBranch($company)->id)
+        ->assertSet('selectedModule', null)
+        ->assertSet('confirmingModuleActivation', false);
 
     expect($company->fresh()->waiter_module_enabled)->toBeFalse();
 });
@@ -140,10 +142,11 @@ test('ativação do módulo Garçom soma o garçom à assinatura atual e cobra s
 
     $test = Livewire::actingAs($admin)->test(BillingSettings::class);
     waiterBillingCreditCardFields($test)
-        ->call('activateWaiterModule')
+        ->call('confirmModuleActivation', 'waiter', moduleBranch($company)->id)
+        ->call('activateModule')
         ->assertHasNoErrors()
-        ->assertSet('waiterSuccess', true)
-        ->assertSet('waiterError', null)
+        ->assertSet('moduleSuccess', true)
+        ->assertSet('moduleError', null)
         ->assertSet('combinedMonthlyAmount', 257.0)
         ->assertSet('nextDueDate', '24/11/2026');
 
@@ -171,7 +174,8 @@ test('cancelamento do módulo PDV cancela o módulo Garçom em cascata', functio
 
     Livewire::actingAs($admin)
         ->test(BillingSettings::class)
-        ->call('cancelPdvModule')
+        ->call('confirmModuleCancellation', 'pdv', moduleBranch($company)->id)
+        ->call('cancelModule')
         ->assertHasNoErrors();
 
     $company->refresh();
@@ -198,7 +202,8 @@ test('cancelamento do módulo Garçom mantém o módulo PDV ativo', function () 
 
     Livewire::actingAs($admin)
         ->test(BillingSettings::class)
-        ->call('cancelWaiterModule')
+        ->call('confirmModuleCancellation', 'waiter', moduleBranch($company)->id)
+        ->call('cancelModule')
         ->assertHasNoErrors();
 
     $company->refresh();

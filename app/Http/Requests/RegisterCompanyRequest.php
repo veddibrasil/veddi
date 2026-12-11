@@ -19,7 +19,7 @@ class RegisterCompanyRequest extends FormRequest
         return [
             'company_name' => ['required', 'string', 'max:100'],
             'slug' => ['required', 'string', 'max:100', 'regex:/^[a-z0-9\-]+$/', new ReservedSlug, 'unique:companies,slug'],
-            'plan' => ['required', 'in:'.implode(',', Plan::values())],
+            'plan' => ['required', 'in:'.implode(',', array_column(Plan::sellable(), 'value'))],
             'asaas_cpf_cnpj' => ['required', 'string', 'min:11', 'max:18'],
             'branch_name' => ['required', 'string', 'max:100'],
             'branch_phone' => ['required', 'string', 'max:20'],
@@ -27,7 +27,7 @@ class RegisterCompanyRequest extends FormRequest
             'user_email' => ['required', 'email', 'unique:users,email'],
             'user_password' => ['required', Password::min(8)->letters()->numbers()],
             'marketing_opt_in' => ['nullable', 'boolean'],
-            'terms_accepted' => $this->input('plan') === \App\Enums\Plan::Free->value ? ['nullable', 'boolean'] : ['accepted'],
+            'terms_accepted' => ['accepted'],
         ];
     }
 

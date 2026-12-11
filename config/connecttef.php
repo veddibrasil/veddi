@@ -6,6 +6,10 @@ return [
     'api_key' => env('CONNECTTEF_API_KEY'),
     // Um webhook por parceiro, com token Bearer. Sem token configurado, o endpoint recusa tudo.
     'webhook_token' => env('CONNECTTEF_WEBHOOK_TOKEN'),
+    // Mensalidade cobrada da empresa por maquininha vinculada, na mesma fatura do plano.
+    'monthly_price' => (float) env('CARD_TERMINAL_MONTHLY_PRICE', 60),
+    // Quanto o ConnectTEF cobra da plataforma por maquininha (só para a margem no super admin).
+    'unit_cost' => (float) env('CONNECTTEF_UNIT_COST', 30),
     // Só fora de produção: documento (CPF/CNPJ) de um cliente de teste do ConnectTEF, usado no vínculo
     // no lugar do documento da empresa. Não altera o cadastro nem os dados fiscais. Ignorado em produção.
     'test_document' => env('CONNECTTEF_TEST_DOCUMENT'),

@@ -140,7 +140,7 @@ class Config extends Component
         $this->companyName = $company->name;
         $this->companyEmail = $company->email ?? '';
 
-        $branches = Branch::withoutGlobalScopes()->where('company_id', $company->id)
+        $branches = Branch::withModule('fiscal')->withoutGlobalScopes()->where('company_id', $company->id)
             ->when($user->lockedBranchId($company), fn ($query, $id) => $query->whereKey($id))
             ->orderBy('name')->get();
         $this->hasBranch = $branches->isNotEmpty();
@@ -160,7 +160,7 @@ class Config extends Component
     public function updatedBranchId(): void
     {
         $company = app('current.company');
-        $branch = Branch::withoutGlobalScopes()->where('company_id', $company->id)->find($this->branchId);
+        $branch = Branch::withModule('fiscal')->withoutGlobalScopes()->where('company_id', $company->id)->find($this->branchId);
 
         abort_unless(auth()->user()->canAccessBranch($company, $branch?->id), 403);
 
@@ -169,7 +169,7 @@ class Config extends Component
         // cai de volta pra primeira filial da empresa em vez de deixar o
         // formulário sem nenhuma filial selecionada.
         if (! $branch) {
-            $branch = Branch::withoutGlobalScopes()->where('company_id', $company->id)->orderBy('name')->first();
+            $branch = Branch::withModule('fiscal')->withoutGlobalScopes()->where('company_id', $company->id)->orderBy('name')->first();
             $this->branchId = $branch?->id;
         }
 

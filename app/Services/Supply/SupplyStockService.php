@@ -11,6 +11,7 @@ use App\Models\OrderSupplyLine;
 use App\Models\OrderSupplyRule;
 use App\Models\RecipeLine;
 use App\Models\StockItemMovement;
+use App\Support\Modules\ModuleAccess;
 use App\Support\OrderSupplyContext;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -44,6 +45,10 @@ class SupplyStockService
             }
 
             if ($company->stock_module_enabled_at && $order->created_at < $company->stock_module_enabled_at) {
+                return;
+            }
+
+            if (! app(ModuleAccess::class)->has((int) $order->branch_id, 'stock')) {
                 return;
             }
 

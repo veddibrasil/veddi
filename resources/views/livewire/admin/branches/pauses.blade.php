@@ -10,7 +10,7 @@
 
 
     @if ($canSave)
-        <x-admin.form-card title="Nova pausa">
+        <x-admin.form-card title="Nova pausa" x-enter-next="$wire.create()">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div class="grid grid-cols-2 gap-2">
                     <div>

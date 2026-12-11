@@ -18,7 +18,7 @@
 
     {{-- Form --}}
     @if($editingId ? $canUpdate : $canCreate)
-    <form wire:submit="save" class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700">
+    <form wire:submit="save" x-reveal="editingId" class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700">
         <p class="font-semibold text-sm text-neutral-700 dark:text-neutral-300">
             {{ $editingId ? 'Editar categoria' : 'Nova categoria' }}
         </p>

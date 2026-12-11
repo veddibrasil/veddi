@@ -2,8 +2,10 @@
 
 namespace App\Livewire\Admin\Branches;
 
+use App\Exceptions\SubscriptionBillingException;
 use App\Models\Branch;
 use App\Models\Scopes\CompanyScope;
+use App\Services\Company\SubscriptionBillingService;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -36,7 +38,10 @@ class Index extends Component
     public int $branchCount = 0;
 
     #[Locked]
-    public int $branchLimit = 1;
+    public ?int $branchLimit = 1;
+
+    #[Locked]
+    public int $includedBranches = 1;
 
     public function mount(): void
     {
@@ -53,7 +58,8 @@ class Index extends Component
 
             $this->branchLimit = $company->maxBranches();
             $this->branchCount = $company->branches()->count();
-            $this->canCreateMoreBranches = $this->canCreate && ($this->branchCount < $this->branchLimit);
+            $this->canCreateMoreBranches = $this->canCreate && $company->canAddBranch();
+            $this->includedBranches = $company->plan?->includedBranches() ?? 1;
             $this->branchScoped = $user->isBranchScoped($company);
         }
     }
@@ -93,7 +99,28 @@ class Index extends Component
 
         abort_if($totalBranches <= 1, 422, 'Não é possível excluir a única filial.');
 
-        $branch->delete();
+        // Filial ativa sai da assinatura com os módulos e a cobrança de filial extra; super admin não mexe na cobrança.
+        $billedCompany = $branch->active && ! auth()->user()->isSuperAdmin() && app()->bound('current.company')
+            ? app('current.company')
+            : null;
+
+        try {
+            $billedCompany
+                ? app(SubscriptionBillingService::class)->removeBranch($billedCompany, fn () => $branch->delete(), $branch)
+                : $branch->delete();
+        } catch (\Throwable $e) {
+            if (! $e instanceof SubscriptionBillingException) {
+                report($e);
+            }
+
+            $this->cancelDelete();
+            session()->flash('error', $e instanceof SubscriptionBillingException
+                ? $e->getMessage()
+                : 'Não foi possível atualizar sua assinatura agora. A filial não foi removida.');
+
+            return;
+        }
+
         $this->deletingId = null;
         $this->deletingName = '';
         session()->flash('status', 'Filial removida.');

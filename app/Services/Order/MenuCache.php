@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Ponto único de invalidação do cardápio em cache (chat público e PDV).
+ * Ponto único de invalidação do cardápio em cache (chat público, PDV, totem e API de pedidos).
  *
  * O chat guarda o cardápio por filial por 5 min (`OrderChat::getMenuProperty`) e ele carrega
  * estoque/disponibilidade. Qualquer escrita que altere categoria, produto, opção ou o pivot
@@ -38,6 +38,9 @@ class MenuCache
             // Cardápio do totem (só produtos liberados para ele): mesmo gatilho de invalidação do chat.
             if ($companyId !== null) {
                 Cache::forget(\App\Services\Kiosk\KioskCatalog::cacheKey($branchId, (int) $companyId));
+                // Cardápio da API de pedidos (sistema externo de WhatsApp) + aviso catalog.updated a ele.
+                Cache::forget(\App\Services\ExternalApi\ApiCatalog::cacheKey($branchId, (int) $companyId));
+                app(\App\Services\ExternalApi\WebhookDispatcher::class)->catalogChanged((int) $companyId, $branchId);
             }
 
             Cache::forget("pdv:products:branch:{$branchId}");

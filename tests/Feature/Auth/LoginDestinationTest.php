@@ -115,6 +115,7 @@ test('sem vínculo com empresa ou sem permissões vai para a página de sem aces
 
 test('tipo da empresa vai para a primeira tela que as permissões liberam', function (array $permissions, string $route) {
     $company = destCompany();
+    destBranch($company);
     destCustomRole($company, 'Atendente', $permissions);
     $user = destUser($company, 'atendente');
 

@@ -32,7 +32,12 @@
         </fieldset>
     </div>
 
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+    <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+        <flux:select wire:model.live="{{ $prefix }}.on_trial" label="Teste grátis">
+            <flux:select.option value="">Qualquer</flux:select.option>
+            <flux:select.option value="1">Em teste</flux:select.option>
+            <flux:select.option value="0">Fora do teste</flux:select.option>
+        </flux:select>
         <flux:select wire:model.live="{{ $prefix }}.company_active" label="Empresa ativa/inativa">
             <flux:select.option value="">Qualquer</flux:select.option>
             <flux:select.option value="1">Ativa</flux:select.option>

@@ -78,10 +78,20 @@ class CreateAsaasSubscription implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        // Cancelada ou ainda em teste não tem mensalidade: um pagamento antigo que liquida
+        // depois (cartão, ~30 dias) não pode recriar a assinatura nem desfazer o cancelamento.
+        if ($this->company->isCancelled() || $this->company->cancels_at !== null || $this->company->trial_ends_at !== null) {
+            Log::channel('payments')->warning('CreateAsaasSubscription ignorado: conta cancelada ou em teste', [
+                'company_id' => $this->company->id,
+            ]);
+
+            return;
+        }
+
         $plan = $this->company->pending_plan ?? $this->company->plan;
         $billingType = $this->company->subscription_payment_method ?? 'PIX';
 
-        $extra = AddonModulePricing::extraFor($this->company);
+        $extra = AddonModulePricing::extraFor($this->company, plan: $plan);
         $extraAmount = $extra['amount'];
         $extraDescription = $extra['description'];
 

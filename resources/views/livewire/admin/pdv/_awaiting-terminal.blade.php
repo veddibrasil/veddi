@@ -13,7 +13,7 @@
     $elapsedSeconds = max(0, (int) ($charge?->terminal_requested_at?->diffInSeconds(now()) ?? 0));
 @endphp
 <div class="fixed inset-0 z-30 flex items-center justify-center bg-amber-950/70 p-3 outline-none" wire:poll.3s="checkTerminalPayment"
-     x-trap.noautofocus="true" x-init="$el.focus()" tabindex="-1" role="dialog" aria-modal="true" aria-label="Aguardando maquininha">
+     data-pdv-modal x-trap.noautofocus="true" x-init="$el.focus()" tabindex="-1" role="dialog" aria-modal="true" aria-label="Aguardando maquininha">
     <div class="w-full max-w-md rounded-xl border border-neutral-200 bg-white p-6 text-center shadow-2xl dark:border-zinc-800 dark:bg-zinc-900" role="status" aria-live="polite"
          x-data="{
              sec: {{ $elapsedSeconds }},
@@ -36,6 +36,7 @@
         <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
             {{ collect([$chargeLabel, $charge?->terminal?->name])->filter()->implode(' · ') }}
         </p>
+        @include('livewire.admin.pdv._shortcuts-help', ['context' => 'awaiting-terminal'])
 
         {{-- Etapas visuais: ajuda o caixa a diferenciar "na fila" de "já apareceu na tela da máquina". --}}
         <div class="mt-3 flex items-center justify-center gap-2 text-xs">
@@ -55,7 +56,7 @@
             <div class="mt-3 space-y-1 rounded-lg bg-neutral-100 px-3 py-2 text-left text-sm text-neutral-700 dark:bg-zinc-800 dark:text-neutral-300">
                 <p>Pagamento dividido · total {{ $brl((float) $charge->order->total) }}</p>
                 @foreach ($queued as $part)
-                    <p>Depois, na maquininha: <strong>{{ $brl(\App\Support\MoneyInput::toFloat($part['amount'])) }}</strong></p>
+                    <p>{{ ($confirmEachSplitCharge ?? false) ? 'Depois, escolha a próxima forma:' : 'Depois, na maquininha:' }} <strong>{{ $brl(\App\Support\MoneyInput::toFloat($part['amount'])) }}</strong></p>
                 @endforeach
                 @foreach ($byHand as $part)
                     @php
@@ -78,10 +79,10 @@
                     Aperte cancelar ou voltar na própria máquina. Esta tela fecha sozinha quando ela avisar.
                 </p>
                 <div class="mt-3 flex flex-col gap-2">
-                    <flux:button size="sm" class="w-full" wire:click="keepWaitingTerminal" wire:loading.attr="disabled">Voltar a aguardar</flux:button>
+                    <flux:button size="sm" class="w-full" data-pdv-press="terminal-wait" aria-keyshortcuts="Alt+J" wire:click="keepWaitingTerminal" wire:loading.attr="disabled">Voltar a aguardar <x-pdv.kbd>Alt+J</x-pdv.kbd></flux:button>
                     <div x-show="late" x-cloak>
-                        <flux:button size="sm" variant="danger" class="w-full" wire:click="forceTerminalCancel" wire:loading.attr="disabled">
-                            A maquininha não respondeu
+                        <flux:button size="sm" variant="danger" class="w-full" data-pdv-press="terminal-cancel" aria-keyshortcuts="Alt+K" wire:click="forceTerminalCancel" wire:loading.attr="disabled">
+                            A maquininha não respondeu <x-pdv.kbd>Alt+K</x-pdv.kbd>
                         </flux:button>
                     </div>
                 </div>
@@ -98,10 +99,10 @@
                     comprovante foi impresso.
                 </p>
                 <div class="mt-3 flex flex-col gap-2 sm:flex-row">
-                    <flux:button size="sm" variant="danger" class="flex-1" wire:click="confirmTerminalChargeNotPaid" wire:loading.attr="disabled">
-                        Cliente não pagou: cancelar
+                    <flux:button size="sm" variant="danger" class="flex-1" data-pdv-press="terminal-not-paid" aria-keyshortcuts="Alt+B" wire:click="confirmTerminalChargeNotPaid" wire:loading.attr="disabled">
+                        Cliente não pagou: cancelar <x-pdv.kbd>Alt+B</x-pdv.kbd>
                     </flux:button>
-                    <flux:button size="sm" class="flex-1" wire:click="keepWaitingTerminal" wire:loading.attr="disabled">Voltar a aguardar</flux:button>
+                    <flux:button size="sm" class="flex-1" data-pdv-press="terminal-wait" aria-keyshortcuts="Alt+J" wire:click="keepWaitingTerminal" wire:loading.attr="disabled">Voltar a aguardar <x-pdv.kbd>Alt+J</x-pdv.kbd></flux:button>
                 </div>
             </div>
         @else
@@ -128,15 +129,15 @@
                         O sistema não cobra de novo sozinho.
                     </p>
                     <p class="mt-1">Aprovada na máquina? Deixe para o gerente conciliar e siga vendendo.</p>
-                    <flux:button size="sm" class="mt-3 w-full" wire:click="leaveTerminalChargeForReview" wire:loading.attr="disabled">
-                        Deixar para conciliação e seguir
+                    <flux:button size="sm" class="mt-3 w-full" data-pdv-press="terminal-review" aria-keyshortcuts="Alt+D" wire:click="leaveTerminalChargeForReview" wire:loading.attr="disabled">
+                        Deixar para conciliação e seguir <x-pdv.kbd>Alt+D</x-pdv.kbd>
                     </flux:button>
                 </div>
             @endif
 
-            <button type="button" wire:click="cancelTerminalCharge" wire:loading.attr="disabled"
+            <button type="button" data-pdv-press="terminal-cancel" aria-keyshortcuts="Alt+K" wire:click="cancelTerminalCharge" wire:loading.attr="disabled"
                     class="mt-5 text-sm font-medium text-neutral-600 underline-offset-2 hover:text-red-600 hover:underline disabled:opacity-50 dark:text-neutral-400 dark:hover:text-red-400">
-                Cancelar cobrança
+                Cancelar cobrança <x-pdv.kbd>Alt+K</x-pdv.kbd>
             </button>
         @endif
     </div>

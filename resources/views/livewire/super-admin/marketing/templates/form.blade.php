@@ -1,4 +1,4 @@
-<div class="w-full space-y-6">
+<div x-enter-next="$wire.save()" class="w-full space-y-6">
     <x-admin.unsaved-guard :dirty-on="['addBlock', 'removeBlock', 'moveBlock']" :ignore="['previewCompanyId']" />
     <x-admin.page-header
         :back-route="route('superadmin.marketing.templates.index')"

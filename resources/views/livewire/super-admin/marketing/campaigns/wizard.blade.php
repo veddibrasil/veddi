@@ -1,4 +1,4 @@
-<div class="w-full space-y-6">
+<div x-enter-next class="w-full space-y-6">
     <x-admin.unsaved-guard :save="['save', 'next', 'dispatchCampaign']" :dirty-on="['loadTemplate', 'addBlock', 'removeBlock', 'moveBlock']" :ignore="['previewCompanyId', 'testEmails']" />
     <x-admin.page-header
         :back-route="route('superadmin.marketing.campaigns.index')"
@@ -33,7 +33,7 @@
 
     {{-- 1. Conteúdo --}}
     @if($step === 1)
-        <div class="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+        <div x-reveal wire:key="wizard-step-1" class="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
             <div class="space-y-6">
                 <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
                     <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Campanha</h2>
@@ -86,7 +86,7 @@
 
     {{-- 2. Público --}}
     @if($step === 2)
-        <div class="bg-white border rounded-xl shadow-sm p-6 space-y-5 dark:bg-zinc-800 dark:border-zinc-700">
+        <div x-reveal wire:key="wizard-step-2" class="bg-white border rounded-xl shadow-sm p-6 space-y-5 dark:bg-zinc-800 dark:border-zinc-700">
             <div class="flex flex-wrap items-start justify-between gap-4">
                 <div>
                     <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Público</h2>
@@ -169,7 +169,7 @@
 
     {{-- 3. Revisão --}}
     @if($step === 3)
-        <div class="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+        <div x-reveal wire:key="wizard-step-3" class="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
             <div class="space-y-6">
                 <div class="bg-white border rounded-xl shadow-sm p-6 space-y-3 dark:bg-zinc-800 dark:border-zinc-700">
                     <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Checklist</h2>
@@ -230,7 +230,7 @@
 
     {{-- 4. Envio --}}
     @if($step === 4)
-        <div class="bg-white border rounded-xl shadow-sm p-6 space-y-5 dark:bg-zinc-800 dark:border-zinc-700 max-w-2xl">
+        <div x-reveal wire:key="wizard-step-4" class="bg-white border rounded-xl shadow-sm p-6 space-y-5 dark:bg-zinc-800 dark:border-zinc-700 max-w-2xl">
             <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Quando enviar</h2>
             <flux:radio.group wire:model.live="sendMode">
                 <flux:radio value="now" label="Enviar agora" description="O público é recalculado no momento do disparo." />

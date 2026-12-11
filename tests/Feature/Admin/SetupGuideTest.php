@@ -95,7 +95,7 @@ test('empresa recém-cadastrada tem os obrigatórios pendentes, mesmo com a fili
 });
 
 test('com os obrigatórios preenchidos a loja fica pronta e o logo não é exigido', function () {
-    $company = sgCompany(['plan' => 'free']);
+    $company = sgCompany(['plan' => 'essencial']);
     sgComplete($company);
 
     expect(app(SetupProgress::class)->isReady(sgSteps($company)))->toBeTrue();
@@ -432,16 +432,21 @@ test('loja nova com duas filiais só oferece a completa e recusa a outra', funct
 
 // --- Guia: entrada, tela final e critérios ---
 
-test('menu mantém os primeiros passos depois da loja pronta, só para o administrador', function () {
+test('menu mostra os primeiros passos até o guia ser concluído, só para o administrador', function () {
     $company = sgCompany();
     $branch = sgComplete($company);
+    $company->forceFill(['setup_state' => ['redirect' => true]])->save();
 
     $this->actingAs(sgUser($company))->get(route('admin.dashboard'))->assertSee(route('admin.setup'));
     $this->actingAs(sgUser($company, 'branch_manager', $branch))->get(route('admin.dashboard'))->assertDontSee(route('admin.setup'));
+
+    $company->forceFill(['setup_state' => ['completed_at' => now()->toDateTimeString()]])->save();
+
+    $this->actingAs(sgUser($company))->get(route('admin.dashboard'))->assertDontSee(route('admin.setup'));
 });
 
 test('tela final oferece módulos e marketplaces; com loja incompleta não abre', function () {
-    $company = sgCompany(['plan' => 'free']);
+    $company = sgCompany(['plan' => 'essencial']);
     sgComplete($company);
 
     Livewire::actingAs(sgUser($company))->withQueryParams(['passo' => 'pronto'])->test(Wizard::class)
@@ -449,7 +454,6 @@ test('tela final oferece módulos e marketplaces; com loja incompleta não abre'
         ->assertSee('Sua loja está pronta')
         ->assertSee('Totem de autoatendimento')
         ->assertSee('Pedidos do iFood')
-        ->assertSee('Ver planos')
         ->assertSee('Ir para o painel')
         ->assertSeeHtml('volta=pronto')
         ->assertDontSee('Passo 0');
@@ -518,17 +522,16 @@ test('CPF do dono não é sugerido como CNPJ da filial', function () {
         ->assertSet('branchCnpj', '');
 });
 
-test('Grátis com módulo vê a mensalidade e não vê taxa de ativação', function () {
-    $company = sgCompany(['plan' => 'free', 'status' => 'ACTIVE', 'pdv_module_enabled' => true]);
+test('empresa que já pagou vê a mensalidade', function () {
+    $company = sgCompany(['plan' => 'essencial', 'status' => 'ACTIVE', 'pdv_module_enabled' => true]);
     sgComplete($company);
     $company->forceFill(['setup_fee_paid_at' => now(), 'asaas_subscription_id' => 'sub_x'])->save();
-    App\Models\Subscription::create(['company_id' => $company->id, 'asaas_subscription_id' => 'sub_x', 'status' => 'active', 'amount' => 99, 'next_due_date' => now()->addMonth(), 'plan' => 'free', 'billing_type' => 'CREDIT_CARD']);
+    App\Models\Subscription::create(['company_id' => $company->id, 'asaas_subscription_id' => 'sub_x', 'status' => 'active', 'amount' => 99, 'next_due_date' => now()->addMonth(), 'plan' => 'essencial', 'billing_type' => 'CREDIT_CARD']);
     Illuminate\Support\Facades\Http::fake(['*' => Illuminate\Support\Facades\Http::response(['data' => []])]);
 
     Livewire::actingAs(sgUser($company))->test(App\Livewire\Admin\Settings\BillingSettings::class)
         ->assertSee('Valor mensal')
-        ->assertSee('99,00')
-        ->assertDontSee('Taxa de ativação paga');
+        ->assertSee('99,00');
 });
 
 test('dados fiscais do produto só aparecem com o módulo de nota', function () {
@@ -541,4 +544,17 @@ test('dados fiscais do produto só aparecem com o módulo de nota', function () 
     $company->update(['fiscal_notes_enabled' => true]);
 
     $this->actingAs($admin)->get(route('admin.products.create'))->assertSee('Dados fiscais do produto');
+});
+
+test('estoque geral só aparece no guia quando liberado para a empresa', function () {
+    $company = sgCompany();
+    sgBranch($company);
+    $admin = sgUser($company);
+    $open = fn () => Livewire::actingAs($admin)->withQueryParams(['passo' => 'modulos'])->test(Wizard::class);
+
+    config(['stock.enabled' => false]);
+    $open()->assertDontSee('Controle de estoque geral')->assertDontSeeHtml('#modulo-stock');
+
+    config(['stock.enabled' => true, 'stock.company_ids' => []]);
+    $open()->assertSee('Controle de estoque geral')->assertSeeHtml('#modulo-stock');
 });

@@ -48,7 +48,7 @@
 
     {{-- Formulário inline --}}
     @if ($showForm)
-        <div class="bg-white border rounded-xl shadow-sm p-5 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
+        <div x-reveal.mount="editingId" x-enter-next="$wire.saveDraft()" class="bg-white border rounded-xl shadow-sm p-5 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
             <div class="flex items-center justify-between gap-2">
                 <h2 class="text-base font-semibold text-neutral-800 dark:text-neutral-100">
                     {{ $editingId ? 'Editar rascunho' : 'Nova entrada' }}
@@ -627,7 +627,7 @@
     {{-- Micro-modal: cadastrar fornecedor sem perder o rascunho --}}
     @if ($canManageSuppliers)
         <flux:modal wire:model.self="showQuickSupplierModal" class="w-full max-w-md">
-            <div class="space-y-4">
+            <div x-enter-next="$wire.saveQuickSupplier()" class="space-y-4">
                 <div>
                     <flux:heading size="lg">Novo fornecedor</flux:heading>
                     <flux:subheading class="mt-1">Será cadastrado e selecionado automaticamente nesta entrada.</flux:subheading>
@@ -675,7 +675,7 @@
     {{-- Micro-modal: cadastrar insumo rápido sem perder a entrada --}}
     @if ($canManage)
         <flux:modal wire:model.self="showQuickItemModal" class="w-full max-w-md">
-            <div class="space-y-4">
+            <div x-enter-next="$wire.saveQuickItem()" class="space-y-4">
                 <div>
                     <flux:heading size="lg">Novo insumo rápido</flux:heading>
                     <flux:subheading class="mt-1">

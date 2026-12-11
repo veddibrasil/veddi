@@ -5,6 +5,41 @@
         <div class="rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800 dark:border-green-700/50 dark:bg-green-900/20 dark:text-green-400" role="status">{{ $flash }}</div>
     @endif
 
+    @if ($this->tableChargesToReview->isNotEmpty())
+        <div class="rounded-xl border border-amber-300 bg-amber-50 p-5 space-y-3 dark:border-amber-900/50 dark:bg-amber-950/30">
+            <h2 class="font-semibold text-amber-900 dark:text-amber-300">Cobranças conjuntas com divergência</h2>
+            <p class="text-sm text-amber-800 dark:text-amber-300">Nenhuma comanda foi quitada. Confira o comprovante e devolva todo o valor cobrado na própria maquininha antes de liberar a mesa.</p>
+            @foreach ($this->tableChargesToReview as $charge)
+                <div class="flex flex-wrap items-center justify-between gap-3 border-t border-amber-200 pt-3 dark:border-amber-900" wire:key="table-review-{{ $charge->id }}">
+                    <div class="text-sm text-amber-900 dark:text-amber-200">
+                        <strong>{{ $charge->order?->order_number }}</strong> · {{ $charge->terminal?->name ?? 'Maquininha' }}
+                        · R$ {{ number_format((float) $charge->amount, 2, ',', '.') }}
+                    </div>
+                    <flux:button size="sm" wire:click="markTableChargeRefundedOutside({{ $charge->id }})"
+                        wire:confirm="Confirme somente depois de devolver todo o valor na maquininha. O sistema não faz o estorno por este botão.">
+                        Já devolvi: liberar mesa
+                    </flux:button>
+                </div>
+            @endforeach
+        </div>
+    @endif
+
+    @if ($this->allocatedTableCharges->isNotEmpty())
+        <div class="rounded-xl border bg-white p-5 space-y-3 dark:border-zinc-700 dark:bg-zinc-800">
+            <h2 class="font-semibold">Cobranças conjuntas pagas</h2>
+            <p class="text-sm text-neutral-600 dark:text-neutral-300">O estorno devolve o valor integral da cobrança e marca todas as comandas da mesa como estornadas.</p>
+            @foreach ($this->allocatedTableCharges as $charge)
+                <div class="flex flex-wrap items-center justify-between gap-3 border-t pt-3 dark:border-zinc-700" wire:key="table-allocated-{{ $charge->id }}">
+                    <div class="text-sm"><strong>{{ $charge->order?->order_number }}</strong> · {{ $charge->terminal?->name ?? 'Maquininha' }} · R$ {{ number_format((float) $charge->amount, 2, ',', '.') }}</div>
+                    <flux:button size="sm" variant="danger" wire:click="refundTableCharge({{ $charge->id }})"
+                        wire:confirm="Estornar o valor integral desta cobrança na maquininha? Todas as comandas ligadas a ela serão estornadas após confirmação.">
+                        Estornar cobrança inteira
+                    </flux:button>
+                </div>
+            @endforeach
+        </div>
+    @endif
+
     @if ($this->amountMismatches->isNotEmpty())
         <div class="rounded-xl border border-amber-300 bg-amber-50 p-5 space-y-3 dark:border-amber-900/50 dark:bg-amber-950/30">
             <div>
@@ -128,7 +163,7 @@
         </div>
     @endif
 
-    @if ($this->charges->isEmpty() && $this->amountMismatches->isEmpty() && $this->incompleteSplits->isEmpty())
+    @if ($this->charges->isEmpty() && $this->tableChargesToReview->isEmpty() && $this->amountMismatches->isEmpty() && $this->incompleteSplits->isEmpty())
         <div class="rounded-xl border bg-white p-6 text-sm text-neutral-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-neutral-400">
             Nenhuma cobrança aguardando conciliação.
         </div>

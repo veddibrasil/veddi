@@ -11,7 +11,7 @@
         </div>
     @endunless
 
-    <form wire:submit="save" class="space-y-6">
+    <form wire:submit="save" x-enter-next class="space-y-6">
         {{-- Cadastro completo exigido pela Focus NFe --}}
         <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
             <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Cadastro para emissão fiscal</h2>

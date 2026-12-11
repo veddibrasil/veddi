@@ -23,11 +23,11 @@ class DefaultEmailCampaigns
     public function definitions(): array
     {
         return [
-            'upgrade_free' => [
-                'name' => 'Upgrade do plano Grátis',
-                'description' => 'Mostra o que muda no Essencial e no PRO para quem está no Grátis.',
-                'template' => 'Upgrade do plano Grátis',
-                'segment' => 'Plano Grátis ativo',
+            'trial_ending' => [
+                'name' => 'Assinar no fim do teste',
+                'description' => 'Mostra o que a assinatura garante para quem está no teste grátis.',
+                'template' => 'Fim do teste grátis',
+                'segment' => 'Em teste grátis',
             ],
             'sales_tips' => [
                 'name' => 'Dicas para vender mais',

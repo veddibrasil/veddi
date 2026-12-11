@@ -33,7 +33,7 @@ function commercialCompany(array $attributes = []): Company
         'slug' => 'comercial-'.uniqid(),
         'order_prefix' => 'COM',
         'active' => true,
-        'plan' => 'free',
+        'plan' => 'essencial',
         'status' => 'ACTIVE',
     ], $attributes));
 }
@@ -63,7 +63,7 @@ function commercialOrder(Company $company, array $attributes = []): Order
     return $order;
 }
 
-test('oportunidade usa taxas reais e exclui cancelados e abandonados', function () {
+test('uso conta só pedidos confirmados, sem cancelados nem abandonados', function () {
     $company = commercialCompany();
     commercialOrder($company, ['fee' => 60]);
     commercialOrder($company, ['status' => 'pending', 'fee' => 500]);
@@ -74,23 +74,19 @@ test('oportunidade usa taxas reais e exclui cancelados e abandonados', function 
 
     expect($insights['usage']['month_orders'])->toBe(2)
         ->and($insights['usage']['month_fees'])->toBe(60.0)
-        ->and($insights['opportunities'][0]['title'])->toBe('Oferecer plano Essencial')
-        ->and($insights['opportunities'][0]['priority'])->toBe('Alta')
-        ->and($insights['opportunities'][0]['monthlyIncrease'])->toBe(59.0)
-        ->and($insights['opportunities'][0]['message'])->toContain('R$ 59,00/mês', 'R$ 99,00', '2 pedidos confirmados');
+        ->and($insights['opportunities'][0]['title'])->toBe('Explorar expansão de filiais')
+        ->and($insights['opportunities'][0]['monthlyIncrease'])->toBe(119.0);
 });
 
-test('uso proximo da faixa mensal aumenta a prioridade do plano', function () {
-    config(['plans.free.max_orders_per_month' => 5]);
-    $company = commercialCompany();
-    foreach (range(1, 4) as $index) {
-        commercialOrder($company);
-    }
+test('empresa em teste vira oportunidade de conversão', function () {
+    $company = commercialCompany(['trial_ends_at' => now()->addDays(3)]);
+    commercialOrder($company);
 
     $insights = app(CompanyCommercialInsights::class)->forCompany($company);
 
-    expect($insights['opportunities'][0]['priority'])->toBe('Alta')
-        ->and($insights['opportunities'][0]['reason'])->toContain('4 pedidos', '5 pedidos');
+    expect($insights['opportunities'][0]['title'])->toBe('Converter o teste grátis')
+        ->and($insights['opportunities'][0]['priority'])->toBe('Prioridade')
+        ->and($insights['opportunities'][0]['reason'])->toContain('3 dia(s)', '1 pedido(s)');
 });
 
 test('pendencias e falta de uso priorizam acompanhamento em vez de venda', function (array $attributes, bool $hasOrder, string $title) {
@@ -163,14 +159,14 @@ test('detalhes mostram contatos comerciais assinatura atual e mensagens sem acio
     commercialOrder($company);
     $manager = User::factory()->create();
     $company->users()->attach($manager, ['role' => 'company_admin']);
-    Subscription::create(['company_id' => $company->id, 'asaas_subscription_id' => 'sub_atual', 'plan' => 'free', 'status' => 'active', 'amount' => 123, 'billing_cycle' => 'MONTHLY']);
+    Subscription::create(['company_id' => $company->id, 'asaas_subscription_id' => 'sub_atual', 'plan' => 'essencial', 'status' => 'active', 'amount' => 123, 'billing_cycle' => 'MONTHLY']);
     Subscription::create(['company_id' => $company->id, 'asaas_subscription_id' => 'sub_antiga', 'plan' => 'pro', 'status' => 'cancelled', 'amount' => 999, 'billing_cycle' => 'MONTHLY']);
 
     $this->actingAs(User::factory()->create(['is_super_admin' => true]))
         ->get(route('superadmin.companies.show', $company))
         ->assertOk()
         ->assertSee('Oportunidades comerciais')
-        ->assertSee('Oferecer plano Essencial')
+        ->assertSee('Explorar expansão de filiais')
         ->assertSee('Copiar mensagem')
         ->assertSee('empresa@example.com')
         ->assertSee($manager->email)
@@ -180,6 +176,7 @@ test('detalhes mostram contatos comerciais assinatura atual e mensagens sem acio
 
 test('listagem filtra plano e modulo ausente e reinicia a paginacao', function () {
     $target = commercialCompany(['name' => 'Alvo comercial', 'plan' => 'pro', 'pdv_module_enabled' => true]);
+    moduleBranch($target);
     commercialCompany(['name' => 'Fiscal contratado', 'plan' => 'pro', 'fiscal_notes_enabled' => true]);
     commercialCompany(['name' => 'Plano gratuito']);
 

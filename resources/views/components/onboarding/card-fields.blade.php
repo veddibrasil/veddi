@@ -47,6 +47,7 @@
             },
         }"
         {{ $attributes->class('space-y-5') }}
+        data-advance-scope
     >
             @if($cardSuccess)
                 <div class="flex flex-col items-center gap-3 py-8 text-center">
@@ -75,6 +76,7 @@
                     <flux:input
                         name="cardNumber"
                         x-on:input="maskCardNumber($event)"
+                        x-advance-at.card
                         label="Número do cartão"
                         placeholder="0000 0000 0000 0000"
                         maxlength="19"
@@ -89,6 +91,7 @@
                         <flux:input
                             name="cardExpiry"
                             x-on:input="maskExpiry($event)"
+                            x-advance-at="4"
                             label="Validade"
                             placeholder="MM/AA"
                             maxlength="5"
@@ -143,6 +146,7 @@
                         <flux:input
                             wire:model="cardPostalCode"
                             x-on:input="maskCep($event)"
+                            x-advance-at="8"
                             label="CEP"
                             placeholder="00000-000"
                             maxlength="9"

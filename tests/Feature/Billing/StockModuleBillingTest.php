@@ -4,7 +4,6 @@ use App\Contracts\AsaasServiceInterface;
 use App\DTOs\CreditCardDTO;
 use App\DTOs\CreditCardHolderDTO;
 use App\Exceptions\SubscriptionBillingException;
-use App\Jobs\CreateAsaasSubscription;
 use App\Livewire\Admin\Settings\BillingSettings;
 use App\Livewire\Admin\Stock\Settings as StockSettings;
 use App\Livewire\SuperAdmin\Companies\Index as SuperAdminCompaniesIndex;
@@ -16,7 +15,6 @@ use App\Services\Company\AddonModulePricing;
 use App\Services\Company\SubscriptionBillingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Queue;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
@@ -34,6 +32,8 @@ function smbCompany(array $attributes = []): Company
         'asaas_customer_id' => 'cus_estoque',
         'asaas_subscription_id' => 'sub_estoque',
     ], $attributes));
+
+    moduleBranch($company);
 
     if ($company->asaas_subscription_id) {
         Subscription::create([
@@ -78,7 +78,7 @@ function smbActivate(Company $company, string $module): array
 {
     [$card, $holder] = smbCard();
 
-    return app(SubscriptionBillingService::class)->activateModule($company, $module, $card, $holder);
+    return app(SubscriptionBillingService::class)->activateModule($company, $module, moduleBranch($company), $card, $holder);
 }
 
 beforeEach(function () {
@@ -176,33 +176,13 @@ test('ativacao avulsa de Estoque Geral no meio do ciclo cobra proporcional de R$
             ->andReturn(['id' => 'pay_stock_pro', 'status' => 'CONFIRMED']);
     });
 
-    $quote = app(SubscriptionBillingService::class)->quoteModuleActivation($company, 'stock');
+    $quote = app(SubscriptionBillingService::class)->quoteModuleActivation($company, 'stock', moduleBranch($company));
     expect($quote['charge_now'])->toBe(23.71)
         ->and($quote['monthly_total'])->toBe(108.0);
 
     $result = smbActivate($company, 'stock');
     expect($result['charged'])->toBe(23.71)
         ->and($company->fresh()->stock_module_enabled)->toBeTrue();
-});
-
-test('Estoque Geral avulso no plano Gratis sem assinatura cria assinatura de R$ 49,00', function () {
-    $company = smbCompany(['plan' => 'free', 'asaas_subscription_id' => null]);
-
-    $this->mock(AsaasServiceInterface::class, function ($mock) {
-        $mock->shouldReceive('createSubscription')->once()
-            ->withArgs(fn ($customerId, $plan, $billingType, $card, $holder, $nextDue, $extraAmount, $extraDesc) => $extraAmount === 49.0 && $extraDesc === 'Módulo Estoque Geral')
-            ->andReturn(['id' => 'sub_free_stock', 'value' => 49.0, 'nextDueDate' => '2026-11-24']);
-        $mock->shouldReceive('createCreditCardCharge')->once()
-            ->withArgs(fn ($customerId, $amount) => $amount === 49.0)
-            ->andReturn(['id' => 'pay_free_stock', 'status' => 'CONFIRMED']);
-    });
-
-    $result = smbActivate($company, 'stock');
-
-    expect($result['charged'])->toBe(49.0)
-        ->and($result['monthly_total'])->toBe(49.0)
-        ->and($company->fresh()->stock_module_enabled)->toBeTrue()
-        ->and($company->fresh()->asaas_subscription_id)->toBe('sub_free_stock');
 });
 
 test('ativar Estoque Geral duas vezes nao cobra de novo', function () {
@@ -285,7 +265,7 @@ test('quem ja pagava Estoque avulso + PDV e contrata Fiscal paga so a diferenca 
             ->andReturn(['id' => 'pay_fiscal_upgrade', 'status' => 'CONFIRMED']);
     });
 
-    $quote = app(SubscriptionBillingService::class)->quoteModuleActivation($company, 'fiscal');
+    $quote = app(SubscriptionBillingService::class)->quoteModuleActivation($company, 'fiscal', moduleBranch($company));
     expect($quote['charge_now'])->toBe(100.0)
         ->and($quote['monthly_total'])->toBe(307.0);
 
@@ -307,7 +287,7 @@ test('empresa que ja tem PDV + Fiscal ativa Estoque Geral gratuitamente sem cobr
         $mock->shouldNotReceive('createSubscription');
     });
 
-    $result = app(SubscriptionBillingService::class)->activateModule($company, 'stock', null, null);
+    $result = app(SubscriptionBillingService::class)->activateModule($company, 'stock', moduleBranch($company), null, null);
 
     expect($result['charged'])->toBe(0.0)
         ->and($result['monthly_total'])->toBe(307.0)
@@ -332,7 +312,7 @@ test('cancelar Fiscal com combo PDV + Fiscal desativa Estoque bonus junto sem ge
             ->andReturn(['id' => 'sub_estoque', 'status' => 'ACTIVE', 'value' => 158.0]);
     });
 
-    $result = app(SubscriptionBillingService::class)->cancelModule($company, 'fiscal');
+    $result = app(SubscriptionBillingService::class)->cancelModule($company, 'fiscal', moduleBranch($company));
     $company->refresh();
 
     expect($result['monthly_total'])->toBe(158.0)
@@ -356,7 +336,7 @@ test('cancelar PDV com combo PDV + Fiscal desativa Garcom e Estoque bonus junto 
             ->andReturn(['id' => 'sub_estoque', 'status' => 'ACTIVE', 'value' => 208.0]);
     });
 
-    $result = app(SubscriptionBillingService::class)->cancelModule($company, 'pdv');
+    $result = app(SubscriptionBillingService::class)->cancelModule($company, 'pdv', moduleBranch($company));
     $company->refresh();
 
     expect($result['monthly_total'])->toBe(208.0)
@@ -380,7 +360,7 @@ test('cancelar Fiscal sem PDV mantem Estoque avulso ativo cobrando R$ 49,00', fu
             ->andReturn(['id' => 'sub_estoque', 'status' => 'ACTIVE', 'value' => 108.0]);
     });
 
-    $result = app(SubscriptionBillingService::class)->cancelModule($company, 'fiscal');
+    $result = app(SubscriptionBillingService::class)->cancelModule($company, 'fiscal', moduleBranch($company));
     $company->refresh();
 
     expect($result['monthly_total'])->toBe(108.0)
@@ -388,51 +368,11 @@ test('cancelar Fiscal sem PDV mantem Estoque avulso ativo cobrando R$ 49,00', fu
         ->and($company->stock_module_enabled)->toBeTrue();
 });
 
-test('cancelar Estoque Geral avulso no plano Gratis cancela a assinatura no Asaas', function () {
-    $company = smbCompany([
-        'plan' => 'free',
-        'stock_module_enabled' => true,
-    ]);
-
-    $this->mock(AsaasServiceInterface::class, function ($mock) {
-        $mock->shouldReceive('cancelSubscription')->once()->with('sub_estoque');
-    });
-
-    $result = app(SubscriptionBillingService::class)->cancelModule($company, 'stock');
-    $company->refresh();
-
-    expect($result['monthly_total'])->toBe(0.0)
-        ->and($result['subscription_id'])->toBeNull()
-        ->and($company->stock_module_enabled)->toBeFalse()
-        ->and($company->asaas_subscription_id)->toBeNull();
-});
-
-test('downgrade para plano Gratis mantendo Estoque avulso recria assinatura de R$ 49,00', function () {
-    Queue::fake();
-    $company = smbCompany(['stock_module_enabled' => true]);
-    app()->instance('current.company', $company);
-    $admin = User::factory()->create();
-    $admin->companies()->attach($company->id, ['role' => 'company_admin']);
-
-    $this->mock(AsaasServiceInterface::class, function ($mock) {
-        $mock->shouldReceive('getSubscriptionPayments')->andReturn([]);
-        $mock->shouldReceive('cancelSubscription')->once()->with('sub_estoque');
-    });
-
-    Livewire::actingAs($admin)
-        ->test(BillingSettings::class)
-        ->call('confirmChangePlan', 'free')
-        ->call('changePlan')
-        ->assertSet('plan', 'free')
-        ->assertSet('combinedMonthlyAmount', 49.0);
-
-    Queue::assertPushed(CreateAsaasSubscription::class);
-});
-
 // ─── Telas Livewire e Seguranca ──────────────────────────────────────────────
 
 test('tela Assinatura mostra R$ 49,00 avulso, ativa gratis com combo PDV + Fiscal e trava propriedades Locked', function () {
     $company = smbCompany(['pdv_module_enabled' => true, 'fiscal_notes_enabled' => true, 'stock_module_enabled' => false]);
+    moduleBranch($company);
     app()->instance('current.company', $company);
     $admin = User::factory()->create();
     $admin->companies()->attach($company->id, ['role' => 'company_admin']);
@@ -443,15 +383,14 @@ test('tela Assinatura mostra R$ 49,00 avulso, ativa gratis com combo PDV + Fisca
         ->test(BillingSettings::class)
         ->assertSee('Módulo Estoque Geral')
         ->assertSee('Grátis com PDV + Fiscal')
-        ->assertSet('stockIncludedByBundle', true)
-        ->assertSet('stockModuleEnabled', false)
-        ->call('activateIncludedStockModule')
-        ->assertSet('stockModuleEnabled', true)
+        ->assertSet('moduleBranches.0.modules.stock', 'included_off')
+        ->call('confirmModuleActivation', 'stock', moduleBranch($company)->id)
+        ->assertSet('moduleBranches.0.modules.stock', 'included')
         ->assertSee('Ativo · Incluso (PDV + Fiscal)');
 
     expect($company->fresh()->stock_module_enabled)->toBeTrue();
 
-    foreach ([['stockModuleEnabled', false], ['stockIncludedByBundle', false], ['stockAddonAmount', 0.0]] as [$prop, $val]) {
+    foreach ([['moduleBranches', []], ['selectedBranchId', 1], ['combinedMonthlyAmount', 0.0]] as [$prop, $val]) {
         expect(fn () => Livewire::actingAs($admin)->test(BillingSettings::class)->set($prop, $val))
             ->toThrow(CannotUpdateLockedPropertyException::class);
     }
@@ -492,13 +431,13 @@ test('SuperAdmin Dashboard conta MRR apenas de Estoque avulso e filtro Sem Estoq
 
     $paidStockOnly = smbCompany([
         'name' => 'Loja Estoque Avulso',
-        'plan' => 'free',
+        'plan' => 'essencial',
         'asaas_subscription_id' => null,
         'stock_module_enabled' => true,
     ]);
     $comboCompany = smbCompany([
         'name' => 'Loja Combo PDV Fiscal',
-        'plan' => 'free',
+        'plan' => 'essencial',
         'asaas_subscription_id' => null,
         'pdv_module_enabled' => true,
         'fiscal_notes_enabled' => true,
@@ -506,7 +445,7 @@ test('SuperAdmin Dashboard conta MRR apenas de Estoque avulso e filtro Sem Estoq
     ]);
     $comboWithoutFlag = smbCompany([
         'name' => 'Loja Combo Sem Flag',
-        'plan' => 'free',
+        'plan' => 'essencial',
         'asaas_subscription_id' => null,
         'pdv_module_enabled' => true,
         'fiscal_notes_enabled' => true,
@@ -514,7 +453,7 @@ test('SuperAdmin Dashboard conta MRR apenas de Estoque avulso e filtro Sem Estoq
     ]);
     $withoutStock = smbCompany([
         'name' => 'Loja Sem Estoque',
-        'plan' => 'free',
+        'plan' => 'essencial',
         'asaas_subscription_id' => null,
         'pdv_module_enabled' => true,
         'fiscal_notes_enabled' => false,

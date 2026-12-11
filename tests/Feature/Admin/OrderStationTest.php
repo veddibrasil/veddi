@@ -314,7 +314,7 @@ test('cupom por estação (cozinha e bar) responde ok e cupom completo continua 
 
     $response->assertOk();
     $response->assertHeader('content-type', 'application/pdf');
-})->with([null, 'cozinha', 'bar']);
+})->with([null, 'geral', 'cozinha', 'bar']);
 
 test('estação inválida na rota do cupom retorna 404', function () {
     ['admin' => $admin, 'order' => $order] = stationOrderContext();

@@ -29,6 +29,9 @@ Artisan::command('inspire', function () {
 // Bloqueia empresas inadimplentes após 3 dias úteis do vencimento
 Schedule::command('companies:block-overdue')->dailyAt('08:00');
 
+// Fim do teste grátis e do ciclo de quem cancelou (também avisa as contas do antigo plano grátis).
+Schedule::command('companies:enforce-billing-status')->hourly()->withoutOverlapping()->onOneServer();
+
 // Maquininha integrada: cobrança sem retorno do ConnectTEF vira revisão (não cancela sozinho).
 Schedule::job(new \App\Jobs\FlagStaleCardTerminalPaymentsJob)->everyFiveMinutes()->withoutOverlapping();
 
@@ -315,6 +318,13 @@ Schedule::call(function () {
         \Illuminate\Support\Facades\DB::table($table)->where('expires_at', '<', now()->subDay())->delete();
     }
 })->name('chat-security-prune')->daily()->withoutOverlapping()->onOneServer();
+
+// API externa: histórico de webhooks enviados (payload com dados do pedido) só fica X dias.
+Schedule::call(function () {
+    \Illuminate\Support\Facades\DB::table('api_webhook_deliveries')
+        ->where('created_at', '<', now()->subDays((int) config('external_api.webhooks.keep_days', 30)))
+        ->delete();
+})->name('external-api-webhook-prune')->daily()->withoutOverlapping()->onOneServer();
 
 Schedule::job(new \App\Jobs\ArchiveFiscalDocuments)->hourly()->withoutOverlapping()->onOneServer();
 

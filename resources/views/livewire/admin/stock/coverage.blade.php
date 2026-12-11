@@ -172,7 +172,7 @@
 
     {{-- Modal: vincular avulso a item de estoque --}}
     <flux:modal wire:model.self="showLinkModal" class="w-full max-w-md">
-        <div class="space-y-5">
+        <div x-enter-next="$wire.saveLink()" class="space-y-5">
             <div>
                 <flux:heading size="lg">Vincular item avulso</flux:heading>
                 <flux:subheading class="mt-1">
@@ -200,7 +200,7 @@
                     </flux:select>
 
                     @if ($showInlineItemForm)
-                        <div class="mt-2.5 rounded-xl border border-amber-200 bg-amber-50/50 dark:bg-zinc-900/50 dark:border-amber-800/50 p-3 space-y-2.5">
+                        <div x-reveal x-enter-next="$wire.saveInlineItem()" class="mt-2.5 rounded-xl border border-amber-200 bg-amber-50/50 dark:bg-zinc-900/50 dark:border-amber-800/50 p-3 space-y-2.5">
                             <p class="text-xs font-semibold text-neutral-700 dark:text-neutral-200">Cadastrar insumo rápido</p>
                             <div class="space-y-2">
                                 <div>

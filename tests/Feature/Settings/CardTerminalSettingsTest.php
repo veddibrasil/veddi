@@ -85,7 +85,7 @@ test('nome obrigatório para abrir o vínculo', function () {
     Http::assertNothingSent();
 });
 
-test('empresa pode vincular várias maquininhas gratuitamente', function () {
+test('empresa sem assinatura vincula várias maquininhas sem cobrança na hora', function () {
     Http::fake(['*/qrcode' => Http::response(['qrCode' => 'QR', 'referencia' => 'x', 'expiresAt' => now()->addMinutes(5)->timestamp], 201)]);
     $company = settingsTerminalCompany();
     app()->instance('current.company', $company);
@@ -185,28 +185,13 @@ test('maquininhas de outra filial não limitam novos vínculos', function () {
     Livewire::actingAs(settingsTerminalAdmin($company))
         ->test(CardTerminalSettings::class, ['branch' => settingsTerminalBranch($company)])
         ->assertSee('1 maquininha vinculada')
-        ->assertSee('Uso gratuito, sem limite de maquininhas')
+        ->assertSee('R$ 60,00 por maquininha por mês')
         ->set('name', 'Novo caixa')
         ->call('startLinking')
         ->assertHasNoErrors()
         ->assertSet('qrCode', 'QR-LIVRE');
 
     expect(PaymentTerminal::query()->licensed()->count())->toBe(2);
-});
-
-test('maquininhas não exigem contratação na assinatura', function () {
-    Http::fake(['*/qrcode' => Http::response(['qrCode' => 'QR-GRATIS', 'expiresAt' => now()->addMinutes(5)->timestamp], 201)]);
-    $company = settingsTerminalCompany();
-    app()->instance('current.company', $company);
-
-    Livewire::actingAs(settingsTerminalAdmin($company))
-        ->test(CardTerminalSettings::class, ['branch' => settingsTerminalBranch($company)])
-        ->assertSee('Grátis')
-        ->assertDontSee('Gerenciar licenças')
-        ->set('name', 'Caixa 1')
-        ->call('startLinking')
-        ->assertHasNoErrors()
-        ->assertSet('qrCode', 'QR-GRATIS');
 });
 
 test('cancelamento e expiração do QR encerram a tentativa e não aceitam identificação atrasada', function (bool $expire) {

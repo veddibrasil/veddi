@@ -153,7 +153,7 @@
                                 <th class="w-20 print:hidden"><span class="sr-only">Ações</span></th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
+                        <tbody x-enter-next class="divide-y divide-neutral-100 dark:divide-zinc-700">
                             @foreach ($activeCountLines as $line)
                                 <tr id="count-line-{{ $line->id }}" class="{{ $line->counted_at ? 'bg-green-50 dark:bg-green-900/10' : '' }}">
                                     <td data-label="Item" class="px-3 py-2 font-medium dark:text-neutral-200">
@@ -194,6 +194,7 @@
                                                         aria-label="Quantidade contada de {{ $si?->name }}"
                                                         wire:model.blur="counted.{{ $line->id }}"
                                                         wire:keydown.enter="saveLine({{ $line->id }})"
+                                                        data-then-next
                                                         class="text-right w-full min-w-[76px]"
                                                         placeholder="0,000" />
                                             @if ($canCount)
@@ -380,7 +381,7 @@
 
     {{-- Modal nova contagem --}}
     <flux:modal name="new-count" class="w-full max-w-md">
-        <div class="space-y-5">
+        <div x-enter-next="$wire.createCount()" class="space-y-5">
             <div>
                 <flux:heading size="lg">Nova contagem</flux:heading>
                 <flux:subheading class="mt-1">Abre um inventário físico para conciliar os saldos dos insumos da filial.</flux:subheading>

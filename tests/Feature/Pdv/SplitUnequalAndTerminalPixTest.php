@@ -143,6 +143,7 @@ test('cobrança de Pix aprovada como cartão (ou o contrário) vai para revisão
 test('divisão desigual com Pix e cartão na maquininha cobra um por vez e fecha sozinha', function () {
     $component = pixSale()
         ->set('isSplitPayment', true)
+        ->set('confirmEachSplitCharge', false)
         ->set('splitPayments.0.method', 'pix')
         ->set('splitPayments.0.pix_channel', 'integrated')
         ->set('splitPayments.0.amount', '2.35')

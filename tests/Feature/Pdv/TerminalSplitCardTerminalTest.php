@@ -20,7 +20,8 @@ function splitSale(array $first, array $second)
     $component = Livewire::test(Terminal::class)
         ->call('addProduct', test()->ctx['product']->id)
         ->call('proceedToPayment')
-        ->set('isSplitPayment', true);
+        ->set('isSplitPayment', true)
+        ->set('confirmEachSplitCharge', false);
 
     foreach ([$first, $second] as $index => $part) {
         foreach ($part as $field => $value) {
@@ -54,6 +55,63 @@ beforeEach(function () {
     Http::fake(['*/v1/payments' => Http::response(pdvAcceptedResponse(), 202)]);
     $this->ctx = pdvIntegratedSetup();
     $this->actingAs($this->ctx['admin']);
+});
+
+test('divisão aguarda escolha da próxima pessoa e preserva recebimento ao recarregar', function () {
+    $component = Livewire::test(Terminal::class)
+        ->call('addProduct', $this->ctx['product']->id)
+        ->call('proceedToPayment')
+        ->set('isSplitPayment', true)
+        ->assertSet('confirmEachSplitCharge', true)
+        ->set('splitPayments.0.method', 'credit_card')
+        ->set('splitPayments.0.amount', '3')
+        ->assertSee('Cobrar R$ 3,00 na maquininha')
+        ->call('processOrder')
+        ->assertHasNoErrors();
+
+    splitWebhook(lastCharge());
+    $component->call('checkTerminalPayment')->assertSet('step', 'payment');
+    Http::assertSentCount(1);
+    expect(lastCharge()->status)->toBe('paid');
+
+    $restored = Livewire::test(Terminal::class)
+        ->assertSet('step', 'payment')
+        ->assertSet('confirmEachSplitCharge', true)
+        ->set('splitPayments.1.method', 'pix')
+        ->call('processOrder')
+        ->assertHasNoErrors()
+        ->assertSet('step', 'awaiting_terminal');
+
+    Http::assertSentCount(2);
+    Http::assertSent(fn ($request) => $request['formaPagamento'] === 'pix' && $request['valorCentavos'] === 500);
+    $payment = lastCharge();
+    $event = pdvWebhookEvent('pagamento.aprovado', [
+        'referencia' => $payment->terminal_charge_id,
+        'documentoCliente' => PDV_CT_DOC,
+        'valorCentavos' => 500,
+        'formaPagamento' => 'pix',
+    ], 'evt_split_next_pix');
+    ProcessCardTerminalEvent::dispatchSync($event->id);
+    $restored->call('checkTerminalPayment')->assertHasNoErrors()->assertSet('step', 'catalog');
+    expect(Order::withoutGlobalScopes()->sole()->status)->toBe('paid')
+        ->and(Payment::where('status', 'paid')->sum('amount'))->toEqual(8);
+});
+
+test('aprovação da primeira pessoa não registra dinheiro da próxima sem nova confirmação', function () {
+    $component = splitSale(['method' => 'credit_card', 'amount' => '3'], ['method' => 'cash'])
+        ->set('confirmEachSplitCharge', true)
+        ->call('processOrder')->assertHasNoErrors();
+    splitWebhook(lastCharge());
+    $component->call('checkTerminalPayment')->assertSet('step', 'payment');
+
+    expect(Order::withoutGlobalScopes()->sole()->status)->toBe('awaiting_payment')
+        ->and(Payment::where('payment_gateway', 'cash')->count())->toBe(0)
+        ->and(Payment::where('status', 'paid')->sum('amount'))->toEqual(3);
+
+    $component->call('processOrder')->assertHasNoErrors()->assertSet('step', 'catalog');
+    expect(Order::withoutGlobalScopes()->sole()->status)->toBe('paid')
+        ->and(Payment::where('status', 'paid')->sum('amount'))->toEqual(8);
+    Http::assertSentCount(1);
 });
 
 test('split dinheiro + cartão: um toque cobra o cartão e a aprovação grava o dinheiro e fecha a venda', function () {

@@ -70,7 +70,7 @@
         x-on:recipe-quick-added.window="$nextTick(() => $refs.quickItemSelect?.focus())"
         class="bg-white border rounded-xl shadow-sm p-4 dark:bg-zinc-800 dark:border-zinc-700"
     >
-        <form wire:submit.prevent="quickAddLine" class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+        <form wire:submit.prevent="quickAddLine" x-enter-next class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
             <div class="sm:col-span-5">
                 <div class="flex items-center justify-between gap-2 mb-1">
                     <label for="quick-recipe-item" class="block text-xs font-medium text-neutral-600 dark:text-neutral-300">Adicionar insumo rápido</label>
@@ -166,7 +166,7 @@
 
     {{-- Modal: linha da ficha --}}
     <flux:modal name="line-form" class="w-full max-w-md">
-        <div class="space-y-5">
+        <div x-enter-next="$wire.saveLine()" class="space-y-5">
             <div>
                 <flux:heading size="lg">{{ $editingLineId ? 'Editar linha' : 'Nova linha' }}</flux:heading>
                 <flux:subheading class="mt-1">Defina quanto deste insumo é consumido por unidade vendida.</flux:subheading>
@@ -309,7 +309,7 @@
 
     {{-- Micro-modal: cadastrar insumo rápido sem sair da ficha técnica --}}
     <flux:modal wire:model.self="showQuickItemModal" class="w-full max-w-md">
-        <div class="space-y-4">
+        <div x-enter-next="$wire.saveQuickItem()" class="space-y-4">
             <div>
                 <flux:heading size="lg">Novo insumo rápido</flux:heading>
                 <flux:subheading class="mt-1">O insumo será criado e selecionado automaticamente para esta ficha técnica.</flux:subheading>

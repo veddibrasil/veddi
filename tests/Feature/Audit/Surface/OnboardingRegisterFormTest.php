@@ -1,11 +1,11 @@
 <?php
 
 use App\Contracts\AsaasServiceInterface;
+use App\Livewire\Admin\Settings\ActivationPayment;
 use App\Livewire\Onboarding\RegisterForm;
 use App\Models\Company;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -37,7 +37,7 @@ function fakeAsaasForOnboarding(): void
     app()->instance(AsaasServiceInterface::class, $asaas);
 }
 
-test('visitante anônimo não reativa empresa bloqueada de terceiro trocando pendingCompanyId', function () {
+test('pagamento da ativação não reativa empresa bloqueada nem aceita visitante anônimo', function () {
     fakeAsaasForOnboarding();
 
     $victim = Company::create([
@@ -50,21 +50,21 @@ test('visitante anônimo não reativa empresa bloqueada de terceiro trocando pen
         'asaas_customer_id' => 'cus_vitima',
         'asaas_subscription_id' => 'sub_original_da_vitima',
     ]);
+    $admin = User::factory()->create();
+    $victim->users()->attach($admin->id, ['role' => 'company_admin', 'branch_id' => null]);
+    app()->instance('current.company', $victim);
 
-    try {
-        Livewire::test(RegisterForm::class)
-            ->set('pendingCompanyId', $victim->id)
-            ->set('cardNumber', '4111 1111 1111 1111')
-            ->set('cardExpiry', '12/30')
-            ->set('cardCvv', '123')
-            ->set('cardHolderName', 'Qualquer Pessoa')
-            ->set('cardCpfCnpj', '529.982.247-25')
-            ->set('cardPostalCode', '01001-000')
-            ->set('cardAddressNumber', '1')
-            ->call('submitCard');
-    } catch (CannotUpdateLockedPropertyException) {
-        // comportamento esperado após a correção (#[Locked])
-    }
+    $pay = fn () => Livewire::test(ActivationPayment::class)
+        ->set('cardHolderName', 'Qualquer Pessoa')
+        ->set('cardCpfCnpj', '529.982.247-25')
+        ->set('cardPostalCode', '01001-000')
+        ->set('cardAddressNumber', '1')
+        ->call('submitCard', ['number' => '4111 1111 1111 1111', 'expiry' => '12/35', 'cvv' => '123'])
+        ->assertSet('cardSuccess', false);
+
+    $pay();
+    $this->actingAs($admin);
+    $pay();
 
     $victim->refresh();
 
@@ -86,7 +86,8 @@ test('submit() revalida o passo 3 (e-mail e senha) e não aceita dados que o nex
         ->set('userName', 'Fulano')
         ->set('userEmail', 'isto-nao-e-email')
         ->set('userPassword', '1')
-        ->set('plan', 'free')
+        ->set('plan', 'essencial')
+        ->set('termsAccepted', true)
         ->set('asaasCpfCnpj', '529.982.247-25')
         ->call('submit');
 
@@ -108,7 +109,8 @@ test('criação de conta pelo componente de onboarding tem limite de tentativas'
             ->set('userName', 'Spammer')
             ->set('userEmail', "spam{$i}@example.com")
             ->set('userPassword', 'senha12345')
-            ->set('plan', 'free')
+            ->set('plan', 'essencial')
+            ->set('termsAccepted', true)
             ->set('asaasCpfCnpj', '529.982.247-25')
             ->call('submit');
 
@@ -118,3 +120,17 @@ test('criação de conta pelo componente de onboarding tem limite de tentativas'
     // A rota POST /cadastro tem throttle:5,1; o componente que a tela usa de fato não tem nenhum.
     expect($created)->toBeLessThanOrEqual(5);
 });
+
+test('cadastro pela tela exige senha com letras e números', function (string $password, string $message) {
+    Livewire::test(RegisterForm::class)
+        ->set('currentStep', 3)
+        ->set('userName', 'Fulano')
+        ->set('userEmail', 'fulano@example.com')
+        ->set('userPassword', $password)
+        ->call('nextStep')
+        ->assertHasErrors('userPassword')
+        ->assertSee($message);
+})->with([
+    'só letras' => ['aaaaaaaa', 'A senha deve ter pelo menos um número.'],
+    'só números' => ['12345678', 'A senha deve ter pelo menos uma letra.'],
+]);

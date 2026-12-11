@@ -11,14 +11,10 @@
         };
 
         // Números dos planos vêm de config/plans.php, a mesma fonte da cobrança e do painel.
-        $free = \App\Enums\Plan::Free;
-        $essencial = \App\Enums\Plan::Essencial;
-        $pro = \App\Enums\Plan::Pro;
-        $freeLimit = $free->maxOrdersPerMonth();
-        $overLimitFee = (float) config('plans.free.fee_percentage_over_limit', 0.03);
+        $veddi = \App\Enums\Plan::Veddi;
+        $trialDays = (int) config('plans.trial_days');
         $money = fn (float $value): string => 'R$ '.number_format($value, 2, ',', '.');
         $percent = fn (float $rate): string => str_replace('.', ',', rtrim(rtrim(number_format($rate * 100, 2, '.', ''), '0'), '.')).'%';
-        $branchesLabel = fn (\App\Enums\Plan $plan): string => $plan->maxBranches() === 1 ? '1 filial' : 'Até '.$plan->maxBranches().' filiais';
         $feeLabel = fn (\App\Enums\Plan $plan): string => $plan->feePercentage() > 0
             ? 'Taxa da plataforma de <strong>'.$percent($plan->feePercentage()).'</strong> por pedido'
             : '<strong>Zero taxa</strong> da plataforma por pedido';
@@ -133,7 +129,7 @@
                         <p class="sub-title mb-2">Quem usa o sistema</p>
                         <div class="grid sm:grid-cols-2 gap-3 text-sm text-zinc-600 mt-1">
                             <span class="flex items-center gap-1.5"><span class="size-2 shrink-0 rounded-full bg-green-500 inline-block" aria-hidden="true"></span><span><strong>Clientes</strong> — fazem pedidos pelo link público da loja ou no totem</span></span>
-                            <span class="flex items-center gap-1.5"><span class="size-2 shrink-0 rounded-full bg-purple-600 inline-block" aria-hidden="true"></span><span><strong>Administradores</strong> — gerenciam todo o negócio pelo painel (e podem alternar entre empresas vinculadas)</span></span>
+                            <span class="flex items-center gap-1.5"><span class="size-2 shrink-0 rounded-full bg-purple-600 inline-block" aria-hidden="true"></span><span><strong>Administradores</strong> — gerenciam todo o negócio pelo painel, com todas as filiais</span></span>
                             <span class="flex items-center gap-1.5"><span class="size-2 shrink-0 rounded-full bg-indigo-500 inline-block" aria-hidden="true"></span><span><strong>Gerentes de unidade</strong> — acompanham pedidos, cardápio e estoque da sua filial</span></span>
                             <span class="flex items-center gap-1.5"><span class="size-2 shrink-0 rounded-full bg-amber-500 inline-block" aria-hidden="true"></span><span><strong>Equipe da loja</strong> — caixa, cozinha, bar, entregador e garçom, cada um com a própria tela</span></span>
                             <span class="flex items-center gap-1.5"><span class="size-2 shrink-0 rounded-full bg-red-500 inline-block" aria-hidden="true"></span><span><strong>Equipe Veddi</strong> — administra a plataforma como um todo</span></span>
@@ -179,7 +175,7 @@
                         <span class="step-num">1</span>
                         <div>
                             <p class="font-semibold text-sm text-zinc-700">Preencha o formulário de cadastro</p>
-                            <p class="text-sm text-zinc-500 mt-0.5">Informe o nome da empresa, o endereço da loja (slug), nome e telefone da filial principal, seu nome, e-mail e senha (mínimo 8 caracteres, com letras e números), CPF ou CNPJ do responsável e o plano (Grátis, Essencial ou PRO). O endereço completo da filial é preenchido depois, no painel: veja <a href="#primeiros-passos" class="text-purple-700 underline">Primeiros passos</a>.</p>
+                            <p class="text-sm text-zinc-500 mt-0.5">Informe o nome da empresa, o endereço da loja (slug), nome e telefone da filial principal, seu nome, e-mail e senha (mínimo 8 caracteres, com letras e números), CPF ou CNPJ do responsável. O endereço completo da filial é preenchido depois, no painel: veja <a href="#primeiros-passos" class="text-purple-700 underline">Primeiros passos</a>.</p>
                         </div>
                     </div>
                     <div class="flex gap-3 items-start">
@@ -192,20 +188,20 @@
                     <div class="flex gap-3 items-start">
                         <span class="step-num">3</span>
                         <div>
-                            <p class="font-semibold text-sm text-zinc-700">Plano Grátis: acesso imediato</p>
-                            <p class="text-sm text-zinc-500 mt-0.5">No plano gratuito, sua empresa é ativada na hora e você entra direto no painel, no passo a passo de configuração.</p>
+                            <p class="font-semibold text-sm text-zinc-700">Teste grátis de {{ $trialDays }} dias</p>
+                            <p class="text-sm text-zinc-500 mt-0.5">A empresa é ativada na hora, sem cartão e sem cobrança, e você entra direto no painel, no passo a passo de configuração.</p>
                         </div>
                     </div>
                     <div class="flex gap-3 items-start">
                         <span class="step-num">4</span>
                         <div>
-                            <p class="font-semibold text-sm text-zinc-700">Planos pagos: pagamento no cartão</p>
-                            <p class="text-sm text-zinc-500 mt-0.5">Ao escolher Essencial ou PRO, a tela de pagamento abre logo depois do cadastro: taxa de ativação + 1º mês ({{ $money($essencial->setupFee() + $essencial->monthlyPrice()) }} no Essencial, {{ $money($pro->setupFee() + $pro->monthlyPrice()) }} no PRO), no cartão de crédito. Com o pagamento aprovado, a empresa é ativada na hora e você entra direto no painel.</p>
+                            <p class="font-semibold text-sm text-zinc-700">Assinatura ao fim do teste</p>
+                            <p class="text-sm text-zinc-500 mt-0.5">Para continuar, assine na tela <strong>Assinatura</strong>: taxa de ativação + 1º mês ({{ $money($veddi->setupFee() + $veddi->monthlyPrice()) }} com 1 filial), no cartão de crédito.</p>
                         </div>
                     </div>
                 </div>
                 <div class="mt-4 info-box-amber">
-                    <p class="text-xs text-amber-700"><strong>Atenção:</strong> A taxa de ativação é cobrada uma única vez. Downgrades para o plano Grátis não recebem reembolso dessa taxa. Se o pagamento não for concluído, a empresa fica com o status <strong>Pagamento pendente</strong>: entre com o seu e-mail e senha e pague na tela <strong>Assinatura</strong>.</p>
+                    <p class="text-xs text-amber-700"><strong>Atenção:</strong> sem assinatura até o fim do teste, a loja é suspensa e a empresa fica com o status <strong>Aguardando pagamento</strong>. Nada é apagado: entre com o seu e-mail e senha e assine na tela <strong>Assinatura</strong>.</p>
                 </div>
 
                     <div class="doc-media">
@@ -237,40 +233,18 @@
                     </div>
                     <div>
                         <h2 class="text-xl font-bold text-zinc-900">Planos e Limites</h2>
-                        <p class="mt-1 text-sm text-zinc-500">O plano define o que sua empresa pode usar no Veddi</p>
+                        <p class="mt-1 text-sm text-zinc-500">Um plano só: o valor acompanha o número de filiais</p>
                     </div>
                 </div>
-                <div class="mt-5 grid sm:grid-cols-3 gap-4">
-                    <div class="info-box">
-                        <p class="sub-title">Grátis</p>
-                        <ul class="list">
-                            <li>Até <strong>{{ $freeLimit }} pedidos por mês</strong> na taxa normal</li>
-                            <li>{!! $feeLabel($free) !!} ({{ $percent($overLimitFee) }} depois do limite)</li>
-                            <li><strong>{{ $branchesLabel($free) }}</strong></li>
-                            <li>Sem mensalidade e sem taxa de ativação</li>
-                            <li>Logo da loja; cores e destaques só nos planos pagos</li>
-                        </ul>
-                    </div>
-                    <div class="info-box border-purple-200 bg-purple-50">
-                        <p class="sub-title text-purple-800">Essencial</p>
-                        <ul class="list">
-                            <li>Pedidos <strong>ilimitados</strong></li>
-                            <li>{!! $feeLabel($essencial) !!}</li>
-                            <li><strong>{{ $branchesLabel($essencial) }}</strong></li>
-                            <li>Mensalidade de <strong>{{ $money($essencial->monthlyPrice()) }}</strong></li>
-                            <li>Personalização de marca: cores, logo e destaques do chat</li>
-                        </ul>
-                    </div>
-                    <div class="info-box border-yellow-200 bg-yellow-50">
-                        <p class="sub-title text-yellow-800">PRO</p>
-                        <ul class="list">
-                            <li>Pedidos <strong>ilimitados</strong></li>
-                            <li>{!! $feeLabel($pro) !!}</li>
-                            <li><strong>{{ $branchesLabel($pro) }}</strong></li>
-                            <li>Mensalidade de <strong>{{ $money($pro->monthlyPrice()) }}</strong></li>
-                            <li>Personalização de marca: cores, logo e destaques do chat</li>
-                        </ul>
-                    </div>
+                <div class="mt-5 info-box border-purple-200 bg-purple-50">
+                    <p class="sub-title text-purple-800">VEDDI</p>
+                    <ul class="list">
+                        <li>Pedidos <strong>ilimitados</strong></li>
+                        <li>{!! $feeLabel($veddi) !!}</li>
+                        <li><strong>{{ $money($veddi->monthlyPrice()) }}</strong> por mês com 1 filial</li>
+                        <li><strong>{{ $money($veddi->extraBranchPrice()) }}</strong> por mês a cada filial a mais, sem limite de filiais</li>
+                        <li>Personalização de marca: cores, logo e destaques do chat</li>
+                    </ul>
                 </div>
                 <div class="mt-4 overflow-x-auto">
                     <table class="w-full text-sm border-collapse">
@@ -281,11 +255,12 @@
                             </tr>
                         </thead>
                         <tbody class="text-zinc-600 divide-y divide-zinc-100">
-                            <tr><td class="py-2 pr-4 font-medium text-zinc-700">Mensalidade</td><td class="py-2">Valor fixo dos planos pagos, cobrado todo mês no cartão de crédito via Asaas.</td></tr>
-                            <tr><td class="py-2 pr-4 font-medium text-zinc-700">Taxa por pedido</td><td class="py-2"><p>Percentual da plataforma sobre cada pedido, sem contar a taxa de entrega. Nos pagamentos online, já sai descontado no repasse (veja <a href="#carteira" class="text-purple-700 underline">Carteira</a>).</p></td></tr>
-                            <tr><td class="py-2 pr-4 font-medium text-zinc-700">Taxa de ativação</td><td class="py-2">Valor único de {{ $money($essencial->setupFee()) }} dos planos pagos, cobrado junto com o 1º mês: no cadastro ou no upgrade a partir do Grátis. A troca entre planos pagos não cobra de novo.</td></tr>
-                            <tr><td class="py-2 pr-4 font-medium text-zinc-700">Limite de pedidos</td><td class="py-2">No plano Grátis, depois de {{ $freeLimit }} pedidos confirmados no mês os pedidos continuam entrando, mas a taxa da plataforma passa de {{ $percent($free->feePercentage()) }} para {{ $percent($overLimitFee) }} e o painel avisa uma vez no mês, sugerindo o upgrade.</td></tr>
-                            <tr><td class="py-2 pr-4 font-medium text-zinc-700">Limite de filiais</td><td class="py-2">Número máximo de unidades do plano. Ao atingir o limite, a tela de Filiais mostra o aviso com o link para ver os planos.</td></tr>
+                            <tr><td class="py-2 pr-4 font-medium text-zinc-700">Mensalidade</td><td class="py-2">Valor fixo do plano, cobrado todo mês no cartão de crédito via Asaas.</td></tr>
+                            <tr><td class="py-2 pr-4 font-medium text-zinc-700">Taxa por pedido</td><td class="py-2"><p>A plataforma não cobra taxa por pedido. Nos pagamentos online, só a taxa do meio de pagamento é descontada (veja <a href="#carteira" class="text-purple-700 underline">Carteira</a>).</p></td></tr>
+                            <tr><td class="py-2 pr-4 font-medium text-zinc-700">Taxa de ativação</td><td class="py-2">Valor único de {{ $money($veddi->setupFee()) }}, cobrado junto com o 1º mês na primeira assinatura. A troca de plano não cobra de novo.</td></tr>
+                            <tr><td class="py-2 pr-4 font-medium text-zinc-700">Teste grátis</td><td class="py-2">{{ $trialDays }} dias desde o cadastro, sem cartão. Os módulos pagos são liberados depois da assinatura.</td></tr>
+                            <tr><td class="py-2 pr-4 font-medium text-zinc-700">Filial extra</td><td class="py-2">Ao criar ou reativar uma filial além da primeira, o sistema mostra o valor e pede confirmação: o proporcional até o próximo vencimento é cobrado no cartão da assinatura. Desativar ou excluir reduz a mensalidade a partir do próximo vencimento, sem estorno. No teste grátis o limite é de {{ $veddi->includedBranches() }} filial.</td></tr>
+                            <tr><td class="py-2 pr-4 font-medium text-zinc-700">Planos antigos</td><td class="py-2">Quem assinava o Essencial ou o PRO mantém o preço e o limite de filiais até trocar de plano ou adicionar uma filial. Nesse momento a assinatura passa para o plano VEDDI, depois de confirmar o novo valor.</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -343,9 +318,8 @@
                             <p class="sub-title">Visual da loja</p>
                             <ul class="list">
                                 <li>Upload do <strong>logotipo</strong>, em qualquer plano (substitui a versão anterior)</li>
-                                <li><strong>Essencial / PRO:</strong> paleta de <strong>6 cores</strong> para personalizar a identidade visual do chat e do painel (cor principal, escura, clara, secundária, clara secundária e destaque)</li>
+                                <li>Paleta de <strong>6 cores</strong> para personalizar a identidade visual do chat e do painel (cor principal, escura, clara, secundária, clara secundária e destaque)</li>
                                 <li>Cada cor deve ser um código hexadecimal válido (#RRGGBB)</li>
-                                <li>Plano Grátis não personaliza cores nem destaques</li>
                             </ul>
                         </div>
                     </div>
@@ -417,7 +391,7 @@
                                 <li>Horário de abertura e fechamento é definido para cada dia da semana</li>
                                 <li>Ative ou pause uma filial sem precisar excluí-la</li>
                                 <li>Ao criar uma filial, copie os produtos e categorias de outra filial da empresa — o estoque não é copiado e começa zerado</li>
-                                <li>O número máximo de filiais depende do plano (Grátis: {{ $free->maxBranches() }}, Essencial: {{ $essencial->maxBranches() }}, PRO: até {{ $pro->maxBranches() }})</li>
+                                <li>Não há limite de filiais: a primeira está na mensalidade e cada filial ativa a mais soma {{ $money($veddi->extraBranchPrice()) }} por mês (veja <a href="#planos" class="text-purple-700 underline">Planos</a>)</li>
                                 <li>A empresa precisa ter ao menos 1 filial ativa — a exclusão da última é bloqueada</li>
                             </ul>
                         </div>
@@ -994,9 +968,10 @@
                         <ul class="list">
                             <li>Painel inicial com resumo do dia: total de pedidos e receita; o saldo aparece para o administrador</li>
                             <li>Quantos pedidos estão pendentes neste momento</li>
-                            <li>Empresas no plano Grátis visualizam quanto do limite mensal de {{ $freeLimit }} pedidos já foi utilizado</li>
+                            <li>Durante o teste grátis, o administrador vê quantos dias faltam</li>
                             <li>Os números são atualizados automaticamente — sem precisar recarregar a página</li>
                             <li>Gerentes de unidade visualizam apenas os dados da sua filial</li>
+                            <li><strong>Comparativo de filiais</strong> (com 2 filiais ou mais): faturamento, pedidos, ticket médio, cancelados e participação de cada filial em hoje, 7 ou 30 dias, com a variação contra o período anterior. Aparece para quem vê a rede inteira; clique na filial para abrir o relatório dela</li>
                         </ul>
                     </div>
                     <div class="info-box">
@@ -1155,6 +1130,9 @@
                                 <li>Alterne entre modo "Balcão" (venda direta) e modo "Mesa/Comanda" (conta aberta)</li>
                                 <li>Abra uma comanda por vez ou em lote — informe vários nomes separados por vírgula ou linha</li>
                                 <li>Adicione itens à comanda aberta a qualquer momento, antes de fechar</li>
+                                <li><strong>Receber parte (Alt+E):</strong> registre dinheiro, Pix ou cartão sem fechar a comanda. Total, pago e saldo ficam visíveis para caixa e garçom</li>
+                                <li>Cartão e Pix podem ir para a maquininha integrada. Aprovação parcial mantém a conta aberta; aprovação no fechamento encerra a comanda</li>
+                                <li>Pagamento manual pode ser desfeito pelo mesmo caixa, na sessão aberta, com motivo. Pagamento da maquininha usa estorno</li>
                                 <li>Ao fechar, escolha a forma de pagamento e finalize a conta</li>
                             </ul>
                         </div>
@@ -1175,8 +1153,10 @@
                             <p class="text-sm text-zinc-600 mb-2">Opere a venda direta e o fechamento de comanda sem tirar as mãos do teclado (pressione <kbd class="rounded border border-zinc-300 bg-white px-1.5 py-0.5 font-mono text-xs">F1</kbd> para ver todos na tela):</p>
                             <ul class="list">
                                 <li><kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">F2</kbd> abrir pagamento · <kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">F10</kbd> confirmar</li>
-                                <li><kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">F7</kbd> dinheiro · <kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">F8</kbd> Pix · <kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">F9</kbd> cartão (pressione de novo para alternar crédito/débito)</li>
+                                <li><kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">F7</kbd> dinheiro · <kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">F8</kbd> Pix · <kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">F9</kbd> cartão de crédito · <kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">F4</kbd> cartão de débito · <kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">F3</kbd> consumo de funcionário</li>
                                 <li><kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">Alt+C</kbd> cliente · <kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">Alt+X</kbd> desconto · <kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">Alt+V</kbd> dividir · <kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">Alt+N</kbd> nota · <kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">Alt+O</kbd> observação</li>
+                                <li><kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">Alt+M</kbd> maquininha ou manual · <kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">Alt+E</kbd> receber parte da comanda · <kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">Alt+P</kbd> já pago ou receber na entrega · <kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">Alt+A</kbd> agendar · <kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">Alt+L</kbd> limpar carrinho · <kbd class="rounded border border-zinc-300 bg-white px-1 py-0.5 font-mono text-xs">/</kbd> buscar produto</li>
+                                <li>A tecla de cada ação aparece no próprio botão</li>
                             </ul>
                         </div>
                         <div class="info-box">
@@ -1570,7 +1550,7 @@
                         </ul>
                     </div>
                     <div class="info-box-blue">
-                        <p class="text-xs text-blue-800"><strong>Como o dinheiro chega à carteira:</strong> Após a confirmação do pagamento, o valor líquido é creditado automaticamente. No PIX, primeiro é descontada a taxa do gateway (0,99% — repasse Vindi + margem da plataforma) e, sobre o que resta (sem contar a taxa de entrega, que fica inteira com a empresa), é aplicada a taxa da plataforma do seu plano. No cartão, a taxa da bandeira (1% a 5,33%, conforme o cartão usado) é descontada da mesma forma. O valor fica em carência até o prazo de liberação (PIX D+1, cartão e boleto D+2) e depois pode ser sacado pelo painel da Vindi.</p>
+                        <p class="text-xs text-blue-800"><strong>Como o dinheiro chega à carteira:</strong> Após a confirmação do pagamento, o valor líquido é creditado automaticamente. No PIX, é descontada só a taxa do gateway Vindi ({{ $percent((float) config('payments.vindi_pix_rate')) }}). No cartão, a taxa é de 2,91% em qualquer bandeira: por padrão o cliente paga o acréscimo; se a loja absorve a taxa, ela sai do repasse. A plataforma não cobra taxa por pedido. O valor fica em carência até o prazo de liberação (PIX D+1, cartão e boleto D+2) e depois pode ser sacado pelo painel da Vindi.</p>
                     </div>
                 </div>
 
@@ -1622,9 +1602,10 @@
                             <p class="sub-title">Status da conta</p>
                             <ul class="list">
                                 <li><strong>Ativo:</strong> tudo funcionando normalmente</li>
-                                <li><strong>Pagamento pendente:</strong> aguardando o pagamento da taxa de ativação</li>
+                                <li><strong>Aguardando pagamento:</strong> teste encerrado ou primeira assinatura ainda não paga</li>
                                 <li><strong>Em atraso:</strong> mensalidade não paga — funcionalidades podem ser limitadas</li>
                                 <li><strong>Bloqueado:</strong> conta suspensa por inadimplência</li>
+                                <li><strong>Cancelada:</strong> o período pago de quem cancelou terminou</li>
                             </ul>
                         </div>
                     </div>
@@ -1639,15 +1620,20 @@
                                     @endif
                                 </li>
                             @endforeach
+                            <li>Cada módulo é contratado e cobrado <strong>por filial</strong>: duas filiais com PDV pagam dois módulos PDV</li>
+                            <li>Em <strong>Assinatura</strong>, cada módulo mostra as filiais para ativar ou cancelar. Ao ativar, o proporcional até o próximo vencimento é cobrado no cartão</li>
+                            <li><strong>Maquininha integrada:</strong> {{ $money(\App\Services\Company\AddonModulePricing::terminalPrice()) }}/mês por maquininha vinculada (exige o PDV na filial)</li>
+                            <li>Garçom exige o PDV na mesma filial; o Estoque Geral sai de graça na filial que tem PDV + Nota Fiscal</li>
+                            <li>Desativar ou excluir uma filial tira os módulos dela da fatura</li>
                             <li>São cobrados na mesma fatura da assinatura</li>
                         </ul>
                     </div>
                     <div class="info-box">
                         <p class="sub-title">Mudar de plano</p>
                         <ul class="list">
-                            <li><strong>Upgrade (Grátis → pago):</strong> cobra a taxa de ativação + primeiro mês pelo cartão. A assinatura recorrente começa no mês seguinte</li>
-                            <li><strong>Troca entre planos pagos:</strong> cria a assinatura do novo plano, cobra o 1º mês dele na hora pelo cartão e cancela a anterior. Sem nova taxa de ativação</li>
-                            <li><strong>Downgrade para Grátis:</strong> cancela a assinatura recorrente. A conta permanece ativa</li>
+                            <li><strong>Primeira assinatura (fim do teste):</strong> cobra a taxa de ativação + primeiro mês pelo cartão. A assinatura recorrente começa no mês seguinte</li>
+                            <li><strong>Troca de plano:</strong> cria a assinatura do novo plano, cobra o 1º mês dele na hora pelo cartão e cancela a anterior. Sem nova taxa de ativação. Durante o teste, a troca não cobra nada</li>
+                            <li><strong>Cancelamento:</strong> a assinatura para de cobrar e o acesso continua até o fim do período já pago; depois a loja é suspensa, sem apagar os dados. Dá para desfazer antes dessa data</li>
                         </ul>
                     </div>
                     <div class="info-box">
@@ -1742,15 +1728,15 @@
                             </div>
                             <div class="flex gap-3 items-start">
                                 <span class="step-num bg-emerald-600 text-white text-xs">6</span>
-                                <p class="text-sm text-zinc-600">O valor líquido entra na carteira da empresa — já descontadas a taxa do gateway (Vindi) e a taxa da plataforma do plano</p>
+                                <p class="text-sm text-zinc-600">O valor líquido entra na carteira da empresa — já descontada a taxa do gateway (Vindi)</p>
                             </div>
                         </div>
                     </div>
                     <div class="info-box">
                         <p class="sub-title">Taxas aplicadas por pedido</p>
                         <ul class="list">
-                            <li><strong>Taxa do gateway (Vindi):</strong> no PIX, 0,99% do valor cobrado (0,85% repasse Vindi + 0,14% margem da plataforma); no cartão, varia por bandeira — Visa 1%, Mastercard/Diners 2,8%, Amex 1,88%, Elo 4,48%, Hipercard 5,33%</li>
-                            <li><strong>Taxa da plataforma:</strong> percentual do plano, aplicado sobre o valor líquido já descontada a taxa do gateway — sem contar a taxa de entrega, que fica inteira com a empresa</li>
+                            <li><strong>Taxa do gateway (Vindi):</strong> no PIX, {{ $percent((float) config('payments.vindi_pix_rate')) }} do valor pago; no cartão, 2,91% do valor cobrado, em qualquer bandeira</li>
+                            <li><strong>Taxa da plataforma:</strong> nenhuma por pedido; você paga só a mensalidade e os módulos contratados</li>
                             <li><p class="inline"><strong>Repasse líquido:</strong> cada lançamento em <a href="#carteira" class="text-purple-700 underline">Carteira</a> discrimina o valor bruto, as taxas descontadas e o valor líquido creditado</p></li>
                         </ul>
                     </div>
@@ -1795,7 +1781,7 @@
                         <div class="info-box">
                             <p class="sub-title">Tipos de acesso padrão</p>
                             <ul class="list">
-                                <li><strong>Administrador:</strong> acesso completo (abre no Dashboard); pode alternar entre empresas vinculadas pelo seletor no topo do menu</li>
+                                <li><strong>Administrador:</strong> acesso completo a todas as filiais (abre no Dashboard). Cada login opera uma empresa só; para administrar outra empresa, use um login separado</li>
                                 <li><strong>Gerente de filial:</strong> pedidos, relatório, cardápio e estoque da própria filial (abre no Dashboard); vê apenas <strong>Minha filial</strong></li>
                                 <li><strong>Caixa:</strong> PDV, pedidos, pausa de produtos e extrato do Estoque Geral; entra direto no PDV</li>
                                 <li><strong>Cozinha:</strong> fila de pedidos (preparando, pronto, saiu para entrega), venda direta, pausa de produtos e contagem/perdas no Estoque Geral; entra direto em Pedidos</li>
@@ -1808,7 +1794,7 @@
                             <p class="sub-title">Gerenciar usuários <span class="font-mono text-purple-700 text-xs font-normal">/admin/users</span></p>
                             <ul class="list">
                                 <li>Crie um usuário informando nome, e-mail, senha (mínimo 8 caracteres), tipo e, quando for o caso, a filial</li>
-                                <li>Vincule um usuário que já existe na plataforma informando o e-mail dele</li>
+                                <li>Vincule um usuário que já existe na plataforma informando o e-mail dele. Atenção: cada login opera uma empresa só. Se a pessoa já usa o Veddi em outra empresa, o login dela pode continuar abrindo a outra; para ela trabalhar na sua, crie um usuário novo com outro e-mail</li>
                                 <li>Altere o papel de qualquer usuário da equipe</li>
                                 <li>Para gerentes de unidade, defina a qual filial ele pertence</li>
                                 <li>Atenção ao excluir: a conta sai da plataforma, inclusive de outras empresas vinculadas</li>

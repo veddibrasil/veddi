@@ -16,13 +16,23 @@
 
     @if ($isEditing && $branch)
         <x-admin.branch-nav :branch="$branch" current="edit" />
+        @if ($branch->company && auth()->user()->isCompanyAdmin($branch->company))
+            <p class="text-sm text-neutral-600 dark:text-neutral-400">
+                Módulos (PDV, Nota Fiscal, Garçom, Totem e Estoque) são contratados por filial.
+                <a href="{{ route('admin.billing') }}" wire:navigate class="font-semibold underline">Gerenciar em Assinatura</a>
+            </p>
+        @endif
     @endif
 
     <x-admin.flash-status />
 
     @if ($planLimitReached)
         <x-admin.alert variant="warning" heading="Limite de filiais do plano atual atingido" role="alert">
-            Para criar mais filiais, mude de plano.
+            @if (app()->bound('current.company') && app('current.company')->isVeddi())
+                Para criar mais filiais, assine o plano.
+            @else
+                Para criar mais filiais, mude para o plano VEDDI, sem limite de filiais.
+            @endif
             @if (app()->bound('current.company') && auth()->user()?->isCompanyAdmin(app('current.company')))
                 <a href="{{ route('admin.billing') }}" wire:navigate class="font-semibold underline">Ver planos</a>
             @else
@@ -31,7 +41,7 @@
         </x-admin.alert>
     @endif
 
-    <fieldset @disabled(! $canSave) class="min-w-0 space-y-6">
+    <fieldset @disabled(! $canSave) class="min-w-0 space-y-6" x-enter-next="$wire.save()">
         <legend class="sr-only">Dados da filial</legend>
 
         <x-admin.form-card title="Informações básicas">
@@ -86,6 +96,11 @@
                 x-data="{
                     cepLoading: false,
                     cepMessage: '',
+                    // Só leva ao próximo campo quem ainda está no CEP.
+                    focusAfterCep(field) {
+                        if (! document.activeElement?.matches('input[wire\\:model=cep]')) return;
+                        this.$nextTick(() => this.$root.querySelector(`input[wire\\:model=${field}]`)?.focus());
+                    },
                     async lookupCep(value) {
                         const digits = (value || '').replace(/\D/g, '');
                         if (digits.length !== 8) { this.cepMessage = ''; return; }
@@ -94,12 +109,13 @@
                         try {
                             const res = await fetch('https://viacep.com.br/ws/' + digits + '/json/');
                             const data = await res.json();
-                            if (data.erro) { this.cepMessage = 'CEP não encontrado. Preencha o endereço manualmente.'; return; }
+                            if (data.erro) { this.cepMessage = 'CEP não encontrado. Preencha o endereço manualmente.'; this.focusAfterCep('address'); return; }
                             if (data.logradouro) $wire.address = data.logradouro;
                             if (data.bairro) $wire.neighborhood = data.bairro;
                             if (data.localidade) $wire.city = data.localidade;
                             if (data.uf) $wire.state = data.uf;
                             this.cepMessage = 'Endereço preenchido pelo CEP. Confira e informe o número.';
+                            this.focusAfterCep(data.logradouro ? 'number' : 'address');
                         } catch (e) {
                             this.cepMessage = 'Não foi possível consultar o CEP agora. Preencha o endereço manualmente.';
                         } finally {
@@ -244,6 +260,44 @@
             </fieldset>
         </div>
     </div>
+
+    @error('active')
+        <x-admin.alert variant="danger" role="alert">{{ $message }}</x-admin.alert>
+    @enderror
+
+    @if ($extraBranchQuote)
+        <x-admin.alert variant="warning" heading="Filial cobrada à parte" role="alert">
+            @if ($extraBranchQuote['new_plan'] ?? null)
+                <p class="mb-2">
+                    Ao adicionar esta filial, o preço do seu plano atual deixa de valer e a assinatura passa para o plano
+                    <strong>{{ $extraBranchQuote['new_plan'] }}</strong>.
+                </p>
+            @endif
+            <p>
+                Cobrado agora no cartão salvo: <strong>R$ {{ number_format($extraBranchQuote['charge_now'], 2, ',', '.') }}</strong>
+                (proporcional até {{ $extraBranchQuote['next_due_date'] }}). A mensalidade passa a ser
+                <strong>R$ {{ number_format($extraBranchQuote['monthly_total'], 2, ',', '.') }}</strong>.
+            </p>
+            <div class="mt-3 flex flex-wrap gap-2">
+                <flux:button type="button" variant="primary" wire:click="confirmExtraBranch" wire:loading.attr="disabled">Confirmar e salvar</flux:button>
+                <flux:button type="button" variant="ghost" wire:click="cancelExtraBranch">Cancelar</flux:button>
+            </div>
+        </x-admin.alert>
+    @endif
+
+    @if ($deactivationQuote)
+        <x-admin.alert variant="warning" heading="A mensalidade vai mudar" role="alert">
+            <p>
+                Ao desativar, a filial e os módulos dela saem da assinatura: de
+                <strong>R$ {{ number_format($deactivationQuote['current_total'], 2, ',', '.') }}</strong> para
+                <strong>R$ {{ number_format($deactivationQuote['monthly_total'], 2, ',', '.') }}</strong> por mês.
+            </p>
+            <div class="mt-3 flex flex-wrap gap-2">
+                <flux:button type="button" variant="primary" wire:click="confirmDeactivation" wire:loading.attr="disabled">Desativar e salvar</flux:button>
+                <flux:button type="button" variant="ghost" wire:click="cancelDeactivation">Manter ativa</flux:button>
+            </div>
+        </x-admin.alert>
+    @endif
 
     <x-admin.form-actions
         :save-label="$isEditing ? 'Salvar alterações' : 'Criar filial'"

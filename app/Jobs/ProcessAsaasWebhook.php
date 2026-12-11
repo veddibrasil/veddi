@@ -11,6 +11,8 @@ use App\Models\Company;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentRefund;
+use App\Services\Company\ActivationPaymentService;
+use App\Services\Company\BranchModuleService;
 use App\Services\Company\CompanyService;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -252,6 +254,20 @@ class ProcessAsaasWebhook implements ShouldBeUnique, ShouldQueue
             )
         );
 
+        // Quem volta (cancelou, ex-grátis) paga com a referência do ciclo, não com a taxa
+        // gravada. Cobre a gravação que falhou no checkout sem o cliente tentar de novo.
+        $reference = (string) ($this->payload['payment']['externalReference'] ?? '');
+
+        if (str_starts_with($reference, "activation_{$company->id}_")
+            && $reference === ActivationPaymentService::chargeReference($company)) {
+            $company->update(['asaas_setup_charge_id' => $paymentId, 'trial_ends_at' => null, 'cancels_at' => null]);
+            $isSetupFee = true;
+
+            if ($company->isCancelled()) {
+                $company->update(['status' => 'PENDING_PAYMENT']);
+            }
+        }
+
         if ($isSetupFee) {
             if ($company->asaas_setup_charge_id === null) {
                 Log::channel('webhook')->warning('Asaas webhook: setup fee pago mas charge ID não registrado (race condition)', [
@@ -260,14 +276,10 @@ class ProcessAsaasWebhook implements ShouldBeUnique, ShouldQueue
                 ]);
             }
 
-            // Apply pending plan (upgrade from free to paid via billing settings)
-            $wasUpgradeFromFree = $company->pending_plan !== null;
-
             // No cartão a mesma cobrança gera PAYMENT_CONFIRMED e, uns 30 dias depois,
-            // PAYMENT_RECEIVED: a data da taxa é a do primeiro aviso, não a da liquidação.
-            // No upgrade do gratuito a data antiga é a da taxa zero do cadastro, então regrava.
-            if (! $company->hasSetupFeePaid() || $wasUpgradeFromFree) {
-                $company->update(['setup_fee_paid_at' => now()]);
+            // PAYMENT_RECEIVED: a data da taxa (e o fim do teste) é a do primeiro aviso.
+            if (! $company->hasSetupFeePaid()) {
+                $company->update(['setup_fee_paid_at' => now(), 'trial_ends_at' => null]);
             }
 
             Log::channel('payments')->info('Taxa de ativação confirmada', [
@@ -275,7 +287,7 @@ class ProcessAsaasWebhook implements ShouldBeUnique, ShouldQueue
                 'charge_id' => $paymentId,
             ]);
 
-            if ($wasUpgradeFromFree) {
+            if ($company->pending_plan !== null) {
                 $company->update([
                     'plan' => $company->pending_plan->value,
                     'pending_plan' => null,
@@ -316,6 +328,17 @@ class ProcessAsaasWebhook implements ShouldBeUnique, ShouldQueue
      */
     private function activateAfterPayment(Company $company, CompanyService $companyService, ?string $paymentId): void
     {
+        // Cancelada ou teste encerrado sem pagar: só o checkout da ativação reabre a conta. Aqui
+        // chega pagamento antigo (liquidação no cartão, fatura só de módulos).
+        if ($company->isCancelled() || ($company->status === 'PENDING_PAYMENT' && $company->trial_ends_at !== null)) {
+            Log::channel('payments')->warning('Pagamento recebido para conta sem plano pago — não reativada', [
+                'company_id' => $company->id,
+                'payment_id' => $paymentId,
+            ]);
+
+            return;
+        }
+
         if (! $company->isOverdue() && ! $company->isBlocked()) {
             $companyService->activate($company);
 
@@ -435,9 +458,11 @@ class ProcessAsaasWebhook implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        $modules = app(BranchModuleService::class);
+
         match ($this->event) {
-            'PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED' => $company->update(['fiscal_notes_enabled' => true]),
-            'PAYMENT_OVERDUE', 'PAYMENT_DELETED' => $company->update(['fiscal_notes_enabled' => false]),
+            'PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED' => $modules->enableOnMainBranch($company, 'fiscal'),
+            'PAYMENT_OVERDUE', 'PAYMENT_DELETED' => $modules->disableEverywhere($company, 'fiscal'),
             default => null,
         };
 

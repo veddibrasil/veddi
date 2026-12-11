@@ -10,6 +10,12 @@
         </x-slot:actions>
     </x-admin.page-header>
 
+    <x-admin.flash-status />
+
+    @if ($company->plan?->isLegacy() && ! $company->isCancelled())
+        @include('livewire.super-admin.companies._plan-migration')
+    @endif
+
     @include('livewire.super-admin.companies._commercial')
 
     {{-- Status geral --}}
@@ -93,7 +99,7 @@
             <div class="bg-white border rounded-xl p-4 shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
                 <p class="text-xs text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Taxa da plataforma</p>
                 <p class="text-xl font-bold mt-1 text-neutral-800 dark:text-neutral-100">R$ {{ number_format($totalPlatformFee, 2, ',', '.') }}</p>
-                <p class="text-[11px] text-neutral-500 mt-1 dark:text-neutral-400">Taxa do plano + margem PIX Vindi (VINDI_PIX_PLATFORM_RATE).</p>
+                <p class="text-[11px] text-neutral-500 mt-1 dark:text-neutral-400">Taxa do plano + margem PIX retida em pagamentos antigos. Hoje as duas são zero.</p>
                 <div class="mt-2 pt-2 border-t border-neutral-100 dark:border-zinc-700 space-y-1">
                     <div class="flex items-center justify-between text-xs">
                         <span class="text-neutral-500 dark:text-neutral-400">Taxa do plano</span>

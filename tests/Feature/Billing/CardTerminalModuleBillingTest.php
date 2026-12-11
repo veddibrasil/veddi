@@ -22,6 +22,8 @@ test('maquininhas não fazem parte dos módulos cobrados na assinatura', functio
         'pdv_module_enabled' => true,
     ]);
 
+    moduleBranch($company);
+
     expect(AddonModulePricing::extraFor($company))
         ->amount->toBe(99.0)
         ->description->toBe('Módulo PDV');
@@ -37,6 +39,7 @@ test('tela de assinatura não oferece ativação cancelamento ou licenças de ma
         'plan' => 'essencial',
         'pdv_module_enabled' => true,
     ]);
+    moduleBranch($company);
     app()->instance('current.company', $company);
 
     $admin = User::factory()->create();

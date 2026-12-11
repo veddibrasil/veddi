@@ -167,7 +167,7 @@ test('confirmDelete de filial de outra empresa não revela o nome', function () 
 });
 
 test('limite de filiais atingido mostra o aviso na tela, não só em tooltip', function () {
-    $company = bnCompany(['plan' => 'free']);
+    $company = bnCompany(['plan' => 'essencial']);
     bnBranch($company);
 
     Livewire::actingAs(bnAdmin($company))

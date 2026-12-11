@@ -3,8 +3,10 @@
 namespace App\Services\SuperAdmin;
 
 use App\Enums\Plan;
+use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Order;
+use App\Models\PaymentTerminal;
 use App\Models\RecipeLine;
 use App\Models\RestaurantTable;
 use App\Models\Scopes\CompanyScope;
@@ -12,6 +14,7 @@ use App\Models\StockCount;
 use App\Models\StockEntry;
 use App\Models\StockItem;
 use App\Services\Company\AddonModulePricing;
+use App\Support\Modules\ModuleAccess;
 use Illuminate\Support\Facades\Cache;
 
 class CompanyCommercialInsights
@@ -58,7 +61,6 @@ class CompanyCommercialInsights
         $growth = $usage['previous_orders'] > 0
             ? round(($usage['recent_orders'] - $usage['previous_orders']) / $usage['previous_orders'] * 100, 1)
             : null;
-        $limit = $plan?->maxOrdersPerMonth();
         $opportunities = [];
         $add = function (string $title, string $priority, string $reason, string $message, ?float $monthlyIncrease = null) use (&$opportunities, $company) {
             $opportunities[] = compact('title', 'priority', 'reason', 'monthlyIncrease') + [
@@ -70,26 +72,16 @@ class CompanyCommercialInsights
             $add('Retomar a operação', 'Prioridade', 'Empresa inativa ou com pendência de ativação/cobrança. Resolver a situação antes de oferecer expansão.', 'Podemos ajudar a revisar a ativação e as pendências da sua conta para retomar a operação na VEDDI?');
         } elseif ($company->pending_plan) {
             $add('Concluir mudança de plano', 'Prioridade', "Existe uma mudança pendente para {$company->pending_plan->label()}.", "Sua mudança para o plano {$company->pending_plan->label()} está pendente. Posso ajudar a conferir o que falta para concluir?");
+        } elseif ($company->isOnTrial()) {
+            $days = $company->trialDaysLeft();
+            $add('Converter o teste grátis', 'Prioridade', "Teste grátis termina em {$days} dia(s), com {$usage['recent_orders']} pedido(s) confirmado(s) nos últimos 30 dias.", "Como está o teste da VEDDI? Faltam {$days} dia(s). Posso ajudar com a assinatura e com o que ainda faltar na operação?");
         } elseif ($usage['recent_orders'] === 0) {
             $reason = $usage['last_order_at'] ? 'Nenhum pedido confirmado nos últimos 30 dias.' : 'A empresa ainda não registrou pedidos confirmados.';
             $add('Acompanhar ativação e uso', 'Prioridade', $reason.' Confirmar dificuldades e apoiar os primeiros resultados.', 'Como está o uso da VEDDI? Posso ajudar a revisar o cadastro, o cardápio e a operação para vocês começarem a receber pedidos?');
         } else {
-            if ($plan === Plan::Free) {
-                $target = Plan::Essencial;
-                $increase = $target->monthlyPrice() - $plan->monthlyPrice();
-                $reason = "{$usage['month_orders']} pedidos confirmados neste mês".($limit !== null ? " para uma faixa de {$limit} pedidos com a taxa inicial" : '').'.';
-                $priority = $limit !== null && $usage['month_orders'] >= $limit * 0.8 ? 'Alta' : 'Explorar';
-                $costComparison = '';
-                if ($usage['month_fees'] >= $increase) {
-                    $reason .= ' As taxas de plano já registradas no mês somam '.$this->money($usage['month_fees']).', atingindo o adicional mensal de '.$this->money($increase).' do Essencial.';
-                    $costComparison = ' As taxas de plano registradas neste mês somam '.$this->money($usage['month_fees']).'; vale comparar esse custo com a mensalidade, considerando também a ativação e as taxas dos meios de pagamento.';
-                    $priority = 'Alta';
-                }
-                $setup = $target->setupFee();
-                $add('Oferecer plano Essencial', $priority, $reason, "Vocês já têm {$usage['month_orders']} pedidos confirmados neste mês. O Essencial custa ".$this->money($target->monthlyPrice()).'/mês, tem pedidos ilimitados e taxa de plano de '.$this->percentage($target->feePercentage()).' por pedido. A ativação na mudança do gratuito é de '.$this->money($setup).'.'.$costComparison.' Podemos avaliar se faz sentido para a operação?', $increase);
-            } elseif ($plan === Plan::Essencial) {
-                $aboveLimit = $usage['branches'] > $plan->maxBranches();
-                $add('Explorar expansão com o PRO', $aboveLimit ? 'Alta' : 'Explorar', "{$usage['branches']} de {$plan->maxBranches()} filial(is) do plano em uso. Confirmar se há intenção de abrir novas unidades.", 'Vocês estão planejando novas unidades? O PRO permite até '.Plan::Pro->maxBranches().' filiais por '.$this->money(Plan::Pro->monthlyPrice()).'/mês. Podemos conversar sobre essa expansão?', Plan::Pro->monthlyPrice() - $plan->monthlyPrice());
+            if ($plan?->isLegacy() && $usage['branches'] >= $plan->maxBranches()) {
+                $total = Plan::Veddi->monthlyPrice() + $usage['branches'] * (float) Plan::Veddi->extraBranchPrice();
+                $add('Explorar expansão de filiais', $usage['branches'] > $plan->maxBranches() ? 'Alta' : 'Explorar', "{$usage['branches']} de {$plan->maxBranches()} filial(is) do plano em uso. Confirmar se há intenção de abrir novas unidades.", 'Vocês estão planejando novas unidades? O plano VEDDI não limita filiais: '.$this->money(Plan::Veddi->monthlyPrice()).'/mês com 1 filial e '.$this->money((float) Plan::Veddi->extraBranchPrice()).' por filial a mais. Podemos conversar sobre essa expansão?', $total - $plan->monthlyPrice());
             }
 
             if ($growth !== null && $growth >= 25) {
@@ -115,16 +107,30 @@ class CompanyCommercialInsights
         $priorityOrder = ['Prioridade' => 0, 'Alta' => 1, 'Explorar' => 2];
         usort($opportunities, fn (array $a, array $b) => $priorityOrder[$a['priority']] <=> $priorityOrder[$b['priority']]);
 
-        return compact('usage', 'modules', 'monthlyTotal', 'growth', 'limit', 'opportunities');
+        $access = app(ModuleAccess::class);
+        $moduleBranches = $access->activeBranches($company)->map(fn (Branch $branch) => [
+            'name' => $branch->name,
+            'modules' => collect($access->modulesOf($branch->id))
+                ->map(fn (bool $complimentary, string $module) => AddonModulePricing::MODULES[$module]['label'].($complimentary ? ' (cortesia)' : ''))
+                ->values()
+                ->all(),
+        ])->all();
+
+        $licensed = PaymentTerminal::withoutGlobalScopes()->where('company_id', $company->id)->licensed()->count();
+        $billed = AddonModulePricing::billableTerminalCount($company);
+        $terminals = [
+            'linked' => $licensed,
+            'billed' => $billed,
+            'revenue' => $billed * AddonModulePricing::terminalPrice(),
+            // O ConnectTEF cobra a plataforma por todas, inclusive as isentas.
+            'cost' => $licensed * (float) config('connecttef.unit_cost', 30),
+        ];
+
+        return compact('usage', 'modules', 'moduleBranches', 'terminals', 'monthlyTotal', 'growth', 'opportunities');
     }
 
     private function money(float $value): string
     {
         return 'R$ '.number_format($value, 2, ',', '.');
-    }
-
-    private function percentage(float $value): string
-    {
-        return number_format($value * 100, 2, ',', '.').'%';
     }
 }

@@ -27,7 +27,7 @@
 
             <div>
                 <h2 class="font-semibold text-zinc-900 mb-1">2. Planos e Cobrança</h2>
-                <p>A plataforma oferece planos gratuitos e pagos, cada um com limites e funcionalidades próprias. Planos pagos podem incluir mensalidade, taxa de ativação e taxa por pedido, conforme descrito no momento da contratação.</p>
+                <p>A plataforma oferece planos pagos, cada um com limites e funcionalidades próprias, precedidos de um período de teste grátis. Os planos podem incluir mensalidade, taxa de ativação e taxa por pedido, conforme descrito no momento da contratação.</p>
             </div>
 
             <div>

@@ -2,21 +2,19 @@
 
     {{-- ── Header ── --}}
     <div>
-        <p class="text-xs font-semibold uppercase tracking-widest text-[#7A00A3] mb-2">Cadastro gratuito</p>
+        <p class="text-xs font-semibold uppercase tracking-widest text-[#7A00A3] mb-2">{{ config('plans.trial_days') }} dias grátis, sem cartão</p>
         <h2 class="text-2xl lg:text-3xl font-extrabold text-zinc-900 leading-tight" style="font-family: 'Montserrat', sans-serif;">
-            @if($pendingCompanyId) Falta só o pagamento
-            @elseif($currentStep === 1) Dados da empresa
+            @if($currentStep === 1) Dados da empresa
             @elseif($currentStep === 2) Sua primeira filial
             @elseif($currentStep === 3) Sua conta de acesso
-            @else Escolha seu plano
+            @else Seu plano
             @endif
         </h2>
         <p class="mt-1 text-sm text-zinc-500">
-            @if($pendingCompanyId) Sua conta foi criada e ativa assim que o pagamento for aprovado.
-            @elseif($currentStep === 1) Como sua empresa será identificada na plataforma.
+            @if($currentStep === 1) Como sua empresa será identificada na plataforma.
             @elseif($currentStep === 2) Você pode adicionar mais filiais depois.
             @elseif($currentStep === 3) Esses são os dados para acessar o painel.
-            @else Sem surpresas. Mude de plano quando quiser.
+            @else Teste grátis, sem cartão. Um plano só, para qualquer número de filiais.
             @endif
         </p>
     </div>
@@ -253,192 +251,64 @@
     {{-- ════════════════════════════════════
          STEP 4 — Plan Selection
     ════════════════════════════════════ --}}
-    @if($pendingCompanyId)
-        <div class="flex flex-col gap-4">
-            <div class="rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-sm text-zinc-700 space-y-2">
-                <div class="flex justify-between font-bold text-zinc-900">
-                    <span>A pagar agora</span>
-                    <span>R$ {{ number_format($this->firstPaymentTotal, 2, ',', '.') }}</span>
-                </div>
-                @if($this->planHasMonthly)
-                    <p class="text-xs text-zinc-500">Taxa de ativação + 1º mês. Depois, R$ {{ number_format($this->planMonthlyPrice, 2, ',', '.') }}/mês no mesmo cartão.</p>
-                @endif
-            </div>
-            <button type="button" x-data x-on:click="$dispatch('open-card-modal')"
-                class="w-full rounded-xl px-6 py-3 text-sm font-bold text-white shadow-sm"
-                style="background: linear-gradient(135deg, #5c0079, #7A00A3);">
-                Pagar com cartão de crédito
-            </button>
-            <p class="text-sm text-zinc-500">
-                Prefere pagar depois? <a href="{{ route('login') }}" class="font-medium text-[#7A00A3] hover:underline">Entre com {{ $userEmail }}</a>
-                e a sua senha: o pagamento fica na tela Assinatura.
-            </p>
-            <button type="button" wire:click="startOver" class="self-start text-xs text-zinc-500 underline hover:text-zinc-700">Cadastrar outra empresa</button>
-        </div>
-    @elseif($currentStep === 4)
+    @if($currentStep === 4)
         <div class="flex flex-col gap-6">
 
             {{-- Plan cards --}}
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3">
+            <div class="grid grid-cols-1 gap-3 pt-3">
+                @foreach (App\Enums\Plan::sellable() as $option)
+                    @php $selected = $plan === $option->value; @endphp
+                    <label class="relative flex flex-col cursor-pointer rounded-2xl border-2 p-4 transition-all duration-200 select-none
+                        {{ $selected ? 'border-[#7A00A3] shadow-md shadow-purple-100' : 'border-zinc-200 bg-white hover:border-zinc-300 hover:shadow-sm' }}">
+                        <input type="radio" wire:model.live="plan" value="{{ $option->value }}" class="sr-only" />
 
-                {{-- FREE --}}
-                <label class="relative flex flex-col cursor-pointer rounded-2xl border-2 p-4 transition-all duration-200 select-none
-                    {{ $plan === 'free'
-                        ? 'border-[#7A00A3] shadow-md shadow-purple-100'
-                        : 'border-zinc-200 bg-white hover:border-zinc-300 hover:shadow-sm' }}">
-                    <input type="radio" wire:model.live="plan" value="free" class="sr-only" />
+                        <div class="absolute top-3.5 right-3.5 h-5 w-5 rounded-full border-2 transition-all flex items-center justify-center
+                            {{ $selected ? 'border-[#7A00A3] bg-[#7A00A3]' : 'border-zinc-300 bg-white' }}">
+                            @if($selected)
+                                <svg class="h-2.5 w-2.5 text-white" fill="currentColor" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3"/></svg>
+                            @endif
+                        </div>
 
-                    <div class="absolute top-3.5 right-3.5 h-5 w-5 rounded-full border-2 transition-all
-                        {{ $plan === 'free' ? 'border-[#7A00A3] bg-[#7A00A3]' : 'border-zinc-300 bg-white' }}
-                        flex items-center justify-center">
-                        @if($plan === 'free')
-                            <svg class="h-2.5 w-2.5 text-white" fill="currentColor" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3"/></svg>
-                        @endif
-                    </div>
-
-                    <span class="text-2xl mb-3">🆓</span>
-                    <p class="font-bold text-zinc-900 text-base">Grátis</p>
-                    <p class="mt-0.5 text-2xl font-extrabold text-zinc-900" style="font-family: 'Montserrat', sans-serif;">
-                        R$ 0<span class="text-sm font-normal text-zinc-400">/mês</span>
-                    </p>
-                    <p class="mt-1 text-xs text-green-600 font-medium">Sem taxa de ativação</p>
-                    <div class="mt-4 space-y-2 text-sm text-zinc-600">
-                        <div class="flex items-center gap-2">
-                            <svg class="h-4 w-4 text-green-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
-                            Sem mensalidade
+                        <span class="text-2xl mb-3" aria-hidden="true">🚀</span>
+                        <p class="font-bold text-zinc-900 text-base">{{ $option->label() }}</p>
+                        <p class="mt-0.5 text-2xl font-extrabold text-zinc-900" style="font-family: 'Montserrat', sans-serif;">
+                            R$ {{ number_format($option->monthlyPrice(), 0, ',', '.') }}<span class="text-sm font-normal text-zinc-400">/mês</span>
+                        </p>
+                        <p class="mt-1 text-xs text-green-600 font-medium">{{ config('plans.trial_days') }} dias grátis</p>
+                        <div class="mt-4 space-y-2 text-sm text-zinc-600">
+                            @foreach ([
+                                'Pedidos ilimitados',
+                                'Zero taxas por pedido',
+                                $option->branchesLabel(),
+                                ...array_filter([$option->extraBranchLabel()]),
+                                'Pedidos do '.\App\Support\Marketplaces::label().' no painel',
+                            ] as $feature)
+                                <div class="flex items-center gap-2">
+                                    <svg class="h-4 w-4 text-green-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
+                                    {{ $feature }}
+                                </div>
+                            @endforeach
                         </div>
-                        <div class="flex items-center gap-2">
-                            <svg class="h-4 w-4 text-green-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
-                            Até 50 pedidos/mês
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <svg class="h-4 w-4 text-amber-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" /></svg>
-                            <span class="text-amber-700 font-medium">1% por pedido</span>
-                        </div>
-                        <p class="text-xs text-zinc-500">Passou de 50 no mês, a loja segue vendendo com {{ (int) round(config('plans.free.fee_percentage_over_limit') * 100) }}% por pedido.</p>
-                    </div>
-                </label>
-
-                {{-- ESSENCIAL --}}
-                <label class="relative flex flex-col cursor-pointer rounded-2xl border-2 p-4 transition-all duration-200 select-none
-                    {{ $plan === 'essencial'
-                        ? 'border-[#7A00A3]  shadow-md shadow-purple-100'
-                        : 'border-zinc-200 bg-white hover:border-purple-200 hover:shadow-sm' }}">
-                    <input type="radio" wire:model.live="plan" value="essencial" class="sr-only" />
-
-                    {{-- Recommended badge --}}
-                    <div class="absolute -top-3 left-1/2 -translate-x-1/2">
-                        <span class="inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white shadow-sm"
-                              style="background: linear-gradient(90deg, #5c0079, #7A00A3);">
-                            ⭐ Recomendado
-                        </span>
-                    </div>
-
-                    <div class="absolute top-3.5 right-3.5 h-5 w-5 rounded-full border-2 transition-all
-                        {{ $plan === 'essencial' ? 'border-[#7A00A3] bg-[#7A00A3]' : 'border-zinc-300 bg-white' }}
-                        flex items-center justify-center">
-                        @if($plan === 'essencial')
-                            <svg class="h-2.5 w-2.5 text-white" fill="currentColor" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3"/></svg>
-                        @endif
-                    </div>
-
-                    <span class="text-2xl mb-3">📦</span>
-                    <p class="font-bold text-zinc-900 text-base">Essencial</p>
-                    <p class="mt-0.5 text-2xl font-extrabold text-zinc-900" style="font-family: 'Montserrat', sans-serif;">
-                        R$ 59<span class="text-sm font-normal text-zinc-400">/mês</span>
-                    </p>
-                    <p class="mt-1 text-xs text-zinc-400">+ R$ 99 taxa de ativação</p>
-                    <div class="mt-4 space-y-2 text-sm text-zinc-600">
-                        <div class="flex items-center gap-2">
-                            <svg class="h-4 w-4 text-green-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
-                            Pedidos ilimitados
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <svg class="h-4 w-4 text-green-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
-                            <span class="font-semibold text-green-700">Zero taxas por pedido</span>
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <svg class="h-4 w-4 text-green-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
-                            1 filial
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <svg class="h-4 w-4 text-green-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
-                            Pedidos do {{ \App\Support\Marketplaces::label() }} no painel
-                        </div>
-                    </div>
-                </label>
-
-                {{-- PRO --}}
-                <label class="relative flex flex-col cursor-pointer rounded-2xl border-2 p-4 transition-all duration-200 select-none
-                    {{ $plan === 'pro'
-                        ? 'border-[#7A00A3] shadow-md shadow-purple-100'
-                        : 'border-zinc-200 bg-white hover:border-zinc-300 hover:shadow-sm' }}">
-                    <input type="radio" wire:model.live="plan" value="pro" class="sr-only" />
-
-                    <div class="absolute top-3.5 right-3.5 h-5 w-5 rounded-full border-2 transition-all
-                        {{ $plan === 'pro' ? 'border-[#7A00A3] bg-[#7A00A3]' : 'border-zinc-300 bg-white' }}
-                        flex items-center justify-center">
-                        @if($plan === 'pro')
-                            <svg class="h-2.5 w-2.5 text-white" fill="currentColor" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3"/></svg>
-                        @endif
-                    </div>
-
-                    <span class="text-2xl mb-3">🚀</span>
-                    <p class="font-bold text-zinc-900 text-base">PRO</p>
-                    <p class="mt-0.5 text-2xl font-extrabold text-zinc-900" style="font-family: 'Montserrat', sans-serif;">
-                        R$ 119<span class="text-sm font-normal text-zinc-400">/mês</span>
-                    </p>
-                    <p class="mt-1 text-xs text-zinc-400">+ R$ 99 taxa de ativação</p>
-                    <div class="mt-4 space-y-2 text-sm text-zinc-600">
-                        <div class="flex items-center gap-2">
-                            <svg class="h-4 w-4 text-green-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
-                            Pedidos ilimitados
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <svg class="h-4 w-4 text-green-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
-                            <span class="font-semibold text-green-700">Zero taxas por pedido</span>
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <svg class="h-4 w-4 text-green-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
-                            Até 3 filiais
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <svg class="h-4 w-4 text-green-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
-                            Pedidos do {{ \App\Support\Marketplaces::label() }} no painel
-                        </div>
-                    </div>
-                </label>
-
+                    </label>
+                @endforeach
             </div>
 
             @error('plan')
                 <p class="text-sm text-red-600 -mt-2">{{ $message }}</p>
             @enderror
 
-            {{-- Breakdown do pagamento --}}
+            {{-- O que é cobrado e quando --}}
             <div class="rounded-xl bg-zinc-50 border border-zinc-200 p-4 text-sm text-zinc-600 space-y-2">
-                @if($this->planHasMonthly)
-                    <p class="font-semibold text-zinc-800">💳 Resumo do pagamento inicial</p>
-                    <div class="flex justify-between text-zinc-600">
-                        <span>Taxa de ativação (única)</span>
-                        <span class="font-medium">R$ {{ number_format(App\Enums\Plan::tryFrom($plan)?->setupFee() ?? 99, 2, ',', '.') }}</span>
-                    </div>
-                    <div class="flex justify-between text-zinc-600">
-                        <span>1º mês — {{ App\Enums\Plan::tryFrom($plan)?->label() }}</span>
-                        <span class="font-medium">R$ {{ number_format($this->planMonthlyPrice, 2, ',', '.') }}</span>
-                    </div>
-                    <div class="flex justify-between font-bold text-zinc-900 border-t border-zinc-200 pt-2">
-                        <span>Total hoje</span>
-                        <span>R$ {{ number_format($this->firstPaymentTotal, 2, ',', '.') }}</span>
-                    </div>
-                    <p class="text-xs text-zinc-400">A partir do 2º mês: R$ {{ number_format($this->planMonthlyPrice, 2, ',', '.') }}/mês</p>
-                @elseif($plan === 'free')
-                    <p class="font-semibold text-zinc-800 mb-1">🎉 Plano Grátis — sem pagamento</p>
-                    <p>Nenhuma cobrança na ativação. Sua conta será criada imediatamente após o cadastro.</p>
-                @else
-                    <p class="font-semibold text-zinc-800 mb-1">💳 Taxa de ativação única</p>
-                    <p>Taxa de <strong class="text-zinc-900">R$ {{ number_format(App\Enums\Plan::tryFrom($plan)?->setupFee() ?? 99, 2, ',', '.') }}</strong> cobrada uma única vez.</p>
-                @endif
+                <div class="flex justify-between font-bold text-zinc-900">
+                    <span>Total hoje</span>
+                    <span>R$ 0,00</span>
+                </div>
+                <p>
+                    Depois de {{ config('plans.trial_days') }} dias, se quiser continuar: taxa de ativação de
+                    R$ {{ number_format($this->planSetupFee, 2, ',', '.') }} (única) e mensalidade de
+                    R$ {{ number_format($this->planMonthlyPrice, 2, ',', '.') }}.
+                </p>
+                <p class="text-xs text-zinc-500">Não pedimos cartão agora. Sem pagamento, a loja é suspensa no fim do teste e nada é cobrado.</p>
             </div>
 
             {{-- CPF/CNPJ --}}
@@ -474,21 +344,7 @@
                 @endif
             </div>
 
-            {{-- Payment Method fixo em cartão de crédito --}}
-            @if($plan !== 'free')
-            <div class="flex items-center gap-3 rounded-xl border-2 border-[#7A00A3] shadow-sm shadow-purple-100 p-4 bg-white">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-[#7A00A3] shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 0 0 2.25-2.25V6.75A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25v10.5A2.25 2.25 0 0 0 4.5 19.5Z" />
-                </svg>
-                <div>
-                    <p class="text-sm font-semibold text-[#5c0079]">Cartão de crédito</p>
-                    <p class="text-xs text-zinc-500">Você informa o cartão no próximo passo. Processado pelo Asaas.</p>
-                </div>
-            </div>
-            @endif
-
             {{-- Termos de Responsabilidade --}}
-            @if($plan !== 'free')
             <label class="flex items-start gap-3 cursor-pointer">
                 <input type="checkbox" x-model="termsAccepted" class="mt-0.5 accent-[#7A00A3] shrink-0">
                 <span class="text-sm text-zinc-600">
@@ -501,7 +357,6 @@
             </label>
             <p x-show="! termsAccepted" class="-mt-4 pl-7 text-xs text-zinc-500">Marque o aceite para liberar o botão de criar conta.</p>
             @error('termsAccepted') <p class="text-xs text-red-600" role="alert">{{ $message }}</p> @enderror
-            @endif
 
             {{-- Dúvidas comuns antes de decidir --}}
             @php $modulePrice = fn (string $module) => 'R$ '.number_format(\App\Services\Company\AddonModulePricing::price($module), 0, ',', '.'); @endphp
@@ -509,9 +364,9 @@
                 <p class="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Dúvidas comuns</p>
                 @foreach ([
                     'Como recebo o dinheiro dos pedidos?' => 'Dinheiro, maquininha e Pix direto: o cliente paga você na entrega ou retirada. Pix e cartão online pelo chat passam pela Vindi, que cobra as próprias taxas; a conta Vindi pode ser criada depois, no passo a passo.',
-                    'PDV, nota fiscal e totem estão incluídos?' => 'Não. São módulos opcionais, por mês, na mesma fatura: PDV '.$modulePrice('pdv').', nota fiscal '.$modulePrice('fiscal').', garçom '.$modulePrice('waiter').' (precisa do PDV), totem '.$modulePrice('kiosk').' e estoque geral '.$modulePrice('stock').' (grátis para quem contrata PDV + nota fiscal).',
-                    'Quando vem a próxima cobrança?' => 'Nos planos pagos, a mensalidade cai no mesmo cartão um mês depois do cadastro e se repete todo mês.',
-                    'Posso trocar de plano ou cancelar?' => 'Sim, a qualquer momento em Assinatura. Não há reembolso proporcional do período já pago.',
+                    'PDV, nota fiscal e totem estão incluídos?' => 'Não. São módulos opcionais, contratados depois que você assina o plano, por mês, na mesma fatura: PDV '.$modulePrice('pdv').', nota fiscal '.$modulePrice('fiscal').', garçom '.$modulePrice('waiter').' (precisa do PDV), totem '.$modulePrice('kiosk').' e estoque geral '.$modulePrice('stock').' (grátis para quem contrata PDV + nota fiscal).',
+                    'Quando vem a primeira cobrança?' => 'Só quando você assinar, na tela Assinatura, até o fim do teste. Depois a mensalidade cai no mesmo cartão todo mês.',
+                    'Posso cancelar?' => 'Sim, a qualquer momento em Assinatura. Quem cancela usa até o fim do período já pago, sem reembolso proporcional.',
                     'O que acontece depois do cadastro?' => 'Você entra direto no painel, num passo a passo: loja, endereço, entrega, pagamentos e cardápio.',
                 ] as $question => $answer)
                     <details class="group px-4 py-2">
@@ -535,19 +390,13 @@
                     wire:click="submit"
                     wire:loading.attr="disabled"
                     wire:loading.class="opacity-75 cursor-not-allowed"
-                    :disabled="{{ $plan !== 'free' ? 'true' : 'false' }} && !termsAccepted"
-                    :class="{ 'opacity-50 cursor-not-allowed': {{ $plan !== 'free' ? 'true' : 'false' }} && !termsAccepted }"
+                    :disabled="! termsAccepted"
+                    :class="{ 'opacity-50 cursor-not-allowed': ! termsAccepted }"
                     class="flex-1 flex items-center justify-center gap-2 rounded-xl px-6 py-2.5 text-sm font-bold text-white shadow-sm transition-all duration-200 disabled:opacity-75"
                     style="background: linear-gradient(135deg, #5c0079, #7A00A3);"
                 >
                     <span wire:loading.remove wire:target="submit">
-                        @if($plan === 'pro')
-                            🚀 Criar conta PRO — R$ {{ number_format($this->firstPaymentTotal, 2, ',', '.') }}
-                        @elseif($plan === 'essencial')
-                            📦 Criar conta Essencial — R$ {{ number_format($this->firstPaymentTotal, 2, ',', '.') }}
-                        @else
-                            Criar conta Grátis — sem cobrança
-                        @endif
+                        Começar teste grátis
                     </span>
                     <span wire:loading wire:target="submit" class="flex items-center gap-2">
                         <svg class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
@@ -562,54 +411,6 @@
 
         </div>
     @endif
-
-    {{-- ════════════════════════════════════
-         MODAL — Dados do cartão de crédito
-    ════════════════════════════════════ --}}
-<div
-    x-data="{ show: false }"
-    x-on:open-card-modal.window="show = true"
-    x-show="show"
-    x-transition:enter="transition ease-out duration-200"
-    x-transition:enter-start="opacity-0"
-    x-transition:enter-end="opacity-100"
-    x-transition:leave="transition ease-in duration-150"
-    x-transition:leave-start="opacity-100"
-    x-transition:leave-end="opacity-0"
-    style="display:none"
-    class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
->
-    {{-- Sem fechar ao clicar fora: um clique perdido escondia o pagamento. --}}
-    <div class="w-full max-w-2xl bg-white rounded-2xl shadow-2xl overflow-y-auto max-h-[90vh]">
-
-        {{-- Header --}}
-        <div class="flex items-center justify-between p-6 border-b border-zinc-100">
-            <div>
-                <p class="text-xs font-semibold uppercase tracking-widest text-[#7A00A3] mb-1">Pagamento inicial</p>
-                <h2 class="text-xl font-extrabold text-zinc-900" style="font-family: 'Montserrat', sans-serif;">Dados do cartão</h2>
-                @if($this->planHasMonthly)
-                    <p class="text-sm text-zinc-500 mt-0.5">R$ {{ number_format($this->firstPaymentTotal, 2, ',', '.') }} (ativação + 1º mês)</p>
-                @else
-                    <p class="text-sm text-zinc-500 mt-0.5">Taxa única de ativação — R$ {{ number_format($this->firstPaymentTotal, 2, ',', '.') }}</p>
-                @endif
-            </div>
-            <button type="button" @click="show = false" aria-label="Fechar pagamento" class="rounded-lg p-1.5 text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition-colors">
-                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
-                </svg>
-            </button>
-        </div>
-
-        <x-onboarding.card-fields
-            class="p-6"
-            :total="$this->firstPaymentTotal"
-            :monthly="$this->planHasMonthly ? $this->planMonthlyPrice : 0"
-            :card-success="$cardSuccess"
-            :card-error="$cardError"
-            :card-processing="$cardProcessing"
-        />
-    </div>
-</div>
 
 {{-- Modal de Termos de Responsabilidade --}}
 <div
@@ -639,13 +440,13 @@
             </div>
 
             <div class="p-6 space-y-4 text-sm text-zinc-700">
-                <p><strong>Última atualização:</strong> 30/03/2026</p>
+                <p><strong>Última atualização:</strong> 10/12/2026</p>
 
-                <p>Ao assinar um plano pago na plataforma <strong>Veddi</strong>, você declara que leu, compreendeu e concorda com os termos e condições descritos abaixo.</p>
+                <p>Ao criar sua conta na plataforma <strong>Veddi</strong>, você declara que leu, compreendeu e concorda com os termos e condições descritos abaixo.</p>
 
                 <div>
                     <h3 class="font-semibold text-zinc-900 mb-1">1. Contratação e Pagamento</h3>
-                    <p>A assinatura é cobrada mensalmente de forma recorrente, na data de vencimento estabelecida no momento da contratação. O não pagamento dentro do prazo resultará no bloqueio temporário do acesso à plataforma até a regularização do débito.</p>
+                    <p>A conta começa com um período de teste grátis de {{ config('plans.trial_days') }} dias, sem cobrança. Para continuar depois dele, é preciso assinar: taxa de ativação única e mensalidade recorrente, na data de vencimento estabelecida na assinatura. O não pagamento dentro do prazo resultará no bloqueio temporário do acesso à plataforma até a regularização do débito.</p>
                 </div>
 
                 <div>
@@ -655,12 +456,12 @@
 
                 <div>
                     <h3 class="font-semibold text-zinc-900 mb-1">3. Limites de Uso</h3>
-                    <p>Cada plano possui limites específicos de uso, incluindo número de pedidos mensais, quantidade de filiais e funcionalidades disponíveis. Pedidos que excedam 50 por mês estão sujeitos a uma taxa adicional de <strong>3%</strong>.</p>
+                    <p>Cada plano possui limites específicos de uso, como a quantidade de filiais e as funcionalidades disponíveis. Módulos opcionais são cobrados à parte.</p>
                 </div>
 
                 <div>
                     <h3 class="font-semibold text-zinc-900 mb-1">4. Cancelamento</h3>
-                    <p>O cancelamento pode ser solicitado a qualquer momento diretamente pelo painel. Não há reembolso proporcional de períodos parciais utilizados.</p>
+                    <p>O cancelamento pode ser solicitado a qualquer momento diretamente pelo painel; o acesso continua até o fim do período já pago. Não há reembolso proporcional de períodos parciais utilizados.</p>
                 </div>
 
                 <div>

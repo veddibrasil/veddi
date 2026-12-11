@@ -58,6 +58,11 @@ class CompanyService
             return;
         }
 
+        // Cancelada ou teste encerrado sem pagamento: fatura antiga vencida não devolve o acesso.
+        if ($company->isCancelled() || ($company->status === 'PENDING_PAYMENT' && $company->trial_ends_at !== null)) {
+            return;
+        }
+
         // Já em atraso: a carência segue contando da fatura vencida mais antiga.
         $overdueSince = $company->isOverdue() && $company->overdue_since?->lt($dueDate)
             ? $company->overdue_since

@@ -794,11 +794,7 @@ class OrderChat extends Component
      */
     protected function companyAcceptsOrders(?\App\Models\Company $company): bool
     {
-        return $company !== null && $company->active && ($company->isActive() || $company->isOverdue())
-            && ! $company->lacksPayoutEmail()
-            && (! $company->requiresCompleteBranch() || Branch::withoutGlobalScopes()
-                ->where('company_id', $company->id)->where('active', true)->get()
-                ->contains(fn (Branch $branch) => $branch->canReceiveChatOrders($company)));
+        return $company !== null && $company->acceptsDirectOrders();
     }
 
     private function transitionTo(string $step): void

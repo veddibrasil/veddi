@@ -1,4 +1,4 @@
-<div class="w-full space-y-6">
+<div class="w-full space-y-6" x-enter-next="$wire.save()">
     <x-admin.unsaved-guard :dirty-on="['addHighlight', 'removeHighlight']" />
 
     <x-admin.page-header title="Empresa" description="Identidade, atendimento e pagamento da sua loja." />
@@ -85,17 +85,6 @@
     <div data-setup-hide class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
         <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Cores da Marca</h2>
 
-        @if($isFree)
-            <div class="flex items-center gap-3 p-4 bg-amber-50 border border-amber-200 rounded-lg dark:bg-amber-900/20 dark:border-amber-700">
-                <svg class="w-5 h-5 text-amber-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
-                </svg>
-                <div>
-                    <p class="text-sm font-semibold text-amber-800 dark:text-amber-300">Recurso exclusivo dos planos pagos</p>
-                    <a href="{{ route('admin.billing') }}" class="text-xs text-amber-600 hover:text-amber-700 underline underline-offset-2 dark:text-amber-400">Fazer upgrade →</a>
-                </div>
-            </div>
-        @else
             @php
                 $brandColors = [
                     'primary_color' => ['Cor primária', '#7A00A3'],
@@ -125,7 +114,6 @@
                 Prévia: <span style="color: {{ $primary_color }}; font-weight: 700;">{{ $name ?: 'Nome da empresa' }}</span>
                 <span class="inline-block ml-2 px-3 py-1 rounded text-white text-xs" style="background: {{ $primary_color }}">Botão</span>
             </div>
-        @endif
     </div>
 
     {{-- Diferenciais do Chat --}}
@@ -135,24 +123,13 @@
                 <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Diferenciais do Chat</h2>
                 <p class="text-xs text-neutral-600 mt-0.5 dark:text-neutral-400">Exibidos no chat pelo computador, no início da conversa. Máximo 6 itens.</p>
             </div>
-            @if(!$isFree && count($chat_highlights) < 6)
+            @if(count($chat_highlights) < 6)
                 <flux:button wire:click="addHighlight" size="sm" variant="ghost" icon="plus">
                     Adicionar destaque
                 </flux:button>
             @endif
         </div>
 
-        @if($isFree)
-            <div class="flex items-center gap-3 p-4 bg-amber-50 border border-amber-200 rounded-lg dark:bg-amber-900/20 dark:border-amber-700">
-                <svg class="w-5 h-5 text-amber-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
-                </svg>
-                <div>
-                    <p class="text-sm font-semibold text-amber-800 dark:text-amber-300">Recurso exclusivo dos planos pagos</p>
-                    <a href="{{ route('admin.billing') }}" class="text-xs text-amber-600 hover:text-amber-700 underline underline-offset-2 dark:text-amber-400">Fazer upgrade →</a>
-                </div>
-            </div>
-        @else
             <div class="space-y-3">
                 @foreach($chat_highlights as $i => $highlight)
                     <div class="flex items-start gap-3 p-3 bg-neutral-50 rounded-lg border border-neutral-100 dark:bg-zinc-700/50 dark:border-zinc-600">
@@ -182,7 +159,6 @@
                     <p class="text-sm text-neutral-600 text-center py-4 dark:text-neutral-400">Nenhum diferencial cadastrado. Clique em "+ Adicionar" para começar.</p>
                 @endif
             </div>
-        @endif
     </div>
 
     {{-- Pagamentos PIX --}}

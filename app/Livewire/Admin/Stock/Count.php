@@ -136,7 +136,7 @@ class Count extends Component
         $company = app('current.company');
         $lockedBranchId = auth()->user()?->lockedBranchId($company);
 
-        $branch = Branch::where('company_id', $company->id)
+        $branch = Branch::withModule('stock')->where('company_id', $company->id)
             ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
             ->findOrFail($this->new_branch_id);
 
@@ -559,7 +559,7 @@ class Count extends Component
         $company = app('current.company');
         $lockedBranchId = auth()->user()?->lockedBranchId($company);
 
-        return Branch::where('company_id', $company->id)
+        return Branch::withModule('stock')->where('company_id', $company->id)
             ->where('active', true)
             ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
             ->orderBy('name')

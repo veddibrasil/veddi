@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin\Integrations;
 
 use App\Models\Branch;
+use App\Models\Company;
 use App\Models\Food99Integration;
 use App\Models\IfoodIntegration;
 use App\Models\KeetaIntegration;
@@ -55,6 +56,45 @@ class Index extends Component
         if ($company->canUseKeetaIntegration()) {
             $this->integrations[] = $this->keetaCard($company->id, $branches);
         }
+
+        if ($company->canUseExternalApi()) {
+            $this->integrations[] = $this->externalApiCard($company);
+        }
+    }
+
+    /** API de pedidos para sistema externo (WhatsApp): uma chave por filial. */
+    private function externalApiCard(Company $company): array
+    {
+        // Com chave por filial: busca qualquer chave ativa da empresa para o status do card.
+        $credentials = app(\App\Services\ExternalApi\ApiCredentialService::class)->allActiveFor($company);
+        $credential = $credentials->first();
+        $activeCount = $credentials->count();
+
+        $failing = $credentials->isNotEmpty() ? \App\Models\ApiWebhookDelivery::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('status', \App\Models\ApiWebhookDelivery::STATUS_FAILED)
+            ->where('created_at', '>=', now()->subDay())
+            ->exists() : false;
+
+        return [
+            'key' => 'external-api',
+            'name' => 'API de pedidos (WhatsApp)',
+            'description' => 'Conecte um sistema de atendimento por WhatsApp para vender com o cardápio, preços e pedidos do VEDDI.',
+            'icon' => 'code-bracket',
+            'state' => match (true) {
+                $failing => 'attention',
+                $credentials->isNotEmpty() => 'connected',
+                default => 'disconnected',
+            },
+            'status' => match (true) {
+                $failing => 'Webhook com falha nas últimas 24 h',
+                $activeCount > 1 => "{$activeCount} filiais com chave ativa",
+                $credential?->last_used_at !== null => 'Chave ativa · último uso '.$credential->last_used_at->diffForHumans(),
+                $credential !== null => 'Chave ativa, ainda não usada',
+                default => 'Nenhuma chave gerada',
+            },
+            'route' => route('admin.settings.api'),
+        ];
     }
 
     private function keetaCard(int $companyId, int $branches): array

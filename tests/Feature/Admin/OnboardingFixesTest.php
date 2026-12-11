@@ -175,12 +175,11 @@ function ofSignup(string $plan)
         ->set('userEmail', 'termos-'.uniqid().'@example.com')
         ->set('userPassword', 'SenhaForte1!')
         ->set('plan', $plan)
-        ->set('paymentMethod', 'CREDIT_CARD')
         ->set('asaasCpfCnpj', '529.982.247-25');
 }
 
-test('plano pago não cria conta sem aceitar os termos', function () {
-    ofSignup('essencial')->call('submit')->assertHasErrors(['termsAccepted' => 'accepted']);
+test('cadastro não cria conta sem aceitar os termos', function () {
+    ofSignup('veddi')->call('submit')->assertHasErrors(['termsAccepted' => 'accepted']);
 
     expect(Company::where('name', 'Loja Termos')->exists())->toBeFalse();
 });
@@ -189,7 +188,7 @@ test('aceite dos termos fica registrado na empresa', function () {
     Queue::fake();
     Http::fake(['*' => Http::response(['id' => 'cus_1', 'data' => []])]);
 
-    ofSignup('essencial')->set('termsAccepted', true)->call('submit')->assertHasNoErrors();
+    ofSignup('veddi')->set('termsAccepted', true)->call('submit')->assertHasNoErrors();
 
     $company = Company::where('name', 'Loja Termos')->firstOrFail();
 
@@ -197,10 +196,9 @@ test('aceite dos termos fica registrado na empresa', function () {
         ->and($company->terms_accepted_by_user_id)->toBe($company->users()->first()->id);
 });
 
-test('o POST de cadastro também exige os termos no plano pago', function () {
-    $this->post(route('register.store'), ['plan' => 'pro'])->assertSessionHasErrors('terms_accepted');
-    $this->post(route('register.store'), ['plan' => 'free'])->assertSessionDoesntHaveErrors('terms_accepted');
-});
+test('o POST de cadastro também exige os termos', function (string $plan) {
+    $this->post(route('register.store'), ['plan' => $plan])->assertSessionHasErrors('terms_accepted');
+})->with(['essencial', 'pro']);
 
 // ─── Página 404 ──────────────────────────────────────────────────────────────
 

@@ -22,7 +22,8 @@ function registerFreeCompany(bool $optIn): User
         ->set('userEmail', $email)
         ->set('userPassword', 'SenhaForte1!')
         ->set('marketingOptIn', $optIn)
-        ->set('plan', 'free')
+        ->set('plan', 'veddi')
+        ->set('termsAccepted', true)
         ->set('asaasCpfCnpj', '123.456.789-09')
         ->call('submit');
 

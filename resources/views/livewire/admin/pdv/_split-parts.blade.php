@@ -8,9 +8,16 @@
     $remaining = $this->splitPaymentsRemaining;
 @endphp
 
-{{-- Ao ligar a divisão: leva o bloco para a tela e seleciona o 1º valor, é só digitar. --}}
+{{-- Ao ligar a divisão: leva o bloco para a tela e seleciona o 1º valor, é só digitar.
+     activePart = ficha destacada (última com foco): F7/F8/F9/F4 e Alt+R valem para ela (pdv-app.js). --}}
 <div class="space-y-2" data-test="split-payment"
-     x-data x-init="$nextTick(() => { $el.parentElement.scrollIntoView({ block: 'start' }); const first = $el.querySelector('input[data-split-amount]'); first?.focus({ preventScroll: true }); first?.select(); })">
+     x-data="{ activePart: null }" x-init="$nextTick(() => { $el.parentElement.scrollIntoView({ block: 'start' }); const first = $el.querySelector('input[data-split-amount]'); first?.focus({ preventScroll: true }); first?.select(); })">
+    @if (! $isTab && $terminals->isNotEmpty())
+        <div class="space-y-1 rounded-lg bg-amber-50 p-3 dark:bg-amber-900/20">
+            <flux:checkbox wire:model.live="confirmEachSplitCharge" label="Confirmar cada pessoa antes da próxima cobrança" />
+            <p class="text-xs text-neutral-600 dark:text-neutral-300">Após a aprovação, escolha a forma da próxima pessoa e aperte F10. Valores manuais serão registrados ao concluir.</p>
+        </div>
+    @endif
     @if ($hasApproved)
         <p class="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-400/10 dark:text-amber-300" role="status">
             Parte já aprovada: receba o restante sem mudar itens ou desconto.
@@ -26,7 +33,14 @@
             $partAmount = \App\Support\MoneyInput::toFloat($part['amount']);
             $isCard = $part['method'] === 'credit_card';
         @endphp
-        <div wire:key="split-part-{{ $part['key'] ?? $index }}" @if (! $approved) data-pdv-split-part @endif @class([
+        <div wire:key="split-part-{{ $part['key'] ?? $index }}"
+             @if (! $approved)
+                 data-pdv-split-part
+                 x-on:focusin="activePart = {{ $index }}"
+                 x-bind:data-split-active="activePart === {{ $index }} ? '' : null"
+                 x-bind:class="{ 'ring-2 ring-amber-400 dark:ring-amber-500': activePart === {{ $index }} }"
+             @endif
+             @class([
             'rounded-xl border p-2 space-y-2',
             'border-green-300 bg-green-50 dark:border-green-700/60 dark:bg-green-900/20' => $approved,
             'border-red-300 dark:border-red-500/50' => $failed,
@@ -44,7 +58,7 @@
                     <flux:radio.group wire:model.live="splitPayments.{{ $index }}.method" variant="segmented" class="min-w-[15rem] flex-1" aria-label="Forma do pagamento {{ $index + 1 }}">
                         @foreach (['cash', 'pix', 'credit_card'] as $method)
                             @if (in_array($method, $availableMethods, true))
-                                <flux:radio :value="$method" :label="$methodLabels[$method]" data-pdv-method="{{ $method }}" />
+                                <flux:radio :value="$method" data-pdv-method="{{ $method }}">{{ $methodLabels[$method] }} <x-pdv.kbd>{{ $methodKeys[$method] }}</x-pdv.kbd></flux:radio>
                             @endif
                         @endforeach
                     </flux:radio.group>
@@ -55,8 +69,8 @@
                                     placeholder="0,00" aria-label="Valor do pagamento {{ $index + 1 }}" data-split-amount x-on:focus="$el.select()" />
                         {{-- Valor desigual: um toque joga a diferença na parte de quem vai completar. --}}
                         @if (abs($remaining) >= 0.005 && round($partAmount, 2) + $remaining > 0.004)
-                            <flux:button size="sm" wire:click="fillSplitRemaining({{ $index }})" aria-label="{{ $remaining > 0 ? 'Somar o que falta' : 'Tirar o que passou' }} no pagamento {{ $index + 1 }}">
-                                {{ $remaining > 0 ? '+' : '−' }} {{ number_format(abs($remaining), 2, ',', '.') }}
+                            <flux:button size="sm" wire:click="fillSplitRemaining({{ $index }})" data-pdv-press="split-fill" aria-label="{{ $remaining > 0 ? 'Somar o que falta' : 'Tirar o que passou' }} no pagamento {{ $index + 1 }}">
+                                {{ $remaining > 0 ? '+' : '−' }} {{ number_format(abs($remaining), 2, ',', '.') }} <x-pdv.kbd>Alt+R</x-pdv.kbd>
                             </flux:button>
                         @endif
                         @if (count($splitPayments) > 2)
@@ -71,7 +85,7 @@
                     @endphp
                     <div class="flex flex-wrap items-center gap-2">
                         <flux:input wire:model.live.debounce.300ms="splitPayments.{{ $index }}.cash_received" type="number" step="0.01" min="0" inputmode="decimal"
-                                    placeholder="Valor entregue (troco)" aria-label="Valor recebido em dinheiro" class="max-w-[14rem]" />
+                                    placeholder="Valor entregue (troco) · F7" aria-label="Valor recebido em dinheiro" class="max-w-[14rem]" data-split-cash />
                         @if ($given !== null && $given - $partAmount > 0.009)
                             <span class="text-base font-bold text-amber-700 dark:text-amber-300">Troco: {{ $brl($given - $partAmount) }}</span>
                         @elseif ($given !== null && $given < $partAmount - 0.009)
@@ -117,7 +131,7 @@
     @endforeach
 
     <div class="flex flex-wrap items-center justify-between gap-2">
-        <flux:button size="sm" variant="ghost" icon="plus" wire:click="addSplitPart">Pessoa / forma</flux:button>
+        <flux:button size="sm" variant="ghost" icon="plus" wire:click="addSplitPart" data-pdv-press="split-add">Pessoa / forma <x-pdv.kbd>Alt+=</x-pdv.kbd></flux:button>
 
         @if ($terminals->count() > 1)
             <flux:select wire:model.live="cardTerminalId" size="sm" class="max-w-[12rem]" aria-label="Maquininha">
@@ -131,7 +145,10 @@
             <div class="flex items-center gap-1" role="group" aria-label="Dividir igualmente">
                 <span class="text-xs text-neutral-500 dark:text-neutral-400">Partes iguais</span>
                 @foreach ([2, 3, 4] as $people)
-                    <flux:button size="sm" wire:click="splitEqually({{ $people }})" aria-label="Dividir igualmente em {{ $people }}">{{ $people }}</flux:button>
+                    <flux:button size="sm" wire:click="splitEqually({{ $people }})" data-pdv-split-equal="{{ $people }}" aria-label="Dividir igualmente em {{ $people }}">
+                        {{-- Venda direta: Alt+2/3 são tipo do pedido, só Alt+4 divide. --}}
+                        {{ $people }}@if ($isTab || $people === 4) <x-pdv.kbd>Alt+{{ $people }}</x-pdv.kbd>@endif
+                    </flux:button>
                 @endforeach
             </div>
         @endunless

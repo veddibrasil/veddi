@@ -67,12 +67,12 @@ test('polling mantém presença mesmo depois de receber webhook saudável', func
         ->and($integration->fresh()->last_synced_at)->toBeNull();
 });
 
-test('polling ignora empresa bloqueada e empresa sem o módulo de integrações', function () {
+test('polling ignora empresa bloqueada e empresa com o teste encerrado sem pagar', function () {
     ['integration' => $blocked, 'company' => $blockedCompany] = ifoodContext('poll-blocked');
-    ['integration' => $free, 'company' => $freeCompany] = ifoodContext('poll-free');
+    ['integration' => $unpaid, 'company' => $unpaidCompany] = ifoodContext('poll-unpaid');
     ['integration' => $active] = ifoodContext('poll-active');
     $blockedCompany->update(['status' => 'BLOCKED']);
-    $freeCompany->update(['plan' => \App\Enums\Plan::Free]);
+    $unpaidCompany->update(['status' => 'PENDING_PAYMENT']);
 
     $gateway = Mockery::mock(IfoodGatewayContract::class);
     $gateway->shouldReceive('pollEvents')->once()
@@ -81,7 +81,7 @@ test('polling ignora empresa bloqueada e empresa sem o módulo de integrações'
     (new PollIfoodEventsJob)->handle(new IfoodOrderPollingService($gateway));
 
     expect($blocked->fresh()->last_polled_at)->toBeNull()
-        ->and($free->fresh()->last_polled_at)->toBeNull()
+        ->and($unpaid->fresh()->last_polled_at)->toBeNull()
         ->and($active->fresh()->last_polled_at)->not->toBeNull();
 });
 

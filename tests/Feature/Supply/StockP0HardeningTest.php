@@ -135,8 +135,9 @@ test('BillingSettings bloqueia ativação do Estoque Geral quando feature flag e
 
     Livewire::actingAs($w['admin'])
         ->test(BillingSettings::class)
-        ->call('activateIncludedStockModule')
-        ->assertSet('stockModuleEnabled', false);
+        ->call('confirmModuleActivation', 'stock', moduleBranch($w['company'])->id)
+        ->assertSet('confirmingModuleActivation', false)
+        ->assertDontSeeHtml('id="modulo-stock"');
 
     expect($w['company']->fresh()->stock_module_enabled)->toBeFalse();
 });

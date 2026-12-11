@@ -41,6 +41,10 @@ class ProvisionCardTerminalCustomer implements ShouldQueue
             ? Branch::withoutGlobalScopes()->where('company_id', $company->id)->find($this->branchId)
             : null;
 
+        if ($branch && ! $branch->hasModule('pdv')) {
+            return;
+        }
+
         // Sem documento não há o que cadastrar: a tela de maquininhas pede o CPF ou CNPJ da filial.
         if ($links->companyDocument($company) === null && $links->branchDocument($company, $branch) === null) {
             return;

@@ -5,12 +5,16 @@ namespace App\Livewire\Admin\Settings;
 use App\Contracts\CardTerminalGatewayInterface;
 use App\Exceptions\ConnectTefException;
 use App\Exceptions\PdvPaymentException;
+use App\Exceptions\SubscriptionBillingException;
 use App\Jobs\ProvisionCardTerminalCustomer;
 use App\Models\Branch;
 use App\Models\CardTerminalCustomer;
 use App\Models\Kiosk;
 use App\Models\Payment;
 use App\Models\PaymentTerminal;
+use App\Services\Company\ActivationPaymentService;
+use App\Services\Company\AddonModulePricing;
+use App\Services\Company\SubscriptionBillingService;
 use App\Services\Fiscal\FiscalRecipient;
 use App\Services\Kiosk\KioskOrderService;
 use App\Services\Kiosk\KioskTicketImage;
@@ -47,6 +51,17 @@ class CardTerminalSettings extends Component
 
     #[Locked]
     public ?string $flash = null;
+
+    /**
+     * Valor que o administrador confirma antes de a maquininha entrar na fatura.
+     *
+     * @var array{charge_now: float, monthly_total: float, next_due_date: string}|null
+     */
+    #[Locked]
+    public ?array $linkQuote = null;
+
+    /** Aceite do valor; privado para só valer na requisição de confirmLinking(). */
+    private bool $linkAccepted = false;
 
     /** CPF ou CNPJ digitado quando a empresa não tem documento. */
     public string $branchDocument = '';
@@ -112,7 +127,7 @@ class CardTerminalSettings extends Component
         $this->authorizeCompanyAdmin();
         $company = app('current.company');
         // Com documento da empresa a filial não escolhe outro.
-        abort_unless($company->pdv_module_enabled && $links->companyDocument($company) === null, 403);
+        abort_unless($this->branch->hasModule('pdv') && $links->companyDocument($company) === null, 403);
         $this->resetErrorBag('branchDocument');
 
         try {
@@ -125,7 +140,7 @@ class CardTerminalSettings extends Component
 
         // QR aberto foi pedido com o documento anterior.
         if ($this->pendingTerminalId) {
-            $this->cancelLinking();
+            $this->closeQr();
         }
 
         $this->reset('branchDocument', 'editingDocument');
@@ -138,7 +153,7 @@ class CardTerminalSettings extends Component
     {
         $company = app('current.company');
 
-        if ($company->pdv_module_enabled && ! $this->needsBranchDocument && ! $this->customer) {
+        if ($this->branch->hasModule('pdv') && ! $this->needsBranchDocument && ! $this->customer) {
             ProvisionCardTerminalCustomer::dispatch($company->id, $this->branch->id);
         }
     }
@@ -215,30 +230,104 @@ class CardTerminalSettings extends Component
         $this->validate();
         $company = app('current.company');
 
-        if (! $company->pdv_module_enabled) {
+        if (! $this->branch->hasModule('pdv')) {
             $this->addError('name', 'Ative o módulo PDV antes de vincular uma maquininha.');
 
             return;
         }
 
+        if (! $this->linkAccepted && ! $this->quoteLinking($company)) {
+            return;
+        }
+
         // QR anterior ainda aberto: encerra a tentativa antes de abrir outra.
         if ($this->pendingTerminalId) {
-            $this->cancelLinking();
+            $this->closeQr();
         }
 
         try {
             $opened = $links->startLinking($company, $this->name, $this->branch->id);
         } catch (PdvPaymentException $e) {
+            $this->linkQuote = null;
             $this->addError('name', $e->getMessage());
 
             return;
         }
 
+        $this->showQr($opened);
+        $this->name = '';
+    }
+
+    public function confirmLinking(CardTerminalLinkService $links): void
+    {
+        abort_unless($this->linkQuote !== null, 403);
+
+        $this->linkAccepted = true;
+        $this->startLinking($links);
+    }
+
+    public function cancelQuote(): void
+    {
+        $this->linkQuote = null;
+    }
+
+    /** Em conta com assinatura mostra o valor e espera o aceite; true quando já pode vincular. */
+    private function quoteLinking(\App\Models\Company $company): bool
+    {
+        $billing = app(SubscriptionBillingService::class);
+
+        try {
+            $billing->assertCanLinkCardTerminal($company);
+
+            if (! $billing->billsCardTerminals($company)) {
+                return true;
+            }
+
+            $quote = $billing->quoteCardTerminal($company);
+        } catch (SubscriptionBillingException $e) {
+            $this->addError('name', $e->getMessage());
+
+            return false;
+        } catch (\Throwable $e) {
+            report($e);
+            $this->addError('name', 'Não foi possível consultar sua assinatura agora. Tente novamente em alguns minutos.');
+
+            return false;
+        }
+
+        $this->linkQuote = [
+            'charge_now' => $quote['charge_now'],
+            'monthly_total' => $quote['monthly_total'],
+            'next_due_date' => $quote['next_due_date']->format('d/m/Y'),
+        ];
+
+        return false;
+    }
+
+    /** @param  array{terminal: PaymentTerminal, qr_code: string, expires_at: ?int}  $opened */
+    private function showQr(array $opened): void
+    {
         $this->qrCode = $opened['qr_code'];
         $this->pendingTerminalId = $opened['terminal']->id;
         $this->qrExpiresAt = $opened['expires_at'];
-        $this->name = '';
+        $this->linkQuote = null;
         $this->flash = null;
+        unset($this->terminals, $this->linkedTerminalsCount, $this->billedCount);
+    }
+
+    private function closeQr(): void
+    {
+        // Maquininha já na fatura fica reservada para um novo QR; sem cobrança, a tentativa morre.
+        if (! app(SubscriptionBillingService::class)->billsCardTerminals(app('current.company'))) {
+            $this->terminalQuery()
+                ->whereKey($this->pendingTerminalId)
+                ->where('status', PaymentTerminal::STATUS_PENDING)
+                ->update(['status' => PaymentTerminal::STATUS_INACTIVE]);
+        }
+
+        $this->qrCode = null;
+        $this->pendingTerminalId = null;
+        $this->qrExpiresAt = null;
         unset($this->terminals, $this->linkedTerminalsCount);
     }
 
@@ -266,7 +355,7 @@ class CardTerminalSettings extends Component
         }
 
         if ($this->qrExpiresAt && now()->timestamp >= $this->qrExpiresAt) {
-            $this->cancelLinking();
+            $this->closeQr();
             $this->flash = 'O QR de vínculo expirou. Gere um novo QR para continuar.';
         }
     }
@@ -275,18 +364,19 @@ class CardTerminalSettings extends Component
     {
         $this->authorizeCompanyAdmin();
 
-        if ($this->pendingTerminalId) {
-            $this->terminalQuery()
-                ->whereKey($this->pendingTerminalId)
-                ->where('status', PaymentTerminal::STATUS_PENDING)
-                ->update(['status' => PaymentTerminal::STATUS_INACTIVE]);
+        $terminal = $this->pendingTerminalId
+            ? $this->terminalQuery()->where('status', PaymentTerminal::STATUS_PENDING)->find($this->pendingTerminalId)
+            : null;
+
+        if ($terminal && ! $this->release($terminal)) {
+            return;
         }
 
         $this->qrCode = null;
         $this->pendingTerminalId = null;
         $this->qrExpiresAt = null;
         $this->resetErrorBag();
-        unset($this->terminals, $this->linkedTerminalsCount);
+        unset($this->terminals, $this->linkedTerminalsCount, $this->billedCount);
     }
 
     /** Um QR novo substitui o vínculo pendente que ficou aberto em outra visita à tela. */
@@ -294,9 +384,23 @@ class CardTerminalSettings extends Component
     {
         $this->authorizeCompanyAdmin();
         $terminal = $this->terminalQuery()->where('status', PaymentTerminal::STATUS_PENDING)->findOrFail($terminalId);
-        $this->pendingTerminalId = $terminal->id;
-        $this->name = $terminal->name;
-        $this->startLinking($links);
+        $company = app('current.company');
+
+        if (! app(SubscriptionBillingService::class)->billsCardTerminals($company)) {
+            $this->pendingTerminalId = $terminal->id;
+            $this->name = $terminal->name;
+            $this->startLinking($links);
+
+            return;
+        }
+
+        abort_unless($this->branch->hasModule('pdv'), 403);
+
+        try {
+            $this->showQr($links->renewLinking($company, $terminal));
+        } catch (PdvPaymentException $e) {
+            $this->addError('name', $e->getMessage());
+        }
     }
 
     /** Todas as filiais ativas da empresa, para o seletor de destino ao mover. */
@@ -390,6 +494,12 @@ class CardTerminalSettings extends Component
 
         if ((int) $targetBranch->id === (int) $this->branch->id) {
             $this->addError('targetBranchId', 'A maquininha já pertence a esta filial.');
+
+            return;
+        }
+
+        if (! $targetBranch->hasModule('pdv')) {
+            $this->addError('targetBranchId', "Ative o módulo PDV em {$targetBranch->name} antes de mover a maquininha.");
 
             return;
         }
@@ -516,14 +626,53 @@ class CardTerminalSettings extends Component
     {
         $this->authorizeCompanyAdmin();
 
-        $this->terminalQuery()->findOrFail($terminalId)->update(['status' => PaymentTerminal::STATUS_INACTIVE]);
+        if (! $this->release($this->terminalQuery()->findOrFail($terminalId))) {
+            return;
+        }
 
         if ($this->pendingTerminalId === $terminalId) {
             $this->cancelLinking();
         }
 
         $this->flash = 'Maquininha inativada e removida do PDV.';
-        unset($this->terminals, $this->linkedTerminalsCount);
+        unset($this->terminals, $this->linkedTerminalsCount, $this->billedCount);
+    }
+
+    /** Inativa e tira da fatura; se a assinatura não puder ser atualizada, nada muda. */
+    private function release(PaymentTerminal $terminal): bool
+    {
+        try {
+            app(SubscriptionBillingService::class)->removeCardTerminal(
+                app('current.company'),
+                $terminal,
+                fn () => $terminal->update(['status' => PaymentTerminal::STATUS_INACTIVE]),
+            );
+        } catch (\Throwable $e) {
+            if (! $e instanceof SubscriptionBillingException) {
+                report($e);
+            }
+
+            $this->addError('testPrint', $e instanceof SubscriptionBillingException
+                ? $e->getMessage()
+                : 'Não foi possível atualizar sua assinatura agora. A maquininha não foi inativada.');
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /** Maquininhas desta filial que entram na fatura. */
+    #[Computed]
+    public function billedCount(): int
+    {
+        return AddonModulePricing::billableTerminalCount(app('current.company'), $this->branch->id);
+    }
+
+    #[Computed]
+    public function awaitingActivation(): bool
+    {
+        return ActivationPaymentService::isAwaitingActivation(app('current.company'));
     }
 
     public function render()

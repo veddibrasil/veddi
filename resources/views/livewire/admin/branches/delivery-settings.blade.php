@@ -253,7 +253,7 @@
     <x-admin.flash-status />
 
 
-    <fieldset @disabled(! $canSave) class="min-w-0 space-y-6">
+    <fieldset @disabled(! $canSave) class="min-w-0 space-y-6" x-enter-next="$wire.save()">
     <legend class="sr-only">Configurações de entrega</legend>
 
     @if (! $branch->requires_delivery_config && $branch->offers_delivery !== false && ! $branch->hasActiveDeliverySetting())

@@ -1,0 +1,1666 @@
+openapi: 3.1.0
+info:
+  title: VEDDI — API de pedidos (WhatsApp)
+  version: 1.0.0
+  summary: Cardápio, cotação, pedidos e webhooks para sistemas de atendimento por WhatsApp.
+  description: |
+    API REST para um sistema externo (bot ou plataforma de atendimento por WhatsApp) vender pelos
+    restaurantes da VEDDI. Ele lê a loja e o cardápio, cota o carrinho, cria o pedido e acompanha
+    o status. O pedido chega no painel da loja com o mesmo aceite, alarme e impressão dos pedidos do chat.
+
+    **Autenticação:** cada empresa gera a própria chave em *Painel → Integrações → API de pedidos*.
+    Envie em todas as chamadas: `Authorization: Bearer vdk_...`. A chave define a empresa; a filial
+    vai em cada chamada (`branch_id` ou `/branches/{branch}`).
+
+    **Regras de ouro**
+    - Preço, taxa de entrega, desconto e total são calculados só pela VEDDI. Cote (`POST /branches/{branch}/quote`)
+      e mostre ao cliente o total da cotação; ao criar, envie `expected_total`. Se mudou, a resposta é 409 `price_changed`
+      com a cotação nova.
+    - `POST /orders` exige o header `Idempotency-Key` (8–100 caracteres). Repetir a chamada com a mesma chave devolve o
+      mesmo pedido (200 + `Idempotent-Replayed: true`), sem duplicar.
+    - Respostas de sucesso vêm em `{"data": ...}` (listas paginadas trazem `meta`). Erros vêm em
+      `{"error": {"code", "message", "details"}}`; a lista de códigos está em `GET /meta`.
+    - Valores em reais (número com 2 casas). Datas em ISO 8601 com fuso (`America/Sao_Paulo`).
+
+    Limites: 120 requisições/min por chave; criação, cancelamento e Pix: 30/min. Acima disso, 429 `rate_limited`.
+
+    Guia completo: `/docs/api`. Servidor MCP (mesma chave): `/mcp/v1`.
+  contact:
+    name: Suporte VEDDI
+servers:
+  - url: /api/v1
+    description: Mesmo domínio do painel da loja
+security:
+  - bearer: []
+tags:
+  - name: Loja
+  - name: Cardápio
+  - name: Cupons
+  - name: Cliente
+  - name: Endereço
+  - name: Pedidos
+  - name: Meta
+
+paths:
+  /meta:
+    get:
+      tags: [Meta]
+      operationId: getMeta
+      summary: Listas fixas (status, formas de pagamento, códigos de erro, eventos de webhook)
+      responses:
+        '200':
+          description: Listas fixas
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Meta' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /openapi.yaml:
+    get:
+      tags: [Meta]
+      operationId: getOpenApi
+      summary: Esta especificação (pública, sem chave)
+      security: []
+      responses:
+        '200':
+          description: YAML OpenAPI 3.1
+          content:
+            application/yaml:
+              schema: { type: string }
+
+  /company:
+    get:
+      tags: [Loja]
+      operationId: getCompany
+      summary: Empresa da chave, agendamento e filiais aptas a receber pedidos
+      responses:
+        '200':
+          description: Empresa
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Company' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /branches:
+    get:
+      tags: [Loja]
+      operationId: listBranches
+      summary: Filiais aptas a receber pedidos
+      responses:
+        '200':
+          description: Filiais
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Branch' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /branches/{branch}:
+    parameters: [{ $ref: '#/components/parameters/BranchPath' }]
+    get:
+      tags: [Loja]
+      operationId: getBranch
+      summary: Filial com endereço, status, modalidades, formas de pagamento e resumo da entrega
+      responses:
+        '200':
+          description: Filial
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Branch' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /branches/{branch}/status:
+    parameters: [{ $ref: '#/components/parameters/BranchPath' }]
+    get:
+      tags: [Loja]
+      operationId: getBranchStatus
+      summary: Aberta agora? Pausa? Próxima abertura? (consulta leve, use antes de vender)
+      responses:
+        '200':
+          description: Status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/BranchStatus' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /branches/{branch}/hours:
+    parameters: [{ $ref: '#/components/parameters/BranchPath' }]
+    get:
+      tags: [Loja]
+      operationId: getBranchHours
+      summary: Horário por dia da semana (0 = domingo) e janelas de agendamento
+      responses:
+        '200':
+          description: Horários
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/BranchHours' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /branches/{branch}/pauses:
+    parameters: [{ $ref: '#/components/parameters/BranchPath' }]
+    get:
+      tags: [Loja]
+      operationId: getBranchPauses
+      summary: Pausa ativa e próximas pausas (feriados, manutenção)
+      responses:
+        '200':
+          description: Pausas
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      branch_id: { type: integer }
+                      active: { oneOf: [{ $ref: '#/components/schemas/Pause' }, { type: 'null' }] }
+                      upcoming:
+                        type: array
+                        items: { $ref: '#/components/schemas/Pause' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /branches/{branch}/schedule-slots:
+    parameters:
+      - { $ref: '#/components/parameters/BranchPath' }
+      - name: date
+        in: query
+        description: 'Dia (AAAA-MM-DD). Padrão: hoje.'
+        schema: { type: string, format: date }
+    get:
+      tags: [Loja]
+      operationId: getScheduleSlots
+      summary: Horários que podem ser agendados num dia
+      responses:
+        '200':
+          description: Horários
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      branch_id: { type: integer }
+                      date: { type: string, format: date }
+                      min_advance_minutes: { type: integer }
+                      slots:
+                        type: array
+                        items: { type: string, example: '19:30' }
+        '422': { $ref: '#/components/responses/BusinessError' }
+
+  /branches/{branch}/delivery:
+    parameters: [{ $ref: '#/components/parameters/BranchPath' }]
+    get:
+      tags: [Loja]
+      operationId: getDeliveryRules
+      summary: Regras de entrega (tipo de taxa, bairros, faixas de km, raio, mínimo, frete grátis)
+      responses:
+        '200':
+          description: Regras
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/DeliveryRules' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /branches/{branch}/delivery/fee:
+    parameters: [{ $ref: '#/components/parameters/BranchPath' }]
+    post:
+      tags: [Loja]
+      operationId: calculateDeliveryFee
+      summary: Taxa de entrega para um endereço (nunca falha por regra; veja `available` e `error`)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [address]
+              properties:
+                address: { $ref: '#/components/schemas/Address' }
+                subtotal: { type: number, description: 'Subtotal do carrinho, para pedido mínimo e frete grátis.' }
+      responses:
+        '200':
+          description: Resultado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/DeliveryFee' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /branches/{branch}/payment-methods:
+    parameters:
+      - { $ref: '#/components/parameters/BranchPath' }
+      - name: order_type
+        in: query
+        schema: { $ref: '#/components/schemas/OrderType' }
+    get:
+      tags: [Loja]
+      operationId: getPaymentMethods
+      summary: Formas de pagamento aceitas por modalidade
+      responses:
+        '200':
+          description: Formas
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      branch_id: { type: integer }
+                      order_types:
+                        type: object
+                        additionalProperties:
+                          type: array
+                          items: { $ref: '#/components/schemas/PaymentMethodOption' }
+
+  /branches/{branch}/catalog:
+    parameters:
+      - { $ref: '#/components/parameters/BranchPath' }
+      - name: q
+        in: query
+        description: Busca por nome (sem acento). Com `q`, a resposta é uma lista de produtos.
+        schema: { type: string }
+      - name: category_id
+        in: query
+        description: Só com `q`.
+        schema: { type: integer }
+      - name: If-None-Match
+        in: header
+        description: ETag da última resposta. Sem mudança, responde 304.
+        schema: { type: string }
+    get:
+      tags: [Cardápio]
+      operationId: getMenu
+      summary: Cardápio completo da filial (só o que dá para vender agora), com grupos de opção
+      responses:
+        '200':
+          description: Cardápio (ou resultado da busca)
+          headers:
+            ETag: { schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Menu' }
+        '304': { description: 'Sem mudança desde o ETag enviado' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /categories:
+    get:
+      tags: [Cardápio]
+      operationId: listCategories
+      summary: Categorias ativas em ordem. Com `branch_id`, só as que têm item vendável, com a contagem.
+      parameters:
+        - { $ref: '#/components/parameters/BranchQuery' }
+      responses:
+        '200':
+          description: Categorias
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Category' }
+
+  /categories/{category}:
+    parameters:
+      - name: category
+        in: path
+        required: true
+        schema: { type: integer }
+      - { $ref: '#/components/parameters/BranchQuery' }
+    get:
+      tags: [Cardápio]
+      operationId: getCategory
+      summary: Categoria com os produtos dela
+      responses:
+        '200':
+          description: Categoria
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    allOf:
+                      - { $ref: '#/components/schemas/Category' }
+                      - type: object
+                        properties:
+                          products:
+                            type: array
+                            items: { $ref: '#/components/schemas/Product' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /products:
+    get:
+      tags: [Cardápio]
+      operationId: listProducts
+      summary: Produtos ativos (paginado). Com `branch_id`, traz disponibilidade e estoque na filial.
+      parameters:
+        - { $ref: '#/components/parameters/BranchQuery' }
+        - { name: category_id, in: query, schema: { type: integer } }
+        - { name: q, in: query, schema: { type: string } }
+        - name: available
+          in: query
+          description: '`true` = só vendáveis agora na filial (exige `branch_id`).'
+          schema: { type: boolean }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PerPage' }
+      responses:
+        '200':
+          description: Produtos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Product' }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+
+  /products/{product}:
+    parameters:
+      - { $ref: '#/components/parameters/ProductPath' }
+      - { $ref: '#/components/parameters/BranchQuery' }
+    get:
+      tags: [Cardápio]
+      operationId: getProduct
+      summary: Produto com descrição, preço, promoção e grupos de opção
+      responses:
+        '200':
+          description: Produto
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Product' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /products/{product}/availability:
+    parameters: [{ $ref: '#/components/parameters/ProductPath' }]
+    get:
+      tags: [Cardápio]
+      operationId: getProductAvailability
+      summary: Disponibilidade do produto em cada filial
+      responses:
+        '200':
+          description: Por filial
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      allOf:
+                        - type: object
+                          properties:
+                            branch_id: { type: integer }
+                            branch_name: { type: string }
+                        - { $ref: '#/components/schemas/Availability' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /products/{product}/option-groups:
+    parameters: [{ $ref: '#/components/parameters/ProductPath' }]
+    get:
+      tags: [Cardápio]
+      operationId: getProductOptionGroups
+      summary: Grupos e opções do produto (mínimo, máximo, preço de cada opção)
+      responses:
+        '200':
+          description: Grupos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/OptionGroup' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /coupons:
+    get:
+      tags: [Cupons]
+      operationId: listCoupons
+      summary: Cupons ativos e vigentes da empresa
+      description: Não ofereça um código que o cliente não citou; a lista serve para conferir e explicar regras.
+      responses:
+        '200':
+          description: Cupons
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Coupon' }
+
+  /coupons/{code}:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        description: Código (maiúsculas ou minúsculas)
+        schema: { type: string }
+    get:
+      tags: [Cupons]
+      operationId: getCoupon
+      summary: Um cupom. Vencido, esgotado ou desligado responde 404 `coupon_invalid`.
+      responses:
+        '200':
+          description: Cupom
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Coupon' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /coupons/validate:
+    post:
+      tags: [Cupons]
+      operationId: validateCoupon
+      summary: Valida o cupom no carrinho e calcula o desconto (mesmo cálculo do pedido)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/QuoteRequest' }
+                - type: object
+                  required: [branch_id, code]
+                  properties:
+                    branch_id: { type: integer }
+                    code: { type: string, description: 'Também aceito como `coupon_code`.' }
+      responses:
+        '200':
+          description: Resultado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      code: { type: string }
+                      valid: { type: boolean }
+                      message: { type: [string, 'null'], description: 'Motivo quando inválido' }
+                      type: { type: [string, 'null'] }
+                      discount: { type: number }
+                      free_product: { oneOf: [{ $ref: '#/components/schemas/Ref' }, { type: 'null' }] }
+                      subtotal: { type: number }
+                      total: { type: number }
+                      quote: { $ref: '#/components/schemas/Quote' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /customers:
+    get:
+      tags: [Cliente]
+      operationId: findCustomer
+      summary: Dados para pré-preencher (nome, endereço salvo, se já tem CPF)
+      description: O CPF nunca é devolvido, só `has_tax_id`.
+      parameters:
+        - { $ref: '#/components/parameters/PhoneQuery' }
+      responses:
+        '200':
+          description: Cliente
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Customer' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /customers/{phone}/orders:
+    parameters:
+      - name: phone
+        in: path
+        required: true
+        schema: { type: string, example: '44999990000' }
+      - name: limit
+        in: query
+        schema: { type: integer, minimum: 1, maximum: 20, default: 5 }
+    get:
+      tags: [Cliente]
+      operationId: getCustomerOrders
+      summary: Últimos pedidos do telefone feitos pela API (para repetir o pedido ou acompanhar)
+      responses:
+        '200':
+          description: Pedidos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Order' }
+
+
+  /address/lookup:
+    get:
+      tags: [Endereço]
+      operationId: lookupAddress
+      summary: Busca endereço pelo CEP (ViaCEP)
+      description: Retorna logradouro, bairro, cidade e estado a partir de um CEP brasileiro. Use para pré-preencher o formulário de entrega no atendimento.
+      parameters:
+        - name: cep
+          in: query
+          required: true
+          schema: { type: string, example: '01310100', description: 'CEP com ou sem máscara' }
+      responses:
+        '200':
+          description: Endereço encontrado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/AddressLookup' }
+              example:
+                data:
+                  cep: '01310100'
+                  street: 'Avenida Paulista'
+                  neighborhood: 'Bela Vista'
+                  city: 'São Paulo'
+                  state: 'SP'
+        '404':
+          description: CEP não encontrado
+          content:
+            application/json:
+              example:
+                error: { code: cep_not_found, message: 'CEP não encontrado.' }
+        '422':
+          description: CEP inválido (não tem 8 dígitos)
+          content:
+            application/json:
+              example:
+                error: { code: validation_failed, message: 'CEP deve ter 8 dígitos.' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /branches/{branch}/quote:
+    parameters: [{ $ref: '#/components/parameters/BranchPath' }]
+    post:
+      tags: [Pedidos]
+      operationId: quoteCart
+      summary: Cotação com preço do servidor (não cria pedido)
+      description: |
+        Mesmas checagens da criação: loja aberta, itens, opções, estoque, entrega, cupom, forma de pagamento.
+        Problemas de regra vêm em `valid=false` + `errors[]` (status 200); só campos malformados dão 422.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuoteRequest' }
+      responses:
+        '200':
+          description: Cotação
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Quote' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /orders:
+    get:
+      tags: [Pedidos]
+      operationId: listOrders
+      summary: Pedidos criados pela API (paginado), para conciliação e polling
+      parameters:
+        - name: status
+          in: query
+          description: Um ou mais status separados por vírgula
+          schema: { type: string, example: 'preparing,ready' }
+        - { $ref: '#/components/parameters/BranchQuery' }
+        - { name: external_id, in: query, schema: { type: string } }
+        - { name: phone, in: query, schema: { type: string } }
+        - name: updated_since
+          in: query
+          description: Só pedidos alterados a partir deste momento
+          schema: { type: string, format: date-time }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PerPage' }
+      responses:
+        '200':
+          description: Pedidos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Order' }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+    post:
+      tags: [Pedidos]
+      operationId: createOrder
+      summary: Cria o pedido
+      description: |
+        Confirme o resumo (itens, total, forma de pagamento) com o cliente antes de chamar.
+        Com `pix_online`, a resposta já traz `payment.pix` (copia-e-cola e QR em base64). Se o Pix falhar,
+        o pedido é cancelado e a resposta é 502 `pix_unavailable`.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: 'Identificador único deste pedido no seu sistema (8–100 caracteres `A-Z a-z 0-9 _ - : .`).'
+          schema: { type: string, example: 'conv-8812-pedido-1' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrderRequest' }
+            example:
+              branch_id: 3
+              external_id: conv-8812
+              order_type: delivery
+              customer: { name: Ana, phone: '44999990000' }
+              address: { cep: '87000000', street: Rua das Flores, number: '10', neighborhood: Centro, city: Maringá, state: PR }
+              items:
+                - product_id: 12
+                  quantity: 2
+                  notes: sem cebola
+                  options: [{ group_id: 4, option_id: 31, quantity: 1 }]
+              payment: { method: cash, change_for: 100 }
+              coupon_code: BEMVINDO
+              expected_total: 74.9
+      responses:
+        '201':
+          description: Pedido criado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Order' }
+        '200':
+          description: Mesma Idempotency-Key de antes; devolve o pedido já criado
+          headers:
+            Idempotent-Replayed: { schema: { type: string, enum: ['true'] } }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Order' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/BusinessError' }
+        '502': { $ref: '#/components/responses/BusinessError' }
+
+  /orders/{order}:
+    parameters: [{ $ref: '#/components/parameters/OrderPath' }]
+    get:
+      tags: [Pedidos]
+      operationId: getOrder
+      summary: Pedido completo (status, aceite, itens, totais, pagamento, Pix, cancelamento)
+      responses:
+        '200':
+          description: Pedido
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Order' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /orders/{order}/cancel:
+    parameters: [{ $ref: '#/components/parameters/OrderPath' }]
+    post:
+      tags: [Pedidos]
+      operationId: cancelOrder
+      summary: Cancela a pedido do cliente (só antes do aceite da loja)
+      description: Depois do aceite, peça ao cliente que fale com a loja. Pedido já pago segue o estorno automático.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, maxLength: 255 }
+      responses:
+        '200':
+          description: Cancelado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Order' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /orders/{order}/pix:
+    parameters: [{ $ref: '#/components/parameters/OrderPath' }]
+    post:
+      tags: [Pedidos]
+      operationId: regeneratePix
+      summary: Gera um Pix novo para pedido Pix online que ainda aguarda pagamento (o anterior vence)
+      responses:
+        '200':
+          description: Pedido com o Pix novo em `payment.pix`
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Order' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '502': { $ref: '#/components/responses/BusinessError' }
+
+webhooks:
+  order.created: { $ref: '#/components/pathItems/OrderWebhook' }
+  order.accepted: { $ref: '#/components/pathItems/OrderWebhook' }
+  order.status_changed: { $ref: '#/components/pathItems/OrderWebhook' }
+  order.paid: { $ref: '#/components/pathItems/OrderWebhook' }
+  order.cancelled: { $ref: '#/components/pathItems/OrderWebhook' }
+  order.payment_expired: { $ref: '#/components/pathItems/OrderWebhook' }
+  catalog.updated: { $ref: '#/components/pathItems/StoreWebhook' }
+  coupon.updated: { $ref: '#/components/pathItems/StoreWebhook' }
+  branch.paused: { $ref: '#/components/pathItems/StoreWebhook' }
+  branch.resumed: { $ref: '#/components/pathItems/StoreWebhook' }
+  branch.updated: { $ref: '#/components/pathItems/StoreWebhook' }
+  ping: { $ref: '#/components/pathItems/StoreWebhook' }
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: Chave `vdk_...` gerada no painel da loja.
+
+  parameters:
+    BranchPath:
+      name: branch
+      in: path
+      required: true
+      description: ID da filial (de `GET /branches`)
+      schema: { type: integer }
+    BranchQuery:
+      name: branch_id
+      in: query
+      schema: { type: integer }
+    ProductPath:
+      name: product
+      in: path
+      required: true
+      schema: { type: integer }
+    OrderPath:
+      name: order
+      in: path
+      required: true
+      description: '`id` do pedido (não o `number`)'
+      schema: { type: integer }
+    PhoneQuery:
+      name: phone
+      in: query
+      required: true
+      description: DDD + número, com ou sem 55
+      schema: { type: string, example: '44999990000' }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PerPage:
+      name: per_page
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100 }
+    WebhookEvent:
+      name: X-Veddi-Event
+      in: header
+      required: true
+      schema: { type: string, example: order.accepted }
+    WebhookDelivery:
+      name: X-Veddi-Delivery
+      in: header
+      required: true
+      description: Id único do envio (o mesmo nas retentativas)
+      schema: { type: string, format: uuid }
+    WebhookTimestamp:
+      name: X-Veddi-Timestamp
+      in: header
+      required: true
+      description: Unix time (segundos) do envio
+      schema: { type: string }
+    WebhookSignature:
+      name: X-Veddi-Signature
+      in: header
+      required: true
+      description: '`sha256=` + HMAC-SHA256(segredo, "{timestamp}.{corpo bruto}") em hex. Recuse se o timestamp tiver mais de 5 min.'
+      schema: { type: string }
+
+  responses:
+    Unauthenticated:
+      description: Chave ausente, inválida ou revogada (`unauthenticated`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Integração não liberada (`forbidden`) ou empresa inativa (`company_inactive`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Não encontrado (ou de outra empresa)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    BadRequest:
+      description: Falta o header Idempotency-Key (`idempotency_key_required`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ValidationError:
+      description: Campos inválidos (`validation_failed`, detalhes em `error.details.fields`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    BusinessError:
+      description: Regra da loja recusou (código em `error.code`; `error.details.errors` e `error.details.quote` quando houver)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: '`price_changed` (cotação nova em `error.details.quote`), `order_not_cancellable`, `pix_not_applicable` ou `order_not_awaiting_payment`'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  pathItems:
+    OrderWebhook:
+      post:
+        summary: Evento de pedido (enviado para a URL configurada no painel)
+        parameters:
+          - { $ref: '#/components/parameters/WebhookEvent' }
+          - { $ref: '#/components/parameters/WebhookDelivery' }
+          - { $ref: '#/components/parameters/WebhookTimestamp' }
+          - { $ref: '#/components/parameters/WebhookSignature' }
+        requestBody:
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/WebhookEnvelope' }
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          order: { $ref: '#/components/schemas/Order' }
+        responses:
+          '2XX': { description: 'Recebido. Responda em até 10 s; processe depois.' }
+    StoreWebhook:
+      post:
+        summary: Evento da loja (cardápio, cupom, filial, teste). Agrupado em janelas de 60 s.
+        parameters:
+          - { $ref: '#/components/parameters/WebhookEvent' }
+          - { $ref: '#/components/parameters/WebhookDelivery' }
+          - { $ref: '#/components/parameters/WebhookTimestamp' }
+          - { $ref: '#/components/parameters/WebhookSignature' }
+        requestBody:
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/WebhookEnvelope' }
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        description: '`branch_id` (e `version` no catalog.updated), `code` no coupon.updated, `message` no ping'
+        responses:
+          '2XX': { description: 'Recebido' }
+
+  schemas:
+    AddressLookup:
+      type: object
+      properties:
+        cep:        { type: string, example: '01310100' }
+        street:     { type: string, nullable: true, example: 'Avenida Paulista' }
+        neighborhood: { type: string, nullable: true, example: 'Bela Vista' }
+        city:       { type: string, nullable: true, example: 'São Paulo' }
+        state:      { type: string, nullable: true, example: 'SP', maxLength: 2 }
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              example: branch_closed
+              description: |
+                Código estável para o seu sistema tratar. Lista completa em GET /meta.
+                - `unauthenticated` (401): Chave ausente, inválida ou revogada.
+                - `forbidden` (403): Integração não liberada para esta empresa.
+                - `company_inactive` (403): Empresa bloqueada ou inativa na VEDDI.
+                - `not_found` (404): Rota ou recurso inexistente.
+                - `branch_not_found` (404): Filial inexistente, inativa ou de outra empresa.
+                - `category_not_found` (404): Categoria inexistente ou inativa.
+                - `product_not_found` (404): Produto inexistente, inativo ou fora do cardápio de delivery.
+                - `order_not_found` (404): Pedido inexistente ou que não foi criado pela API.
+                - `customer_not_found` (404): Nenhum cliente com este telefone.
+                - `coupon_invalid` (422): Cupom inválido, vencido, esgotado ou fora das regras do pedido.
+                - `validation_failed` (422): Campos inválidos: veja error.details.fields.
+                - `idempotency_key_required` (400): POST /orders exige o header Idempotency-Key.
+                - `store_unavailable` (422): A loja não está aceitando pedidos.
+                - `branch_closed` (422): Filial fechada agora (use agendamento, se houver).
+                - `branch_paused` (422): Filial em pausa.
+                - `schedule_invalid` (422): Horário de agendamento fora das regras da loja.
+                - `schedule_unavailable` (422): A loja não aceita agendamento.
+                - `product_unavailable` (422): Item pausado ou indisponível na filial.
+                - `insufficient_stock` (422): Estoque menor que a quantidade pedida.
+                - `invalid_options` (422): Opções fora das regras do produto (mínimo, máximo, grupo).
+                - `option_unavailable` (422): Opção pausada.
+                - `empty_cart` (422): Pedido sem itens.
+                - `delivery_unavailable` (422): A filial não entrega.
+                - `delivery_out_of_area` (422): Endereço fora da área de entrega.
+                - `below_minimum` (422): Subtotal abaixo do pedido mínimo para entrega.
+                - `address_required` (422): Pedido de entrega sem endereço.
+                - `address_not_located` (422): Endereço não encontrado no mapa: envie latitude e longitude.
+                - `payment_method_unavailable` (422): Forma de pagamento desligada na filial para esta modalidade.
+                - `tax_id_required` (422): Pix online exige o CPF do cliente.
+                - `invalid_change` (422): Valor do troco menor que o total ou alto demais.
+                - `order_rejected` (422): A loja recusou o pedido (mensagem em error.message).
+                - `price_changed` (409): O total mudou desde a cotação: a cotação nova vem em error.details.quote.
+                - `order_not_cancellable` (409): Pedido já aceito, em preparo ou encerrado.
+                - `order_not_awaiting_payment` (409): Pedido pago, cancelado ou fora da espera de pagamento.
+                - `pix_not_applicable` (409): Pedido não é Pix online.
+                - `pix_unavailable` (502): Falha ao gerar o Pix; o pedido foi cancelado.
+                - `rate_limited` (429): Limite de requisições por minuto atingido.
+                - `internal_error` (500): Erro inesperado.
+              enum:
+                - unauthenticated
+                - forbidden
+                - company_inactive
+                - not_found
+                - branch_not_found
+                - category_not_found
+                - product_not_found
+                - order_not_found
+                - customer_not_found
+                - coupon_invalid
+                - validation_failed
+                - idempotency_key_required
+                - store_unavailable
+                - branch_closed
+                - branch_paused
+                - schedule_invalid
+                - schedule_unavailable
+                - product_unavailable
+                - insufficient_stock
+                - invalid_options
+                - option_unavailable
+                - empty_cart
+                - delivery_unavailable
+                - delivery_out_of_area
+                - below_minimum
+                - address_required
+                - address_not_located
+                - payment_method_unavailable
+                - tax_id_required
+                - invalid_change
+                - order_rejected
+                - price_changed
+                - order_not_cancellable
+                - order_not_awaiting_payment
+                - pix_not_applicable
+                - pix_unavailable
+                - rate_limited
+                - internal_error
+            message: { type: string, description: 'Texto em português, pode ser mostrado ao cliente' }
+            details: { type: object }
+
+    PageMeta:
+      type: object
+      properties:
+        current_page: { type: integer }
+        per_page: { type: integer }
+        total: { type: integer }
+        last_page: { type: integer }
+
+    CodeLabel:
+      type: object
+      properties:
+        code: { type: string }
+        label: { type: string }
+
+    Ref:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+
+    OrderType:
+      type: string
+      enum: [delivery, pickup]
+
+    PaymentMethod:
+      type: string
+      enum: [cash, card_on_receipt, pix_on_receipt, pix_online]
+      description: |
+        `cash` dinheiro na entrega/retirada (aceita `change_for`), `card_on_receipt` maquininha na entrega/retirada,
+        `pix_on_receipt` Pix direto para a loja na entrega/retirada, `pix_online` Pix pago antes (exige CPF; a API devolve o QR).
+
+    PaymentMethodOption:
+      type: object
+      properties:
+        code: { $ref: '#/components/schemas/PaymentMethod' }
+        label: { type: string }
+        online: { type: boolean }
+        requires_tax_id: { type: boolean }
+        accepts_change: { type: boolean }
+
+    Address:
+      type: object
+      required: [street, number, neighborhood, city, cep]
+      properties:
+        cep: { type: string, example: '87000-000' }
+        street: { type: string }
+        number: { type: string }
+        complement: { type: [string, 'null'] }
+        neighborhood: { type: string }
+        city: { type: string }
+        state: { type: [string, 'null'], example: PR }
+        latitude: { type: [number, 'null'], description: 'Envie quando tiver (localização do WhatsApp); evita erro de geocodificação.' }
+        longitude: { type: [number, 'null'] }
+
+    Company:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        slug: { type: string }
+        accepts_orders: { type: boolean }
+        scheduling:
+          type: object
+          properties:
+            enabled: { type: boolean }
+            min_advance_minutes: { type: [integer, 'null'] }
+        timezone: { type: string, example: America/Sao_Paulo }
+        currency: { type: string, example: BRL }
+        branches:
+          type: array
+          items: { $ref: '#/components/schemas/Branch' }
+
+    Branch:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        phone: { type: [string, 'null'] }
+        address:
+          type: object
+          properties:
+            street: { type: [string, 'null'] }
+            number: { type: [string, 'null'] }
+            complement: { type: [string, 'null'] }
+            neighborhood: { type: [string, 'null'] }
+            city: { type: [string, 'null'] }
+            state: { type: [string, 'null'] }
+            cep: { type: [string, 'null'] }
+        status: { $ref: '#/components/schemas/BranchStatus' }
+        order_types:
+          type: array
+          items: { $ref: '#/components/schemas/OrderType' }
+        payment_methods:
+          type: object
+          description: Códigos aceitos por modalidade
+          additionalProperties:
+            type: array
+            items: { $ref: '#/components/schemas/PaymentMethod' }
+        delivery:
+          type: object
+          properties:
+            offered: { type: boolean }
+            fee_type: { type: [string, 'null'], enum: [flat, neighborhood, distance, zone, null] }
+            minimum_order_value: { type: [number, 'null'] }
+            free_delivery_above: { type: [number, 'null'] }
+
+    BranchStatus:
+      type: object
+      properties:
+        branch_id: { type: integer }
+        accepts_orders: { type: boolean }
+        open_now: { type: boolean }
+        can_order_now: { type: boolean, description: 'Pode pedir para agora' }
+        can_schedule: { type: boolean }
+        paused: { type: boolean }
+        pause: { oneOf: [{ $ref: '#/components/schemas/Pause' }, { type: 'null' }] }
+        next_opening_at: { type: [string, 'null'], format: date-time }
+        checked_at: { type: string, format: date-time }
+
+    Pause:
+      type: object
+      properties:
+        id: { type: integer }
+        reason: { type: [string, 'null'] }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        recurring_annual: { type: boolean }
+
+    BranchHours:
+      type: object
+      properties:
+        branch_id: { type: integer }
+        timezone: { type: string }
+        days:
+          type: array
+          items:
+            type: object
+            properties:
+              day: { type: integer, minimum: 0, maximum: 6, description: '0 = domingo' }
+              name: { type: string }
+              open: { type: boolean }
+              opens_at: { type: [string, 'null'], example: '18:00' }
+              closes_at: { type: [string, 'null'], example: '02:00' }
+              crosses_midnight: { type: boolean }
+              scheduling_slots:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    opens_at: { type: string }
+                    closes_at: { type: string }
+
+    DeliveryRules:
+      type: object
+      properties:
+        branch_id: { type: integer }
+        offered: { type: boolean }
+        configured: { type: boolean }
+        fee_type: { type: [string, 'null'], enum: [flat, neighborhood, distance, zone, null] }
+        flat_fee: { type: [number, 'null'] }
+        minimum_order_value: { type: [number, 'null'] }
+        free_delivery_above: { type: [number, 'null'] }
+        service_radius_km: { type: [number, 'null'] }
+        requires_coordinates: { type: boolean, description: 'A taxa depende da localização; envie latitude/longitude quando puder.' }
+        neighborhoods:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              fee: { type: number }
+        distance_tiers:
+          type: array
+          items:
+            type: object
+            properties:
+              min_km: { type: number }
+              max_km: { type: number }
+              fee: { type: number }
+        zones:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: [string, 'null'] }
+              fee: { type: number }
+
+    DeliveryFee:
+      type: object
+      properties:
+        available: { type: boolean }
+        fee: { type: number }
+        free: { type: boolean }
+        latitude: { type: [number, 'null'] }
+        longitude: { type: [number, 'null'] }
+        error:
+          oneOf:
+            - type: 'null'
+            - type: object
+              properties:
+                code: { type: string, enum: [delivery_unavailable, delivery_out_of_area, below_minimum, address_not_located] }
+                message: { type: string }
+
+    Category:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        sort_order: { type: integer }
+        available_products: { type: integer, description: 'Só com `branch_id`' }
+
+    Availability:
+      type: object
+      properties:
+        available: { type: boolean, description: 'Ligado na filial (não pausado)' }
+        sellable: { type: boolean, description: 'Pode vender agora (ligado e com estoque)' }
+        paused: { type: boolean }
+        supply_blocked: { type: boolean, description: 'Bloqueado por falta de insumo' }
+        track_stock: { type: boolean }
+        quantity: { type: [integer, 'null'] }
+
+    Product:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        description: '{ type: [string, ''null''], description: Texto puro }'
+        description_html: { type: [string, 'null'], description: 'HTML já sanitizado' }
+        category_id: { type: integer }
+        price: { type: number, description: 'Preço cheio' }
+        effective_price: { type: number, description: 'Preço que vale agora (com promoção)' }
+        promotion:
+          oneOf:
+            - type: 'null'
+            - type: object
+              properties:
+                type: { type: string, enum: [percentage, fixed_price] }
+                value: { type: number }
+        min_unit_price: { type: [number, 'null'], description: 'Menor preço possível com as opções obrigatórias' }
+        image_url: { type: [string, 'null'] }
+        is_variant: { type: boolean, description: 'O primeiro grupo define o preço (ex. tamanho)' }
+        has_options: { type: [boolean, 'null'] }
+        sort_order: { type: integer }
+        availability: { $ref: '#/components/schemas/Availability' }
+        option_groups:
+          type: array
+          items: { $ref: '#/components/schemas/OptionGroup' }
+
+    OptionGroup:
+      type: object
+      description: |
+        Escolha entre `min` e `max` opções (soma das quantidades). `required` = o cliente precisa escolher.
+        `fixed` = itens inclusos, sem escolha (a VEDDI preenche sozinha; não envie). `is_variant_price` = o preço
+        da opção substitui o do produto.
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        min: { type: integer }
+        max: { type: integer }
+        fixed: { type: boolean }
+        allow_skip: { type: boolean }
+        required: { type: boolean }
+        is_variant_price: { type: boolean }
+        image_url: { type: [string, 'null'] }
+        options:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              description: '{ type: [string, ''null''] }'
+              price: { type: number, description: 'Acréscimo por unidade' }
+              max_qty: { type: [integer, 'null'] }
+              default_qty: { type: integer }
+              available: { type: boolean, description: 'false = pausada, não envie' }
+              image_url: { type: [string, 'null'] }
+
+    Menu:
+      type: object
+      properties:
+        version: { type: string, description: 'Muda quando o cardápio muda' }
+        branch_id: { type: integer }
+        generated_at: { type: string, format: date-time }
+        categories:
+          type: array
+          items:
+            allOf:
+              - { $ref: '#/components/schemas/Category' }
+              - type: object
+                properties:
+                  products:
+                    type: array
+                    items: { $ref: '#/components/schemas/Product' }
+
+    Coupon:
+      type: object
+      properties:
+        code: { type: string }
+        name: { type: [string, 'null'] }
+        description: '{ type: [string, ''null''] }'
+        type: { type: string, enum: [percentage, fixed, free_delivery, free_product] }
+        value: { type: [number, 'null'] }
+        free_product: { oneOf: [{ $ref: '#/components/schemas/Ref' }, { type: 'null' }] }
+        minimum_order_value: { type: [number, 'null'] }
+        payment_methods:
+          type: [array, 'null']
+          description: null = qualquer forma
+          items: { $ref: '#/components/schemas/PaymentMethod' }
+        scope:
+          type: object
+          properties:
+            type: { type: string, enum: [order, product, category] }
+            product_ids: { type: array, items: { type: integer } }
+            category_ids: { type: array, items: { type: integer } }
+        max_uses_per_customer: { type: [integer, 'null'] }
+        starts_at: { type: [string, 'null'], format: date-time }
+        expires_at: { type: [string, 'null'], format: date-time }
+
+    Customer:
+      type: object
+      properties:
+        phone: { type: string }
+        name: { type: [string, 'null'] }
+        email: { type: [string, 'null'] }
+        has_tax_id: { type: boolean }
+        address: { oneOf: [{ $ref: '#/components/schemas/Address' }, { type: 'null' }] }
+        source: { type: string, enum: [customer, last_order] }
+        orders_count: { type: integer }
+
+    ItemInput:
+      type: object
+      required: [product_id, quantity]
+      properties:
+        product_id: { type: integer }
+        quantity: { type: integer, minimum: 1, maximum: 99 }
+        notes: { type: [string, 'null'], maxLength: 500 }
+        options:
+          type: array
+          description: Uma linha por opção escolhida. Grupos `fixed` são ignorados (a VEDDI preenche).
+          items:
+            type: object
+            required: [group_id, option_id]
+            properties:
+              group_id: { type: integer }
+              option_id: { type: integer }
+              quantity: { type: integer, minimum: 1, default: 1 }
+
+    QuoteRequest:
+      type: object
+      required: [order_type, items]
+      properties:
+        order_type: { $ref: '#/components/schemas/OrderType' }
+        scheduled_at: { type: [string, 'null'], format: date-time, description: 'Vazio = para agora' }
+        customer:
+          type: object
+          description: Opcional na cotação (o telefone ajuda a conferir limite de cupom por cliente)
+          properties:
+            name: { type: string }
+            phone: { type: string }
+            tax_id: { type: [string, 'null'] }
+        address: { $ref: '#/components/schemas/Address' }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: { $ref: '#/components/schemas/ItemInput' }
+        payment:
+          type: object
+          properties:
+            method: { $ref: '#/components/schemas/PaymentMethod' }
+            change_for: { type: [number, 'null'], description: 'Só para `cash`' }
+        coupon_code: { type: [string, 'null'] }
+
+    OrderRequest:
+      allOf:
+        - { $ref: '#/components/schemas/QuoteRequest' }
+        - type: object
+          required: [branch_id, customer, payment]
+          properties:
+            branch_id: { type: integer }
+            external_id: { type: [string, 'null'], maxLength: 100, description: 'Seu id (conversa, ticket). Volta em todo pedido e webhook.' }
+            customer:
+              type: object
+              required: [name, phone]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 100 }
+                phone: { type: string, description: 'DDD + número, com ou sem 55' }
+                email: { type: [string, 'null'] }
+                tax_id: { type: [string, 'null'], description: 'CPF (obrigatório no pix_online)' }
+            payment:
+              type: object
+              required: [method]
+              properties:
+                method: { $ref: '#/components/schemas/PaymentMethod' }
+                change_for: { type: [number, 'null'] }
+            notes: { type: [string, 'null'], maxLength: 500 }
+            expected_total: { type: [number, 'null'], description: 'Total da cotação mostrada ao cliente. Diferente = 409 price_changed.' }
+
+    QuoteError:
+      type: object
+      properties:
+        code: { type: string }
+        message: { type: string }
+        item_index: { type: integer, description: 'Posição do item em `items`' }
+        product_id: { type: integer }
+        available: { type: integer }
+
+    OrderItemLine:
+      type: object
+      properties:
+        item_index: { type: integer }
+        product_id: { type: integer }
+        name: { type: string }
+        quantity: { type: integer }
+        base_price: { type: number }
+        options_price: { type: number }
+        unit_price: { type: number }
+        subtotal: { type: number }
+        notes: { type: [string, 'null'] }
+        options:
+          type: array
+          items: { $ref: '#/components/schemas/OrderItemOption' }
+
+    OrderItemOption:
+      type: object
+      properties:
+        group_id: { type: integer }
+        group_name: { type: [string, 'null'] }
+        option_id: { type: integer }
+        name: { type: [string, 'null'] }
+        quantity: { type: integer }
+        unit_price: { type: number }
+
+    Quote:
+      type: object
+      properties:
+        branch_id: { type: integer }
+        order_type: { $ref: '#/components/schemas/OrderType' }
+        scheduled_at: { type: [string, 'null'], format: date-time }
+        payment_method: { type: [string, 'null'] }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/OrderItemLine' }
+        subtotal: { type: number }
+        delivery:
+          oneOf:
+            - type: 'null'
+            - type: object
+              properties:
+                available: { type: boolean }
+                fee: { type: number }
+                free: { type: boolean }
+        delivery_fee: { type: number }
+        coupon:
+          oneOf:
+            - type: 'null'
+            - type: object
+              properties:
+                code: { type: string }
+                valid: { type: boolean }
+                type: { type: [string, 'null'] }
+                discount: { type: number }
+                free_product: { oneOf: [{ $ref: '#/components/schemas/Ref' }, { type: 'null' }] }
+                message: { type: [string, 'null'] }
+        discount: { type: number }
+        total: { type: number }
+        change_for: { type: [number, 'null'] }
+        valid: { type: boolean }
+        errors:
+          type: array
+          items: { $ref: '#/components/schemas/QuoteError' }
+
+    OrderStatus:
+      type: string
+      description: Rótulos e quais são finais em `GET /meta`
+      enum: [pending, awaiting_payment, scheduled, paid, preparing, ready, out_for_delivery, delivered, cancelled, refunded]
+
+    Order:
+      type: object
+      properties:
+        id: { type: integer }
+        number: { type: string, description: 'Número mostrado ao cliente e na loja' }
+        external_id: { type: [string, 'null'] }
+        branch_id: { type: integer }
+        channel: { type: string, enum: [whatsapp] }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        status_label: { type: string }
+        awaiting_acceptance: { type: boolean, description: 'A loja ainda não aceitou' }
+        accepted: { type: boolean }
+        accepted_at: { type: [string, 'null'], format: date-time }
+        final: { type: boolean }
+        order_type: { $ref: '#/components/schemas/OrderType' }
+        scheduled_at: { type: [string, 'null'], format: date-time }
+        customer:
+          type: object
+          properties:
+            name: { type: [string, 'null'] }
+            phone: { type: [string, 'null'] }
+        address: { oneOf: [{ $ref: '#/components/schemas/Address' }, { type: 'null' }] }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              product_id: { type: [integer, 'null'] }
+              name: { type: string }
+              quantity: { type: integer }
+              unit_price: { type: number }
+              subtotal: { type: number }
+              notes: { type: [string, 'null'] }
+              options:
+                type: array
+                items: { $ref: '#/components/schemas/OrderItemOption' }
+        totals:
+          type: object
+          properties:
+            subtotal: { type: number }
+            delivery_fee: { type: number }
+            discount: { type: number }
+            total: { type: number }
+        payment:
+          type: object
+          properties:
+            method: { oneOf: [{ $ref: '#/components/schemas/PaymentMethod' }, { type: 'null' }] }
+            on_delivery: { type: boolean }
+            paid: { type: boolean }
+            status: { type: [string, 'null'] }
+            change_for: { type: [number, 'null'] }
+            pix:
+              oneOf:
+                - type: 'null'
+                - type: object
+                  properties:
+                    copy_paste: { type: string, description: 'Código Pix copia-e-cola' }
+                    qr_code: { type: [string, 'null'], description: 'Imagem PNG em base64' }
+                    expires_at: { type: [string, 'null'], format: date-time }
+                    expired: { type: boolean, description: 'true = gere outro com POST /orders/{order}/pix' }
+        coupon_code: { type: [string, 'null'] }
+        notes: { type: [string, 'null'] }
+        cancellation:
+          oneOf:
+            - type: 'null'
+            - type: object
+              properties:
+                reason: { type: [string, 'null'] }
+                cancelled_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    Meta:
+      type: object
+      properties:
+        api_version: { type: string }
+        statuses:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string }
+              label: { type: string }
+              final: { type: boolean }
+        payment_methods:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string }
+              label: { type: string }
+              online: { type: boolean }
+        order_types:
+          type: array
+          items: { $ref: '#/components/schemas/CodeLabel' }
+        coupon_types:
+          type: array
+          items: { $ref: '#/components/schemas/CodeLabel' }
+        delivery_fee_types:
+          type: array
+          items: { $ref: '#/components/schemas/CodeLabel' }
+        error_codes:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string }
+              http_status: { type: integer }
+              description: '{ type: string }'
+        webhook_events:
+          type: array
+          items:
+            type: object
+            properties:
+              event: { type: string }
+              description: '{ type: string }'
+
+    WebhookEnvelope:
+      type: object
+      properties:
+        id: { type: string, format: uuid, description: 'Igual ao header X-Veddi-Delivery; use para descartar repetidos' }
+        event: { type: string }
+        api_version: { type: string, example: v1 }
+        company_id: { type: integer }
+        created_at: { type: string, format: date-time }
+        data: { type: object }

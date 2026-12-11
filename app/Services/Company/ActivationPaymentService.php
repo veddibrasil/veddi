@@ -3,6 +3,7 @@
 namespace App\Services\Company;
 
 use App\Contracts\AsaasServiceInterface;
+use App\DTOs\AsaasCustomerDTO;
 use App\DTOs\CreditCardDTO;
 use App\DTOs\CreditCardHolderDTO;
 use App\Enums\Plan;
@@ -31,10 +32,16 @@ class ActivationPaymentService
         private CompanyService $companies,
     ) {}
 
-    /** Referência da cobrança da ativação no Asaas (o webhook também a recebe). */
+    /**
+     * Referência da cobrança da ativação no Asaas. Quem já pagou uma vez (cancelou e voltou, ou
+     * veio do antigo plano grátis) tem uma referência por ciclo: a cobrança antiga, já aprovada,
+     * seria reaproveitada e reativaria a conta de graça.
+     */
     public static function chargeReference(Company $company): string
     {
-        return "setup_fee_{$company->id}";
+        $cycle = $company->setup_fee_paid_at !== null ? ($company->cancels_at ?? $company->trial_ends_at) : null;
+
+        return $cycle ? "activation_{$company->id}_{$cycle->format('Ymd')}" : "setup_fee_{$company->id}";
     }
 
     /** Referência própria da assinatura: as mensalidades a herdam e não podem passar por taxa de ativação. */
@@ -49,21 +56,29 @@ class ActivationPaymentService
         return "activation-payment:{$company->id}";
     }
 
-    /** Valor cobrado hoje, calculado no servidor a partir do plano gravado. */
-    public static function amountFor(?Plan $plan): float
+    /** Valor cobrado hoje: taxa de ativação (só na primeira vez) + 1º mês + módulos ligados. */
+    public static function amountFor(Company $company): float
     {
-        $monthly = $plan?->hasMonthlySubscription() ? $plan->monthlyPrice() : 0.0;
+        $plan = $company->plan ?? Plan::Veddi;
 
-        return ($plan?->setupFee() ?? 99.00) + $monthly;
+        return ($company->setup_fee_paid_at === null ? $plan->setupFee() : 0.0)
+            + $plan->monthlyPrice()
+            + AddonModulePricing::extraFor($company)['amount'];
     }
 
-    /** Só empresa que nunca pagou a ativação: nunca reativa nem troca assinatura de BLOCKED/ACTIVE. */
+    /**
+     * Quem precisa pagar pelo checkout da ativação: em teste, teste encerrado, cancelada ou
+     * cadastro antigo que nunca pagou. Bloqueada por inadimplência não entra: paga a fatura.
+     */
     public static function isAwaitingActivation(Company $company): bool
     {
-        return $company->status === 'PENDING_PAYMENT'
-            && $company->setup_fee_paid_at === null
-            && $company->plan !== Plan::Free
-            && $company->asaas_customer_id !== null;
+        if ($company->isBlocked()) {
+            return false;
+        }
+
+        return $company->trial_ends_at !== null
+            || $company->isCancelled()
+            || ($company->status === 'PENDING_PAYMENT' && $company->setup_fee_paid_at === null);
     }
 
     /**
@@ -118,6 +133,15 @@ class ActivationPaymentService
 
     private function pay(Company $company, CreditCardDTO $creditCard, CreditCardHolderDTO $holderInfo): void
     {
+        // Empresa criada pelo Super Admin pode chegar aqui sem cliente no Asaas.
+        if (! $company->asaas_customer_id) {
+            $company->update(['asaas_customer_id' => $this->asaas->findOrCreateCustomer(new AsaasCustomerDTO(
+                name: $company->name,
+                email: $holderInfo->email,
+                cpfCnpj: preg_replace('/\D/', '', (string) ($company->owner_cpf_cnpj ?: $holderInfo->cpfCnpj)),
+            ))]);
+        }
+
         // Falha na consulta interrompe aqui: sem saber se já foi cobrado, não se cobra.
         $charge = $this->existingCharge($company);
 
@@ -127,9 +151,7 @@ class ActivationPaymentService
                 'charge_id' => $charge['id'],
             ]);
 
-            $subscription = $company->plan->hasMonthlySubscription()
-                ? ($this->existingSubscription($company) ?? $this->createSubscription($company, $creditCard, $holderInfo))
-                : null;
+            $subscription = $this->existingSubscription($company) ?? $this->createSubscription($company, $creditCard, $holderInfo);
         } else {
             if (Cache::has($this->unconfirmedKey($company))) {
                 throw new ActivationPendingException('Seu pagamento anterior ainda está sendo confirmado. Aguarde alguns minutos antes de tentar de novo.');
@@ -176,7 +198,7 @@ class ActivationPaymentService
             }
 
             // Paga, mas de outro valor (plano mudou no meio): não cobra por cima nem ativa sozinho.
-            if ((float) ($charge['value'] ?? 0) < self::amountFor($company->plan) - 0.009) {
+            if ((float) ($charge['value'] ?? 0) < self::amountFor($company) - 0.009) {
                 Log::channel('discord')->error('Ativação: cobrança paga com valor diferente do plano — conferir no Asaas', [
                     'type' => 'payments',
                     'company_id' => $company->id,
@@ -193,54 +215,39 @@ class ActivationPaymentService
     }
 
     /**
-     * @return array{subscription: array{id: string, value: float, nextDueDate: ?string}|null, charge: array<string, mixed>}
+     * @return array{subscription: array{id: string, value: float, nextDueDate: ?string}, charge: array<string, mixed>}
      *
      * @throws CardPaymentDeclinedException
      */
     private function charge(Company $company, CreditCardDTO $creditCard, CreditCardHolderDTO $holderInfo): array
     {
         $plan = $company->plan;
-        $amount = self::amountFor($plan);
-        $description = $plan?->hasMonthlySubscription()
-            ? "Ativação + 1º mês ({$plan->label()}) — {$company->name}"
-            : "Taxa de ativação — {$plan?->label()} — {$company->name}";
-
-        if ($plan?->hasMonthlySubscription()) {
-            // Sobra de tentativa sem cobrança (resposta perdida): sai antes, senão ficariam duas mensalidades.
-            if ($orphan = $this->existingSubscription($company)) {
-                $this->asaas->cancelSubscription($orphan['id']);
-            }
-
-            // Assinatura antes da cobrança: se o cartão for recusado em qualquer dos dois
-            // passos, nada fica cobrado (antes a taxa era cobrada e a assinatura recusada
-            // depois, deixando a empresa paga, pendente e sem como tentar de novo).
-            return $this->billing->subscribeThenCharge(
-                company: $company,
-                plan: $plan,
-                extra: AddonModulePricing::extraFor($company),
-                chargeAmount: $amount,
-                description: $description,
-                externalReference: self::chargeReference($company),
-                creditCard: $creditCard,
-                holderInfo: $holderInfo,
-                subscriptionReference: self::subscriptionReference($company),
-            );
+        $extra = AddonModulePricing::extraFor($company);
+        $label = $company->setup_fee_paid_at === null ? 'Ativação + 1º mês' : '1º mês';
+        $description = "{$label} ({$plan->label()}) — {$company->name}";
+        if ($extra['description'] !== '') {
+            $description .= " + {$extra['description']}";
         }
 
-        $charge = $this->asaas->createCreditCardCharge(
-            customerId: $company->asaas_customer_id,
-            amount: $amount,
+        // Sobra de tentativa sem cobrança (resposta perdida): sai antes, senão ficariam duas mensalidades.
+        if ($orphan = $this->existingSubscription($company)) {
+            $this->asaas->cancelSubscription($orphan['id']);
+        }
+
+        // Assinatura antes da cobrança: se o cartão for recusado em qualquer dos dois
+        // passos, nada fica cobrado (antes a taxa era cobrada e a assinatura recusada
+        // depois, deixando a empresa paga, pendente e sem como tentar de novo).
+        return $this->billing->subscribeThenCharge(
+            company: $company,
+            plan: $plan,
+            extra: $extra,
+            chargeAmount: self::amountFor($company),
             description: $description,
             externalReference: self::chargeReference($company),
             creditCard: $creditCard,
             holderInfo: $holderInfo,
+            subscriptionReference: self::subscriptionReference($company),
         );
-
-        if (($charge['status'] ?? '') !== 'CONFIRMED') {
-            throw CardPaymentDeclinedException::fromCharge($charge);
-        }
-
-        return ['subscription' => null, 'charge' => $charge];
     }
 
     /** Assinatura para uma cobrança que já foi paga: o 1º mês está nela, a mensalidade começa no mês seguinte. */
@@ -265,33 +272,36 @@ class ActivationPaymentService
      * Grava tudo ou nada. Se falhar, a cobrança e a assinatura ficam no Asaas e a próxima tentativa (ou o
      * webhook) as reaproveita: nada é estornado nem cobrado de novo.
      */
-    private function persist(Company $company, array $charge, ?array $subscription): void
+    private function persist(Company $company, array $charge, array $subscription): void
     {
+        // Assinatura só de módulos (conta que veio do plano grátis): sai depois de gravar a nova.
+        $previousSubscriptionId = $company->asaas_subscription_id;
+
         try {
             DB::transaction(function () use ($company, $charge, $subscription) {
                 // Tudo numa gravação só: o webhook da taxa usa asaas_subscription_id para não
                 // criar uma segunda assinatura.
-                $company->update(array_merge([
+                $company->update([
                     'asaas_setup_charge_id' => $charge['id'],
-                    'setup_fee_paid_at' => now(),
-                ], $subscription ? [
+                    'setup_fee_paid_at' => $company->setup_fee_paid_at ?? now(),
+                    'trial_ends_at' => null,
+                    'cancels_at' => null,
+                    'pending_plan' => null,
                     'asaas_subscription_id' => $subscription['id'],
                     'subscription_payment_method' => 'CREDIT_CARD',
-                ] : []));
+                ]);
                 $company->saveAsaasCreditCardFromCharge($charge);
 
-                if ($subscription) {
-                    Subscription::updateOrCreate(
-                        ['company_id' => $company->id, 'asaas_subscription_id' => $subscription['id']],
-                        [
-                            'plan' => $company->plan->value,
-                            'status' => 'active',
-                            'amount' => $subscription['value'],
-                            'billing_cycle' => 'MONTHLY',
-                            'next_due_date' => $subscription['nextDueDate'],
-                        ],
-                    );
-                }
+                Subscription::updateOrCreate(
+                    ['company_id' => $company->id, 'asaas_subscription_id' => $subscription['id']],
+                    [
+                        'plan' => $company->plan->value,
+                        'status' => 'active',
+                        'amount' => $subscription['value'],
+                        'billing_cycle' => 'MONTHLY',
+                        'next_due_date' => $subscription['nextDueDate'],
+                    ],
+                );
             });
         } catch (\Throwable $e) {
             $company->refresh();
@@ -304,6 +314,10 @@ class ActivationPaymentService
             ]);
 
             throw new ActivationPendingException('Seu pagamento foi aprovado, mas a ativação não terminou. Tente de novo em instantes: o cartão não será cobrado outra vez.', previous: $e);
+        }
+
+        if ($previousSubscriptionId && $previousSubscriptionId !== $subscription['id']) {
+            $this->billing->retireSubscription($company, $previousSubscriptionId);
         }
 
         $this->companies->activate($company);

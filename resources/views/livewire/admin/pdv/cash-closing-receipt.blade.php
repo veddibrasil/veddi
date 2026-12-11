@@ -130,14 +130,6 @@
             @endforeach
         </table>
         <div class="sm muted">{{ $report['cards']['count'] }} venda(s) · {{ $report['cards']['with_nsu'] }} com NSU · {{ $report['cards']['without_nsu'] }} sem NSU</div>
-        <table class="row" style="margin-top: 3px;">
-            @foreach ($report['cards']['items'] as $card)
-                <tr>
-                    <td class="sm">#{{ $card['order_number'] }} {{ $card['type'] === 'debit' ? 'Déb' : 'Créd' }}{{ $card['type'] !== 'debit' && $card['installments'] > 1 ? ' '.$card['installments'].'x' : '' }} · {{ $card['brand'] }} · NSU {{ $card['nsu'] ?? '—' }}</td>
-                    <td class="val sm">R$&nbsp;{{ number_format($card['amount'], 2, ',', '.') }}</td>
-                </tr>
-            @endforeach
-        </table>
     @endif
 
     @if ($report['staff']['orders'] > 0)

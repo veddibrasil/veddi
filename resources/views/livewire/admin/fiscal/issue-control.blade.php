@@ -68,6 +68,7 @@
                 <option value="comanda">Comanda / mesa</option>
                 @if (app('current.company')->canUseKiosk() || $channelFilter === 'totem')
                     <option value="totem">Totem</option>
+                    <option value="whatsapp">WhatsApp (API)</option>
                 @endif
             </optgroup>
             <optgroup label="Integrações">

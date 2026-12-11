@@ -116,6 +116,10 @@ class AudienceResolver
             ->when($filters->plans !== [], fn (Builder $query) => $query->whereIn('companies.plan', $filters->plans))
             ->when($filters->companyStatuses !== [], fn (Builder $query) => $query->whereIn('companies.status', $filters->companyStatuses))
             ->when($filters->companyActive !== null, fn (Builder $query) => $query->where('companies.active', $filters->companyActive))
+            ->when($filters->onTrial === true, fn (Builder $query) => $query->where('companies.trial_ends_at', '>', now()))
+            ->when($filters->onTrial === false, fn (Builder $query) => $query->where(fn (Builder $q) => $q
+                ->whereNull('companies.trial_ends_at')
+                ->orWhere('companies.trial_ends_at', '<=', now())))
             ->when($filters->createdFrom, fn (Builder $query) => $query->where('companies.created_at', '>=', $filters->createdFrom.' 00:00:00'))
             ->when($filters->createdTo, fn (Builder $query) => $query->where('companies.created_at', '<=', $filters->createdTo.' 23:59:59'))
             ->when($companyCreatedBefore, fn (Builder $query) => $query->where('companies.created_at', '<=', $companyCreatedBefore))

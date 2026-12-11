@@ -49,7 +49,7 @@
     </div>
 
     <flux:modal wire:model.self="showForm" class="w-full max-w-3xl">
-        <div class="space-y-5">
+        <div x-enter-next="$wire.save()" class="space-y-5">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <flux:heading size="lg">{{ $editingId ? 'Editar segmento' : 'Novo segmento' }}</flux:heading>
                 <div class="rounded-lg bg-amber-50 px-3 py-1.5 text-right dark:bg-amber-900/20" wire:loading.class="opacity-50">

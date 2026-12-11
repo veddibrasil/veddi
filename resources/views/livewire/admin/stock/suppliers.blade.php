@@ -117,7 +117,7 @@
 
     @if ($canManage)
         <flux:modal name="supplier-form" class="w-full max-w-lg">
-            <div class="space-y-5">
+            <div x-enter-next="$wire.save()" class="space-y-5">
                 <div>
                     <flux:heading size="lg">{{ $editingId ? 'Editar fornecedor' : 'Novo fornecedor' }}</flux:heading>
                     <flux:subheading class="mt-1">Usado nas entradas de compra e no envio da lista de compras via WhatsApp.</flux:subheading>

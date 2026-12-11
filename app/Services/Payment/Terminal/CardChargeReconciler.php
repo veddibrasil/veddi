@@ -45,6 +45,26 @@ class CardChargeReconciler
             throw new PdvPaymentException('Informe se o cartão é crédito ou débito.');
         }
 
+        if ($payment->origin === 'pdv_table') {
+            DB::transaction(function () use ($payment, $userId, $nsu, $authorization, $cardType) {
+                $locked = Payment::query()->whereKey($payment->id)->lockForUpdate()->firstOrFail();
+                $this->assertPending($locked);
+                $locked->card_type = $cardType;
+                app(\App\Services\Pdv\TableTerminalChargeService::class)->approved($locked, [
+                    'valorCentavos' => (int) round((float) $locked->amount * 100),
+                    'autorizacao' => ['numeroTransacao' => $nsu, 'codigo' => $authorization],
+                    'reconciled_by' => $userId,
+                ]);
+                if ($locked->fresh()->status !== 'allocated') {
+                    throw new PdvPaymentException('As comandas mudaram. Confira os saldos antes de conciliar.');
+                }
+                $order = Order::withoutGlobalScopes()->whereKey($locked->order_id)->firstOrFail();
+                $this->audit($order, $userId, 'card_table_charge_reconciled', ['payment_id' => $locked->id, 'nsu' => $nsu]);
+            });
+
+            return;
+        }
+
         [$order, $paidNow] = DB::transaction(function () use ($payment, $userId, $nsu, $authorization, $cardType) {
             $locked = Payment::query()->whereKey($payment->id)->lockForUpdate()->firstOrFail();
             $order = Order::withoutGlobalScopes()->whereKey($locked->order_id)->lockForUpdate()->firstOrFail();
@@ -104,21 +124,27 @@ class CardChargeReconciler
      */
     public function releaseHeld(Payment $payment, int $userId): void
     {
-        $order = DB::transaction(function () use ($payment, $userId) {
+        [$order, $openTab] = DB::transaction(function () use ($payment, $userId) {
             [$locked, $order] = $this->lockHeld($payment);
 
             $locked->update(['terminal_status' => 'reviewed']);
-            $order->update(['status' => 'paid']);
+            $openTab = $order->is_open_tab;
 
-            app(OrderService::class)->recordStatusHistory($order, $userId, 'awaiting_payment', 'paid', 'Liberado com valor divergente na maquininha. '.$locked->terminal_message, [
-                'source' => 'card_amount_mismatch',
-            ]);
+            if (! $openTab) {
+                $order->update(['status' => 'paid']);
+
+                app(OrderService::class)->recordStatusHistory($order, $userId, 'awaiting_payment', 'paid', 'Liberado com valor divergente na maquininha. '.$locked->terminal_message, [
+                    'source' => 'card_amount_mismatch',
+                ]);
+            }
             $this->audit($order, $userId, 'card_amount_mismatch_released', ['payment_id' => $locked->id, 'approved_amount' => (float) $locked->amount]);
 
-            return $order;
+            return [$order, $openTab];
         });
 
-        $this->sendToProduction($order);
+        if (! $openTab) {
+            $this->sendToProduction($order);
+        }
     }
 
     /**
@@ -133,6 +159,13 @@ class CardChargeReconciler
             [$locked, $order] = $this->lockHeld($payment);
 
             $reason = 'Valor divergente na maquininha: devolvido ao cliente';
+            if ($order->is_open_tab) {
+                $this->audit($order, $userId, 'card_amount_mismatch_cancelled', ['payment_id' => $locked->id, 'approved_amount' => (float) $locked->amount]);
+                app(RefundServiceInterface::class)->recordOfflineRefund($order, $locked, 'admin', $userId, 'store_issue', ['justification' => $reason]);
+
+                return;
+            }
+
             $order->update([
                 'status' => 'cancelled',
                 'cancellation_reason' => $reason,
@@ -159,7 +192,9 @@ class CardChargeReconciler
         $locked = Payment::query()->whereKey($payment->id)->lockForUpdate()->firstOrFail();
         $order = Order::withoutGlobalScopes()->whereKey($locked->order_id)->lockForUpdate()->firstOrFail();
 
-        if ($locked->status !== 'paid' || $locked->terminal_status !== Payment::TERMINAL_AMOUNT_MISMATCH || $order->status !== 'awaiting_payment') {
+        $heldOrder = $order->status === 'awaiting_payment' || $order->is_open_tab;
+
+        if ($locked->status !== 'paid' || $locked->terminal_status !== Payment::TERMINAL_AMOUNT_MISMATCH || ! $heldOrder) {
             throw new PdvPaymentException('Este pedido não está mais segurado.');
         }
 
@@ -241,6 +276,18 @@ class CardChargeReconciler
             $order = Order::withoutGlobalScopes()->whereKey($locked->order_id)->lockForUpdate()->firstOrFail();
 
             $this->assertPending($locked);
+
+            if ($locked->origin === 'pdv_table') {
+                $locked->update([
+                    'status' => 'failed',
+                    'terminal_status' => 'cancelled',
+                    'terminal_message' => 'Cobrança da mesa descartada após conferir que a maquininha não cobrou',
+                    'terminal_resolved_at' => now(),
+                ]);
+                $this->audit($order, $userId, 'card_table_charge_discarded', ['payment_id' => $locked->id]);
+
+                return;
+            }
 
             $locked->update([
                 'status' => 'failed',

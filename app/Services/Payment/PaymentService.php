@@ -74,11 +74,27 @@ class PaymentService
      */
     public function expireAndRenew(Order $order, Customer $customer, ?Company $company, string $paymentMethod): bool
     {
+        $renew = $this->expireCurrentCharge($order);
+        if ($renew) {
+            session()->forget('payment_token_'.$order->id);
+            ProcessOrder::dispatch($order->fresh(), $customer, $company, $paymentMethod)->onQueue('critical');
+        }
+
+        return $renew;
+    }
+
+    /**
+     * Marca como expirada a cobrança pendente e vencida do pedido, para outra poder ser gerada.
+     * Devolve false quando não há o que renovar (já pago, não vencido, pedido encerrado ou a Vindi
+     * confirma que a cobrança atual foi paga). Usado pelo chat e pela API de pedidos.
+     */
+    public function expireCurrentCharge(Order $order): bool
+    {
         if ($this->currentVindiChargeApproved($order)) {
             return false;
         }
 
-        $renew = DB::transaction(function () use ($order) {
+        return DB::transaction(function () use ($order) {
             $locked = Order::withoutGlobalScopes()->where('company_id', $order->company_id)->whereKey($order->id)->lockForUpdate()->first();
             if (! $locked || $locked->payment_on_delivery || ! in_array($locked->status, ['pending', 'awaiting_payment'], true)
                 || $locked->payments()->where('status', 'paid')->exists()) {
@@ -92,12 +108,6 @@ class PaymentService
 
             return true;
         });
-        if ($renew) {
-            session()->forget('payment_token_'.$order->id);
-            ProcessOrder::dispatch($order->fresh(), $customer, $company, $paymentMethod)->onQueue('critical');
-        }
-
-        return $renew;
     }
 
     /**

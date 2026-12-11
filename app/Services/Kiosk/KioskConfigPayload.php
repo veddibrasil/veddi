@@ -5,6 +5,7 @@ namespace App\Services\Kiosk;
 use App\Models\Branch;
 use App\Models\Kiosk;
 use App\Models\PaymentTerminal;
+use App\Support\Modules\ModuleAccess;
 
 /**
  * Estado que o totem aplica sem reiniciar (heartbeat): o que está aberto, quais formas de pagamento
@@ -87,7 +88,7 @@ class KioskConfigPayload
 
         $company = $kiosk->company;
 
-        if (! $company?->pdv_module_enabled) {
+        if (! $company || ! app(ModuleAccess::class)->has((int) $kiosk->branch_id, 'pdv')) {
             return false;
         }
 

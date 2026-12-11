@@ -540,6 +540,7 @@ test('fechar comanda com dinheiro cobra e marca como paga', function () {
 });
 
 test('fechar comanda com pagamento dividido cria split e um payment por parte', function () {
+    config()->set('pdv.tab_payments.enabled', false);
     ['admin' => $admin, 'product' => $product, 'branch' => $branch, 'company' => $company] = pdvContext();
     $table = openTable($company, $branch);
 
@@ -638,6 +639,7 @@ test('pagar todas as comandas da mesa em dinheiro fecha e paga cada uma pelo seu
 });
 
 test('abrir pagamento da mesa toda já pré-preenche o split com uma parte por comanda no valor exato dela', function () {
+    config()->set('pdv.tab_payments.enabled', false);
     ['admin' => $admin, 'product' => $product, 'branch' => $branch, 'company' => $company] = pdvContext();
     $table = openTable($company, $branch);
 
@@ -674,6 +676,7 @@ test('abrir pagamento da mesa toda já pré-preenche o split com uma parte por c
 });
 
 test('pagar todas as comandas da mesa com split aloca as partes em sequência, uma comanda de cada vez', function () {
+    config()->set('pdv.tab_payments.enabled', false);
     ['admin' => $admin, 'product' => $product, 'branch' => $branch, 'company' => $company] = pdvContext();
     $table = openTable($company, $branch);
 
@@ -834,6 +837,7 @@ test('pagar todas as comandas da mesa cobra a taxa uma única vez, não soma por
 });
 
 test('desmarcar isenção de taxa no split redistribui o valor removido proporcionalmente entre as partes', function () {
+    config()->set('pdv.tab_payments.enabled', false);
     ['admin' => $admin, 'product' => $product, 'branch' => $branch, 'company' => $company] = pdvContext();
     $table = openTable($company, $branch);
 

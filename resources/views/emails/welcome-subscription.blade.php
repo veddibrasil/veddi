@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Assinatura Ativada!</title>
+    <title>{{ $company->isOnTrial() ? 'Teste grátis ativado!' : 'Assinatura Ativada!' }}</title>
     <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@300;400;600;700;800&display=swap" rel="stylesheet">
 </head>
 <body style="font-family: 'Nunito Sans', Arial, sans-serif; background: #f5f5f5; margin: 0; padding: 0; color: #333;">
@@ -16,7 +16,7 @@
             <img src="{{ url('/logo_roxa.png') }}" alt="Veddi" style="height: 48px; width: 48px; display: block; border-radius: 50%; object-fit: contain;">
         </div>
         <h1 style="color: #fff; margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.3px;">Veddi</h1>
-        <p style="color: rgba(255,255,255,0.70); margin: 6px 0 0; font-size: 13px; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;">Assinatura Ativada</p>
+        <p style="color: rgba(255,255,255,0.70); margin: 6px 0 0; font-size: 13px; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;">{{ $company->isOnTrial() ? 'Teste grátis' : 'Assinatura Ativada' }}</p>
     </div>
 
     {{-- Body --}}
@@ -26,8 +26,13 @@
         </h2>
 
         <p style="font-size: 15px; line-height: 1.7; color: #555; margin-bottom: 24px;">
-            Sua assinatura foi ativada com sucesso. A partir de agora você tem acesso completo ao painel
-            e pode começar a configurar sua loja e receber pedidos.
+            @if($company->isOnTrial())
+                Seu teste grátis vai até {{ $company->trial_ends_at->format('d/m') }}, sem cartão e sem cobrança.
+                Para continuar depois, assine na tela Assinatura do painel.
+            @else
+                Sua assinatura foi ativada com sucesso. A partir de agora você tem acesso completo ao painel
+                e pode começar a configurar sua loja e receber pedidos.
+            @endif
         </p>
 
         {{-- Subscription info box --}}
@@ -35,7 +40,7 @@
             <p style="margin: 0 0 4px; font-size: 11px; color: #9333ea; text-transform: uppercase; letter-spacing: .6px; font-weight: 700;">Empresa</p>
             <p style="margin: 0 0 18px; font-size: 16px; font-weight: 800; color: #1a1a1a;">{{ $company->name }}</p>
 
-            <p style="margin: 0 0 4px; font-size: 11px; color: #9333ea; text-transform: uppercase; letter-spacing: .6px; font-weight: 700;">Plano Ativo</p>
+            <p style="margin: 0 0 4px; font-size: 11px; color: #9333ea; text-transform: uppercase; letter-spacing: .6px; font-weight: 700;">{{ $company->isOnTrial() ? 'Plano em teste' : 'Plano Ativo' }}</p>
             <p style="margin: 0; font-size: 20px; font-weight: 800; color: #7A00A3; letter-spacing: 0.5px;">
                 {{ $company->plan?->label() ?? 'Padrão' }}
             </p>
@@ -53,7 +58,7 @@
         </div>
 
         <p style="font-size: 13px; color: #aaa; line-height: 1.6; margin: 0;">
-            Se você não reconhece essa assinatura ou teve algum problema, entre em contato conosco em
+            Se você não reconhece esse cadastro ou teve algum problema, entre em contato conosco em
             <a href="mailto:contato@veddi.com.br" style="color: #7A00A3; text-decoration: none; font-weight: 600;">contato@veddi.com.br</a>.
         </p>
     </div>

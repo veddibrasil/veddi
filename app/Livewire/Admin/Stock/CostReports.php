@@ -156,7 +156,7 @@ class CostReports extends Component
     {
         $lockedBranchId = auth()->user()->lockedBranchId($company);
 
-        return Branch::where('company_id', $company->id)
+        return Branch::withModule('stock')->where('company_id', $company->id)
             ->when($lockedBranchId !== null, fn (Builder $query) => $query->whereKey($lockedBranchId))
             ->orderBy('name');
     }

@@ -121,7 +121,12 @@ trait HasAutoPrint
             'stations' => $stations->all(),
         ]);
 
-        $this->dispatch('tab-order-finalized', orderId: $event['order_id'], stations: $stations);
+        $this->dispatch(
+            'tab-order-finalized',
+            orderId: $event['order_id'],
+            stations: $stations,
+            batchId: $event['batch_id'] ?? null,
+        );
     }
 
     /**

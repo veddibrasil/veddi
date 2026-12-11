@@ -1,4 +1,17 @@
-<div class="flex flex-col flex-1 min-h-0 bg-zinc-50 text-neutral-900 dark:bg-[#0f1926] dark:text-neutral-100" x-data="pdvApp()" x-effect="watchPdvStep($wire.step)">
+@php
+    // Mesmo contrato do TabTerminal: o pdv-app.js lê data-pdv-view para escolher os atalhos da tela.
+    $pdvView = match (true) {
+        $step === 'payment' => 'payment',
+        $step === 'catalog' && ! $showSessionHistory && ! $showClosingReports => 'direct-catalog',
+        default => 'other',
+    };
+@endphp
+<div
+    class="flex flex-col flex-1 min-h-0 bg-zinc-50 text-neutral-900 dark:bg-[#0f1926] dark:text-neutral-100"
+    data-pdv-view="{{ $pdvView }}"
+    x-data="pdvApp()"
+    x-effect="watchPdvStep($wire.step)"
+>
 
     {{-- ══ Toast: produto adicionado ══ --}}
     <div
@@ -186,7 +199,7 @@
         </div>
         <div class="flex flex-wrap items-center gap-2 min-w-0 sm:shrink-0">
             @if ($this->branches->count() > 1)
-                <flux:select wire:model.live="selectedBranchId" class="w-32 sm:w-56" :disabled="! empty($cart)" :title="! empty($cart) ? 'Finalize ou limpe o carrinho para trocar de filial' : null" aria-label="Filial">
+                <flux:select wire:model.live="selectedBranchId" size="sm" class="w-32 sm:w-40" :disabled="! empty($cart)" :title="! empty($cart) ? 'Finalize ou limpe o carrinho para trocar de filial' : null" aria-label="Filial">
                     @foreach ($this->branches as $branch)
                         <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
                     @endforeach
@@ -201,13 +214,18 @@
                 <flux:button
                     href="{{ route('admin.pdv.tabs') }}"
                     wire:navigate
+                    data-pdv-go-tabs-terminal
                     variant="outline"
                     size="sm"
                     icon="table-cells"
                     class="max-sm:hidden"
                 >
-                    Mesas/Comandas
+                    Mesas/Comandas <x-pdv.kbd>Alt+M</x-pdv.kbd>
                 </flux:button>
+            @endif
+
+            @if ($pdvView === 'direct-catalog')
+                @include('livewire.admin.pdv._shortcuts-help', ['context' => 'direct-catalog', 'canOpenTabs' => $canOpenTabs])
             @endif
 
             @unless ($isWaiter || $isCaixa)
@@ -215,8 +233,11 @@
             @endunless
 
             @if ($cashSessionId && !in_array($step, ['open_cash', 'close_cash']))
-                <flux:button wire:click="proceedToCloseCash" variant="outline" size="sm" icon="lock-closed" class="hover:text-red-600">
+                <flux:button wire:click="proceedToCloseCash" data-pdv-press="close-cash" variant="outline" size="sm" icon="lock-closed" class="hover:text-red-600">
                     Fechar caixa
+                    @if ($pdvView === 'direct-catalog')
+                        <x-pdv.kbd>Alt+F</x-pdv.kbd>
+                    @endif
                 </flux:button>
             @endif
 
@@ -266,18 +287,26 @@
             <button
                 type="button"
                 wire:click="toggleCashMovementForm('supply')"
-                class="inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-1 font-semibold text-white transition hover:bg-white/20"
+                data-pdv-press="cash-supply"
+                class="inline-flex shrink-0 items-center gap-1 rounded-md bg-white/10 px-2 py-1 font-semibold text-white transition hover:bg-white/20"
             >
                 <flux:icon.plus class="size-3.5" />
                 Suprimento
+                @if ($pdvView === 'direct-catalog')
+                    <x-pdv.kbd>Alt+=</x-pdv.kbd>
+                @endif
             </button>
             <button
                 type="button"
                 wire:click="toggleCashMovementForm('withdrawal')"
-                class="inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-1 font-semibold text-white transition hover:bg-white/20"
+                data-pdv-press="cash-withdrawal"
+                class="inline-flex shrink-0 items-center gap-1 rounded-md bg-white/10 px-2 py-1 font-semibold text-white transition hover:bg-white/20"
             >
                 <flux:icon.minus class="size-3.5" />
                 Sangria
+                @if ($pdvView === 'direct-catalog')
+                    <x-pdv.kbd>Alt+-</x-pdv.kbd>
+                @endif
             </button>
         </div>
         @if ($showCashMovementForm)
@@ -289,7 +318,8 @@
                         </p>
                         <p class="text-xs text-amber-600/80 dark:text-amber-300/80">Movimentação manual do caixa.</p>
                     </div>
-                    <div class="grid flex-1 gap-2 sm:grid-cols-[10rem_minmax(0,1fr)_auto]">
+                    {{-- Abriu (clique ou Alt+= / Alt+-): já digita o valor. --}}
+                    <div class="grid flex-1 gap-2 sm:grid-cols-[10rem_minmax(0,1fr)_auto]" wire:key="cash-movement-{{ $cashMovementType }}" x-init="$nextTick(() => $el.querySelector('input')?.focus())">
                         <div>
                             <flux:input
                                 wire:model="cashMovementAmountInput"
@@ -334,7 +364,9 @@
         @include('livewire.admin.pdv._cash-close')
     {{-- ══ Layout 3 colunas: catálogo + painel direito ══ --}}
     @else
-        <div class="flex flex-col lg:flex-row flex-1 overflow-hidden relative p-3 gap-3">
+        {{-- 1024–1279px (menu lateral aberto): categorias viram faixa acima dos produtos, senão a grade
+             fica espremida entre elas e o carrinho; 3 colunas só a partir de 1280px. --}}
+        <div class="flex flex-col flex-1 min-h-0 overflow-hidden relative p-3 gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_minmax(0,1fr)] xl:grid-cols-[12rem_minmax(0,1fr)_24rem] xl:grid-rows-[minmax(0,1fr)]">
 
             {{-- ── Overlay: Histórico de sessão ── --}}
             @if ($showSessionHistory)
@@ -452,54 +484,74 @@
 
 
             {{-- ── Categorias: chips horizontais no mobile, coluna fixa no desktop ── --}}
-            <div class="flex w-full lg:w-48 shrink-0 flex-col rounded-xl border border-neutral-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900 overflow-hidden">
-                <div class="hidden lg:block px-3 py-3 border-b border-neutral-100 dark:border-zinc-800 shrink-0">
+            <div class="flex w-full shrink-0 flex-col rounded-xl border border-neutral-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900 overflow-hidden">
+                <div class="hidden xl:block px-3 py-3 border-b border-neutral-100 dark:border-zinc-800 shrink-0">
                     <p class="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">Categorias</p>
                 </div>
-                <div class="flex flex-row lg:flex-col gap-1.5 lg:gap-1 overflow-x-auto lg:overflow-x-visible lg:overflow-y-auto p-2 lg:flex-1">
+                <div class="flex flex-row xl:flex-col gap-1.5 xl:gap-1 overflow-x-auto xl:overflow-x-visible xl:overflow-y-auto p-2 xl:flex-1">
                     <button
+                        type="button"
                         wire:click="selectCategory(null)"
-                        class="shrink-0 lg:w-full lg:shrink text-left px-3 py-2 lg:py-2.5 rounded-lg text-sm whitespace-nowrap transition-colors {{ $activeCategoryId === null ? 'bg-amber-500 text-white font-bold shadow-sm shadow-amber-500/20 dark:bg-amber-400 dark:text-white' : 'bg-neutral-50 lg:bg-transparent text-neutral-600 hover:bg-amber-50 hover:text-amber-700 dark:bg-zinc-800 dark:lg:bg-transparent dark:text-neutral-300 dark:hover:bg-amber-900/20 dark:hover:text-amber-300' }}"
+                        data-pdv-cat-index="0"
+                        class="shrink-0 xl:w-full xl:shrink flex items-center justify-between gap-2 text-left px-3 py-2 xl:py-2.5 rounded-lg text-sm whitespace-nowrap transition-colors {{ $activeCategoryId === null ? 'bg-amber-500 text-white font-bold shadow-sm shadow-amber-500/20 dark:bg-amber-400 dark:text-white' : 'bg-neutral-50 xl:bg-transparent text-neutral-600 hover:bg-amber-50 hover:text-amber-700 dark:bg-zinc-800 dark:xl:bg-transparent dark:text-neutral-300 dark:hover:bg-amber-900/20 dark:hover:text-amber-300' }}"
                     >
-                        Todos
+                        <span>Todos</span>
+                        <x-pdv.kbd>Alt+0</x-pdv.kbd>
                     </button>
                     @foreach ($this->categories as $category)
                         <button
+                            type="button"
                             wire:click="selectCategory({{ $category->id }})"
-                            class="shrink-0 lg:w-full lg:shrink text-left px-3 py-2 lg:py-2.5 rounded-lg text-sm whitespace-nowrap transition-colors {{ $activeCategoryId === $category->id ? 'bg-amber-500 text-white font-bold shadow-sm shadow-amber-500/20 dark:bg-amber-400 dark:text-white' : 'bg-neutral-50 lg:bg-transparent text-neutral-600 hover:bg-amber-50 hover:text-amber-700 dark:bg-zinc-800 dark:lg:bg-transparent dark:text-neutral-300 dark:hover:bg-amber-900/20 dark:hover:text-amber-300' }}"
+                            @if ($loop->iteration <= 9) data-pdv-cat-index="{{ $loop->iteration }}" @endif
+                            class="shrink-0 xl:w-full xl:shrink flex items-center justify-between gap-2 text-left px-3 py-2 xl:py-2.5 rounded-lg text-sm whitespace-nowrap transition-colors {{ $activeCategoryId === $category->id ? 'bg-amber-500 text-white font-bold shadow-sm shadow-amber-500/20 dark:bg-amber-400 dark:text-white' : 'bg-neutral-50 xl:bg-transparent text-neutral-600 hover:bg-amber-50 hover:text-amber-700 dark:bg-zinc-800 dark:xl:bg-transparent dark:text-neutral-300 dark:hover:bg-amber-900/20 dark:hover:text-amber-300' }}"
                         >
-                            {{ $category->name }}
+                            <span class="truncate">{{ $category->name }}</span>
+                            @if ($loop->iteration <= 9)
+                                <x-pdv.kbd>Alt+{{ $loop->iteration }}</x-pdv.kbd>
+                            @endif
                         </button>
                     @endforeach
                 </div>
             </div>
 
             {{-- ── Coluna central: Produtos ── --}}
-            <div class="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900 relative">
+            <div class="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900 relative lg:col-start-1 lg:row-start-2 xl:col-start-2 xl:row-start-1">
 
-                {{-- Busca e código de barras --}}
+                {{-- Busca de produto: ↑/↓ + Enter lança o destacado; "3*nome" lança 3 (igual à comanda) --}}
                 <div class="px-4 py-3 shrink-0 border-b border-neutral-100 bg-white dark:bg-zinc-900 dark:border-zinc-800">
-                    <div class="flex flex-col lg:flex-row gap-2">
+                    <div class="flex items-center gap-2">
                         <flux:input
                             id="pdv-product-search"
-                            aria-label="Buscar produto" wire:model.live.debounce.300ms="search"
-                            placeholder="Buscar produto por nome..."
+                            aria-label="Buscar produto"
+                            wire:model.live.debounce.200ms="search"
+                            x-on:input="onProductSearchInput($event)"
+                            x-on:keydown.arrow-down.prevent="moveProductHighlight(1)"
+                            x-on:keydown.arrow-up.prevent="moveProductHighlight(-1)"
+                            x-on:keydown.enter.prevent="launchHighlightedProduct($wire)"
+                            placeholder="Buscar produto ou digite 3*nome + Enter..."
                             icon="magnifying-glass"
+                            kbd="/"
                             class="flex-1"
+                            autocomplete="off"
                         />
-                    
+                        <span
+                            x-show="pendingQtyPrefix > 1"
+                            x-cloak
+                            class="shrink-0 inline-flex items-center rounded-lg bg-amber-500 px-2.5 py-1.5 text-xs font-black text-white dark:bg-amber-400 dark:text-white"
+                            x-text="pendingQtyPrefix + 'x'"
+                        ></span>
                     </div>
                 </div>
 
                 {{-- Grid de produtos --}}
-                <div class="flex-1 overflow-y-auto p-4 {{ !empty($cart) ? 'pb-24 lg:pb-4' : '' }} bg-zinc-50 dark:bg-[#0f1926]/50">
+                <div class="@container flex-1 overflow-y-auto p-4 {{ !empty($cart) ? 'pb-24 lg:pb-4' : '' }} bg-zinc-50 dark:bg-[#0f1926]/50">
                     @if ($this->products->isEmpty())
                         <div class="text-center py-12 text-neutral-500 dark:text-neutral-400">
                             <flux:icon.shopping-bag class="size-10 mx-auto mb-2 opacity-40" />
                             <p class="text-sm">Nenhum produto disponível</p>
                         </div>
                     @else
-                        <div class="grid grid-cols-3 md:grid-cols-4 gap-2">
+                        <div class="grid grid-cols-3 @lg:grid-cols-4 @3xl:grid-cols-5 @5xl:grid-cols-6 gap-2">
                             @foreach ($this->products as $product)
                                 @php
                                     $productData = $this->buildProductDataForSidebar($product);
@@ -514,9 +566,18 @@
                                     $stockQty = $this->productStocks[$product->id] ?? null;
                                     $stockOut = $stockQty !== null && $pdvCartQty >= $stockQty;
                                 @endphp
-                                <div class="flex flex-col overflow-hidden rounded-xl border bg-white dark:bg-zinc-900 {{ $pdvCartQty > 0 ? 'border-amber-400 ring-1 ring-amber-400 dark:border-amber-500 dark:ring-amber-500' : 'border-neutral-200 dark:border-zinc-800' }}">
+                                <div
+                                    wire:key="pdv-prod-{{ $product->id }}"
+                                    {{-- Sintaxe de objeto: com string o Alpine perde o destaque antigo depois do morph do Livewire. --}}
+                                    :class="{ 'outline-2 outline-amber-600 dark:outline-amber-400': highlightedProductIndex === {{ $loop->index }} && $wire.search !== '' }"
+                                    class="flex flex-col overflow-hidden rounded-xl border bg-white dark:bg-zinc-900 {{ $pdvCartQty > 0 ? 'border-amber-400 ring-1 ring-amber-400 dark:border-amber-500 dark:ring-amber-500' : 'border-neutral-200 dark:border-zinc-800' }}"
+                                >
                                     <button
                                         type="button"
+                                        data-pdv-product-item
+                                        data-product-index="{{ $loop->index }}"
+                                        data-product-id="{{ $product->id }}"
+                                        data-has-options="{{ $hasOptions ? '1' : '0' }}"
                                         @if (!$stockOut)
                                             @if ($hasOptions)
                                                 @click="addOrOpenOptionSelector(@js($productData), $wire)"
@@ -627,7 +688,8 @@
                 >
                     <div class="shrink-0 px-4 py-3 flex items-center gap-3 border-b bg-amber-500 dark:border-zinc-700">
                         <button aria-label="Fechar seleção de opções"
-                            @click="selectingProduct = null; pendingSelections = {}"
+                            type="button"
+                            @click="selectingProduct = null; pendingSelections = {}; pendingOptionQty = 1"
                             class="text-white/70 hover:text-white p-1 rounded-lg hover:bg-white/10 transition-colors"
                         >
                             <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -638,8 +700,10 @@
                             <p class="text-white font-bold text-sm truncate" x-text="selectingProduct?.name"></p>
                             <p class="text-white/70 text-xs">
                                 R$ <span x-text="getTotalWithOptions().toFixed(2).replace('.', ',')"></span>
+                                <span x-show="pendingOptionQty > 1" x-text="' · ' + pendingOptionQty + 'x'"></span>
                             </p>
                         </div>
+                        <x-pdv.kbd class="text-white">Esc</x-pdv.kbd>
                     </div>
 
                     <div class="flex-1 overflow-y-auto px-4 py-4 space-y-5">
@@ -711,11 +775,16 @@
                                                         <template x-if="!option.paused && !group.fixed">
                                                             <div class="flex items-center gap-1.5">
                                                                 <button
+                                                                    type="button"
+                                                                    :aria-label="'Diminuir ' + option.name"
                                                                     @click="if ((pendingSelections[group.id]?.[option.id] || 0) > 0) pendingSelections[group.id][option.id]--"
                                                                     class="w-7 h-7 rounded-full bg-amber-100 text-amber-500 font-bold text-base flex items-center justify-center">−</button>
                                                                 <span class="w-7 text-center text-sm font-bold text-neutral-800 dark:text-neutral-100"
                                                                     x-text="pendingSelections[group.id]?.[option.id] || 0"></span>
                                                                 <button
+                                                                    type="button"
+                                                                    data-pdv-option-plus
+                                                                    :aria-label="'Adicionar ' + option.name"
                                                                     @click="if (getGroupTotal(group.id) < group.total_qty && (!option.max_qty || (pendingSelections[group.id]?.[option.id] || 0) < option.max_qty)) { if (!pendingSelections[group.id]) pendingSelections[group.id] = {}; pendingSelections[group.id][option.id] = (pendingSelections[group.id]?.[option.id] || 0) + 1 }"
                                                                     :disabled="getGroupTotal(group.id) >= group.total_qty || (option.max_qty && (pendingSelections[group.id]?.[option.id] || 0) >= option.max_qty)"
                                                                     :class="(getGroupTotal(group.id) >= group.total_qty || (option.max_qty && (pendingSelections[group.id]?.[option.id] || 0) >= option.max_qty)) ? 'bg-neutral-200 text-neutral-400 cursor-not-allowed' : 'bg-amber-500 text-white'"
@@ -734,12 +803,14 @@
 
                     <div class="shrink-0 border-t border-neutral-100 dark:border-zinc-700 px-4 py-3">
                         <button
+                            type="button"
+                            data-pdv-option-confirm
                             @click="confirmOptions($wire)"
                             :disabled="!canConfirm()"
                             :class="!canConfirm() ? 'opacity-50 cursor-not-allowed' : ''"
                             class="w-full bg-amber-500 hover:bg-amber-600 text-white font-semibold rounded-xl px-4 py-2.5 transition-colors text-sm"
                         >
-                            Adicionar ao carrinho
+                            Adicionar ao carrinho <x-pdv.kbd>Enter</x-pdv.kbd>
                         </button>
                     </div>
                 </div>
@@ -748,7 +819,7 @@
 
             {{-- ── Coluna direita: Carrinho / Pagamento / PIX ── --}}
             <div
-                class="shrink-0 flex-col rounded-xl border border-neutral-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900 overflow-hidden lg:flex lg:w-[22rem] xl:w-[24rem]"
+                class="shrink-0 flex-col rounded-xl border border-neutral-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900 overflow-hidden lg:flex lg:col-start-2 lg:row-start-1 lg:row-span-2 xl:col-start-3 xl:row-span-1"
                 :class="mobileCartOpen ? 'fixed inset-0 z-30 flex' : 'hidden'"
             >
 
@@ -856,7 +927,7 @@
                                     <div class="text-center">
                                         <flux:icon.shopping-cart class="size-10 mx-auto mb-2 opacity-40" />
                                         <p class="text-sm">Carrinho vazio</p>
-                                        <p class="text-xs mt-1 text-neutral-500 dark:text-neutral-400">Clique em + para adicionar</p>
+                                        <p class="text-xs mt-1 text-neutral-500 dark:text-neutral-400">Toque num produto ou use <x-pdv.kbd>/</x-pdv.kbd> para buscar e lançar</p>
                                     </div>
                                 </div>
                             @endforelse
@@ -908,20 +979,20 @@
                                     <flux:button id="pdv-proceed-payment-btn" wire:click="proceedToPayment" variant="primary" size="base" class="flex-1 [@media(max-height:700px)]:!py-1.5">
                                         Ir para pagamento <x-pdv.kbd>F2</x-pdv.kbd>
                                     </flux:button>
-                                    <flux:button wire:click="clearCart"
+                                    <flux:button wire:click="clearCart" data-pdv-press="clear-cart"
                                         wire:confirm="Todos os itens adicionados ao carrinho serão removidos."
                                         data-confirm-title="Limpar carrinho?"
                                         data-confirm-action="Limpar carrinho"
                                         data-confirm-variant="danger"
-                                        aria-label="Limpar carrinho" variant="ghost" size="sm" class="hidden [@media(max-height:700px)]:inline-flex shrink-0" icon="trash" title="Limpar carrinho" />
+                                        aria-label="Limpar carrinho" variant="ghost" size="sm" class="hidden [@media(max-height:700px)]:inline-flex shrink-0" icon="trash" title="Limpar carrinho (Alt+L)" />
                                 </div>
-                                <flux:button wire:click="clearCart"
+                                <flux:button wire:click="clearCart" data-pdv-press="clear-cart"
                                     wire:confirm="Todos os itens adicionados ao carrinho serão removidos."
                                     data-confirm-title="Limpar carrinho?"
                                     data-confirm-action="Limpar carrinho"
                                     data-confirm-variant="danger"
                                     variant="ghost" size="sm" class="w-full text-red-500 hover:text-red-700 [@media(max-height:700px)]:hidden">
-                                    Limpar carrinho
+                                    Limpar carrinho <x-pdv.kbd>Alt+L</x-pdv.kbd>
                                 </flux:button>
                             </div>
                         @endif

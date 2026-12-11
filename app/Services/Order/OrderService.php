@@ -8,7 +8,6 @@ use App\Enums\OrderChannel;
 use App\Events\OrderItemsUpdated;
 use App\Jobs\NotifyScheduledOrderJob;
 use App\Models\Company;
-use App\Models\CompanyNotification;
 use App\Models\Coupon;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -87,7 +86,7 @@ class OrderService implements OrderServiceInterface
         }
 
         $order = $this->transactionRetryingOnOrderNumberCollision(function () use ($customerId, $branchId, $cart, $notes, $paymentMethod, $orderType, $status, $deliveryFee, $products, $coupon, $currentCompany, $scheduledAt, $customer, $extraDiscount, $serviceFee, $couvertFee, $channel, $externalOrderId, $externalMetadata, $buyerData, $checkoutKey, $fiscalRecipient, $paymentOnDelivery, $expectedTotal, $checkoutSessionHash) {
-            if ($channel === OrderChannel::Chat->value && $orderType !== 'pdv') {
+            if (OrderChannel::isDirectValue($channel) && $orderType !== 'pdv') {
                 $branch = \App\Models\Branch::withoutGlobalScopes()->findOrFail($branchId);
                 $choice = BranchPaymentMethods::chatChoice($paymentMethod, $paymentOnDelivery);
                 if (! in_array($choice, $branch->paymentMethodsFor('chat', $orderType), true)) {
@@ -100,7 +99,7 @@ class OrderService implements OrderServiceInterface
             $optionPricing = app(CartOptionPricing::class);
             // Pedido do cliente no chat público: o servidor não confia que a UI travou item sem escolha
             // obrigatória ou sem preço. PDV (atendente) e iFood têm o próprio fluxo e ficam fora.
-            $enforceSelfServiceRules = $orderType !== 'pdv' && in_array($channel, [OrderChannel::Chat->value, OrderChannel::Totem->value], true);
+            $enforceSelfServiceRules = $orderType !== 'pdv' && in_array($channel, [...OrderChannel::directValues(), OrderChannel::Totem->value], true);
             foreach ($cart as $cartKey => $item) {
                 if (self::isUnlinkedMarketplaceItem($item, $channel)) {
                     $subtotal += self::unlinkedItemLine($item, $channel)['subtotal'];
@@ -287,24 +286,6 @@ class OrderService implements OrderServiceInterface
                 ->delay($notifyAt->isFuture() ? $notifyAt : $scheduledAt);
         }
 
-        // Mesmo critério da taxa realmente cobrada (feePercentageForOrder conta só pedidos
-        // confirmados) e um aviso por mês: antes saía um sino a cada pedido acima do limite, e
-        // pedidos pendentes/não pagos já disparavam o "taxa ajustada" sem a taxa ter mudado.
-        if ($currentCompany && $currentCompany->isFree()
-            && $currentCompany->feePercentageForOrder($order) > $currentCompany->plan->feePercentage()
-            && ! CompanyNotification::withoutGlobalScopes()
-                ->where('company_id', $currentCompany->id)
-                ->where('type', 'plan_limit')
-                ->where('created_at', '>=', now()->startOfMonth())
-                ->exists()) {
-            CompanyNotification::create([
-                'company_id' => $currentCompany->id,
-                'type' => 'plan_limit',
-                'title' => 'Limite de pedidos do plano gratuito ultrapassado',
-                'subtitle' => 'Você ultrapassou 50 pedidos este mês. A taxa da plataforma foi ajustada de 1% para 3%. Considere fazer upgrade para o plano Essencial ou PRO.',
-            ]);
-        }
-
         return $order;
     }
 
@@ -333,12 +314,22 @@ class OrderService implements OrderServiceInterface
     }
 
     /**
-     * Lança um único produto direto na comanda (clique no catálogo = já entra na comanda). Se já existir
-     * um item do mesmo produto com as mesmas opções, soma a quantidade nele em vez de criar outra linha.
+     * Lança um produto direto na comanda (clique no catálogo ou atalho qtd*item = já entra na comanda).
+     * Se já existir item do mesmo produto com as mesmas opções e mesma observação, soma a quantidade
+     * nele em vez de criar outra linha.
      */
-    public function addOrIncrementItem(Order $order, Product $product, array $optionSelections = []): Order
-    {
-        return DB::transaction(function () use ($order, $product, $optionSelections) {
+    public function addOrIncrementItem(
+        Order $order,
+        Product $product,
+        array $optionSelections = [],
+        int $quantity = 1,
+        ?string $notes = null,
+    ): Order {
+        $quantity = max(1, min(99, $quantity));
+        $normalizedNotes = filled($notes) ? mb_substr(trim((string) $notes), 0, 500) : null;
+
+        return DB::transaction(function () use ($order, $product, $optionSelections, $quantity, $normalizedNotes) {
+            $order = Order::withoutGlobalScopes()->whereKey($order->id)->lockForUpdate()->firstOrFail();
             $optionPricing = app(CartOptionPricing::class);
             $resolved = $optionPricing->resolve($product, ['options' => $optionSelections]);
             $optionsExtra = (float) $resolved['extra'];
@@ -348,12 +339,19 @@ class OrderService implements OrderServiceInterface
             $existing = $order->items()
                 ->where('product_id', $product->id)
                 ->get()
-                ->first(fn (OrderItem $i) => json_encode($i->options) === json_encode($normalizedOptions));
-
-            app(StockService::class)->deductQuantity($order, $product->id, 1);
+                ->first(fn (OrderItem $i) => json_encode($i->options) === json_encode($normalizedOptions)
+                    && ($i->notes ?? null) === $normalizedNotes);
 
             if ($existing) {
-                $existing->quantity += 1;
+                app(\App\Services\Pdv\TabItemPaymentService::class)->assertItemCanChange(
+                    $order, $existing, (int) round($unitPrice * ($existing->quantity + $quantity) * 100),
+                );
+            }
+
+            app(StockService::class)->deductQuantity($order, $product->id, $quantity);
+
+            if ($existing) {
+                $existing->quantity += $quantity;
                 $existing->subtotal = $unitPrice * $existing->quantity;
                 $existing->save();
                 $summary = "{$product->name}: quantidade alterada para {$existing->quantity}x";
@@ -363,11 +361,12 @@ class OrderService implements OrderServiceInterface
                     'product_id' => $product->id,
                     'product_name' => $product->name,
                     'unit_price' => $unitPrice,
-                    'quantity' => 1,
-                    'subtotal' => $unitPrice,
+                    'quantity' => $quantity,
+                    'subtotal' => $unitPrice * $quantity,
                     'options' => $normalizedOptions,
+                    'notes' => $normalizedNotes,
                 ]);
-                $summary = "{$product->name} adicionado";
+                $summary = $quantity > 1 ? "{$quantity}x {$product->name} adicionados" : "{$product->name} adicionado";
             }
 
             $this->recalculateOrderTotals($order, summary: $summary);
@@ -382,6 +381,9 @@ class OrderService implements OrderServiceInterface
     public function removeItemFromOrder(Order $order, OrderItem $item): Order
     {
         return DB::transaction(function () use ($order, $item) {
+            $order = Order::withoutGlobalScopes()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            $item = $order->items()->findOrFail($item->id);
+            app(\App\Services\Pdv\TabItemPaymentService::class)->assertItemCanChange($order, $item, null);
             app(StockService::class)->restoreQuantity($order, $item->product_id, $item->quantity);
 
             $item->delete();
@@ -410,6 +412,11 @@ class OrderService implements OrderServiceInterface
         }
 
         return DB::transaction(function () use ($order, $item, $quantity) {
+            $order = Order::withoutGlobalScopes()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            $item = $order->items()->findOrFail($item->id);
+            app(\App\Services\Pdv\TabItemPaymentService::class)->assertItemCanChange(
+                $order, $item, (int) round((float) $item->unit_price * $quantity * 100),
+            );
             $delta = $quantity - $item->quantity;
 
             if ($delta > 0) {
@@ -421,6 +428,8 @@ class OrderService implements OrderServiceInterface
             $item->update([
                 'quantity' => $quantity,
                 'subtotal' => $item->unit_price * $quantity,
+                'kitchen_sent_quantity' => min((int) $item->kitchen_sent_quantity, $quantity),
+                'bar_sent_quantity' => min((int) $item->bar_sent_quantity, $quantity),
             ]);
 
             $this->recalculateOrderTotals($order, summary: "{$item->product_name}: quantidade alterada para {$quantity}x");
@@ -433,6 +442,101 @@ class OrderService implements OrderServiceInterface
             ]);
 
             return $order->fresh();
+        });
+    }
+
+    /**
+     * Une duas comandas abertas da mesma empresa/filial: transfere todos os itens da comanda
+     * origem para a destino (preservando quantidades já enviadas à produção, sem mexer no estoque
+     * de produtos já deduzido) e encerra a origem como cancelada por fusão.
+     */
+    public function mergeOpenTabs(Order $source, Order $target): Order
+    {
+        if ($source->id === $target->id) {
+            throw new \InvalidArgumentException('Selecione uma comanda diferente para unir.');
+        }
+
+        if ((int) $source->company_id !== (int) $target->company_id || (int) $source->branch_id !== (int) $target->branch_id) {
+            throw new \InvalidArgumentException('Só é possível unir comandas da mesma filial.');
+        }
+
+        if (! $source->is_open_tab || ! $target->is_open_tab) {
+            throw new \InvalidArgumentException('As duas comandas precisam estar abertas para serem unidas.');
+        }
+
+        return DB::transaction(function () use ($source, $target) {
+            $locked = Order::withoutGlobalScopes()->whereIn('id', [$source->id, $target->id])
+                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $source = $locked->get($source->id);
+            $target = $locked->get($target->id);
+
+            if ($source->hasTabPayments()) {
+                throw new \InvalidArgumentException('A comanda de origem tem pagamento ou cobrança em andamento. Desfaça ou estorne antes de unir.');
+            }
+            if ($target->tabPendingAmount() > 0) {
+                throw new \InvalidArgumentException('Aguarde a cobrança em andamento antes de unir comandas.');
+            }
+
+            $sourceItems = $source->items()->get();
+            $targetItems = $target->items()->get();
+
+            foreach ($sourceItems as $sourceItem) {
+                $match = $targetItems->first(fn (OrderItem $t) => $t->product_id === $sourceItem->product_id
+                    && json_encode($t->options) === json_encode($sourceItem->options)
+                    && ($t->notes ?? null) === ($sourceItem->notes ?? null));
+
+                if ($match) {
+                    $newQty = $match->quantity + $sourceItem->quantity;
+                    $match->update([
+                        'quantity' => $newQty,
+                        'subtotal' => (float) $match->unit_price * $newQty,
+                        'kitchen_sent_quantity' => (int) $match->kitchen_sent_quantity + (int) $sourceItem->kitchen_sent_quantity,
+                        'bar_sent_quantity' => (int) $match->bar_sent_quantity + (int) $sourceItem->bar_sent_quantity,
+                    ]);
+                    $sourceItem->delete();
+                } else {
+                    $sourceItem->update(['order_id' => $target->id]);
+                    $targetItems->push($sourceItem);
+                }
+            }
+
+            $mergedNotes = collect([$target->notes, $source->notes])
+                ->map(fn ($n) => trim((string) $n))
+                ->filter()
+                ->implode(' | ');
+
+            $targetUpdates = [];
+            if ($mergedNotes !== '' && $mergedNotes !== trim((string) $target->notes)) {
+                $targetUpdates['notes'] = mb_substr($mergedNotes, 0, 1000);
+            }
+            if ($target->production_sent_at === null && $source->production_sent_at !== null) {
+                $targetUpdates['production_sent_at'] = $source->production_sent_at;
+            }
+            if ($targetUpdates !== []) {
+                $target->update($targetUpdates);
+            }
+
+            $source->update([
+                'is_open_tab' => false,
+                'status' => 'cancelled',
+                'subtotal' => 0,
+                'service_fee' => 0,
+                'couvert_fee' => 0,
+                'manual_discount' => 0,
+                'total' => 0,
+                'fee' => 0,
+                'net_value' => 0,
+                'cancellation_reason' => "Unida à comanda {$target->table_label}",
+                'cancelled_by' => auth()->id(),
+                'cancelled_at' => now(),
+            ]);
+
+            $this->recalculateOrderTotals($target, summary: "Itens unidos de {$source->table_label}");
+
+            \App\Jobs\SyncOrderSuppliesJob::dispatch($source->id)->afterCommit();
+            \App\Jobs\SyncOrderSuppliesJob::dispatch($target->id)->afterCommit();
+
+            return $target->fresh();
         });
     }
 
@@ -456,10 +560,13 @@ class OrderService implements OrderServiceInterface
      * comandas de uma mesa no PDV — a taxa é única por mesa, não por comanda, então quem chama
      * decide o valor uma vez e manda aqui só pra uma comanda "carregar" a fatia; as demais do
      * grupo recebem 0/0). Sem desconto manual — isso continua sendo feito comanda por comanda.
+     * No recebimento por produtos, preserveManualDiscount mantém o desconto individual já concedido.
      */
-    public function applyGroupFeesToOrder(Order $order, float $serviceFee, float $couvertFee): Order
+    public function applyGroupFeesToOrder(Order $order, float $serviceFee, float $couvertFee, bool $preserveManualDiscount = false): Order
     {
-        $order->manual_discount = 0.0;
+        if (! $preserveManualDiscount) {
+            $order->manual_discount = 0.0;
+        }
         $this->recalculateOrderTotals($order, serviceFeeOverride: $serviceFee, couvertFeeOverride: $couvertFee);
 
         return $order->fresh();
@@ -525,6 +632,10 @@ class OrderService implements OrderServiceInterface
         $couvertFee = $couvertFeeOverride ?? (($charge && ! $waiveCouvertFee) ? $charge->calculateCouvert($subtotal) : 0.0);
 
         $total = max(0, $subtotal - $manualDiscount + $serviceFee + $couvertFee);
+
+        if ($order->is_open_tab && $total + 0.009 < (float) $order->total) {
+            app(\App\Services\Pdv\TabPaymentService::class)->assertTotalCoversPaid($order, $total);
+        }
 
         $currentCompany = app()->bound('current.company') ? app('current.company') : null;
         $fee = 0.0;
@@ -630,13 +741,50 @@ class OrderService implements OrderServiceInterface
             throw new RuntimeException('Pedido não pertence ao cliente.');
         }
 
+        $this->applyCustomerCancel($order, $customerId, $reason, 'customer_cancel');
+    }
+
+    /**
+     * Cancelamento pedido pelo cliente no sistema externo (API de pedidos por WhatsApp). O dono já
+     * foi conferido pelo token (empresa) e pelo canal; só cancela antes de a loja aceitar, conferido
+     * de novo com o pedido travado (aceite concorrente vence). Pago online volta por estorno.
+     */
+    public function cancelOrderByIntegration(Order $order, ?string $reason = null): void
+    {
+        if ($order->channel !== OrderChannel::WhatsApp->value) {
+            throw new RuntimeException('Pedido não pertence à integração.');
+        }
+
+        $this->applyCustomerCancel($order, null, $reason, 'api_customer_cancel', function (Order $locked) {
+            if ($locked->chat_accepted_at !== null || ! in_array($locked->status, ['pending', 'awaiting_payment', 'paid', 'scheduled'], true)) {
+                throw new RuntimeException('Pedido já aceito pela loja não pode ser cancelado por aqui.');
+            }
+        });
+    }
+
+    /**
+     * @param  (callable(Order): void)|null  $guard  conferência extra com o pedido travado
+     */
+    private function applyCustomerCancel(Order $order, ?int $customerId, ?string $reason, string $source, ?callable $guard = null): void
+    {
         $policy = app(OrderCancellationPolicy::class);
         $policy->authorizeCustomerCancel($order);
 
         $previousStatus = $order->status;
 
-        DB::transaction(function () use ($order, $customerId, $reason, $previousStatus) {
-            $update = $order->channel === 'chat' ? [
+        DB::transaction(function () use ($order, $customerId, $reason, &$previousStatus, $policy, $guard, $source) {
+            $locked = Order::withoutGlobalScopes()->where('company_id', $order->company_id)->whereKey($order->id)->lockForUpdate()->first();
+            if (! $locked) {
+                throw new RuntimeException('Pedido não encontrado.');
+            }
+            $policy->authorizeCustomerCancel($locked);
+            if ($guard) {
+                $guard($locked);
+            }
+            $previousStatus = $locked->status;
+            $order->setRawAttributes($locked->getAttributes(), true);
+
+            $update = OrderChannel::isDirectValue($order->channel) ? [
                 'status' => 'cancelled',
                 'cancellation_reason' => $reason ?: 'Cancelado pelo cliente.',
                 'cancelled_at' => now(),
@@ -651,7 +799,7 @@ class OrderService implements OrderServiceInterface
             app(StockService::class)->restoreForOrder($order);
 
             $this->recordStatusHistory($order, null, $previousStatus, 'cancelled', $reason, [
-                'source' => 'customer_cancel',
+                'source' => $source,
                 'customer_id' => $customerId,
             ]);
         });
@@ -659,6 +807,7 @@ class OrderService implements OrderServiceInterface
         Log::channel('orders')->info('Pedido cancelado pelo cliente', [
             'order_id' => $order->id,
             'customer_id' => $customerId,
+            'source' => $source,
         ]);
 
         if ($policy->requiresRefund($order)) {
@@ -891,7 +1040,7 @@ class OrderService implements OrderServiceInterface
     {
         $cancelled = DB::transaction(function () use ($order) {
             $locked = Order::withoutGlobalScopes()->where('company_id', $order->company_id)->whereKey($order->id)->lockForUpdate()->first();
-            if (! $locked || $locked->channel !== 'chat' || $locked->order_type === 'pdv' || $locked->chat_accepted_at
+            if (! $locked || ! OrderChannel::isDirectValue($locked->channel) || $locked->order_type === 'pdv' || $locked->chat_accepted_at
                 || ! $locked->chat_acceptance_expires_at || $locked->chat_acceptance_expires_at->isFuture()
                 || ! in_array($locked->status, ['pending', 'awaiting_payment', 'paid', 'scheduled'], true)
                 || ! Company::whereKey($locked->company_id)->where('chat_acceptance_timeout_minutes', '>', 0)->exists()) {

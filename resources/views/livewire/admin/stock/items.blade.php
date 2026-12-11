@@ -282,7 +282,7 @@
     {{-- Modal: formulário de item --}}
     @if ($canManage)
         <flux:modal name="item-form" class="w-full max-w-lg">
-            <div class="space-y-5">
+            <div x-enter-next="$wire.save()" class="space-y-5">
                 <div>
                     <flux:heading size="lg">{{ $editingId ? 'Editar item' : 'Novo item' }}</flux:heading>
                     <flux:subheading class="mt-1">Cadastre insumos, embalagens e materiais usados nas fichas técnicas e entradas.</flux:subheading>
@@ -389,7 +389,7 @@
                         </flux:select>
 
                         @if ($showInlineSupplierForm && $canManageSuppliers)
-                            <div class="mt-2.5 rounded-xl border border-amber-200 bg-amber-50/50 dark:bg-zinc-900/50 dark:border-amber-800/50 p-3 space-y-2.5">
+                            <div x-reveal x-enter-next="$wire.saveInlineSupplier()" class="mt-2.5 rounded-xl border border-amber-200 bg-amber-50/50 dark:bg-zinc-900/50 dark:border-amber-800/50 p-3 space-y-2.5">
                                 <p class="text-xs font-semibold text-neutral-700 dark:text-neutral-200">Cadastrar fornecedor rápido</p>
                                 <div class="flex items-center gap-1.5">
                                     <div class="flex-1">
@@ -474,7 +474,7 @@
 
         {{-- Modal: configuração por filial --}}
         <flux:modal name="branch-config" class="w-full max-w-2xl">
-            <div class="space-y-5">
+            <div x-enter-next="$wire.saveBranchConfig()" class="space-y-5">
                 <div>
                     <flux:heading size="lg">Configurar por filial — {{ $configItemName }}</flux:heading>
                     <flux:subheading class="mt-1">
@@ -677,7 +677,7 @@
 
     @if (($canManage || $canReceive) && $branches->count() >= 2)
         <flux:modal name="transfer-stock" class="w-full max-w-md">
-            <div class="space-y-4">
+            <div x-enter-next class="space-y-4">
                 <div>
                     <flux:heading size="lg">Transferir insumo entre filiais</flux:heading>
                     <flux:subheading class="mt-1">

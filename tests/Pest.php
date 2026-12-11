@@ -1114,3 +1114,10 @@ function pdvWebhookEvent(string $tipo, array $dados, string $id): \App\Models\Ca
         'received_at' => now(),
     ]);
 }
+
+/** Filial principal da empresa, criada na hora se o teste ainda não tiver nenhuma. */
+function moduleBranch(App\Models\Company $company): App\Models\Branch
+{
+    return App\Models\Branch::withoutGlobalScopes()->where('company_id', $company->id)->orderBy('id')->first()
+        ?? App\Models\Branch::withoutGlobalScopes()->create(['company_id' => $company->id, 'name' => 'Matriz', 'active' => true]);
+}

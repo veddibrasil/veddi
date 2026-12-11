@@ -143,7 +143,7 @@ class Movements extends Component
         $company = app('current.company');
         $lockedBranchId = auth()->user()?->lockedBranchId($company);
 
-        return Branch::where('company_id', $company->id)
+        return Branch::withModule('stock')->where('company_id', $company->id)
             ->where('active', true)
             ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
             ->orderBy('name')

@@ -43,13 +43,13 @@ test('modelos padrão usam só variáveis da lista fechada e nenhum bloco se per
     }
 });
 
-test('upgrade do plano Grátis usa os números de config/plans.php', function () {
-    config(['plans.free.max_orders_per_month' => 80, 'plans.pro.max_branches' => 5]);
+test('fim do teste grátis usa os números de config/plans.php', function () {
+    config(['plans.veddi.monthly_price' => 77, 'plans.veddi.extra_branch_price' => 33]);
 
-    $upgrade = collect(app(DefaultEmailTemplates::class)->definitions())->firstWhere('name', 'Upgrade do plano Grátis');
-    $html = app(TemplateRenderer::class)->blocksToHtml($upgrade['blocks']);
+    $template = collect(app(DefaultEmailTemplates::class)->definitions())->firstWhere('name', 'Fim do teste grátis');
+    $html = app(TemplateRenderer::class)->blocksToHtml($template['blocks']);
 
-    expect($html)->toContain('80 pedidos por mês')->toContain('até 5 filiais');
+    expect($html)->toContain('R$ 77,00 por mês')->toContain('R$ 33,00 por mês a cada filial a mais');
 });
 
 test('super admin adiciona os modelos pela tela de templates', function () {

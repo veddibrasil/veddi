@@ -9,6 +9,7 @@ use App\Services\Fiscal\FiscalConfigResolver;
 use App\Services\Fiscal\FiscalPostalCodeLookup;
 use App\Services\Fiscal\FiscalRecipient;
 use App\Services\Fiscal\FiscalRecipientAutofill;
+use App\Support\Modules\ModuleAccess;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
@@ -58,6 +59,9 @@ trait HasCheckoutFiscalNote
     private function syncFiscalAutoIssueDefault(): void
     {
         $company = app()->bound('current.company') ? app('current.company') : null;
+        // A nota é módulo da filial: trocar de filial muda o que a tela oferece.
+        $this->canUseFiscalNotes = $company && $this->selectedBranchId
+            && app(ModuleAccess::class)->has($this->selectedBranchId, 'fiscal');
         $config = $this->canUseFiscalNotes && $company && $this->selectedBranchId
             ? app(FiscalConfigResolver::class)->forBranch($company, $this->selectedBranchId)
             : null;

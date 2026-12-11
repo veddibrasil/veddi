@@ -1014,7 +1014,7 @@
             <div wire:key="step-register-email" class="space-y-2.5">
                 <div>
                     <label class="block text-xs font-semibold text-gray-600 mb-1.5">Seu e-mail <span class="font-normal text-gray-400">(opcional)</span></label>
-                    <input wire:model="email" type="email" placeholder="seu@email.com" class="mc-input"
+                    <input wire:model="email" type="email" placeholder="seu@email.com" class="mc-input" x-init="$nextTick(() => $el.focus({ preventScroll: true }))"
                         wire:keydown.enter="submitEmail" autocomplete="email" />
                     @error('email') <p class="text-red-600 text-xs mt-1 flex items-center gap-1"><span>⚠</span> {{ $message }}</p> @enderror
                 </div>
@@ -1029,7 +1029,7 @@
 
         {{-- ── REGISTER_ADDRESS ── --}}
         @elseif ($step === 'REGISTER_ADDRESS')
-            <div wire:key="step-register-address" class="space-y-2">
+            <div wire:key="step-register-address" x-enter-next="$wire.submitAddress()" x-init="$nextTick(() => matchMedia('(pointer: fine)').matches && $el.querySelector('#addr-cep')?.focus({ preventScroll: true }))" class="space-y-2">
 
                 <x-chat.map-picker prefix="reg" />
 
@@ -1175,7 +1175,7 @@
                         <label for="chat-coupon" class="sr-only">Código do cupom</label>
                         <input
                             id="chat-coupon"
-                            wire:model.defer="couponInput"
+                            wire:model.defer="couponInput" x-init="$nextTick(() => $el.focus({ preventScroll: true }))"
                             wire:keydown.enter="applyCoupon"
                             type="text"
                             placeholder="Ex: DESCONTO10"
@@ -1228,7 +1228,7 @@
 
         {{-- ── CHECKOUT_DELIVERY_ADDRESS ── --}}
         @elseif ($step === 'CHECKOUT_DELIVERY_ADDRESS')
-            <div wire:key="step-checkout-delivery-address" class="space-y-2"
+            <div wire:key="step-checkout-delivery-address" x-enter-next="$wire.confirmDeliveryAddress()" x-init="$nextTick(() => matchMedia('(pointer: fine)').matches && $el.querySelector('#addr-cep')?.focus({ preventScroll: true }))" class="space-y-2"
                 x-on:chat-geocoded.window="mapPickerOpenAt('chk', $event.detail.lat, $event.detail.lng)">
                 <p class="text-sm font-semibold text-gray-700 text-center mb-1">Onde vamos entregar?</p>
 
@@ -1374,7 +1374,7 @@
                 <div>
                     <label for="chat-notes" class="block text-sm font-semibold text-gray-700 mb-1.5">Observações <span class="font-normal text-gray-500">(opcional)</span></label>
                     <textarea
-                        id="chat-notes"
+                        id="chat-notes" x-init="$nextTick(() => $el.focus({ preventScroll: true }))"
                         wire:model="notes"
                         rows="3"
                         placeholder="Ex: Capricha no recheio! Sem pimenta..."
@@ -1463,7 +1463,7 @@
                     <label class="block text-xs font-semibold text-gray-600 mb-1.5">CPF</label>
                     <div class="relative">
                         <input
-                            wire:model="taxId"
+                            wire:model="taxId" x-init="$nextTick(() => $el.focus({ preventScroll: true }))"
                             type="text"
                             placeholder="000.000.000-00"
                             class="mc-input pr-8"
@@ -1989,7 +1989,7 @@
 
         {{-- ── PAYMENT_CARD_FORM ── --}}
         @elseif ($step === 'PAYMENT_CARD_FORM')
-            <div class="space-y-4 px-1 py-2">
+            <div x-enter-next="$wire.submitCardPayment()" data-advance-scope class="space-y-4 px-1 py-2">
                 @if (!empty($customerCards) && !$useNewCard)
                     <p class="text-sm font-medium text-neutral-700 dark:text-neutral-300">Escolha um cartão salvo:</p>
 
@@ -2034,7 +2034,7 @@
                     <div>
                         <label class="block text-xs text-neutral-500 mb-1">Número do cartão</label>
                         <input
-                            wire:model.live.debounce.400ms="cardNumber"
+                            wire:model.live.debounce.400ms="cardNumber" x-advance-at.card x-init="matchMedia('(pointer: fine)').matches && $nextTick(() => $el.focus({ preventScroll: true }))"
                             placeholder="0000 0000 0000 0000"
                             maxlength="19"
                             inputmode="numeric"
@@ -2051,7 +2051,7 @@
                         <div class="flex-1">
                             <label class="block text-xs text-neutral-500 mb-1">Validade</label>
                             <input
-                                wire:model="cardExpiry"
+                                wire:model="cardExpiry" x-advance-at="4"
                                 placeholder="MM/AA"
                                 x-data
                                 x-mask="99/99"
@@ -2265,7 +2265,7 @@
 
         {{-- ── EDIT_PROFILE ── --}}
         @elseif ($step === 'EDIT_PROFILE')
-            <div wire:key="step-edit-profile" class="space-y-2">
+            <div wire:key="step-edit-profile" x-enter-next="$wire.submitEditProfile()" class="space-y-2">
                 <p class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Editar cadastro</p>
                 <div>
                     <label class="block text-xs font-semibold text-gray-600 mb-1">Nome completo</label>

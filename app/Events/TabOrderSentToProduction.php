@@ -20,7 +20,7 @@ class TabOrderSentToProduction implements ShouldBroadcast
     use Dispatchable, InteractsWithSockets, SerializesModels;
 
     /** @param  array<int, string>  $stations */
-    public function __construct(public Order $order, public array $stations) {}
+    public function __construct(public Order $order, public array $stations, public ?string $batchId = null) {}
 
     public function broadcastOn(): array
     {
@@ -35,6 +35,7 @@ class TabOrderSentToProduction implements ShouldBroadcast
             'order_id' => $this->order->id,
             'branch_id' => $this->order->branch_id,
             'stations' => $this->stations,
+            'batch_id' => $this->batchId,
         ];
     }
 }

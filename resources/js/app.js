@@ -3,6 +3,9 @@ window.QRCode = QRCode;
 
 import './admin/confirm-modal.js';
 import './admin/flux-label-click.js';
+import './admin/sidebar-scroll.js';
+import './admin/focus-flow.js';
+import './admin/list-memory.js';
 import './admin/order-show.js';
 import './admin/report-tooltip.js';
 import './admin/pdv-app.js';

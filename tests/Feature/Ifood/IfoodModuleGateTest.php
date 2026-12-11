@@ -1,7 +1,6 @@
 <?php
 
 use App\Livewire\Admin\Integrations\Index as IntegrationsIndex;
-use App\Livewire\Admin\Settings\IfoodIntegrationSettings;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\User;
@@ -18,7 +17,7 @@ function ifoodGateTestCompany(array $attributes = []): Company
         'order_prefix' => 'GTI',
         'active' => true,
         'status' => 'ACTIVE',
-        'plan' => 'free',
+        'plan' => 'essencial',
     ], $attributes));
 
     Branch::withoutGlobalScopes()->create([
@@ -42,58 +41,8 @@ function ifoodGateTestAdmin(Company $company): User
     return $admin;
 }
 
-test('empresa free sem módulo ativo toma 403 na lista de integrações', function () {
+test('empresa sem nenhum módulo acessa integrações', function () {
     $company = ifoodGateTestCompany();
-    app()->instance('current.company', $company);
-    $admin = ifoodGateTestAdmin($company);
-
-    Livewire::actingAs($admin)
-        ->test(IntegrationsIndex::class)
-        ->assertForbidden();
-});
-
-test('empresa free sem módulo ativo toma 403 nas configurações do iFood', function () {
-    $company = ifoodGateTestCompany();
-    app()->instance('current.company', $company);
-    $admin = ifoodGateTestAdmin($company);
-
-    Livewire::actingAs($admin)
-        ->test(IfoodIntegrationSettings::class)
-        ->assertForbidden();
-});
-
-test('empresa em plano pago acessa integrações mesmo sem módulos', function () {
-    $company = ifoodGateTestCompany(['plan' => 'essencial']);
-    app()->instance('current.company', $company);
-    $admin = ifoodGateTestAdmin($company);
-
-    Livewire::actingAs($admin)
-        ->test(IntegrationsIndex::class)
-        ->assertOk();
-});
-
-test('empresa free com módulo PDV ativo acessa integrações', function () {
-    $company = ifoodGateTestCompany(['pdv_module_enabled' => true]);
-    app()->instance('current.company', $company);
-    $admin = ifoodGateTestAdmin($company);
-
-    Livewire::actingAs($admin)
-        ->test(IntegrationsIndex::class)
-        ->assertOk();
-});
-
-test('empresa free com módulo Fiscal ativo acessa integrações', function () {
-    $company = ifoodGateTestCompany(['fiscal_notes_enabled' => true]);
-    app()->instance('current.company', $company);
-    $admin = ifoodGateTestAdmin($company);
-
-    Livewire::actingAs($admin)
-        ->test(IntegrationsIndex::class)
-        ->assertOk();
-});
-
-test('empresa free com módulo Garçom ativo acessa integrações', function () {
-    $company = ifoodGateTestCompany(['waiter_module_enabled' => true]);
     app()->instance('current.company', $company);
     $admin = ifoodGateTestAdmin($company);
 

@@ -106,7 +106,7 @@
 
     {{-- Formulário do modelo --}}
     <flux:modal wire:model.self="showForm" class="w-full max-w-3xl">
-        <form wire:submit="saveTemplate" class="space-y-4">
+        <form wire:submit="saveTemplate" x-enter-next class="space-y-4">
             <flux:heading size="lg">{{ $editingId ? 'Editar modelo fiscal' : 'Novo modelo fiscal' }}</flux:heading>
             <flux:text>Preencha só o que a contabilidade aprovou. Campo vazio no modelo nunca apaga dado do produto.</flux:text>
             {{-- 12 colunas: datas precisam de ~150px; min-w-0 impede que um campo estoure o modal. --}}

@@ -4,6 +4,7 @@ use App\Contracts\RefundServiceInterface;
 use App\Contracts\TransactionServiceInterface;
 use App\Contracts\WalletServiceInterface;
 use App\Jobs\ProcessRefund;
+use App\Jobs\ProcessVindiWebhook;
 use App\Livewire\Admin\Wallet\CompanyWallet;
 use App\Models\Branch;
 use App\Models\Company;
@@ -26,7 +27,8 @@ beforeEach(function () {
     // Modo simulação da Vindi: nenhuma chamada HTTP real.
     config()->set('payments.vindi_token_account', null);
     config()->set('payments.vindi_pix_rate', 0.0085);
-    config()->set('payments.vindi_pix_platform_rate', 0.0014);
+    // Nenhum plano cobra por pedido hoje; a taxa fixada aqui mantém a conta do split coberta.
+    config()->set('plans.essencial.fee_percentage', 0.01);
 });
 
 function financeLedgerContext(array $orderAttributes = []): array
@@ -36,7 +38,7 @@ function financeLedgerContext(array $orderAttributes = []): array
         'slug' => 'empresa-ledger-'.uniqid(),
         'order_prefix' => 'LED',
         'email' => 'ledger@teste.com',
-        'plan' => 'free',
+        'plan' => 'essencial',
         'active' => true,
         'status' => 'ACTIVE',
     ]);
@@ -93,16 +95,16 @@ test('PIX: carteira, transação e split do gateway usam o mesmo líquido, sem t
     app(PaymentOrchestrator::class)->processPix($order, $customer, $company);
     $payment = Payment::where('order_id', $order->id)->firstOrFail();
 
-    // 110 × (1 − 0,85% − 0,14%) = 108,911; comissão de 1% só sobre 98,911 (sem os R$ 10 de entrega).
-    expect((float) $payment->company_net_amount)->toBe(107.92)
-        ->and((float) $payment->platform_fee)->toBe(1.14);
+    // 110 × (1 − 0,85%) = 109,065; comissão de 1% só sobre 99,065 (sem os R$ 10 de entrega).
+    expect((float) $payment->company_net_amount)->toBe(108.07)
+        ->and((float) $payment->platform_fee)->toBe(0.99);
 
     financeConfirmPayment($order, $payment);
 
     $transaction = CompanyTransaction::withoutGlobalScopes()->where('payment_id', $payment->id)->sole();
 
-    expect((float) $transaction->net_value)->toBe(107.92)
-        ->and(CompanyWalletEntry::balanceFor($company->id))->toBe(107.92)
+    expect((float) $transaction->net_value)->toBe(108.07)
+        ->and(CompanyWalletEntry::balanceFor($company->id))->toBe(108.07)
         ->and((float) CompanyWalletEntry::where('order_id', $order->id)->where('type', 'credit')->value('amount'))->toBe(110.0);
 });
 
@@ -130,6 +132,36 @@ test('cartão: taxa da plataforma do split entra na carteira (não é mais zero)
         ->and((float) CompanyWalletEntry::where('order_id', $order->id)->where('type', 'fee')->value('amount'))->toBe(1.0)
         ->and((float) CompanyTransaction::withoutGlobalScopes()->where('payment_id', $payment->id)->value('net_value'))->toBe(109.0);
 });
+
+test('PIX: a plataforma não retém margem própria, só a comissão do plano', function () {
+    config()->set('plans.essencial.fee_percentage', 0.0);
+    ['company' => $company, 'customer' => $customer, 'order' => $order] = financeLedgerContext();
+
+    app(PaymentOrchestrator::class)->processPix($order, $customer, $company);
+    $payment = Payment::where('order_id', $order->id)->firstOrFail();
+    financeConfirmPayment($order, $payment);
+
+    expect((float) $payment->platform_fee)->toBe(0.0)
+        ->and((float) $payment->company_net_amount)->toBe(109.07)
+        ->and(CompanyWalletEntry::where('order_id', $order->id)->where('type', 'fee')->exists())->toBeFalse()
+        ->and(CompanyWalletEntry::balanceFor($company->id))->toBe(109.07);
+});
+
+test('PIX pago com valor diferente do cobrado mantém carteira e saldo iguais', function (float $paid) {
+    ['company' => $company, 'customer' => $customer, 'order' => $order] = financeLedgerContext();
+
+    app(PaymentOrchestrator::class)->processPix($order, $customer, $company);
+    $payment = Payment::where('order_id', $order->id)->firstOrFail();
+
+    (new ProcessVindiWebhook($payment->vindi_transaction_token, 'Aprovada', [
+        'transaction' => ['price_payment' => $paid],
+    ]))->handle();
+
+    $transaction = CompanyTransaction::withoutGlobalScopes()->where('payment_id', $payment->id)->sole();
+
+    expect((float) $payment->fresh()->company_net_amount)->toBe(round(108.07 * $paid / 110, 2))
+        ->and(CompanyWalletEntry::balanceFor($company->id))->toBe((float) $transaction->net_value);
+})->with([105.0, 115.0]);
 
 test('createForPayment é idempotente por pagamento', function () {
     ['order' => $order] = financeLedgerContext();
@@ -168,7 +200,7 @@ test('estorno reverte os lançamentos originais mesmo se a taxa do plano mudou d
     $balanceAfterCredit = CompanyWalletEntry::balanceFor($company->id);
 
     // Taxa do plano muda entre o pagamento e o estorno.
-    config()->set('plans.free.fee_percentage', 0.05);
+    config()->set('plans.essencial.fee_percentage', 0.05);
 
     app(WalletServiceInterface::class)->debitForRefund($order->fresh(), $payment->fresh());
 

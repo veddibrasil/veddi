@@ -276,7 +276,7 @@
 
     @if ($canManageSuppliers)
         <flux:modal wire:model.self="showPhoneModal" class="w-full max-w-sm">
-            <div class="space-y-4">
+            <div x-enter-next="$wire.saveSupplierPhone()" class="space-y-4">
                 <div>
                     <flux:heading size="lg">WhatsApp do fornecedor</flux:heading>
                     <flux:subheading class="mt-1">Informe o número de <strong>{{ $phoneSupplierName }}</strong> para enviar o pedido em 1 clique.</flux:subheading>
