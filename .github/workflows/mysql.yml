@@ -1,0 +1,51 @@
+name: MySQL operational checks
+
+on:
+  workflow_call:
+
+jobs:
+  mysql:
+    name: MySQL concurrency and restore
+    runs-on: ubuntu-latest
+    environment: Testing
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: isolated-tests
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -pisolated-tests"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_mysql
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Add Flux Credentials Loaded From ENV
+        run: composer config http-basic.composer.fluxui.dev "${{ secrets.FLUX_USERNAME }}" "${{ secrets.FLUX_LICENSE_KEY }}"
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist
+      - name: Install MySQL client
+        run: sudo apt-get update && sudo apt-get install -y mysql-client
+      - name: Run isolated concurrency and restore drill
+        env:
+          TEST_MYSQL_HOST: 127.0.0.1
+          TEST_MYSQL_PORT: '3306'
+          TEST_MYSQL_USER: root
+          TEST_MYSQL_PASSWORD: isolated-tests
+        run: node tests/Operational/mysql/run.mjs
+      - name: Upload operational evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mysql-operational-evidence
+          path: test-results/mysql/
+          retention-days: 7

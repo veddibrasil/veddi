@@ -366,6 +366,13 @@ Schedule::command('marketing:prune-events')
     ->withoutOverlapping()
     ->onOneServer();
 
+// Prova que o scheduler roda e que cada fila processa tarefas, mesmo sem movimento comercial.
+Schedule::command('operations:heartbeat')
+    ->everyMinute()
+    ->when(fn () => (bool) config('operations.enabled'))
+    ->withoutOverlapping(expiresAt: 2)
+    ->onOneServer();
+
 // Financeiro: gera os títulos futuros das recorrências (horizonte em config('finance.recurrence_horizon_days')).
 Schedule::command('finance:generate-recurrences')
     ->name('finance-generate-recurrences')

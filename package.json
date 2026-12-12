@@ -5,7 +5,9 @@
     "scripts": {
         "build": "vite build",
         "dev": "vite",
-        "test:js": "node --test tests/JavaScript/*.test.mjs"
+        "test:js": "node --test tests/JavaScript/*.test.mjs",
+        "test:pdv": "node tests/Browser/pdv/run.mjs",
+        "test:operational": "node tests/Operational/mysql/run.mjs"
     },
     "dependencies": {
         "@tailwindcss/vite": "^4.1.11",
@@ -26,6 +28,7 @@
         "lightningcss-linux-x64-gnu": "^1.29.1"
     },
     "devDependencies": {
+        "@playwright/test": "^1.66.0",
         "laravel-echo": "^2.3.0",
         "pusher-js": "^8.4.0"
     }

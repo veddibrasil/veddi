@@ -3,12 +3,14 @@ name: tests
 on:
   push:
     branches:
+      - dev
       - develop
       - main
       - master
       - workos
   pull_request:
     branches:
+      - dev
       - develop
       - main
       - master
@@ -39,7 +41,7 @@ jobs:
           node-version: '22'
 
       - name: Install Node Dependencies
-        run: npm i
+        run: npm ci
 
       - name: Add Flux Credentials Loaded From ENV
         run: composer config http-basic.composer.fluxui.dev "${{ secrets.FLUX_USERNAME }}" "${{ secrets.FLUX_LICENSE_KEY }}"
@@ -56,5 +58,28 @@ jobs:
       - name: Build Assets
         run: npm run build
 
+      - name: JavaScript tests
+        run: npm run test:js
+
       - name: Run Tests
         run: php -d memory_limit=1024M ./vendor/bin/pest
+
+      - name: Install Chromium
+        if: matrix.php-version == '8.4'
+        run: npx playwright install --with-deps chromium
+
+      - name: PDV browser regression
+        if: matrix.php-version == '8.4'
+        run: npm run test:pdv
+
+      - name: Upload PDV evidence
+        if: always() && matrix.php-version == '8.4'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdv-browser-evidence
+          path: test-results/pdv/
+          retention-days: 7
+
+  mysql:
+    uses: ./.github/workflows/mysql.yml
+    secrets: inherit
