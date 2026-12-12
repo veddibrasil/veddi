@@ -19,6 +19,11 @@ class Supplier extends Model
         'phone',
         'email',
         'notes',
+        'pix_key',
+        'bank_code',
+        'agency',
+        'account_number',
+        'default_category_id',
     ];
 
     public function stockItems(): HasMany

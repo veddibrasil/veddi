@@ -123,6 +123,8 @@ class Company extends Model
         'email',
         'stock_module_enabled',
         'stock_module_enabled_at',
+        'finance_module_enabled',
+        'finance_settings',
     ];
 
     protected $attributes = [
@@ -142,6 +144,8 @@ class Company extends Model
         'kiosk_module_enabled' => 'boolean',
         'stock_module_enabled' => 'boolean',
         'stock_module_enabled_at' => 'datetime',
+        'finance_module_enabled' => 'boolean',
+        'finance_settings' => 'array',
         'kiosk_max_units' => 'integer',
         'card_terminal_provisioned_at' => 'datetime',
         'schedule_min_advance_minutes' => 'integer',
@@ -458,6 +462,32 @@ class Company extends Model
     public function canUseKiosk(): bool
     {
         return (bool) $this->kiosk_module_enabled;
+    }
+
+    /**
+     * Módulo financeiro liberado na plataforma (FINANCE_ENABLED + FINANCE_COMPANY_IDS opcional).
+     * Ainda exige o módulo contratado (finance_module_enabled): ver hasFinanceModule().
+     */
+    public function canUseFinance(): bool
+    {
+        if (! config('finance.enabled')) {
+            return false;
+        }
+
+        $allowed = (array) config('finance.company_ids', []);
+
+        return $allowed === [] || in_array($this->id, $allowed, true);
+    }
+
+    /** Liberado na plataforma e contratado em alguma filial. */
+    public function hasFinanceModule(): bool
+    {
+        return $this->canUseFinance() && (bool) $this->finance_module_enabled;
+    }
+
+    public function financeSetting(string $key, mixed $default = null): mixed
+    {
+        return data_get($this->finance_settings, $key, $default);
     }
 
     /** Limite de totens por filial: sobrescrita do Super Admin ou o padrão de config('kiosk.max_per_branch'). */

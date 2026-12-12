@@ -318,8 +318,49 @@
                     @endif
 
                     {{-- Conciliação é financeira e tem permissão própria, independente das configurações. --}}
-                    @if($showSettings || $showCardReconciliation)
+                    @php $showFinance = $company && $company->hasFinanceModule() && $can('finance.view') && $canAdminOrManagerRoutes; @endphp
+                    @if($showSettings || $showCardReconciliation || $showFinance)
                         <flux:sidebar.group heading="Financeiro" class="grid">
+                            @if($showFinance)
+                                <flux:sidebar.item icon="chart-pie" :href="route('admin.finance.dashboard')" :current="request()->routeIs('admin.finance.dashboard')" wire:navigate>
+                                    Painel financeiro
+                                </flux:sidebar.item>
+                                <flux:sidebar.item icon="arrow-up-tray" :href="route('admin.finance.payables')" :current="request()->routeIs('admin.finance.payables')" wire:navigate>
+                                    Contas a pagar
+                                </flux:sidebar.item>
+                                <flux:sidebar.item icon="arrow-down-tray" :href="route('admin.finance.receivables')" :current="request()->routeIs('admin.finance.receivables')" wire:navigate>
+                                    Contas a receber
+                                </flux:sidebar.item>
+                                <flux:sidebar.item icon="banknotes" :href="route('admin.finance.sales-receivables')" :current="request()->routeIs('admin.finance.sales-receivables')" wire:navigate>
+                                    Recebíveis
+                                </flux:sidebar.item>
+                                <flux:sidebar.item icon="building-library" :href="route('admin.finance.accounts')" :current="request()->routeIs('admin.finance.accounts')" wire:navigate>
+                                    Contas financeiras
+                                </flux:sidebar.item>
+                                @if($can('finance.reconcile'))
+                                    <flux:sidebar.item icon="scale" :href="route('admin.finance.reconciliation')" :current="request()->routeIs('admin.finance.reconciliation')" wire:navigate>
+                                        Conciliação bancária
+                                    </flux:sidebar.item>
+                                @endif
+                                @if($can('finance.reports'))
+                                    <flux:sidebar.item icon="chart-bar" :href="route('admin.finance.dre')" :current="request()->routeIs('admin.finance.dre')" wire:navigate>
+                                        DRE
+                                    </flux:sidebar.item>
+                                    <flux:sidebar.item icon="presentation-chart-line" :href="route('admin.finance.cash-flow')" :current="request()->routeIs('admin.finance.cash-flow')" wire:navigate>
+                                        Fluxo de caixa
+                                    </flux:sidebar.item>
+                                    @if(! auth()->user()->lockedBranchId($company))
+                                        <flux:sidebar.item icon="receipt-percent" :href="route('admin.finance.taxes')" :current="request()->routeIs('admin.finance.taxes')" wire:navigate>
+                                            Impostos
+                                        </flux:sidebar.item>
+                                    @endif
+                                @endif
+                                @if($can('finance.manage') && ! auth()->user()->lockedBranchId($company))
+                                    <flux:sidebar.item icon="adjustments-horizontal" :href="route('admin.finance.settings')" :current="request()->routeIs('admin.finance.settings')" wire:navigate>
+                                        Taxas e repasses
+                                    </flux:sidebar.item>
+                                @endif
+                            @endif
                             @if($showSettings)
                                 <flux:sidebar.item icon="credit-card" :href="route('admin.billing')" :current="request()->routeIs('admin.billing')" wire:navigate>
                                     Assinatura

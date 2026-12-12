@@ -32,6 +32,10 @@ class Suppliers extends Component
 
     public string $cnpjFeedback = '';
 
+    public string $form_pix_key = '';
+
+    public string $form_default_category_id = '';
+
     #[Locked]
     public bool $canManage = false;
 
@@ -43,6 +47,8 @@ class Suppliers extends Component
             'form_phone' => ['nullable', 'string', 'max:20'],
             'form_email' => ['nullable', 'email', 'max:150'],
             'form_notes' => ['nullable', 'string', 'max:500'],
+            'form_pix_key' => ['nullable', 'string', 'max:140'],
+            'form_default_category_id' => ['nullable', 'integer'],
         ];
     }
 
@@ -86,6 +92,8 @@ class Suppliers extends Component
         $this->form_phone = '';
         $this->form_email = '';
         $this->form_notes = '';
+        $this->form_pix_key = '';
+        $this->form_default_category_id = '';
         $this->cnpjFeedback = '';
         $this->resetErrorBag();
         Flux::modal('supplier-form')->show();
@@ -141,6 +149,8 @@ class Suppliers extends Component
         $this->form_phone = (string) ($sup->phone ?? '');
         $this->form_email = (string) ($sup->email ?? '');
         $this->form_notes = (string) ($sup->notes ?? '');
+        $this->form_pix_key = (string) ($sup->pix_key ?? '');
+        $this->form_default_category_id = (string) ($sup->default_category_id ?? '');
         $this->resetErrorBag();
         Flux::modal('supplier-form')->show();
     }
@@ -178,6 +188,14 @@ class Suppliers extends Component
             'email' => $data['form_email'] ?: null,
             'notes' => $data['form_notes'] ?: null,
         ];
+
+        if ($company->hasFinanceModule()) {
+            $fill['pix_key'] = $data['form_pix_key'] ?: null;
+            // Só categoria de despesa da própria empresa (o global scope barra id de outra).
+            $fill['default_category_id'] = $data['form_default_category_id']
+                ? \App\Models\FinanceCategory::where('direction', 'out')->whereKey((int) $data['form_default_category_id'])->value('id')
+                : null;
+        }
 
         if ($this->editingId) {
             $this->findSupplier($this->editingId)->update($fill);
@@ -221,7 +239,11 @@ class Suppliers extends Component
             ->orderBy('name')
             ->paginate(25);
 
-        return view('livewire.admin.stock.suppliers', compact('suppliers'))
+        $financeCategories = $company->hasFinanceModule()
+            ? \App\Models\FinanceCategory::where('direction', 'out')->whereNotNull('parent_id')->where('active', true)->orderBy('sort')->get(['id', 'name'])
+            : collect();
+
+        return view('livewire.admin.stock.suppliers', compact('suppliers', 'financeCategories'))
             ->layout('layouts.app', ['title' => 'Fornecedores']);
     }
 }

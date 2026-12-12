@@ -25,11 +25,15 @@ class StockEntry extends Model
         'status',
         'source',
         'notes',
+        'payment_installments',
+        'finance_entry_generated_at',
     ];
 
     protected $casts = [
         'entry_date' => 'date',
         'total' => 'decimal:2',
+        'payment_installments' => 'array',
+        'finance_entry_generated_at' => 'datetime',
     ];
 
     public function branch(): BelongsTo

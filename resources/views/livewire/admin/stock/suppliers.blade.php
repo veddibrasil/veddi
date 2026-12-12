@@ -158,6 +158,19 @@
                     <div>
                         <flux:input wire:model="form_email" label="E-mail" type="email" />
                     </div>
+                    @if ($financeCategories->isNotEmpty())
+                        <div>
+                            <flux:input wire:model="form_pix_key" label="Chave Pix" description="Para pagar pelo Financeiro." />
+                        </div>
+                        <div>
+                            <flux:select wire:model="form_default_category_id" label="Categoria padrão" description="Usada nas contas a pagar das compras.">
+                                <flux:select.option value="">Automática</flux:select.option>
+                                @foreach ($financeCategories as $category)
+                                    <flux:select.option value="{{ $category->id }}">{{ $category->name }}</flux:select.option>
+                                @endforeach
+                            </flux:select>
+                        </div>
+                    @endif
                     <div class="sm:col-span-2">
                         <flux:textarea wire:model="form_notes" label="Observações" rows="3" placeholder="Dia de entrega, pedido mínimo..." />
                     </div>

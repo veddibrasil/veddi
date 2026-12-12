@@ -365,3 +365,19 @@ Schedule::command('marketing:prune-events')
     ->dailyAt('03:30')
     ->withoutOverlapping()
     ->onOneServer();
+
+// Financeiro: gera os títulos futuros das recorrências (horizonte em config('finance.recurrence_horizon_days')).
+Schedule::command('finance:generate-recurrences')
+    ->name('finance-generate-recurrences')
+    ->dailyAt('04:00')
+    ->when(fn () => (bool) config('finance.enabled'))
+    ->withoutOverlapping()
+    ->onOneServer();
+
+// Financeiro: estimativa do imposto do mês anterior e do atual (provisão do DAS, quando ligada).
+Schedule::command('finance:estimate-taxes')
+    ->name('finance-estimate-taxes')
+    ->dailyAt('05:00')
+    ->when(fn () => (bool) config('finance.enabled'))
+    ->withoutOverlapping()
+    ->onOneServer();

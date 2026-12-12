@@ -177,6 +177,9 @@ class AppServiceProvider extends ServiceProvider
         // Webhooks da API de pedidos (sistema externo de WhatsApp); cada observer sai cedo com a API desligada.
         Order::observe(\App\Observers\OrderApiWebhookObserver::class);
         \App\Models\Payment::observe(\App\Observers\PaymentApiWebhookObserver::class);
+        \App\Models\Payment::observe(\App\Observers\PaymentFinanceObserver::class);
+        Order::observe(\App\Observers\OrderFinanceObserver::class);
+        \App\Models\PdvAuditLog::observe(\App\Observers\PdvAuditLogFinanceObserver::class);
         \App\Models\Coupon::observe(\App\Observers\StoreApiWebhookObserver::class);
         \App\Models\BranchPause::observe(\App\Observers\StoreApiWebhookObserver::class);
         \App\Models\DeliverySetting::observe(\App\Observers\StoreApiWebhookObserver::class);

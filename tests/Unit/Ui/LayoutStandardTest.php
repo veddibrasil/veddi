@@ -70,6 +70,7 @@ test('toda tabela vira lista no celular com table-stack', function () {
         $found['livewire/admin/users/permissions.blade.php'], // 2 colunas no celular, já cabe
         $found['livewire/super-admin/permissions/user-permissions.blade.php'], // idem
         $found['livewire/admin/pdv/tab-terminal.blade.php'], // seletor de produto de 3 colunas fixas
+        $found['livewire/admin/finance/dre.blade.php'], // demonstrativo de 2 colunas (conta e valor), já cabe
     );
 
     expect($found)->toBe([]);

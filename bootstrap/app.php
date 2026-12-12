@@ -60,6 +60,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'company.active' => \App\Http\Middleware\EnsureCompanyIsActive::class,
             'kiosk.device' => \App\Http\Middleware\EnsureKioskDevice::class,
             'stock.supply' => \App\Http\Middleware\EnsureSupplyStockEnabled::class,
+            'finance.module' => \App\Http\Middleware\EnsureFinanceEnabled::class,
             'api.credential' => \App\Http\Middleware\AuthenticateApiCredential::class,
         ]);
     })

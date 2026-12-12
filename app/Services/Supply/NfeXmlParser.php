@@ -128,7 +128,40 @@ class NfeXmlParser
                 'name' => (string) $emitName,
             ],
             'items' => $items,
+            'installments' => $this->parseInstallments($xpath),
         ];
+    }
+
+    /**
+     * Duplicatas da cobrança (<cobr><dup>): vencimento e valor de cada parcela, em reais.
+     *
+     * @return list<array{number: string, due_date: string, amount: float}>
+     */
+    private function parseInstallments(DOMXPath $xpath): array
+    {
+        $nodes = $xpath->query('//nfe:cobr/nfe:dup');
+        if (! $nodes || $nodes->length === 0) {
+            $nodes = $xpath->query('//cobr/dup');
+        }
+
+        $installments = [];
+
+        foreach ($nodes ?: [] as $node) {
+            $due = substr($this->nodeText($xpath, $node, 'nfe:dVenc') ?: $this->nodeText($xpath, $node, 'dVenc'), 0, 10);
+            $amount = (float) ($this->nodeText($xpath, $node, 'nfe:vDup') ?: $this->nodeText($xpath, $node, 'vDup') ?: '0');
+
+            if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $due) || $amount <= 0) {
+                continue;
+            }
+
+            $installments[] = [
+                'number' => $this->nodeText($xpath, $node, 'nfe:nDup') ?: $this->nodeText($xpath, $node, 'nDup'),
+                'due_date' => $due,
+                'amount' => $amount,
+            ];
+        }
+
+        return $installments;
     }
 
     /**

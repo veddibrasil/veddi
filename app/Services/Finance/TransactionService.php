@@ -90,6 +90,14 @@ class TransactionService implements TransactionServiceInterface
         });
     }
 
+    /** Data prevista de liberação do pagamento na Vindi/Asaas (o financeiro usa a mesma regra do saldo). */
+    public function releaseDateFor(Order $order, Payment $payment, ?string $paymentDate = null): string
+    {
+        $paymentDate ??= now()->toDateString();
+
+        return $this->resolveReleaseDate($this->resolvePaymentType($order), $paymentDate, $payment->anticipation_days);
+    }
+
     /**
      * Determina o tipo de pagamento: 'pix' | 'cartao' | 'boleto'
      * com base no payment_method do pedido.

@@ -1,0 +1,178 @@
+<div class="space-y-4">
+    <x-admin.page-header title="Conciliação bancária" description="Importe o extrato do banco e confira cada lançamento com o que o sistema já sabe." />
+
+    @if (session('status'))
+        <div role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">{{ session('status') }}</div>
+    @endif
+    @if (session('error'))
+        <div role="alert" class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm dark:bg-red-900/30 dark:border-red-700 dark:text-red-400">{{ session('error') }}</div>
+    @endif
+
+    @if ($accounts->isEmpty())
+        <p class="rounded-lg border border-zinc-200 p-6 text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-300">
+            Cadastre uma conta bancária em <a class="underline" href="{{ route('admin.finance.accounts') }}" wire:navigate>Contas financeiras</a> para importar o extrato.
+        </p>
+    @else
+        <section class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700" aria-label="Importar extrato">
+            <div class="grid gap-3 sm:grid-cols-2">
+                <flux:select wire:model.live="accountId" label="Conta">
+                    @foreach ($accounts as $item)
+                        <flux:select.option value="{{ $item->id }}">{{ $item->name }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+                <div>
+                    <flux:input type="file" wire:model="upload" accept=".ofx,.csv,.txt" label="Extrato (OFX ou CSV, até 5 MB)" />
+                    @error('upload') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                </div>
+            </div>
+
+            @if ($mismatch)
+                <div role="alert" class="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-lg text-sm dark:bg-amber-900/30 dark:border-amber-700 dark:text-amber-300 space-y-2">
+                    <p>O banco, a agência ou a conta deste arquivo não batem com o cadastro de <strong>{{ $account?->name }}</strong>. Importe só se tiver certeza de que é o extrato certo.</p>
+                    <div class="flex gap-2">
+                        <flux:button size="sm" variant="primary" wire:click="confirmMismatch" wire:loading.attr="disabled">Importar mesmo assim</flux:button>
+                        <flux:button size="sm" variant="ghost" wire:click="$set('upload', null)">Cancelar</flux:button>
+                    </div>
+                </div>
+            @endif
+
+            @if ($needsCsvMap)
+                <div class="rounded-lg border border-zinc-200 p-3 space-y-3 dark:border-zinc-700">
+                    <p class="text-sm font-medium">Quais colunas do CSV são cada informação? (fica salvo para a próxima vez)</p>
+                    <div class="grid gap-3 sm:grid-cols-3">
+                        @foreach (['date' => 'Data *', 'description' => 'Descrição *', 'amount' => 'Valor (com sinal)', 'credit' => 'Crédito', 'debit' => 'Débito', 'document' => 'Documento'] as $key => $label)
+                            <flux:select wire:model="csvMap.{{ $key }}" :label="$label">
+                                <flux:select.option value="">-</flux:select.option>
+                                @foreach ($csvHeader as $i => $header)
+                                    <flux:select.option value="{{ $i + 1 }}">{{ $header }}</flux:select.option>
+                                @endforeach
+                            </flux:select>
+                        @endforeach
+                        <flux:select wire:model="csvMap.date_format" label="Formato da data">
+                            <flux:select.option value="d/m/Y">31/12/2026</flux:select.option>
+                            <flux:select.option value="Y-m-d">2026-12-31</flux:select.option>
+                            <flux:select.option value="d-m-Y">31-12-2026</flux:select.option>
+                            <flux:select.option value="d/m/y">31/12/26</flux:select.option>
+                        </flux:select>
+                        <flux:select wire:model="csvMap.has_header" label="Primeira linha">
+                            <flux:select.option value="1">É cabeçalho</flux:select.option>
+                            <flux:select.option value="0">Já é lançamento</flux:select.option>
+                        </flux:select>
+                    </div>
+                    <p class="text-xs text-zinc-500">Use "Valor" quando o extrato tem uma coluna só, ou "Crédito" e "Débito" quando tem duas.</p>
+                </div>
+            @endif
+
+            <div class="flex flex-wrap items-center gap-3">
+                <flux:button variant="primary" icon="arrow-up-tray" wire:click="import" wire:loading.attr="disabled" wire:target="import,upload" :disabled="! $upload">Importar extrato</flux:button>
+                <flux:button icon="sparkles" wire:click="autoMatch" wire:loading.attr="disabled" wire:target="autoMatch">Conciliar sozinho</flux:button>
+                @if ($lastImport)
+                    <span class="text-xs text-zinc-500">Último arquivo: {{ $lastImport->file_name ?? '-' }} ({{ $lastImport->period_start?->format('d/m/Y') }} a {{ $lastImport->period_end?->format('d/m/Y') }})</span>
+                @endif
+            </div>
+        </section>
+
+        <div class="flex gap-2 border-b border-zinc-200 dark:border-zinc-700" role="tablist">
+            @foreach (['unmatched' => 'Não identificados', 'matched' => 'Conciliados', 'ignored' => 'Ignorados'] as $key => $label)
+                <button type="button" role="tab" aria-selected="{{ $tab === $key ? 'true' : 'false' }}" wire:click="$set('tab', '{{ $key }}')"
+                    class="px-4 py-2 text-sm -mb-px border-b-2 {{ $tab === $key ? 'border-zinc-900 font-semibold dark:border-white' : 'border-transparent text-zinc-500' }}">
+                    {{ $label }} <span class="text-xs">({{ $counts[$key] ?? 0 }})</span>
+                </button>
+            @endforeach
+        </div>
+
+        <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
+            @if (! $transactions || $transactions->isEmpty())
+                <p class="text-center py-14 px-4 text-sm text-neutral-600 dark:text-neutral-400">
+                    {{ $tab === 'unmatched' ? 'Nada pendente. Importe um extrato para começar.' : 'Nenhum lançamento aqui.' }}
+                </p>
+            @else
+                <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
+                    <thead class="bg-neutral-50 dark:bg-zinc-700/50">
+                        <tr class="text-xs font-medium text-neutral-600 dark:text-neutral-300 uppercase tracking-wide">
+                            <th class="px-4 py-2.5 text-left">Data</th>
+                            <th class="px-4 py-2.5 text-left">Descrição</th>
+                            <th class="px-4 py-2.5 text-right">Valor</th>
+                            <th class="px-4 py-2.5 text-left">{{ $tab === 'unmatched' ? 'Sugestões' : 'Situação' }}</th>
+                            <th class="px-4 py-2.5 text-right">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
+                        @foreach ($transactions as $tx)
+                            <tr wire:key="tx-{{ $tx->id }}" class="align-top">
+                                <td data-label="Data" class="px-4 py-3 text-sm whitespace-nowrap">{{ $tx->posted_at->format('d/m/Y') }}</td>
+                                <td data-label="Descrição" class="px-4 py-3 text-sm">{{ $tx->memo ?: $tx->payee ?: '-' }}@if ($tx->memo && $tx->payee)<span class="block text-xs text-neutral-500">{{ $tx->payee }}</span>@endif</td>
+                                <td data-label="Valor" class="px-4 py-3 text-sm text-right whitespace-nowrap font-medium {{ $tx->amountCents() < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400' }}">{{ $money($tx->amountCents()) }}</td>
+                                <td data-label="{{ $tab === 'unmatched' ? 'Sugestões' : 'Situação' }}" class="px-4 py-3 text-sm space-y-1">
+                                    @if ($tab === 'unmatched')
+                                        @forelse ($suggestions[$tx->id] ?? [] as $i => $s)
+                                            <div class="flex flex-wrap items-center gap-2" wire:key="sug-{{ $tx->id }}-{{ $i }}">
+                                                <span class="text-xs rounded px-1.5 py-0.5 {{ $s['confidence'] === 'exact' || $s['confidence'] === 'rule' ? 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300' }}">
+                                                    {{ ['exact' => 'Bate certo', 'near' => 'Parecido', 'ambiguous' => 'Mais de um', 'rule' => 'Regra'][$s['confidence']] ?? $s['confidence'] }}
+                                                </span>
+                                                <span class="text-sm">{{ $s['label'] }}</span>
+                                                <flux:button size="xs" variant="primary" wire:click="accept({{ $tx->id }}, {{ $i }})" wire:loading.attr="disabled">Aceitar</flux:button>
+                                            </div>
+                                        @empty
+                                            <span class="text-xs text-neutral-500">Sem sugestão. Lance direto ou ignore.</span>
+                                        @endforelse
+                                    @else
+                                        {{ $tab === 'matched' ? 'Conciliado' : 'Ignorado' }}@if ($tx->matched_at) em {{ $tx->matched_at->format('d/m/Y') }}@endif
+                                    @endif
+                                </td>
+                                <td data-label="Ações" class="px-4 py-3 text-sm text-right whitespace-nowrap space-x-1">
+                                    @if ($tab === 'unmatched')
+                                        <flux:button size="xs" wire:click="openQuick({{ $tx->id }})">Lançar</flux:button>
+                                        @if ($canCreateRule)<flux:button size="xs" variant="ghost" wire:click="openRule({{ $tx->id }})">Criar regra</flux:button>@endif
+                                        <flux:button size="xs" variant="ghost" wire:click="ignore({{ $tx->id }})" wire:confirm="Ignorar este lançamento? Ele não entra em nenhum relatório.">Ignorar</flux:button>
+                                    @else
+                                        <flux:button size="xs" variant="ghost" wire:click="unmatch({{ $tx->id }})" wire:confirm="Desfazer? As baixas criadas por esta conciliação serão estornadas.">Desfazer</flux:button>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+                <div class="px-4 py-3">{{ $transactions->links() }}</div>
+            @endif
+        </div>
+    @endif
+
+    <flux:modal name="quick-form" class="w-full max-w-lg">
+        <div class="space-y-4">
+            <flux:heading size="lg">Lançar e conciliar</flux:heading>
+            <flux:input wire:model="quick_description" label="Descrição *" />
+            @error('quick_description') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
+            <flux:select wire:model="quick_category_id" label="Categoria">
+                <flux:select.option value="">Sem categoria</flux:select.option>
+                @foreach ($categories->when($quickDirection, fn ($c) => $c->where('direction', $quickDirection)) as $category)
+                    <flux:select.option value="{{ $category->id }}">{{ $category->name }}</flux:select.option>
+                @endforeach
+            </flux:select>
+            @error('quick_category_id') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
+            <div class="flex justify-end gap-3 pt-2 border-t dark:border-zinc-700">
+                <flux:modal.close><flux:button variant="ghost">Cancelar</flux:button></flux:modal.close>
+                <flux:button variant="primary" wire:click="saveQuick" wire:loading.attr="disabled" wire:target="saveQuick">Lançar</flux:button>
+            </div>
+        </div>
+    </flux:modal>
+
+    <flux:modal name="rule-form" class="w-full max-w-lg">
+        <div class="space-y-4">
+            <flux:heading size="lg">Criar regra</flux:heading>
+            <flux:input wire:model="rule_text" label="Quando a descrição contiver *" description="Sem diferença de maiúscula ou acento." />
+            @error('rule_text') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
+            <flux:select wire:model="rule_category_id" label="Categoria">
+                <flux:select.option value="">Escolher depois</flux:select.option>
+                @foreach ($categories as $category)
+                    <flux:select.option value="{{ $category->id }}">{{ $category->name }} ({{ $category->direction === 'in' ? 'entrada' : 'saída' }})</flux:select.option>
+                @endforeach
+            </flux:select>
+            <flux:checkbox wire:model="rule_auto" label="Lançar e baixar sozinho" description="Só funciona com categoria escolhida. Sem isso, a regra só sugere." />
+            <div class="flex justify-end gap-3 pt-2 border-t dark:border-zinc-700">
+                <flux:modal.close><flux:button variant="ghost">Cancelar</flux:button></flux:modal.close>
+                <flux:button variant="primary" wire:click="saveRule" wire:loading.attr="disabled" wire:target="saveRule">Salvar regra</flux:button>
+            </div>
+        </div>
+    </flux:modal>
+</div>

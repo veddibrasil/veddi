@@ -17,6 +17,9 @@
         'kiosk' => ['icon' => 'device-tablet', 'description' => 'Totens de autoatendimento: o cliente pede e paga sozinho (Pix, cartão ou no caixa) e retira com uma senha. Até '.app('current.company')->kioskLimit().' totens por filial. Cartão no totem usa a maquininha, junto com o módulo PDV.', 'cancel' => 'Os totens desta filial serão desativados.', 'next' => route('admin.setup', ['passo' => 'totem']), 'next_label' => 'Configurar agora', 'open' => null, 'open_label' => null],
         'stock' => ['icon' => 'archive-box', 'description' => 'Controle de insumos, fichas técnicas, entradas por XML/NF-e, contagem, perdas, lista de compras e CMV. Grátis na filial com PDV + Nota Fiscal.', 'cancel' => 'O consumo automático de insumos será pausado e o histórico permanece salvo.', 'next' => route('admin.stock.index'), 'next_label' => 'Abrir estoque', 'open' => route('admin.stock.index'), 'open_label' => 'Abrir estoque'],
     ];
+    if (app('current.company')->canUseFinance()) {
+        $modules['finance'] = ['icon' => 'calculator', 'description' => 'Contas a pagar e receber, recebíveis de Pix, cartão, maquininha e marketplaces, conciliação bancária (OFX/CSV), fluxo de caixa, DRE, estimativa de impostos e pacote do contador.', 'cancel' => 'O financeiro deixa de receber lançamentos automáticos; o histórico permanece salvo.', 'next' => route('admin.finance.dashboard'), 'next_label' => 'Abrir financeiro', 'open' => route('admin.finance.dashboard'), 'open_label' => 'Abrir financeiro'];
+    }
     foreach ($modules as $key => $info) {
         $modules[$key]['label'] = \App\Services\Company\AddonModulePricing::MODULES[$key]['label'];
         $modules[$key]['price'] = \App\Services\Company\AddonModulePricing::price($key);

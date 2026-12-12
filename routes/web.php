@@ -245,6 +245,20 @@ Route::middleware(['auth', 'verified', 'company.active'])
             // Tributação em lote mexe no cadastro fiscal do produto: mesmo papel do cardápio.
             Route::get('/fiscal/tributacao', \App\Livewire\Admin\Fiscal\Templates::class)->name('fiscal.templates');
 
+            // Financeiro do lojista (docs/plano-modulo-financeiro.md): módulo pago, F0 só tem o painel.
+            Route::get('/finance', \App\Livewire\Admin\Finance\Dashboard::class)->middleware('finance.module')->name('finance.dashboard');
+            Route::middleware('finance.module')->prefix('finance')->name('finance.')->group(function () {
+                Route::get('/payables', \App\Livewire\Admin\Finance\Entries::class)->defaults('direction', 'out')->name('payables');
+                Route::get('/receivables', \App\Livewire\Admin\Finance\Entries::class)->defaults('direction', 'in')->name('receivables');
+                Route::get('/receivables-sales', \App\Livewire\Admin\Finance\Receivables::class)->name('sales-receivables');
+                Route::get('/accounts', \App\Livewire\Admin\Finance\Accounts::class)->name('accounts');
+                Route::get('/reconciliation', \App\Livewire\Admin\Finance\Reconciliation::class)->name('reconciliation');
+                Route::get('/dre', \App\Livewire\Admin\Finance\Dre::class)->name('dre');
+                Route::get('/cash-flow', \App\Livewire\Admin\Finance\CashFlow::class)->name('cash-flow');
+                Route::get('/taxes', \App\Livewire\Admin\Finance\Taxes::class)->name('taxes');
+                Route::get('/settings', \App\Livewire\Admin\Finance\Settings::class)->name('settings');
+            });
+
             // Estoque: ponto de entrada adapta conforme stock_module_enabled (Itens ou Produtos de revenda)
             Route::get('/stock', \App\Http\Controllers\Admin\StockEntrypointController::class)->name('stock.index');
             Route::get('/stock/products', \App\Livewire\Admin\Stock\Index::class)->name('stock.products');

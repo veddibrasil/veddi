@@ -10,6 +10,7 @@ use App\Models\StockEntryLine;
 use App\Models\StockItemMovement;
 use App\Models\StockItemSupplier;
 use App\Models\Supplier;
+use App\Services\Finance\StockEntryFinanceService;
 use App\Services\Order\StockService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -47,6 +48,10 @@ class StockEntryService
             // Entrada pode repor itens zerados → recalcula pausas por insumo.
             PauseProductsBySupplyJob::dispatch($entry->branch_id, $entry->branch->company_id)->afterCommit();
         });
+
+        // Financeiro (contas a pagar da compra): fora da transação e sem nunca derrubar o lançamento.
+        $financeService = app(StockEntryFinanceService::class);
+        $financeService->safely(fn () => $financeService->generate($entry));
     }
 
     private function postStockItemLine(StockEntry $entry, StockEntryLine $line, Branch $branch): void
@@ -160,6 +165,9 @@ class StockEntryService
             // Estorno pode zerar item → recalcula pausas por insumo.
             PauseProductsBySupplyJob::dispatch($entry->branch_id, $entry->branch->company_id)->afterCommit();
         });
+
+        $financeService = app(StockEntryFinanceService::class);
+        $financeService->safely(fn () => $financeService->cancelForReversedEntry($entry));
     }
 
     private function reverseStockItemLine(StockEntry $entry, StockEntryLine $line, Branch $branch): void
@@ -289,6 +297,7 @@ class StockEntryService
                 'access_key' => $parsed['access_key'],
                 'entry_date' => $parsed['issued_at'],
                 'total' => $parsed['total'],
+                'payment_installments' => $parsed['installments'] ?? null,
                 'status' => 'draft',
                 'source' => in_array($source, ['xml', 'focus', 'manual'], true) ? $source : 'xml',
             ]);
@@ -396,6 +405,7 @@ class StockEntryService
                 'access_key' => null,
                 'entry_date' => $entry->entry_date,
                 'total' => $entry->total,
+                'payment_installments' => $entry->payment_installments,
                 'status' => 'draft',
                 'source' => 'manual',
                 'notes' => $entry->notes,

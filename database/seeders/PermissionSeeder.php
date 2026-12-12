@@ -74,6 +74,15 @@ class PermissionSeeder extends Seeder
             ['name' => 'supplies.count',   'group' => 'supplies', 'label' => 'Realizar contagens de estoque'],
             ['name' => 'supplies.loss',    'group' => 'supplies', 'label' => 'Registrar perdas e uso interno'],
             ['name' => 'suppliers.manage', 'group' => 'supplies', 'label' => 'Gerenciar fornecedores'],
+
+            // Financeiro
+            ['name' => 'finance.view',      'group' => 'finance', 'label' => 'Visualizar financeiro'],
+            ['name' => 'finance.manage',    'group' => 'finance', 'label' => 'Lançar contas a pagar/receber e contas financeiras'],
+            ['name' => 'finance.settle',    'group' => 'finance', 'label' => 'Baixar contas (pagar/receber)'],
+            ['name' => 'finance.reconcile', 'group' => 'finance', 'label' => 'Conciliar extrato bancário'],
+            ['name' => 'finance.reports',   'group' => 'finance', 'label' => 'Ver DRE, fluxo de caixa e relatórios financeiros'],
+            ['name' => 'finance.export',    'group' => 'finance', 'label' => 'Exportar pacote do contador'],
+            ['name' => 'finance.settings',  'group' => 'finance', 'label' => 'Configurar financeiro, impostos e fechamento de mês'],
         ];
 
         foreach ($permissions as $data) {
@@ -94,6 +103,7 @@ class PermissionSeeder extends Seeder
             'pdv.card_terminal_reconcile',
             'fiscal.view', 'fiscal.issue', 'fiscal.settings',
             'supplies.view', 'supplies.manage', 'supplies.receive', 'supplies.count', 'supplies.loss', 'suppliers.manage',
+            'finance.view', 'finance.manage', 'finance.settle', 'finance.reconcile', 'finance.reports', 'finance.export', 'finance.settings',
         ];
 
         $branchManagerPermissions = [
@@ -104,6 +114,7 @@ class PermissionSeeder extends Seeder
             'stock.view', 'stock.adjust', 'stock.toggle',
             'fiscal.view',
             'supplies.view', 'supplies.manage', 'supplies.receive', 'supplies.count', 'supplies.loss', 'suppliers.manage',
+            'finance.view', 'finance.manage', 'finance.settle', 'finance.reconcile', 'finance.reports',
         ];
 
         $roles = [
@@ -155,6 +166,13 @@ class PermissionSeeder extends Seeder
                 'company_id' => null,
                 'is_system' => true,
                 'permissions' => ['pdv.waiter_operate'],
+            ],
+            [
+                'name' => 'Contador',
+                'slug' => 'contador',
+                'company_id' => null,
+                'is_system' => true,
+                'permissions' => ['finance.view', 'finance.reports', 'finance.export', 'fiscal.view'],
             ],
         ];
 

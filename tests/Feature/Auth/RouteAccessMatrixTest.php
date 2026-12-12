@@ -28,13 +28,13 @@ uses(RefreshDatabase::class);
 
 function matrixWorld(): array
 {
-    config(['stock.enabled' => true, 'stock.company_ids' => []]);
+    config(['stock.enabled' => true, 'stock.company_ids' => [], 'finance.enabled' => true, 'finance.company_ids' => []]);
     test()->seed(PermissionSeeder::class);
 
     $company = Company::create([
         'name' => 'Matriz '.uniqid(), 'slug' => 'matriz-'.uniqid(), 'order_prefix' => 'MTZ',
         'active' => true, 'plan' => 'pro', 'pdv_module_enabled' => true,
-        'waiter_module_enabled' => true, 'fiscal_notes_enabled' => true, 'stock_module_enabled' => true,
+        'waiter_module_enabled' => true, 'fiscal_notes_enabled' => true, 'stock_module_enabled' => true, 'finance_module_enabled' => true,
     ]);
     $branch = Branch::withoutGlobalScopes()->create([
         'company_id' => $company->id, 'name' => 'Filial', 'address' => 'Rua A', 'city' => 'SP',
@@ -85,7 +85,7 @@ dataset('papeis e telas permitidas', function () {
             'admin.dashboard', ...$orders, 'admin.orders.report', 'admin.orders.report.pdf', 'admin.orders.fiscal-receipt',
             'admin.stock.index', 'admin.stock.products', 'admin.stock.suppliers', 'admin.stock.coverage',
             'admin.stock.entries', 'admin.stock.counts', 'admin.stock.losses', 'admin.stock.movements', 'admin.stock.shopping', 'admin.stock.cost-reports',
-            'admin.kiosks.counter', 'admin.categories.index',
+            'admin.kiosks.counter', 'admin.categories.index', 'admin.finance.dashboard', 'admin.finance.payables', 'admin.finance.receivables', 'admin.finance.sales-receivables', 'admin.finance.accounts', 'admin.finance.reconciliation', 'admin.finance.dre', 'admin.finance.cash-flow',
             'admin.products.index', 'admin.products.create', 'admin.products.edit', 'admin.products.recipe',
             'admin.fiscal.templates', 'admin.fiscal.control', 'admin.fiscal.notes',
             'admin.branches.index', 'admin.branches.edit', 'admin.branches.delivery',
