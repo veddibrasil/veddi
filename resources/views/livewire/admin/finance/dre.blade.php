@@ -23,56 +23,40 @@
         </x-slot:actions>
     </x-admin.page-header>
 
-    <section class="bg-white border rounded-xl shadow-sm p-4 dark:bg-zinc-800 dark:border-zinc-700" aria-label="Filtros">
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            <flux:input wire:model.live="from" type="date" label="De" />
-            <flux:input wire:model.live="to" type="date" label="Até" />
-            <flux:select wire:model.live="basis" label="Base">
-                <flux:select.option value="accrual">Competência (data da venda)</flux:select.option>
-                <flux:select.option value="cash">Caixa (data da baixa)</flux:select.option>
+    <x-admin.finance-nav current="dre" />
+
+    <x-admin.filter-card cols="sm:grid-cols-2 lg:grid-cols-5">
+        <flux:input wire:model.live="from" type="date" label="De" />
+        <flux:input wire:model.live="to" type="date" label="Até" />
+        <flux:select wire:model.live="basis" label="Base">
+            <flux:select.option value="accrual">Competência (data da venda)</flux:select.option>
+            <flux:select.option value="cash">Caixa (data da baixa)</flux:select.option>
+        </flux:select>
+        <flux:select wire:model.live="compare" label="Comparar com">
+            <flux:select.option value="">Sem comparação</flux:select.option>
+            <flux:select.option value="previous">Período anterior</flux:select.option>
+            <flux:select.option value="year">Mesmo período do ano passado</flux:select.option>
+        </flux:select>
+        @if (! $locked && $branches->count() > 1)
+            <flux:select wire:model.live="branchFilter" label="Filial">
+                <flux:select.option value="">Todas (consolidado)</flux:select.option>
+                @foreach ($branches as $branch)
+                    <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
+                @endforeach
             </flux:select>
-            <flux:select wire:model.live="compare" label="Comparar com">
-                <flux:select.option value="">Sem comparação</flux:select.option>
-                <flux:select.option value="previous">Período anterior</flux:select.option>
-                <flux:select.option value="year">Mesmo período do ano passado</flux:select.option>
-            </flux:select>
-            @if (! $locked && $branches->count() > 1)
-                <flux:select wire:model.live="branchFilter" label="Filial">
-                    <flux:select.option value="">Todas (consolidado)</flux:select.option>
-                    @foreach ($branches as $branch)
-                        <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
-                    @endforeach
-                </flux:select>
-            @endif
-            <div class="flex items-end gap-2">
-                <flux:button size="sm" wire:click="preset('month')">Este mês</flux:button>
-                <flux:button size="sm" wire:click="preset('last_month')">Mês passado</flux:button>
-                <flux:button size="sm" wire:click="preset('year')">Ano</flux:button>
-            </div>
+        @endif
+        <div class="flex flex-wrap items-end gap-2 sm:col-span-2 lg:col-span-5">
+            <flux:button size="sm" wire:click="preset('month')">Este mês</flux:button>
+            <flux:button size="sm" wire:click="preset('last_month')">Mês passado</flux:button>
+            <flux:button size="sm" wire:click="preset('year')">Ano</flux:button>
         </div>
-    </section>
+    </x-admin.filter-card>
 
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-            <div class="text-sm text-zinc-500">CMV</div>
-            <div class="mt-1 text-xl font-semibold">{{ $pct($ind['cmv_pct']) }}</div>
-            <div class="text-xs text-zinc-500">da receita líquida</div>
-        </div>
-        <div class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-            <div class="text-sm text-zinc-500">CMV + pessoal</div>
-            <div class="mt-1 text-xl font-semibold">{{ $pct($ind['prime_cost_pct']) }}</div>
-            <div class="text-xs text-zinc-500">custo primário</div>
-        </div>
-        <div class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-            <div class="text-sm text-zinc-500">Ticket médio</div>
-            <div class="mt-1 text-xl font-semibold">{{ $ind['average_ticket'] === null ? '-' : $fmt($ind['average_ticket']) }}</div>
-            <div class="text-xs text-zinc-500">{{ $ind['orders'] }} pedidos</div>
-        </div>
-        <div class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-            <div class="text-sm text-zinc-500">Ponto de equilíbrio</div>
-            <div class="mt-1 text-xl font-semibold">{{ $ind['break_even'] === null ? '-' : $fmt($ind['break_even']) }}</div>
-            <div class="text-xs text-zinc-500">receita líquida no período</div>
-        </div>
+        <x-admin.stat-card label="CMV" :value="$pct($ind['cmv_pct'])" hint="da receita líquida" />
+        <x-admin.stat-card label="CMV + pessoal" :value="$pct($ind['prime_cost_pct'])" hint="custo primário" />
+        <x-admin.stat-card label="Ticket médio" :value="$ind['average_ticket'] === null ? '-' : $fmt($ind['average_ticket'])" :hint="$ind['orders'].' pedidos'" />
+        <x-admin.stat-card label="Ponto de equilíbrio" :value="$ind['break_even'] === null ? '-' : $fmt($ind['break_even'])" hint="receita líquida no período" />
     </div>
 
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
@@ -126,11 +110,7 @@
     </div>
 
     @if ($dre['uncategorized']['in'] || $dre['uncategorized']['out'])
-        <flux:callout variant="warning" icon="exclamation-triangle">
-            <flux:callout.text>
-                Lançamentos sem categoria ficam fora do DRE: entradas {{ $fmt($dre['uncategorized']['in']) }}, saídas {{ $fmt($dre['uncategorized']['out']) }}. Categorize em Contas a pagar e Contas a receber.
-            </flux:callout.text>
-        </flux:callout>
+        <x-admin.alert variant="warning">Lançamentos sem categoria ficam fora do DRE: entradas {{ $fmt($dre['uncategorized']['in']) }}, saídas {{ $fmt($dre['uncategorized']['out']) }}. Categorize em Contas a pagar e Contas a receber.</x-admin.alert>
     @endif
 
     <ul class="text-xs text-neutral-500 space-y-1 list-disc pl-5">

@@ -209,6 +209,7 @@ class BillingSettings extends Component
         'waiter' => 'Módulo Garçom cancelado.',
         'kiosk' => 'Módulo Totem cancelado. Os totens da filial foram desativados.',
         'stock' => 'Módulo Estoque Geral cancelado. O histórico permanece salvo.',
+        'finance' => 'Módulo Financeiro cancelado. O histórico permanece salvo, mas o financeiro deixa de receber lançamentos.',
     ];
 
     public function mount(AsaasServiceInterface $asaasService): void

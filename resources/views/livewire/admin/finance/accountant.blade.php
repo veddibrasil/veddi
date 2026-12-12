@@ -5,13 +5,13 @@
         </x-slot:actions>
     </x-admin.page-header>
 
+    <x-admin.finance-nav current="accountant" />
+
     <x-admin.flash-status />
 
-    <flux:callout variant="warning" icon="exclamation-triangle">
-        <flux:callout.text>DRE, vendas e imposto do pacote são estimativas gerenciais. A apuração e as declarações continuam com o contador.</flux:callout.text>
-    </flux:callout>
+    <x-admin.alert variant="warning">DRE, vendas e imposto do pacote são estimativas gerenciais. A apuração e as declarações continuam com o contador.</x-admin.alert>
 
-    <section class="bg-white border rounded-xl shadow-sm p-4 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
+    <x-admin.form-card padding="p-4 space-y-4">
         <div class="flex flex-wrap items-end justify-between gap-3">
             <div class="w-48">
                 <flux:input wire:model.live="month" type="month" label="Mês" />
@@ -60,10 +60,9 @@
                 </div>
             @endif
         @endif
-    </section>
+    </x-admin.form-card>
 
-    <section class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700">
-        <h2 class="font-medium">Pacotes gerados</h2>
+    <x-admin.form-card title="Pacotes gerados" padding="p-4 space-y-3">
         @if ($packages->isEmpty())
             <p class="text-sm text-zinc-500">Nenhum pacote ainda.</p>
         @else
@@ -101,10 +100,9 @@
                 </table>
             </div>
         @endif
-    </section>
+    </x-admin.form-card>
 
-    <section class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700">
-        <h2 class="font-medium">De-para contábil</h2>
+    <x-admin.form-card title="De-para contábil" padding="p-4 space-y-3">
         <p class="text-sm text-zinc-500">Código de cada categoria e de cada conta no plano de contas do escritório. Sem isso o pacote não leva o arquivo de lançamentos contábeis.</p>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -137,10 +135,9 @@
         @if ($canSettings)
             <flux:button size="sm" wire:click="saveCodes">Salvar de-para</flux:button>
         @endif
-    </section>
+    </x-admin.form-card>
 
-    <section class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700">
-        <h2 class="font-medium">Acesso do contador</h2>
+    <x-admin.form-card title="Acesso do contador" padding="p-4 space-y-3">
         <p class="text-sm text-zinc-500">O contador entra só no Financeiro e nas notas fiscais, sem acesso a pedidos, clientes ou PDV. Crie o usuário em Usuários com o tipo "Contador".</p>
         @if ($accountants->isEmpty())
             <p class="text-sm text-zinc-500">Nenhum contador cadastrado.</p>
@@ -154,11 +151,10 @@
         @if ($canSettings)
             <flux:button size="sm" :href="route('admin.users.index')" wire:navigate>Abrir usuários</flux:button>
         @endif
-    </section>
+    </x-admin.form-card>
 
     @if ($logs->isNotEmpty())
-        <section class="bg-white border rounded-xl shadow-sm p-4 space-y-2 dark:bg-zinc-800 dark:border-zinc-700">
-            <h2 class="font-medium">Fechamentos e reaberturas</h2>
+        <x-admin.form-card title="Fechamentos e reaberturas" padding="p-4 space-y-2">
             <ul class="text-sm space-y-1">
                 @foreach ($logs as $log)
                     <li wire:key="log-{{ $log->id }}">
@@ -167,6 +163,6 @@
                     </li>
                 @endforeach
             </ul>
-        </section>
+        </x-admin.form-card>
     @endif
 </div>

@@ -12,15 +12,15 @@
         </x-slot:actions>
     </x-admin.page-header>
 
+    <x-admin.finance-nav current="taxes" />
+
     <x-admin.flash-status />
 
-    <flux:callout variant="warning" icon="exclamation-triangle">
-        <flux:callout.text>Estimativa para planejamento, não é apuração. O sistema não gera guia nem transmite declaração. Confirme os valores com seu contador.</flux:callout.text>
-    </flux:callout>
+    <x-admin.alert variant="warning">Estimativa para planejamento, não é apuração. O sistema não gera guia nem transmite declaração. Confirme os valores com seu contador.</x-admin.alert>
 
     @foreach ($profileModels as $profile)
         @php $rows = $estimates->get($profile->id, collect()); @endphp
-        <section class="bg-white border rounded-xl shadow-sm p-4 space-y-4 dark:bg-zinc-800 dark:border-zinc-700" wire:key="profile-{{ $profile->id }}">
+        <x-admin.form-card padding="p-4 space-y-4" wire:key="profile-{{ $profile->id }}">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
                 <div>
                     <h2 class="font-medium">{{ $profile->name ?: 'Perfil' }} <span class="text-sm text-zinc-500">CNPJ raiz {{ $profile->cnpj_root }}</span></h2>
@@ -93,19 +93,17 @@
                     </table>
                 </div>
             @endif
-        </section>
+        </x-admin.form-card>
     @endforeach
 
     @if ($canEdit)
-        <section class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700">
-            <h2 class="font-medium">Opções</h2>
+        <x-admin.form-card title="Opções" padding="p-4 space-y-3">
             <flux:checkbox wire:model="provision" label="Provisionar o imposto como conta a pagar (vence dia 20 do mês seguinte)" />
             <flux:checkbox wire:model="excludeServiceFee" label="Tirar a taxa de serviço da receita (só se repassada integralmente aos funcionários)" />
             <flux:button size="sm" wire:click="saveOptions">Salvar opções</flux:button>
-        </section>
+        </x-admin.form-card>
 
-        <section class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700">
-            <h2 class="font-medium">Histórico de receita</h2>
+        <x-admin.form-card title="Histórico de receita" padding="p-4 space-y-3">
             <p class="text-sm text-zinc-500">Receita dos meses antes do Veddi (ou que o Veddi não viu). O Simples soma os 12 meses anteriores; mês com histórico usa este valor no lugar das vendas do sistema.</p>
             <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
                 <flux:select wire:model="histProfileId" label="Perfil">
@@ -133,6 +131,6 @@
                     @endforeach
                 </ul>
             @endif
-        </section>
+        </x-admin.form-card>
     @endif
 </div>

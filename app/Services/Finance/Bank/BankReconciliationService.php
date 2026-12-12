@@ -48,7 +48,7 @@ class BankReconciliationService
     // ---------------------------------------------------------------- sugestões
 
     /**
-     * @return list<array{type:string, confidence:string, entry_ids:list<int>, diff:int, label:string, pair_id:?int, rule_id:?int}>
+     * @return list<array{type:string, confidence:string, entry_ids:list<int>, diff:int, label:string, pair_id:?int, rule_id:?int, settlement_id?:int}>
      */
     public function suggestions(BankTransaction $tx): array
     {
@@ -69,10 +69,21 @@ class BankReconciliationService
 
         $candidates = $this->candidates($tx, $isIn ? 'in' : 'out', $days);
 
+        // Baixa que o lojista já registrou à mão (sem vínculo com o extrato) casa antes do título em aberto:
+        // sem isso, quem baixa e depois importa o OFX duplicaria a despesa ao "lançar" a linha.
+        $settled = $this->settlementCandidates($tx, $isIn ? 'in' : 'out', $days, $target);
         $exact = $candidates->filter(fn (FinanceEntry $e) => $this->netOf($e) === $target)->values();
+        $matches = $settled->count() + $exact->count();
+
+        foreach ($settled as $settlement) {
+            $out[] = [
+                'type' => 'settlement', 'confidence' => $matches === 1 ? 'exact' : 'ambiguous', 'entry_ids' => [], 'settlement_id' => $settlement->id, 'diff' => 0,
+                'label' => 'Já baixado: '.($settlement->entry?->description ?? 'título'), 'pair_id' => null, 'rule_id' => null,
+            ];
+        }
         foreach ($exact as $entry) {
             $out[] = [
-                'type' => 'entries', 'confidence' => $exact->count() === 1 ? 'exact' : 'ambiguous', 'entry_ids' => [$entry->id], 'diff' => 0,
+                'type' => 'entries', 'confidence' => $matches === 1 ? 'exact' : 'ambiguous', 'entry_ids' => [$entry->id], 'diff' => 0,
                 'label' => $entry->description, 'pair_id' => null, 'rule_id' => null,
             ];
         }
@@ -217,6 +228,28 @@ class BankReconciliationService
             ->get();
     }
 
+    /**
+     * Baixas manuais da mesma conta, ainda sem extrato, que movimentaram exatamente o valor da linha.
+     *
+     * @return Collection<int, FinanceSettlement>
+     */
+    private function settlementCandidates(BankTransaction $tx, string $direction, int $days, int $target): Collection
+    {
+        return FinanceSettlement::withoutGlobalScopes()
+            ->with('entry:id,description,direction')
+            ->where('company_id', $tx->company_id)->where('account_id', $tx->account_id)
+            ->whereNull('bank_transaction_id')->whereNull('reverses_id')
+            ->whereDoesntHave('reversal')
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('bank_transaction_matches')->whereColumn('bank_transaction_matches.settlement_id', 'finance_settlements.id'))
+            ->whereHas('entry', fn ($q) => $q->withoutGlobalScopes()->where('direction', $direction))
+            ->whereBetween('settled_at', [$tx->posted_at->copy()->subDays($days)->toDateString(), $tx->posted_at->copy()->addDays($days)->toDateString()])
+            ->orderBy('settled_at')->orderBy('id')
+            ->limit(200)
+            ->get()
+            ->filter(fn (FinanceSettlement $s) => $s->cashCents() === $target)
+            ->values();
+    }
+
     /** Valor que o banco deve mostrar quando o título é baixado: líquido previsto se ainda sem baixa, senão o saldo em aberto. */
     private function netOf(FinanceEntry $entry): int
     {
@@ -347,6 +380,36 @@ class BankReconciliationService
         });
     }
 
+    /** Liga a linha do extrato a uma baixa que o lojista já tinha registrado; não cria nem altera baixa. */
+    public function applySettlement(BankTransaction $tx, int $settlementId, ?int $userId = null): FinanceSettlement
+    {
+        return DB::transaction(function () use ($tx, $settlementId, $userId) {
+            $tx = $this->lockUnmatched($tx);
+            $isIn = $tx->amountCents() > 0;
+            $target = abs($tx->amountCents());
+
+            $settlement = FinanceSettlement::withoutGlobalScopes()->with('entry')
+                ->where('company_id', $tx->company_id)->lockForUpdate()->find($settlementId);
+
+            if (! $settlement || $settlement->account_id !== $tx->account_id || $settlement->reverses_id !== null || $settlement->bank_transaction_id !== null
+                || $settlement->reversal()->withoutGlobalScopes()->exists()
+                || BankTransactionMatch::withoutGlobalScopes()->where('settlement_id', $settlement->id)->exists()) {
+                throw new FinanceException('Esta baixa não está mais disponível para conciliar.');
+            }
+            if ($settlement->entry?->direction !== ($isIn ? 'in' : 'out')) {
+                throw new FinanceException('A direção do título não bate com o lançamento do extrato.');
+            }
+            if ($settlement->cashCents() !== $target) {
+                throw new FinanceException('O valor da baixa difere do lançamento do extrato.');
+            }
+
+            $this->link($tx, $settlement->id, null, $target);
+            $this->markMatched($tx, $userId);
+
+            return $settlement;
+        });
+    }
+
     /** Transferência entre duas contas vista nos dois extratos (saída numa, entrada na outra). */
     public function applyTransfer(BankTransaction $tx, BankTransaction $pair, ?int $userId = null): FinanceTransfer
     {
@@ -445,7 +508,8 @@ class BankReconciliationService
             foreach ($matches as $match) {
                 if ($match->settlement_id) {
                     $settlement = FinanceSettlement::withoutGlobalScopes()->where('company_id', $tx->company_id)->find($match->settlement_id);
-                    if ($settlement && $settlement->reverses_id === null) {
+                    if ($settlement && $settlement->reverses_id === null && (int) $settlement->bank_transaction_id === $tx->id) {
+                        // Baixa registrada pelo lojista e só ligada ao extrato (bank_transaction_id nulo) continua de pé.
                         $this->ledger->reverseSettlement($settlement, $userId, 'Conciliação desfeita');
 
                         $entry = FinanceEntry::withoutGlobalScopes()->find($settlement->entry_id);
@@ -503,9 +567,11 @@ class BankReconciliationService
                             }
                         }
 
-                        $entries = array_values(array_filter($suggestions, fn ($s) => $s['type'] === 'entries'));
-                        if (count($entries) === 1 && $entries[0]['confidence'] === 'exact') {
-                            $this->applyEntries($tx, $entries[0]['entry_ids'], $userId);
+                        $direct = array_values(array_filter($suggestions, fn ($s) => in_array($s['type'], ['entries', 'settlement'], true)));
+                        if (count($direct) === 1 && $direct[0]['confidence'] === 'exact') {
+                            $direct[0]['type'] === 'settlement'
+                                ? $this->applySettlement($tx, $direct[0]['settlement_id'], $userId)
+                                : $this->applyEntries($tx, $direct[0]['entry_ids'], $userId);
                             $result['entries']++;
 
                             continue;

@@ -1,9 +1,9 @@
 <div class="space-y-6">
     <x-admin.page-header title="Taxas e repasses" description="Com isso o Financeiro mostra o líquido e a data certos de cada recebível." />
 
-    @if (session('status'))
-        <div role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">{{ session('status') }}</div>
-    @endif
+    <x-admin.finance-nav current="settings" />
+
+    <x-admin.flash-status />
 
     <section class="space-y-3" aria-labelledby="rules-title">
         <div class="flex flex-wrap items-center justify-between gap-3">
@@ -12,12 +12,15 @@
                 <p class="text-sm text-neutral-500 dark:text-neutral-400">Por forma, bandeira e parcelas. A regra da bandeira vale mais que a geral. Sem regra, o recebível fica sem taxa (crédito em 30 dias, débito em 1).</p>
             </div>
             @if ($acquirers->isNotEmpty())
-                <flux:button variant="primary" icon="plus" wire:click="openRuleCreate">Nova taxa</flux:button>
+                <x-admin.button icon="plus" wire:click="openRuleCreate">Nova taxa</x-admin.button>
             @endif
         </div>
 
         @if ($acquirers->isEmpty())
-            <p class="text-sm text-neutral-500 dark:text-neutral-400">A maquininha aparece aqui depois da primeira venda no cartão, ou crie uma conta do tipo Maquininha em Contas financeiras.</p>
+            <x-admin.empty-state icon="credit-card" title="Nenhuma maquininha ainda">
+                A maquininha aparece aqui depois da primeira venda no cartão, ou crie uma conta do tipo Maquininha em Contas financeiras.
+                <x-slot:action><x-admin.button variant="outline" size="sm" :href="route('admin.finance.accounts')" wire:navigate>Ir para Contas financeiras</x-admin.button></x-slot:action>
+            </x-admin.empty-state>
         @else
             <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
                 <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
@@ -81,7 +84,7 @@
             @endforeach
         </div>
         <div class="flex justify-end">
-            <flux:button variant="primary" wire:click="saveMarketplaces" wire:loading.attr="disabled" wire:target="saveMarketplaces">Salvar termos</flux:button>
+            <x-admin.button wire:click="saveMarketplaces" wire:loading.attr="disabled" wire:target="saveMarketplaces">Salvar termos</x-admin.button>
         </div>
     </section>
 
@@ -115,7 +118,7 @@
             </div>
             <div class="flex justify-end gap-3 pt-2 border-t dark:border-zinc-700">
                 <flux:modal.close><flux:button variant="ghost">Cancelar</flux:button></flux:modal.close>
-                <flux:button variant="primary" wire:click="saveRule" wire:loading.attr="disabled" wire:target="saveRule">Salvar taxa</flux:button>
+                <x-admin.button wire:click="saveRule" wire:loading.attr="disabled" wire:target="saveRule">Salvar taxa</x-admin.button>
             </div>
         </div>
     </flux:modal>

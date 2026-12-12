@@ -1,13 +1,15 @@
 <div class="space-y-4">
     <x-admin.page-header title="Financeiro" description="Onde está o dinheiro da empresa." />
 
+    <x-admin.finance-nav current="dashboard" />
+
     @if ($missingFees > 0)
-        <div role="status" class="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-lg text-sm dark:bg-amber-900/30 dark:border-amber-700 dark:text-amber-300">
+        <x-admin.alert variant="warning">
             {{ $missingFees }} {{ $missingFees === 1 ? 'recebível está' : 'recebíveis estão' }} sem taxa cadastrada, então o líquido aparece sem desconto.
             @if ($canManage)
                 <a href="{{ route('admin.finance.settings') }}" wire:navigate class="font-medium underline">Cadastrar taxas e repasses</a>
             @endif
-        </div>
+        </x-admin.alert>
     @endif
 
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -19,10 +21,7 @@
             ['A receber em 7 dias', $due['receivable_7'], 'admin.finance.receivables', false],
             ['A receber em 30 dias', $due['receivable_30'], 'admin.finance.receivables', false],
         ] as [$label, $cents, $route, $alert])
-            <a href="{{ route($route) }}" wire:navigate wire:key="due-{{ $loop->index }}" class="rounded-lg border border-zinc-200 p-4 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800">
-                <div class="text-sm text-zinc-500">{{ $label }}</div>
-                <div class="mt-1 text-xl font-semibold {{ $alert && $cents > 0 ? 'text-red-600 dark:text-red-400' : '' }}">{{ \App\Support\Money::format($cents) }}</div>
-            </a>
+            <x-admin.stat-card :href="route($route)" wire:key="due-{{ $loop->index }}" :label="$label" :value="\App\Support\Money::format($cents)" :value-class="$alert && $cents > 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-800 dark:text-neutral-100'" />
         @endforeach
     </div>
 
@@ -33,16 +32,14 @@
         </div>
     @endif
 
-    <h2 class="text-sm font-medium text-zinc-500">Contas</h2>
+    <h2 class="text-sm font-semibold uppercase tracking-wide text-neutral-700 dark:text-neutral-300">Contas</h2>
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         @forelse ($accounts as $account)
-            <div class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700" wire:key="account-{{ $loop->index }}">
-                <div class="text-sm text-zinc-500">{{ $account['type'] }}</div>
-                <div class="font-medium">{{ $account['name'] }}</div>
-                <div class="mt-2 text-xl font-semibold">{{ $account['balance'] }}</div>
-            </div>
+            <x-admin.stat-card wire:key="account-{{ $loop->index }}" :label="$account['type']" :value="$account['balance']" :hint="$account['name']" />
         @empty
-            <p class="text-sm text-zinc-500">Nenhuma conta cadastrada.</p>
+            <x-admin.empty-state class="sm:col-span-2 lg:col-span-3" icon="building-library" title="Nenhuma conta cadastrada">
+                As contas mostram onde o dinheiro está. Elas nascem sozinhas quando o módulo é ativado.
+            </x-admin.empty-state>
         @endforelse
     </div>
 </div>

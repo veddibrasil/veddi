@@ -2,19 +2,17 @@
     <x-admin.page-header title="Contas financeiras" description="Onde o dinheiro da empresa está: bancos, caixas, maquininhas e plataformas.">
         <x-slot:actions>
             @if ($canManage)
-                <flux:button variant="primary" icon="plus" wire:click="openCreate">Nova conta</flux:button>
+                <x-admin.button icon="plus" wire:click="openCreate">Nova conta</x-admin.button>
             @endif
         </x-slot:actions>
     </x-admin.page-header>
 
-    @if (session('status'))
-        <div role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">{{ session('status') }}</div>
-    @endif
-    @if (session('error'))
-        <div role="alert" class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm dark:bg-red-900/30 dark:border-red-700 dark:text-red-400">{{ session('error') }}</div>
-    @endif
+    <x-admin.finance-nav current="accounts" />
 
-    <p class="text-sm text-neutral-600 dark:text-neutral-300">Saldo total das contas ativas: <strong>{{ $total }}</strong></p>
+    <x-admin.flash-status />
+    <x-admin.flash-error />
+
+    <x-admin.stat-card label="Saldo total das contas ativas" :value="$total" class="sm:max-w-xs" />
 
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
         <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
@@ -83,7 +81,7 @@
                 </div>
                 <div class="flex justify-end gap-3 pt-2 border-t dark:border-zinc-700">
                     <flux:modal.close><flux:button variant="ghost">Cancelar</flux:button></flux:modal.close>
-                    <flux:button variant="primary" wire:click="save" wire:loading.attr="disabled" wire:target="save">Salvar conta</flux:button>
+                    <x-admin.button wire:click="save" wire:loading.attr="disabled" wire:target="save">Salvar conta</x-admin.button>
                 </div>
             </div>
         </flux:modal>

@@ -7,58 +7,47 @@
     <x-admin.page-header :title="$isOut ? 'Contas a pagar' : 'Contas a receber'" :description="$isOut ? 'Aluguel, fornecedores, salários e tudo que a empresa precisa pagar.' : 'O que a empresa tem a receber além das vendas automáticas.'">
         <x-slot:actions>
             @if ($canManage)
-                <flux:button variant="primary" icon="plus" wire:click="openCreate">Novo lançamento</flux:button>
+                <x-admin.button icon="plus" wire:click="openCreate">Novo lançamento</x-admin.button>
             @endif
         </x-slot:actions>
     </x-admin.page-header>
 
-    @if (session('status'))
-        <div role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">{{ session('status') }}</div>
-    @endif
-    @if (session('error'))
-        <div role="alert" class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm dark:bg-red-900/30 dark:border-red-700 dark:text-red-400">{{ session('error') }}</div>
-    @endif
+    <x-admin.finance-nav :current="$isOut ? 'payables' : 'receivables'" />
 
-    <section class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700" aria-labelledby="entries-filters-title">
-        <div class="flex items-center justify-between gap-3">
-            <div>
-                <h2 id="entries-filters-title" class="text-sm font-semibold text-neutral-800 dark:text-neutral-100">Filtrar lançamentos</h2>
-                <p class="text-xs text-neutral-500 dark:text-neutral-400" aria-live="polite">
-                    {{ $entries->total() }} {{ $entries->total() === 1 ? 'lançamento' : 'lançamentos' }} · em aberto no filtro: <strong>{{ $openTotal }}</strong>
-                </p>
-            </div>
-            <flux:button wire:click="resetFilters" variant="ghost" size="sm" icon="x-mark">Limpar filtros</flux:button>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            <flux:select wire:model.live="statusFilter" label="Situação">
-                <flux:select.option value="open">Em aberto</flux:select.option>
-                <flux:select.option value="overdue">Vencidos</flux:select.option>
-                <flux:select.option value="settled">Quitados</flux:select.option>
-                <flux:select.option value="cancelled">Cancelados</flux:select.option>
-                <flux:select.option value="all">Todos</flux:select.option>
+    <x-admin.flash-status />
+    <x-admin.flash-error />
+
+    <x-admin.filter-card cols="sm:grid-cols-2 lg:grid-cols-6" :count="$entries->total()">
+        <flux:select wire:model.live="statusFilter" label="Situação">
+            <flux:select.option value="open">Em aberto</flux:select.option>
+            <flux:select.option value="overdue">Vencidos</flux:select.option>
+            <flux:select.option value="settled">Quitados</flux:select.option>
+            <flux:select.option value="cancelled">Cancelados</flux:select.option>
+            <flux:select.option value="all">Todos</flux:select.option>
+        </flux:select>
+        <flux:input wire:model.live.debounce.300ms="search" label="Buscar" placeholder="Descrição, nome, documento" icon="magnifying-glass" clearable />
+        <flux:input wire:model.live="dueFrom" type="date" label="Vence de" />
+        <flux:input wire:model.live="dueTo" type="date" label="Vence até" />
+        @if ($branches->count() > 1)
+            <flux:select wire:model.live="branchFilter" label="Filial">
+                <flux:select.option value="">Todas</flux:select.option>
+                @foreach ($branches as $branch)
+                    <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
+                @endforeach
             </flux:select>
-            <flux:input wire:model.live.debounce.300ms="search" label="Buscar" placeholder="Descrição, nome, documento" icon="magnifying-glass" clearable />
-            <flux:input wire:model.live="dueFrom" type="date" label="Vence de" />
-            <flux:input wire:model.live="dueTo" type="date" label="Vence até" />
-            @if ($branches->count() > 1)
-                <flux:select wire:model.live="branchFilter" label="Filial">
-                    <flux:select.option value="">Todas</flux:select.option>
-                    @foreach ($branches as $branch)
-                        <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
-                    @endforeach
-                </flux:select>
-            @endif
-        </div>
-    </section>
+        @endif
+        <flux:button wire:click="resetFilters" variant="ghost" icon="x-mark">Limpar filtros</flux:button>
+    </x-admin.filter-card>
+    <p class="text-sm text-neutral-600 dark:text-neutral-300" aria-live="polite">Em aberto no filtro: <strong>{{ $openTotal }}</strong></p>
 
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
         @if ($entries->isEmpty())
-            <div class="text-center py-14 px-4 text-neutral-600 dark:text-neutral-400 space-y-3">
-                <p class="text-sm">Nenhum lançamento encontrado.</p>
+            <x-admin.empty-state :icon="$isOut ? 'arrow-up-tray' : 'arrow-down-tray'" title="Nenhum lançamento neste filtro">
+                {{ $isOut ? 'Lance aluguel, fornecedores, salários e outras contas para saber o que vence e quanto sobra no caixa.' : 'Lance o que a empresa tem a receber além das vendas, que entram sozinhas.' }}
                 @if ($canManage)
-                    <flux:button size="sm" variant="primary" icon="plus" wire:click="openCreate">Novo lançamento</flux:button>
+                    <x-slot:action><x-admin.button size="sm" icon="plus" wire:click="openCreate">Novo lançamento</x-admin.button></x-slot:action>
                 @endif
-            </div>
+            </x-admin.empty-state>
         @else
             <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
                 <thead class="bg-neutral-50 dark:bg-zinc-700/50">
@@ -179,7 +168,7 @@
                 </div>
                 <div class="flex justify-end gap-3 pt-2 border-t dark:border-zinc-700">
                     <flux:modal.close><flux:button variant="ghost">Cancelar</flux:button></flux:modal.close>
-                    <flux:button variant="primary" wire:click="save" wire:loading.attr="disabled" wire:target="save">Salvar</flux:button>
+                    <x-admin.button wire:click="save" wire:loading.attr="disabled" wire:target="save">Salvar lançamento</x-admin.button>
                 </div>
             </div>
         </flux:modal>
@@ -216,7 +205,7 @@
                         @error('settle_account_id') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
                         <div class="flex justify-end gap-3 pt-2 border-t dark:border-zinc-700">
                             <flux:modal.close><flux:button variant="ghost">Fechar</flux:button></flux:modal.close>
-                            <flux:button variant="primary" wire:click="settle" wire:loading.attr="disabled" wire:target="settle">Registrar baixa</flux:button>
+                            <x-admin.button wire:click="settle" wire:loading.attr="disabled" wire:target="settle">Registrar baixa</x-admin.button>
                         </div>
                     @endif
 

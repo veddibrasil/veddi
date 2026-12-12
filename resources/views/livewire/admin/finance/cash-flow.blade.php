@@ -9,56 +9,44 @@
         </x-slot:actions>
     </x-admin.page-header>
 
-    <section class="bg-white border rounded-xl shadow-sm p-4 dark:bg-zinc-800 dark:border-zinc-700" aria-label="Filtros">
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            <flux:input wire:model.live="from" type="date" label="De" />
-            <flux:input wire:model.live="to" type="date" label="Até" />
-            <flux:select wire:model.live="granularity" label="Agrupar por">
-                <flux:select.option value="day">Dia</flux:select.option>
-                <flux:select.option value="week">Semana</flux:select.option>
-                <flux:select.option value="month">Mês</flux:select.option>
-            </flux:select>
-            <flux:select wire:model.live="accountFilter" label="Conta">
-                <flux:select.option value="">Todas as contas</flux:select.option>
-                @foreach ($accounts as $account)
-                    <flux:select.option value="{{ $account->id }}">{{ $account->name }}</flux:select.option>
+    <x-admin.finance-nav current="cash-flow" />
+
+    <x-admin.filter-card cols="sm:grid-cols-2 lg:grid-cols-5">
+        <flux:input wire:model.live="from" type="date" label="De" />
+        <flux:input wire:model.live="to" type="date" label="Até" />
+        <flux:select wire:model.live="granularity" label="Agrupar por">
+            <flux:select.option value="day">Dia</flux:select.option>
+            <flux:select.option value="week">Semana</flux:select.option>
+            <flux:select.option value="month">Mês</flux:select.option>
+        </flux:select>
+        <flux:select wire:model.live="accountFilter" label="Conta">
+            <flux:select.option value="">Todas as contas</flux:select.option>
+            @foreach ($accounts as $account)
+                <flux:select.option value="{{ $account->id }}">{{ $account->name }}</flux:select.option>
+            @endforeach
+        </flux:select>
+        @if (! $locked && $branches->count() > 1)
+            <flux:select wire:model.live="branchFilter" label="Filial">
+                <flux:select.option value="">Todas</flux:select.option>
+                @foreach ($branches as $branch)
+                    <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
                 @endforeach
             </flux:select>
-            @if (! $locked && $branches->count() > 1)
-                <flux:select wire:model.live="branchFilter" label="Filial">
-                    <flux:select.option value="">Todas</flux:select.option>
-                    @foreach ($branches as $branch)
-                        <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
-                    @endforeach
-                </flux:select>
-            @endif
-        </div>
-    </section>
+        @endif
+    </x-admin.filter-card>
 
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-            <div class="text-sm text-zinc-500">Saldo inicial</div>
-            <div class="mt-1 text-xl font-semibold">{{ $fmt($flow['opening']) }}</div>
-        </div>
-        <div class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-            <div class="text-sm text-zinc-500">Saldo final previsto</div>
-            <div class="mt-1 text-xl font-semibold {{ $flow['closing'] < 0 ? 'text-red-600 dark:text-red-400' : '' }}">{{ $fmt($flow['closing']) }}</div>
-        </div>
-        <div class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-            <div class="text-sm text-zinc-500">Menor saldo no período</div>
-            <div class="mt-1 text-xl font-semibold {{ $flow['min_balance'] < 0 ? 'text-red-600 dark:text-red-400' : '' }}">{{ $fmt($flow['min_balance']) }}</div>
-        </div>
-        <div class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-            <div class="text-sm text-zinc-500">Atrasados em aberto</div>
-            <div class="mt-1 text-sm">A receber {{ $fmt($flow['overdue_in']) }}</div>
-            <div class="text-sm">A pagar {{ $fmt($flow['overdue_out']) }}</div>
-        </div>
+        <x-admin.stat-card label="Saldo inicial" :value="$fmt($flow['opening'])" />
+        <x-admin.stat-card label="Saldo final previsto" :value="$fmt($flow['closing'])" :value-class="$flow['closing'] < 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-800 dark:text-neutral-100'" />
+        <x-admin.stat-card label="Menor saldo no período" :value="$fmt($flow['min_balance'])" :value-class="$flow['min_balance'] < 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-800 dark:text-neutral-100'" />
+        <x-admin.stat-card label="Atrasados em aberto">
+            <p class="mt-1 text-sm text-neutral-700 dark:text-neutral-200">A receber <strong>{{ $fmt($flow['overdue_in']) }}</strong></p>
+            <p class="text-sm text-neutral-700 dark:text-neutral-200">A pagar <strong>{{ $fmt($flow['overdue_out']) }}</strong></p>
+        </x-admin.stat-card>
     </div>
 
     @if ($flow['first_negative'])
-        <flux:callout variant="warning" icon="exclamation-triangle">
-            <flux:callout.text>O saldo previsto fica negativo a partir de {{ \Illuminate\Support\Carbon::parse($flow['first_negative'])->format('d/m/Y') }}. Antecipe recebíveis ou renegocie vencimentos.</flux:callout.text>
-        </flux:callout>
+        <x-admin.alert variant="warning">O saldo previsto fica negativo a partir de {{ \Illuminate\Support\Carbon::parse($flow['first_negative'])->format('d/m/Y') }}. Antecipe recebíveis ou renegocie vencimentos.</x-admin.alert>
     @endif
 
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">

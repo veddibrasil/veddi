@@ -266,3 +266,45 @@ it('não casa título de outra empresa', function () {
     expect(collect(app(BankReconciliationService::class)->suggestions($tx))->where('type', 'entries'))->toBeEmpty();
     expect(fn () => app(BankReconciliationService::class)->applyEntries($tx, [$foreign->id]))->toThrow(FinanceException::class);
 });
+
+it('extrato casa com baixa manual já feita: só vincula, não duplica e desfazer não estorna a baixa', function () {
+    $w = f3World();
+    $ledger = app(FinanceLedger::class);
+    $bill = $ledger->createEntry($w['company'], ['direction' => 'out', 'description' => 'Aluguel', 'amount' => 85000, 'competence_date' => '2026-12-12', 'due_date' => '2026-12-12']);
+    $settlement = $ledger->settle($bill, $w['bank'], 85000, '2026-12-12');
+    $tx = f3Tx($w, -85000, '2026-12-12');
+    $service = app(BankReconciliationService::class);
+
+    $s = collect($service->suggestions($tx))->firstWhere('type', 'settlement');
+    expect($s['confidence'])->toBe('exact')->and($s['settlement_id'])->toBe($settlement->id);
+
+    $result = $service->autoMatch($w['bank']);
+    expect($result['entries'])->toBe(1);
+    expect($tx->fresh()->status)->toBe('matched')
+        ->and($bill->fresh()->status)->toBe('settled')
+        ->and(\App\Models\FinanceSettlement::withoutGlobalScopes()->where('company_id', $w['company']->id)->count())->toBe(1)
+        ->and($ledger->balance($w['bank']))->toBe(-85000);
+
+    // a mesma baixa não casa com um segundo lançamento do extrato
+    $other = f3Tx($w, -85000, '2026-12-12', 'OUTRO');
+    expect(collect($service->suggestions($other))->where('type', 'settlement'))->toBeEmpty();
+    expect(fn () => $service->applySettlement($other, $settlement->id))->toThrow(FinanceException::class);
+
+    $service->unmatch($tx->fresh());
+    expect($tx->fresh()->status)->toBe('unmatched')
+        ->and($bill->fresh()->status)->toBe('settled')
+        ->and($ledger->balance($w['bank']))->toBe(-85000);
+});
+
+it('baixa manual de outra conta, valor ou direção não casa', function () {
+    $w = f3World();
+    $ledger = app(FinanceLedger::class);
+    $other = FinanceAccount::withoutGlobalScopes()->create(['company_id' => $w['company']->id, 'type' => 'bank', 'name' => 'Outro', 'active' => true]);
+    $bill = $ledger->createEntry($w['company'], ['direction' => 'out', 'description' => 'Luz', 'amount' => 10000, 'competence_date' => '2026-12-12', 'due_date' => '2026-12-12']);
+    $ledger->settle($bill, $other, 10000, '2026-12-12');
+    $service = app(BankReconciliationService::class);
+
+    expect(collect($service->suggestions(f3Tx($w, -10000, '2026-12-12')))->where('type', 'settlement'))->toBeEmpty()
+        ->and(collect($service->suggestions(f3Tx($w, -10001, '2026-12-12', 'X', $other)))->where('type', 'settlement'))->toBeEmpty()
+        ->and(collect($service->suggestions(f3Tx($w, 10000, '2026-12-12', 'Y', $other)))->where('type', 'settlement'))->toBeEmpty();
+});

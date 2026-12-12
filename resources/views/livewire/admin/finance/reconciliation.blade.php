@@ -1,19 +1,20 @@
 <div class="space-y-4">
     <x-admin.page-header title="Conciliação bancária" description="Importe o extrato do banco e confira cada lançamento com o que o sistema já sabe." />
 
-    @if (session('status'))
-        <div role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">{{ session('status') }}</div>
-    @endif
-    @if (session('error'))
-        <div role="alert" class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm dark:bg-red-900/30 dark:border-red-700 dark:text-red-400">{{ session('error') }}</div>
-    @endif
+    <x-admin.finance-nav current="reconciliation" />
+
+    <x-admin.flash-status />
+    <x-admin.flash-error />
 
     @if ($accounts->isEmpty())
-        <p class="rounded-lg border border-zinc-200 p-6 text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-300">
-            Cadastre uma conta bancária em <a class="underline" href="{{ route('admin.finance.accounts') }}" wire:navigate>Contas financeiras</a> para importar o extrato.
-        </p>
+        <x-admin.form-card padding="p-0">
+            <x-admin.empty-state icon="building-library" title="Cadastre uma conta bancária">
+                Para importar o extrato, a conta do banco precisa existir em Contas financeiras.
+                <x-slot:action><x-admin.button size="sm" :href="route('admin.finance.accounts')" wire:navigate>Ir para Contas financeiras</x-admin.button></x-slot:action>
+            </x-admin.empty-state>
+        </x-admin.form-card>
     @else
-        <section class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700" aria-label="Importar extrato">
+        <x-admin.form-card padding="p-4 space-y-3" aria-label="Importar extrato">
             <div class="grid gap-3 sm:grid-cols-2">
                 <flux:select wire:model.live="accountId" label="Conta">
                     @foreach ($accounts as $item)
@@ -27,13 +28,13 @@
             </div>
 
             @if ($mismatch)
-                <div role="alert" class="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-lg text-sm dark:bg-amber-900/30 dark:border-amber-700 dark:text-amber-300 space-y-2">
+                <x-admin.alert variant="warning">
                     <p>O banco, a agência ou a conta deste arquivo não batem com o cadastro de <strong>{{ $account?->name }}</strong>. Importe só se tiver certeza de que é o extrato certo.</p>
                     <div class="flex gap-2">
                         <flux:button size="sm" variant="primary" wire:click="confirmMismatch" wire:loading.attr="disabled">Importar mesmo assim</flux:button>
                         <flux:button size="sm" variant="ghost" wire:click="$set('upload', null)">Cancelar</flux:button>
                     </div>
-                </div>
+                </x-admin.alert>
             @endif
 
             @if ($needsCsvMap)
@@ -64,28 +65,29 @@
             @endif
 
             <div class="flex flex-wrap items-center gap-3">
-                <flux:button variant="primary" icon="arrow-up-tray" wire:click="import" wire:loading.attr="disabled" wire:target="import,upload" :disabled="! $upload">Importar extrato</flux:button>
+                <x-admin.button icon="arrow-up-tray" wire:click="import" wire:loading.attr="disabled" wire:target="import" :disabled="! $upload">Importar extrato</x-admin.button>
                 <flux:button icon="sparkles" wire:click="autoMatch" wire:loading.attr="disabled" wire:target="autoMatch">Conciliar sozinho</flux:button>
                 @if ($lastImport)
                     <span class="text-xs text-zinc-500">Último arquivo: {{ $lastImport->file_name ?? '-' }} ({{ $lastImport->period_start?->format('d/m/Y') }} a {{ $lastImport->period_end?->format('d/m/Y') }})</span>
                 @endif
             </div>
-        </section>
+        </x-admin.form-card>
 
-        <div class="flex gap-2 border-b border-zinc-200 dark:border-zinc-700" role="tablist">
-            @foreach (['unmatched' => 'Não identificados', 'matched' => 'Conciliados', 'ignored' => 'Ignorados'] as $key => $label)
-                <button type="button" role="tab" aria-selected="{{ $tab === $key ? 'true' : 'false' }}" wire:click="$set('tab', '{{ $key }}')"
-                    class="px-4 py-2 text-sm -mb-px border-b-2 {{ $tab === $key ? 'border-zinc-900 font-semibold dark:border-white' : 'border-transparent text-zinc-500' }}">
-                    {{ $label }} <span class="text-xs">({{ $counts[$key] ?? 0 }})</span>
-                </button>
-            @endforeach
-        </div>
+        <x-admin.section-tabs
+            label="Situação dos lançamentos"
+            :current="$tab"
+            :tabs="[
+                'unmatched' => ['label' => 'Não identificados', 'badge' => $counts['unmatched'] ?? 0],
+                'matched' => ['label' => 'Conciliados', 'badge' => $counts['matched'] ?? 0],
+                'ignored' => ['label' => 'Ignorados', 'badge' => $counts['ignored'] ?? 0],
+            ]"
+        />
 
         <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
             @if (! $transactions || $transactions->isEmpty())
-                <p class="text-center py-14 px-4 text-sm text-neutral-600 dark:text-neutral-400">
-                    {{ $tab === 'unmatched' ? 'Nada pendente. Importe um extrato para começar.' : 'Nenhum lançamento aqui.' }}
-                </p>
+                <x-admin.empty-state :icon="$tab === 'unmatched' ? 'check-circle' : 'inbox'" :title="$tab === 'unmatched' ? 'Nada pendente' : 'Nenhum lançamento aqui'">
+                    {{ $tab === 'unmatched' ? 'Importe o extrato do banco para conferir cada lançamento com o que o sistema já sabe.' : 'Os lançamentos aparecem aqui quando você conciliar ou ignorar linhas do extrato.' }}
+                </x-admin.empty-state>
             @else
                 <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
                     <thead class="bg-neutral-50 dark:bg-zinc-700/50">
@@ -152,7 +154,7 @@
             @error('quick_category_id') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
             <div class="flex justify-end gap-3 pt-2 border-t dark:border-zinc-700">
                 <flux:modal.close><flux:button variant="ghost">Cancelar</flux:button></flux:modal.close>
-                <flux:button variant="primary" wire:click="saveQuick" wire:loading.attr="disabled" wire:target="saveQuick">Lançar</flux:button>
+                <x-admin.button wire:click="saveQuick" wire:loading.attr="disabled" wire:target="saveQuick">Lançar</x-admin.button>
             </div>
         </div>
     </flux:modal>
@@ -171,7 +173,7 @@
             <flux:checkbox wire:model="rule_auto" label="Lançar e baixar sozinho" description="Só funciona com categoria escolhida. Sem isso, a regra só sugere." />
             <div class="flex justify-end gap-3 pt-2 border-t dark:border-zinc-700">
                 <flux:modal.close><flux:button variant="ghost">Cancelar</flux:button></flux:modal.close>
-                <flux:button variant="primary" wire:click="saveRule" wire:loading.attr="disabled" wire:target="saveRule">Salvar regra</flux:button>
+                <x-admin.button wire:click="saveRule" wire:loading.attr="disabled" wire:target="saveRule">Salvar regra</x-admin.button>
             </div>
         </div>
     </flux:modal>

@@ -218,6 +218,7 @@ class Reconciliation extends Component
         try {
             match ($suggestion['type']) {
                 'entries' => $service->applyEntries($tx, $suggestion['entry_ids'], auth()->id()),
+                'settlement' => $service->applySettlement($tx, (int) $suggestion['settlement_id'], auth()->id()),
                 'transfer' => $service->applyTransfer($tx, $this->transaction((int) $suggestion['pair_id']), auth()->id()),
                 'rule' => $service->quickCreate($tx, $this->ruleData((int) $suggestion['rule_id']), auth()->id()),
             };

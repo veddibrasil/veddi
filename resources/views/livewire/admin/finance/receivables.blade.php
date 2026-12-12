@@ -7,37 +7,35 @@
         </x-slot:actions>
     </x-admin.page-header>
 
+    <x-admin.finance-nav current="sales-receivables" />
+
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         @foreach ([['Vencidos sem baixa', $summary['overdue']], ['Hoje', $summary['today']], ['Próximos 7 dias', $summary['week']], ['Próximos 30 dias', $summary['month']]] as [$label, $cents])
-            <div class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700" wire:key="sum-{{ $loop->index }}">
-                <div class="text-sm text-zinc-500">{{ $label }}</div>
-                <div class="mt-1 text-xl font-semibold">{{ \App\Support\Money::format($cents) }}</div>
-                <div class="text-xs text-zinc-500">líquido previsto</div>
-            </div>
+            <x-admin.stat-card wire:key="sum-{{ $loop->index }}" :label="$label" :value="\App\Support\Money::format($cents)" hint="líquido previsto" />
         @endforeach
     </div>
 
-    <section class="bg-white border rounded-xl shadow-sm p-4 dark:bg-zinc-800 dark:border-zinc-700" aria-label="Filtros">
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <flux:select wire:model.live="statusFilter" label="Situação">
-                <flux:select.option value="open">A receber</flux:select.option>
-                <flux:select.option value="received">Recebidos</flux:select.option>
-                <flux:select.option value="all">Todos</flux:select.option>
-            </flux:select>
-            <flux:select wire:model.live="accountFilter" label="Conta">
-                <flux:select.option value="">Todas</flux:select.option>
-                @foreach ($accounts as $account)
-                    <flux:select.option value="{{ $account->id }}">{{ $account->name }}</flux:select.option>
-                @endforeach
-            </flux:select>
-            <flux:input wire:model.live="dueFrom" type="date" label="Previsto de" />
-            <flux:input wire:model.live="dueTo" type="date" label="Previsto até" />
-        </div>
-    </section>
+    <x-admin.filter-card cols="sm:grid-cols-2 lg:grid-cols-4" :count="$entries->total()">
+        <flux:select wire:model.live="statusFilter" label="Situação">
+            <flux:select.option value="open">A receber</flux:select.option>
+            <flux:select.option value="received">Recebidos</flux:select.option>
+            <flux:select.option value="all">Todos</flux:select.option>
+        </flux:select>
+        <flux:select wire:model.live="accountFilter" label="Conta">
+            <flux:select.option value="">Todas</flux:select.option>
+            @foreach ($accounts as $account)
+                <flux:select.option value="{{ $account->id }}">{{ $account->name }}</flux:select.option>
+            @endforeach
+        </flux:select>
+        <flux:input wire:model.live="dueFrom" type="date" label="Previsto de" />
+        <flux:input wire:model.live="dueTo" type="date" label="Previsto até" />
+    </x-admin.filter-card>
 
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
         @if ($entries->isEmpty())
-            <p class="text-center py-14 px-4 text-sm text-neutral-600 dark:text-neutral-400">Nenhum recebível no filtro.</p>
+            <x-admin.empty-state icon="banknotes" title="Nenhum recebível neste filtro">
+                As vendas pagas pelo sistema aparecem aqui sozinhas, agrupadas por dia e conta. Ajuste a situação ou o período para ver outros.
+            </x-admin.empty-state>
         @else
             <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
                 <thead class="bg-neutral-50 dark:bg-zinc-700/50">
@@ -75,7 +73,9 @@
                     @endforeach
                 </tbody>
             </table>
-            <div class="px-4 py-3">{{ $entries->links() }}</div>
+            @if ($entries->hasPages())
+                <div class="px-4 py-3 border-t dark:border-zinc-700">{{ $entries->links() }}</div>
+            @endif
         @endif
     </div>
 </div>

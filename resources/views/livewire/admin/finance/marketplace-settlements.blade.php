@@ -5,7 +5,9 @@
 <div class="space-y-4">
     <x-admin.page-header title="Repasse dos marketplaces" description="Compare a comissão que o marketplace cobrou de fato com a prevista nas vendas e corrija a diferença." />
 
-    <section class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700" aria-label="Importar relatório">
+    <x-admin.finance-nav current="marketplace-settlements" />
+
+    <x-admin.form-card padding="p-4 space-y-3" aria-label="Importar relatório">
         <div class="grid gap-3 sm:grid-cols-3">
             <flux:select wire:model.live="channel" label="Marketplace">
                 @foreach ($channels as $c)
@@ -40,18 +42,18 @@
             </div>
         @endif
 
-        <flux:button variant="primary" icon="arrow-up-tray" wire:click="import" wire:loading.attr="disabled" wire:target="import,upload" :disabled="! $upload">
+        <flux:button variant="primary" icon="arrow-up-tray" wire:click="import" wire:loading.attr="disabled" wire:target="import" :disabled="! $upload">
             {{ $needsMap ? 'Conciliar repasse' : 'Ler arquivo' }}
         </flux:button>
-    </section>
+    </x-admin.form-card>
 
     @if ($result)
-        <flux:callout variant="{{ $result['unmatched'] ? 'warning' : 'success' }}" icon="check-circle">
-            <flux:callout.text>
+        <x-admin.alert :variant="$result['unmatched'] ? 'warning' : 'success'" icon="check-circle">
+            
                 {{ $result['matched'] }} bateram, {{ $result['adjusted'] }} ajustados, {{ $result['unmatched'] }} sem pedido, {{ $result['skipped'] }} já conciliados antes.
                 Diferença total na comissão: {{ Money::format($result['difference']) }} {{ $result['difference'] > 0 ? '(cobrou a mais)' : ($result['difference'] < 0 ? '(cobrou a menos)' : '') }}.
-            </flux:callout.text>
-        </flux:callout>
+            
+        </x-admin.alert>
     @endif
 
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
