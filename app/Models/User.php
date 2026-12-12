@@ -228,6 +228,11 @@ class User extends Authenticatable
                 return self::NO_ACCESS_ROUTE;
             }
 
+            // Financeiro é módulo pago: contador sem ele não tem tela para abrir.
+            if ($role === 'contador' && ! $company->hasFinanceModule()) {
+                return self::NO_ACCESS_ROUTE;
+            }
+
             return self::homeRouteForRole($role);
         }
 
@@ -255,6 +260,7 @@ class User extends Authenticatable
             'garcom' => 'admin.pdv.tabs',
             'caixa' => 'admin.pdv',
             'entrega', 'cozinha', 'bar' => 'admin.orders.index',
+            'contador' => 'admin.finance.dashboard',
             default => self::NO_ACCESS_ROUTE,
         };
     }

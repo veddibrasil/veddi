@@ -564,7 +564,7 @@ Cada fase: branch própria a partir da `main`, PR pequeno, `vendor/bin/pint` e `
 - **Aceite:** depósito D+1 da Stone casa com o agregado do dia (1:N); tarifa vira despesa por regra; reimportar não duplica; OFX de outra conta pede confirmação.
 
 ### F4. DRE, fluxo de caixa, painel (1,5 semana)
-- **Status (12/12/2026):** pronta sem exportações CSV/PDF e sem teste do CMV pelo consumo do Estoque Geral (só o modo compras tem teste). `FinanceReportService`, telas `Dre` e `CashFlow`, painel com vencimentos. Pendente: exportação, gráficos, DRE comparativo com o mês anterior.
+- **Status (12/12/2026):** pronta. `FinanceReportService`, telas `Dre` e `CashFlow`, painel com vencimentos. DRE e fluxo exportam CSV (botao na tela, `CsvBuilder`); DRE compara com o periodo anterior ou o mesmo periodo do ano passado (coluna de variacao %, tambem no CSV); CMV pelo consumo do Estoque Geral tem teste (`FinanceF4ExportsTest`, com aviso de insumo sem custo). DRE tambem sai em PDF avulso (periodo e base escolhidos). Pendente: graficos.
 - `FinanceReportService` (competência/caixa, filial/consolidado); CMV com e sem Estoque Geral; fluxo projetado; painel; exportações CSV/PDF.
 - **Aceite:** DRE de um mês de fixture fecha com a soma das categorias; fluxo projetado mostra a provisão e as recorrências; filtro de filial respeita `scopedBranchId()`.
 
@@ -576,14 +576,17 @@ Cada fase: branch própria a partir da `main`, PR pequeno, `vendor/bin/pint` e `
 - **Aceite:** testes com os exemplos de cálculo de fontes públicas (RBT12 de R$ 200 mil na 2ª faixa etc.); mesma venda em dez/2026 e jan/2027 usa tabelas diferentes; duas filiais de mesma raiz somam RBT12; raízes diferentes não somam.
 
 ### F6. Contador e fechamento (1 semana)
+- **Status (12/12/2026):** pronta sem o TXT do Domínio, sem convite por e-mail e sem aviso por e-mail do pacote. Entregue: papel `contador` abre financeiro em leitura e notas fiscais; tela `Contador` (`/admin/finance/accountant`) com fechamento/reabertura auditados, pacote ZIP em fila, de-para (`accounting_code` em categorias e contas) e lista de contadores; `lancamentos_contabeis.csv` genérico (débito/crédito pelo de-para, regime de caixa). O layout "Domínio Sistemas com separador" (registro 6000, lançamentos em lote) não está na documentação pública da Omie: falta um arquivo-modelo do escritório para gerar o TXT. Pendente também: convite por e-mail, aviso quando o pacote fica pronto, reaproveitar o lote fiscal do mês sem precisar gerá-lo antes em Notas fiscais.
 - Pacote ZIP, de-para, TXT Domínio com separador, papel `contador`, fechamento/reabertura.
 - **Aceite:** pacote de um mês de fixture com todos os arquivos; contador não abre `/admin/orders`; mês fechado bloqueia edição.
 
 ### F7. APIs financeiras dos marketplaces (1–1,5 semana, depende de homologação)
+- **Status (12/12/2026):** conciliacao de repasse pronta pela via que nao depende de API: relatorio de repasse do portal (CSV com mapeamento de colunas) em `Admin/Finance/MarketplaceSettlements` (`/admin/finance/marketplace-settlements`, `finance.reconcile`), `MarketplaceSettlementService` e tabela `finance_marketplace_settlements` (migration `2026_12_22_000001`). Compara a comissao cobrada por pedido com a taxa prevista do recebivel (`order:{id}:mkt`): recebivel aberto tem a taxa prevista corrigida; ja baixado ou mes fechado recebe lancamento de ajuste (`marketplace_adjustment`, categoria `fees.marketplace`, saida se cobrou a mais, entrada se a menos) com motivo. Idempotente por `(empresa, canal, ref)`. **Pendente:** busca automatica pela API Financial do iFood (path e payload de `IfoodGatewayService::getSettlements` seguem sem confirmacao em sandbox; o conciliador antigo grava em `CompanyWalletEntry`, legado) e API da 99Food/Keeta, se existir. Quando o payload for confirmado basta um adaptador que entregue as linhas normalizadas ao servico.
 - iFood Financial (vendas, eventos, conciliação mensal); substitui `getSettlements`; 99Food/Keeta se houver API.
 - **Aceite:** competência de fixture do iFood concilia comissão e repasse por pedido; diferença vira ajuste com motivo.
 
 ### F8. Reforma 2027+ (1 semana)
+- **Status (12/12/2026): nao iniciada de proposito.** Depende de regra a confirmar com contador/texto oficial (ordem das reducoes da CBS no regime de restaurantes, opcao IBS/CBS por fora do DAS, gorjeta/intermediacao na base, repartição 2027 conferida) e de tabelas 2029+ ainda nao publicadas. Estimar com regra chutada geraria numero errado com cara de oficial; ver §18. A estimativa do Simples 2027 (CBS no lugar de PIS/Cofins) ja existe na F5.
 - IBS/CBS "por fora" do DAS no Simples; Presumido/Real 2027 (regime específico de restaurantes, antes de créditos); campos `tax_withheld` na conciliação; tabelas 2029+ quando publicadas.
 
 **Total ≈ 14 semanas (1 dev).**

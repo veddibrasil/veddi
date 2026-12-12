@@ -1,0 +1,172 @@
+<div class="space-y-4" @if ($polling) wire:poll.5s @endif>
+    <x-admin.page-header title="Contador" description="Fechamento do mês, pacote para o escritório e de-para contábil.">
+        <x-slot:actions>
+            <x-admin.button icon="archive-box-arrow-down" wire:click="generatePackage">Gerar pacote do mês</x-admin.button>
+        </x-slot:actions>
+    </x-admin.page-header>
+
+    <x-admin.flash-status />
+
+    <flux:callout variant="warning" icon="exclamation-triangle">
+        <flux:callout.text>DRE, vendas e imposto do pacote são estimativas gerenciais. A apuração e as declarações continuam com o contador.</flux:callout.text>
+    </flux:callout>
+
+    <section class="bg-white border rounded-xl shadow-sm p-4 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+            <div class="w-48">
+                <flux:input wire:model.live="month" type="month" label="Mês" />
+                @error('month') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
+            </div>
+            <div>
+                @if ($status['closed'])
+                    <flux:badge color="green">Mês fechado</flux:badge>
+                @else
+                    <flux:badge color="zinc">Mês aberto</flux:badge>
+                @endif
+            </div>
+        </div>
+
+        <ul class="space-y-2">
+            @foreach ($status['items'] as $item)
+                <li class="flex items-start gap-2 text-sm" wire:key="check-{{ $item['key'] }}">
+                    @if ($item['ok'])
+                        <flux:icon name="check-circle" class="size-5 text-green-600 shrink-0" />
+                    @else
+                        <flux:icon name="exclamation-circle" class="size-5 {{ $item['blocking'] ? 'text-red-600' : 'text-amber-600' }} shrink-0" />
+                    @endif
+                    <span>
+                        {{ $item['label'] }}
+                        @if ($item['detail'])<span class="block text-xs text-zinc-500">{{ $item['detail'] }}</span>@endif
+                    </span>
+                </li>
+            @endforeach
+        </ul>
+
+        @if ($canSettings)
+            @if ($status['closed'])
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                    <div class="sm:col-span-2">
+                        <flux:input wire:model="reopenReason" label="Motivo da reabertura" maxlength="255" />
+                        @error('reopenReason') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
+                    </div>
+                    <flux:button wire:click="reopenMonth" wire:confirm="Reabrir o mês libera lançamentos e baixas nele. Continuar?">Reabrir mês</flux:button>
+                </div>
+            @else
+                <div class="flex flex-wrap items-center gap-3">
+                    @if ($status['pending'] !== [] && $status['ended'])
+                        <flux:checkbox wire:model="acceptPending" label="Fechar mesmo com as pendências acima" />
+                    @endif
+                    <flux:button variant="primary" wire:click="closeMonth" wire:confirm="Fechar o mês bloqueia lançamentos e baixas nele até ser reaberto. Continuar?">Fechar mês e gerar pacote</flux:button>
+                </div>
+            @endif
+        @endif
+    </section>
+
+    <section class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700">
+        <h2 class="font-medium">Pacotes gerados</h2>
+        @if ($packages->isEmpty())
+            <p class="text-sm text-zinc-500">Nenhum pacote ainda.</p>
+        @else
+            <div class="overflow-x-auto">
+                <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
+                    <thead class="bg-neutral-50 dark:bg-zinc-700/50">
+                        <tr class="text-xs font-medium text-neutral-600 dark:text-neutral-300 uppercase tracking-wide">
+                            <th class="px-3 py-2 text-left">Mês</th>
+                            <th class="px-3 py-2 text-left">Situação</th>
+                            <th class="px-3 py-2 text-left">Pedido por</th>
+                            <th class="px-3 py-2 text-left">Avisos</th>
+                            <th class="px-3 py-2 text-right"></th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
+                        @foreach ($packages as $package)
+                            <tr wire:key="pkg-{{ $package->id }}" class="align-top">
+                                <td data-label="Mês" class="px-3 py-2 text-sm whitespace-nowrap">{{ $package->month->format('m/Y') }}</td>
+                                <td data-label="Situação" class="px-3 py-2 text-sm whitespace-nowrap">
+                                    {{ ['pending' => 'Na fila', 'building' => 'Gerando', 'ready' => 'Pronto', 'failed' => 'Falhou'][$package->status] ?? $package->status }}
+                                    @if ($package->error)<span class="block text-xs text-red-600">{{ $package->error }}</span>@endif
+                                </td>
+                                <td data-label="Pedido por" class="px-3 py-2 text-sm">{{ $package->requester?->name ?? '-' }} <span class="text-xs text-zinc-500">{{ $package->created_at->format('d/m H:i') }}</span></td>
+                                <td data-label="Avisos" class="px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
+                                    @foreach ((array) $package->warnings as $warning)<span class="block">{{ $warning }}</span>@endforeach
+                                </td>
+                                <td data-label="" class="px-3 py-2 text-right">
+                                    @if ($package->isReady())
+                                        <flux:button size="sm" :href="route('admin.finance.accountant.download', $package->id)" icon="arrow-down-tray">Baixar ({{ number_format($package->size_bytes / 1048576, 1, ',', '.') }} MB)</flux:button>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </section>
+
+    <section class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700">
+        <h2 class="font-medium">De-para contábil</h2>
+        <p class="text-sm text-zinc-500">Código de cada categoria e de cada conta no plano de contas do escritório. Sem isso o pacote não leva o arquivo de lançamentos contábeis.</p>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="space-y-2">
+                <h3 class="text-sm font-medium">Categorias</h3>
+                @foreach ($categories as $category)
+                    <div class="flex items-center gap-2" wire:key="cat-{{ $category->id }}">
+                        <span class="flex-1 text-sm">{{ $category->name }} <span class="text-xs text-zinc-500">{{ $category->direction === 'in' ? 'receita' : 'despesa' }}</span></span>
+                        <div class="w-32">
+                            <flux:input size="sm" wire:model="categoryCodes.{{ $category->id }}" maxlength="40" :disabled="! $canSettings" aria-label="Código de {{ $category->name }}" />
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+            <div class="space-y-2">
+                <h3 class="text-sm font-medium">Contas financeiras</h3>
+                @foreach ($accounts as $account)
+                    <div class="flex items-center gap-2" wire:key="acc-{{ $account->id }}">
+                        <span class="flex-1 text-sm">{{ $account->name }}</span>
+                        <div class="w-32">
+                            <flux:input size="sm" wire:model="accountCodes.{{ $account->id }}" maxlength="40" :disabled="! $canSettings" aria-label="Código de {{ $account->name }}" />
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+        @error('categoryCodes.*') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
+        @error('accountCodes.*') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
+
+        @if ($canSettings)
+            <flux:button size="sm" wire:click="saveCodes">Salvar de-para</flux:button>
+        @endif
+    </section>
+
+    <section class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700">
+        <h2 class="font-medium">Acesso do contador</h2>
+        <p class="text-sm text-zinc-500">O contador entra só no Financeiro e nas notas fiscais, sem acesso a pedidos, clientes ou PDV. Crie o usuário em Usuários com o tipo "Contador".</p>
+        @if ($accountants->isEmpty())
+            <p class="text-sm text-zinc-500">Nenhum contador cadastrado.</p>
+        @else
+            <ul class="text-sm space-y-1">
+                @foreach ($accountants as $a)
+                    <li wire:key="acct-{{ $a->id }}">{{ $a->name }} <span class="text-xs text-zinc-500">{{ $a->email }}</span></li>
+                @endforeach
+            </ul>
+        @endif
+        @if ($canSettings)
+            <flux:button size="sm" :href="route('admin.users.index')" wire:navigate>Abrir usuários</flux:button>
+        @endif
+    </section>
+
+    @if ($logs->isNotEmpty())
+        <section class="bg-white border rounded-xl shadow-sm p-4 space-y-2 dark:bg-zinc-800 dark:border-zinc-700">
+            <h2 class="font-medium">Fechamentos e reaberturas</h2>
+            <ul class="text-sm space-y-1">
+                @foreach ($logs as $log)
+                    <li wire:key="log-{{ $log->id }}">
+                        {{ $log->created_at?->format('d/m/Y H:i') }} · {{ $log->action === 'close' ? 'Fechou' : 'Reabriu' }} {{ $log->month->format('m/Y') }} · {{ $log->user?->name ?? '-' }}
+                        @if ($log->reason)<span class="text-zinc-500">— {{ $log->reason }}</span>@endif
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
+</div>

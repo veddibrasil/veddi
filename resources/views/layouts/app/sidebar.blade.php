@@ -341,6 +341,9 @@
                                     <flux:sidebar.item icon="scale" :href="route('admin.finance.reconciliation')" :current="request()->routeIs('admin.finance.reconciliation')" wire:navigate>
                                         Conciliação bancária
                                     </flux:sidebar.item>
+                                    <flux:sidebar.item icon="receipt-refund" :href="route('admin.finance.marketplace-settlements')" :current="request()->routeIs('admin.finance.marketplace-settlements')" wire:navigate>
+                                        Repasse marketplaces
+                                    </flux:sidebar.item>
                                 @endif
                                 @if($can('finance.reports'))
                                     <flux:sidebar.item icon="chart-bar" :href="route('admin.finance.dre')" :current="request()->routeIs('admin.finance.dre')" wire:navigate>
@@ -354,6 +357,11 @@
                                             Impostos
                                         </flux:sidebar.item>
                                     @endif
+                                @endif
+                                @if($can('finance.export') && ! auth()->user()->lockedBranchId($company))
+                                    <flux:sidebar.item icon="briefcase" :href="route('admin.finance.accountant')" :current="request()->routeIs('admin.finance.accountant')" wire:navigate>
+                                        Contador
+                                    </flux:sidebar.item>
                                 @endif
                                 @if($can('finance.manage') && ! auth()->user()->lockedBranchId($company))
                                     <flux:sidebar.item icon="adjustments-horizontal" :href="route('admin.finance.settings')" :current="request()->routeIs('admin.finance.settings')" wire:navigate>

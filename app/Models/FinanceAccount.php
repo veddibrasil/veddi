@@ -16,7 +16,7 @@ class FinanceAccount extends Model
 
     public const TYPES = ['bank' => 'Banco', 'cash' => 'Caixa / cofre', 'vindi' => 'Vindi', 'marketplace' => 'Marketplace', 'acquirer' => 'Adquirente (maquininha)', 'credit_card' => 'Cartão de crédito', 'other' => 'Outra'];
 
-    protected $fillable = ['company_id', 'branch_id', 'type', 'name', 'provider', 'bank_code', 'agency', 'account_number', 'opening_balance', 'opening_date', 'cached_balance', 'balance_cached_at', 'system_key', 'settings', 'active'];
+    protected $fillable = ['company_id', 'branch_id', 'type', 'name', 'provider', 'bank_code', 'agency', 'account_number', 'opening_balance', 'opening_date', 'cached_balance', 'balance_cached_at', 'system_key', 'accounting_code', 'settings', 'active'];
 
     protected $casts = [
         'opening_balance' => 'decimal:2',

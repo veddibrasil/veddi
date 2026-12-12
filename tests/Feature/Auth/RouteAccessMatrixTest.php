@@ -116,6 +116,12 @@ dataset('papeis e telas permitidas', function () {
             'admin.pdv.print.receipt', 'admin.pdv.print.fiscal-note',
         ]],
         'garcom' => ['garcom', ['admin.pdv', 'admin.pdv.tabs', 'admin.pdv.qz-certificate']],
+        // Contador: financeiro em leitura e notas fiscais; nada de pedidos, clientes, cardápio ou PDV.
+        'contador' => ['contador', [
+            'admin.finance.dashboard', 'admin.finance.payables', 'admin.finance.receivables', 'admin.finance.sales-receivables',
+            'admin.finance.accounts', 'admin.finance.dre', 'admin.finance.cash-flow', 'admin.finance.taxes', 'admin.finance.accountant',
+            'admin.fiscal.control', 'admin.fiscal.notes',
+        ]],
         // Tipo da empresa sem nenhuma permissão: só a casca do dashboard, nada de dados nem de telas.
         'tipo da empresa sem permissões' => ['tipo-vazio', ['admin.dashboard']],
     ];

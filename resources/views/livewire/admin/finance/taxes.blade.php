@@ -6,7 +6,9 @@
 <div class="space-y-4">
     <x-admin.page-header title="Impostos" description="Estimativa do imposto do mês por CNPJ, para provisionar o caixa.">
         <x-slot:actions>
-            <x-admin.button icon="arrow-path" wire:click="recalculate">Recalcular</x-admin.button>
+            @if ($canEdit || auth()->user()->hasPermission('finance.manage', app('current.company')))
+                <x-admin.button icon="arrow-path" wire:click="recalculate">Recalcular</x-admin.button>
+            @endif
         </x-slot:actions>
     </x-admin.page-header>
 

@@ -245,20 +245,6 @@ Route::middleware(['auth', 'verified', 'company.active'])
             // Tributação em lote mexe no cadastro fiscal do produto: mesmo papel do cardápio.
             Route::get('/fiscal/tributacao', \App\Livewire\Admin\Fiscal\Templates::class)->name('fiscal.templates');
 
-            // Financeiro do lojista (docs/plano-modulo-financeiro.md): módulo pago, F0 só tem o painel.
-            Route::get('/finance', \App\Livewire\Admin\Finance\Dashboard::class)->middleware('finance.module')->name('finance.dashboard');
-            Route::middleware('finance.module')->prefix('finance')->name('finance.')->group(function () {
-                Route::get('/payables', \App\Livewire\Admin\Finance\Entries::class)->defaults('direction', 'out')->name('payables');
-                Route::get('/receivables', \App\Livewire\Admin\Finance\Entries::class)->defaults('direction', 'in')->name('receivables');
-                Route::get('/receivables-sales', \App\Livewire\Admin\Finance\Receivables::class)->name('sales-receivables');
-                Route::get('/accounts', \App\Livewire\Admin\Finance\Accounts::class)->name('accounts');
-                Route::get('/reconciliation', \App\Livewire\Admin\Finance\Reconciliation::class)->name('reconciliation');
-                Route::get('/dre', \App\Livewire\Admin\Finance\Dre::class)->name('dre');
-                Route::get('/cash-flow', \App\Livewire\Admin\Finance\CashFlow::class)->name('cash-flow');
-                Route::get('/taxes', \App\Livewire\Admin\Finance\Taxes::class)->name('taxes');
-                Route::get('/settings', \App\Livewire\Admin\Finance\Settings::class)->name('settings');
-            });
-
             // Estoque: ponto de entrada adapta conforme stock_module_enabled (Itens ou Produtos de revenda)
             Route::get('/stock', \App\Http\Controllers\Admin\StockEntrypointController::class)->name('stock.index');
             Route::get('/stock/products', \App\Livewire\Admin\Stock\Index::class)->name('stock.products');
@@ -284,8 +270,28 @@ Route::middleware(['auth', 'verified', 'company.active'])
             Route::get('/stock/movements', \App\Livewire\Admin\Stock\Movements::class)->name('stock.movements');
         });
 
-        // Fiscal — company_admin + branch_manager + caixa (com permissão)
-        Route::middleware('company.role:company_admin,branch_manager,caixa')->group(function () {
+        // Financeiro do lojista (docs/plano-modulo-financeiro.md): módulo pago. O contador abre só a leitura
+        // (cada tela confere a permissão no mount); gravar exige finance.manage/settle/settings.
+        Route::middleware(['company.role:company_admin,branch_manager,contador', 'finance.module'])->group(function () {
+            Route::get('/finance', \App\Livewire\Admin\Finance\Dashboard::class)->name('finance.dashboard');
+            Route::prefix('finance')->name('finance.')->group(function () {
+                Route::get('/payables', \App\Livewire\Admin\Finance\Entries::class)->defaults('direction', 'out')->name('payables');
+                Route::get('/receivables', \App\Livewire\Admin\Finance\Entries::class)->defaults('direction', 'in')->name('receivables');
+                Route::get('/receivables-sales', \App\Livewire\Admin\Finance\Receivables::class)->name('sales-receivables');
+                Route::get('/accounts', \App\Livewire\Admin\Finance\Accounts::class)->name('accounts');
+                Route::get('/reconciliation', \App\Livewire\Admin\Finance\Reconciliation::class)->name('reconciliation');
+                Route::get('/marketplace-settlements', \App\Livewire\Admin\Finance\MarketplaceSettlements::class)->name('marketplace-settlements');
+                Route::get('/dre', \App\Livewire\Admin\Finance\Dre::class)->name('dre');
+                Route::get('/cash-flow', \App\Livewire\Admin\Finance\CashFlow::class)->name('cash-flow');
+                Route::get('/taxes', \App\Livewire\Admin\Finance\Taxes::class)->name('taxes');
+                Route::get('/settings', \App\Livewire\Admin\Finance\Settings::class)->name('settings');
+                Route::get('/accountant', \App\Livewire\Admin\Finance\Accountant::class)->name('accountant');
+                Route::get('/accountant/packages/{package}', \App\Http\Controllers\Admin\FinanceAccountingPackageController::class)->whereNumber('package')->name('accountant.download');
+            });
+        });
+
+        // Fiscal — company_admin + branch_manager + caixa + contador (leitura; cada tela confere a permissão)
+        Route::middleware('company.role:company_admin,branch_manager,caixa,contador')->group(function () {
             Route::get('/fiscal/lotes/{export}', \App\Http\Controllers\Admin\FiscalExportController::class)->whereNumber('export')->name('fiscal.export');
             Route::get('/fiscal/documentos/{note}/{type}', \App\Http\Controllers\Admin\FiscalDocumentController::class)->name('fiscal.document');
             Route::get('/fiscal/controle', \App\Livewire\Admin\Fiscal\IssueControl::class)->name('fiscal.control');

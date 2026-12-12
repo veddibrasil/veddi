@@ -3,7 +3,11 @@
     $fmt = fn (int $c) => Money::format($c);
 @endphp
 <div class="space-y-4">
-    <x-admin.page-header title="Fluxo de caixa" description="O que entrou e saiu (realizado) e o que vem pela frente (previsto), com o saldo dia a dia." />
+    <x-admin.page-header title="Fluxo de caixa" description="O que entrou e saiu (realizado) e o que vem pela frente (previsto), com o saldo dia a dia.">
+        <x-slot:actions>
+            <x-admin.button icon="arrow-down-tray" wire:click="exportCsv">Exportar CSV</x-admin.button>
+        </x-slot:actions>
+    </x-admin.page-header>
 
     <section class="bg-white border rounded-xl shadow-sm p-4 dark:bg-zinc-800 dark:border-zinc-700" aria-label="Filtros">
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">

@@ -140,7 +140,8 @@ class Taxes extends Component
 
     public function recalculate(): void
     {
-        abort_unless(auth()->user()->hasPermission('finance.view', app('current.company')), 403);
+        // Contador só lê: recalcular grava estimativas, então pede gerir o financeiro.
+        abort_unless(auth()->user()->hasPermission('finance.manage', app('current.company')) || $this->canEdit(), 403);
 
         $company = app('current.company');
         $service = app(TaxEstimationService::class);

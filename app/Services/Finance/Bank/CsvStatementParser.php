@@ -96,7 +96,7 @@ class CsvStatementParser
     }
 
     /** @return array{delimiter:string, rows:list<list<string>>} */
-    private function rows(string $content): array
+    protected function rows(string $content): array
     {
         if (strlen($content) > self::MAX_BYTES) {
             throw new FinanceException('O arquivo CSV passa de 5 MB.');
@@ -120,7 +120,7 @@ class CsvStatementParser
         return ['delimiter' => $delimiter, 'rows' => $rows];
     }
 
-    private function toUtf8(string $content): string
+    protected function toUtf8(string $content): string
     {
         if (str_starts_with($content, "\xEF\xBB\xBF")) {
             $content = substr($content, 3);
