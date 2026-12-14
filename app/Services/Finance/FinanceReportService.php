@@ -416,7 +416,7 @@ class FinanceReportService
             [$start, $end, $label] = match ($granularity) {
                 'month' => [$cursor->copy()->startOfMonth(), $cursor->copy()->endOfMonth()->startOfDay(), $cursor->translatedFormat('M/Y')],
                 'week' => [$cursor->copy()->startOfWeek(), $cursor->copy()->endOfWeek()->startOfDay(), 'Sem '.$cursor->copy()->startOfWeek()->format('d/m')],
-                default => [$cursor->copy(), $cursor->copy(), $cursor->format('d/m (D)')],
+                default => [$cursor->copy(), $cursor->copy(), $cursor->translatedFormat('d/m (D)')],
             };
             $start = $start->lt($from) ? $from->copy() : $start;
             $end = $end->gt($to) ? $to->copy() : $end;

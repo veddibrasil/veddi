@@ -78,7 +78,7 @@ it('ICMS-ST e monofásico reduzem o DAS só nas fatias certas, e monofásico som
 });
 
 it('duas filiais de mesmo CNPJ raiz somam a receita; raízes diferentes não', function () {
-    [$company, [$a, $b], $service] = f5World(['11.111.111/0001-01', '11.111.111/0002-82']);
+    [$company, [$a, $b], $service] = f5World(['11111111000101', '11111111000282']);
     $profiles = $service->ensureProfiles($company);
     expect($profiles)->toHaveCount(1)->and($profiles->first()->branches()->count())->toBe(2);
 
@@ -87,7 +87,7 @@ it('duas filiais de mesmo CNPJ raiz somam a receita; raízes diferentes não', f
     $e = $service->estimate($company, $profiles->first(), Carbon::parse('2026-11-01'));
     expect((float) $e->revenue)->toBe(1500.0);
 
-    [$company2, [$c, $d], $service2] = f5World(['11.111.111/0001-01', '22.222.222/0001-02']);
+    [$company2, [$c, $d], $service2] = f5World(['11111111000101', '22222222000102']);
     $profiles2 = $service2->ensureProfiles($company2);
     expect($profiles2)->toHaveCount(2);
     f5Order($company2, $c, 100000, '2026-11-10');
@@ -246,6 +246,21 @@ it('tela de impostos cria o perfil, salva regime e recalcula sem vazar outra emp
         ->call('recalculate')->assertSee('DAS-MEI')->assertDontSee('999.000,00');
 
     expect($profile->fresh()->regime)->toBe('mei');
+});
+
+it('impostos: MEI mostra a barra do limite anual com o quanto já foi usado', function () {
+    [$company, [$branch]] = f5World();
+    f5Order($company, $branch, 4050000, now()->subMonthNoOverflow()->toDateString());
+    app()->instance('current.company', $company);
+    $this->actingAs(f5User($company));
+
+    $component = Livewire\Livewire::test(App\Livewire\Admin\Finance\Taxes::class);
+    $profile = TaxProfile::withoutGlobalScopes()->where('company_id', $company->id)->sole();
+
+    $component->set("profiles.{$profile->id}.regime", 'mei')->call('saveProfile', $profile->id)
+        ->call('recalculate')
+        ->assertSee('Limite anual do MEI')
+        ->assertSee('81.000,00');
 });
 
 it('impostos: só admin da empresa abre; gerente de filial e quem não tem relatório recebem 403', function () {

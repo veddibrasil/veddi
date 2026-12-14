@@ -212,6 +212,21 @@ it('tela cria lançamento, baixa e estorna a baixa', function () {
     expect($entry->fresh()->status)->toBe('open');
 });
 
+it('título parcial não mostra o menu ⋯ vazio; aberto mostra editar e cancelar', function () {
+    $w = f1World();
+    $account = FinanceAccount::withoutGlobalScopes()->create(['company_id' => $w['company']->id, 'type' => 'bank', 'name' => 'Itaú', 'opening_balance' => '1000.00', 'active' => true]);
+    $this->actingAs($w['admin']);
+    app()->instance('current.company', $w['company']);
+
+    $entry = app(FinanceLedger::class)->createEntry($w['company'], ['direction' => 'out', 'description' => 'Conta de luz', 'amount' => 12000, 'competence_date' => '2026-12-20', 'due_date' => '2026-12-20']);
+
+    Livewire::test(Entries::class, ['direction' => 'out'])->assertSeeHtml('Mais ações de Conta de luz');
+
+    app(FinanceLedger::class)->settle($entry, $account, 7000, '2026-12-14');
+
+    Livewire::test(Entries::class, ['direction' => 'out'])->assertDontSeeHtml('Mais ações de Conta de luz');
+});
+
 it('tela não mexe em título de outra empresa nem de direção trocada', function () {
     $a = f1World();
     $b = f1World();

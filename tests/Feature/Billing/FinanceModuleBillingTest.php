@@ -75,15 +75,15 @@ beforeEach(function () {
     $this->travelTo(now()->setDate(2026, 12, 12)->setTime(12, 0));
 });
 
-test('financeiro entra na fatura: cobra o proporcional, soma R$ 59 e libera as telas', function () {
+test('financeiro entra na fatura: cobra o proporcional, soma R$ 49 e libera as telas', function () {
     $company = fmbCompany();
     $charged = [];
 
     $this->mock(AsaasServiceInterface::class, function ($mock) use (&$charged) {
         fmbActiveSubscription($mock);
         $mock->shouldReceive('updateSubscriptionValue')->once()
-            ->with('sub_atual', 118.0, 'Assinatura Plano VEDDI ESSENCIAL + Módulo Financeiro')
-            ->andReturn(['id' => 'sub_atual', 'status' => 'ACTIVE', 'value' => 118.0]);
+            ->with('sub_atual', 108.0, 'Assinatura Plano VEDDI ESSENCIAL + Módulo Financeiro')
+            ->andReturn(['id' => 'sub_atual', 'status' => 'ACTIVE', 'value' => 108.0]);
         $mock->shouldReceive('createCreditCardCharge')->once()
             ->andReturnUsing(function ($customerId, $amount) use (&$charged) {
                 $charged[] = $amount;
@@ -97,9 +97,9 @@ test('financeiro entra na fatura: cobra o proporcional, soma R$ 59 e libera as t
 
     $result = app(SubscriptionBillingService::class)->activateModule($company, 'finance', moduleBranch($company), $card, $holder);
 
-    expect($result['monthly_total'])->toBe(118.0)
+    expect($result['monthly_total'])->toBe(108.0)
         ->and($charged)->toHaveCount(1)
-        ->and($charged[0])->toBeGreaterThan(0.0)->toBeLessThanOrEqual(59.0)
+        ->and($charged[0])->toBeGreaterThan(0.0)->toBeLessThanOrEqual(49.0)
         ->and($company->fresh()->finance_module_enabled)->toBeTrue()
         ->and($company->fresh()->hasFinanceModule())->toBeTrue();
 
@@ -192,10 +192,10 @@ test('tela Assinatura: cancelar o financeiro tira o acesso e preserva o históri
 
 test('preço do financeiro vem do config e aparece na mensalidade', function () {
     $company = fmbCompany();
-    expect(AddonModulePricing::price('finance'))->toBe(59.0);
+    expect(AddonModulePricing::price('finance'))->toBe(49.0);
 
     $extra = AddonModulePricing::extraFor($company, [moduleBranch($company)->id => ['finance' => true]]);
-    expect($extra['amount'])->toBe(59.0)->and($extra['description'])->toContain('Módulo Financeiro');
+    expect($extra['amount'])->toBe(49.0)->and($extra['description'])->toContain('Módulo Financeiro');
 });
 
 test('painel financeiro abre vazio sem erro para empresa nova', function () {

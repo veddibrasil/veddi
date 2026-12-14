@@ -12,7 +12,7 @@ return [
     ),
 
     // Preço por filial, como os outros módulos (docs/plano-modulo-financeiro.md §15, opção 2).
-    'addon_monthly_price' => (float) env('FINANCE_ADDON_MONTHLY_PRICE', 59.00),
+    'addon_monthly_price' => (float) env('FINANCE_ADDON_MONTHLY_PRICE', 49.00),
 
     // Enquanto true, WalletService continua gravando CompanyWalletEntry (legado, §7.2 R2).
     'legacy_wallet_entries' => (bool) env('FINANCE_LEGACY_WALLET_ENTRIES', true),

@@ -204,6 +204,106 @@ try {
         assert(/Pronto|Gerado|Download|Baixar/i.test(t), 'pacote deveria ficar pronto (fila sync)');
     });
 
+    await step('imposto: guia do DAS no extrato casa com o imposto provisionado', async () => {
+        const prov = JSON.parse(app.act('tax-provision'));
+        assert(prov.entry && prov.estimated > 0, `provisão do DAS não criada: ${JSON.stringify(prov)}`);
+        const paid = prov.estimated + 1234; // banco cobrou R$ 12,34 a mais que o estimado
+        const amount = (paid / 100).toFixed(2);
+        const { writeFileSync } = await import('node:fs');
+        const ofx = `OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\nSECURITY:NONE\nENCODING:USASCII\nCHARSET:1252\nCOMPRESSION:NONE\nOLDFILEUID:NONE\nNEWFILEUID:NONE\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><TRNUID>2<STATUS><CODE>0<SEVERITY>INFO</STATUS><STMTRS><CURDEF>BRL<BANKACCTFROM><BANKID>341<ACCTID>56789-0<ACCTTYPE>CHECKING</BANKACCTFROM><BANKTRANLIST><DTSTART>${ymd(-1)}<DTEND>${ymd(0)}<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>${prov.due.replaceAll('-', '')}120000<TRNAMT>-${amount}<FITID>E2ETAX01<MEMO>PAGTO DAS SIMPLES NACIONAL</STMTTRN></BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>\n`;
+        const file = `${app.dir}/extrato-das.ofx`;
+        writeFileSync(file, ofx);
+        await page.goto('/admin/finance/reconciliation', { waitUntil: 'networkidle' });
+        await page.getByLabel('Conta', { exact: true }).selectOption({ label: 'Itaú PJ' }).catch(() => {});
+        await page.locator('input[type=file]').setInputFiles(file);
+        await page.waitForFunction(() => { const b = document.querySelector('button[wire\\:click="import"]'); return b && !b.disabled; }, null, { timeout: 15000 });
+        await page.locator('button[wire\\:click="import"]').click();
+        await waitIdle();
+        await page.waitForTimeout(800);
+        // "Conciliar sozinho" nunca casa imposto: a linha continua pendente com a sugestão.
+        const auto = page.getByRole('button', { name: /conciliar sozinho/i });
+        if (await auto.count()) { await auto.click(); await waitIdle(); await page.waitForTimeout(500); }
+        const pending = page.getByRole('tab', { name: /pendente|sem correspond|não conciliad/i }).first();
+        if (await pending.count()) { await pending.click(); await waitIdle(); }
+        const row = page.locator('tr', { hasText: 'PAGTO DAS SIMPLES NACIONAL' });
+        const suggestion = row.locator('[wire\\:key^="sug-"]', { hasText: 'Imposto:' }).first();
+        await suggestion.waitFor({ timeout: 10000 });
+        await shot('62-tax-suggestion');
+        assert.match(await suggestion.innerText(), /Parecido/);
+        await suggestion.getByRole('button', { name: 'Aceitar' }).click();
+        await waitIdle();
+        await page.waitForTimeout(500);
+        await shot('63-tax-matched');
+        const st = JSON.parse(app.act('tax-state'));
+        assert.equal(st.entry_status, 'settled');
+        assert.equal(st.paid, paid, `pago = valor do banco: ${JSON.stringify(st)}`);
+        assert.equal(st.entry_amount, paid, 'título ajustado ao valor real');
+        assert.equal(st.estimated, prov.estimated, 'estimado não muda');
+        await page.goto('/admin/finance/taxes', { waitUntil: 'networkidle' });
+        await shot('64-taxes-paid');
+    });
+
+    await step('pacote do contador gera o lote fiscal e leva as notas do mês', async () => {
+        app.act('fiscal-note');
+        await page.goto('/admin/finance/accountant', { waitUntil: 'networkidle' });
+        await page.getByRole('button', { name: /gerar pacote do mês/i }).click();
+        await waitIdle();
+        await page.waitForTimeout(1500);
+        const pkg = JSON.parse(app.act('package-files'));
+        await shot('65-package-notes');
+        assert.equal(pkg.status, 'ready', JSON.stringify(pkg));
+        assert.deepEqual(pkg.exports, ['ready'], 'um lote fiscal gerado e pronto');
+        assert(pkg.files.some(f => f.startsWith('notas/') && f.endsWith('.xml')), `sem XML no pacote: ${pkg.files.join(', ')}`);
+    });
+
+    await step('contador: convite por e-mail, define senha, entra e perde acesso ao ser removido', async () => {
+        await page.goto('/admin/finance/accountant', { waitUntil: 'networkidle' });
+        const inviteForm = page.locator('form[wire\\:submit="inviteAccountant"]');
+        await inviteForm.getByLabel('Nome do contador').fill('Escritório Silva');
+        await inviteForm.getByLabel('E-mail', { exact: true }).fill('escritorio@fin.test');
+        await inviteForm.getByRole('button', { name: 'Convidar' }).click();
+        await waitIdle();
+        await page.getByText('escritorio@fin.test').first().waitFor({ timeout: 10000 });
+        await shot('66-invited');
+        assert.equal(JSON.parse(app.act('user-state', 'escritorio@fin.test')).role, 'contador');
+
+        const url = app.act('invite-url', 'escritorio@fin.test');
+        const ctx3 = await browser.newContext({ baseURL: app.base, viewport: { width: 1440, height: 900 } });
+        const p3 = await ctx3.newPage();
+        await p3.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
+        await p3.goto(url, { waitUntil: 'domcontentloaded' });
+        assert.match(new URL(p3.url()).pathname, /reset-password/, `convite deveria abrir a definição de senha: ${p3.url()}`);
+        await p3.locator('input[name=password]').fill('NovaSenha#2026');
+        await p3.locator('input[name=password_confirmation]').fill('NovaSenha#2026');
+        await p3.screenshot({ path: `${app.out}/67-invite-password.png`, fullPage: true });
+        await p3.locator('[data-test="reset-password-button"]').click();
+        await p3.waitForURL(u => u.pathname.endsWith('/login'), { waitUntil: 'domcontentloaded' });
+        await p3.locator('input[name=email]').fill('escritorio@fin.test');
+        await p3.locator('input[name=password]').fill('NovaSenha#2026');
+        await p3.getByRole('button', { name: /entrar/i }).click();
+        await p3.waitForURL(u => u.pathname.startsWith('/admin/finance'), { waitUntil: 'domcontentloaded' });
+        await p3.screenshot({ path: `${app.out}/68-invite-home.png`, fullPage: true });
+
+        await ctx3.close();
+
+        // O mesmo link não serve de novo depois que a senha foi definida (navegador deslogado).
+        const ctx4 = await browser.newContext({ baseURL: app.base });
+        const p4 = await ctx4.newPage();
+        await p4.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
+        await p4.goto(url, { waitUntil: 'domcontentloaded' });
+        assert.match(new URL(p4.url()).pathname, /login$/, `link usado deve cair no login: ${p4.url()}`);
+        assert.match(await p4.locator('body').innerText(), /convite já foi usado/);
+        await ctx4.close();
+
+        await page.goto('/admin/finance/accountant', { waitUntil: 'networkidle' });
+        await page.locator('li', { hasText: 'escritorio@fin.test' }).locator('[wire\\:click^="revokeAccountant"]').click();
+        await page.getByRole('button', { name: 'Confirmar', exact: true }).click(); // wire:confirm abre o modal do sistema
+        await waitIdle();
+        await page.waitForTimeout(500);
+        await shot('69-revoked');
+        assert.equal(JSON.parse(app.act('user-state', 'escritorio@fin.test')).trashed, true);
+    });
+
     await step('taxas e repasses: cadastrar taxa da maquininha', async () => {
         await page.goto('/admin/finance/settings', { waitUntil: 'networkidle' });
         const nova = page.locator('button[wire\\:click="openRuleCreate"]');

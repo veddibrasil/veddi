@@ -49,7 +49,92 @@ if ($action === 'artisan') {
     echo trim(\Illuminate\Support\Facades\Artisan::output())."\n";
 }
 
+if ($action === 'invite-url') {
+    // O e-mail sai pelo mailer "array": o link é o mesmo que o service monta para o e-mail.
+    $user = \App\Models\User::where('email', $argv[2])->firstOrFail();
+    echo app(\App\Services\Finance\Accountant\AccountantAccessService::class)->invitationUrl($user)."\n";
+}
+
+if ($action === 'user-state') {
+    $user = \App\Models\User::withTrashed()->where('email', $argv[2])->first();
+    echo json_encode(['exists' => (bool) $user, 'trashed' => (bool) $user?->trashed(), 'role' => $user && ! $user->trashed() ? $user->roleForCompany($company) : null]);
+}
+
+if ($action === 'tax-provision') {
+    // Venda de R$ 50 mil no mês passado e DAS provisionado como conta a pagar (Simples, 1ª faixa = 4%).
+    $month = now()->subMonthNoOverflow()->startOfMonth();
+    $order = Order::withoutGlobalScopes()->create([
+        'company_id' => $company->id, 'branch_id' => $branch->id, 'order_number' => 'LF'.random_int(1000, 9999),
+        'subtotal' => 50000, 'total' => 50000, 'delivery_fee' => 0, 'discount' => 0, 'fee' => 0, 'net_value' => 0,
+        'status' => 'delivered', 'payment_method' => 'cash', 'order_type' => 'pickup', 'channel' => 'chat',
+    ]);
+    \Illuminate\Support\Facades\DB::table('orders')->where('id', $order->id)->update(['created_at' => $month->copy()->addDays(9)->setTime(12, 0)]);
+    $company->forceFill(['finance_settings' => array_replace_recursive($company->finance_settings ?? [], ['tax' => ['provision' => true]])])->save();
+    $tax = app(\App\Services\Finance\Tax\TaxEstimationService::class);
+    $estimate = $tax->estimate($company, $tax->ensureProfiles($company)->first(), $month, true);
+    echo json_encode(['entry' => $estimate->entry_id, 'estimated' => (int) round((float) $estimate->estimated_amount * 100), 'due' => \App\Models\FinanceEntry::withoutGlobalScopes()->find($estimate->entry_id)?->due_date?->toDateString()]);
+}
+
+if ($action === 'tax-state') {
+    $estimate = \App\Models\TaxEstimate::withoutGlobalScopes()->where('company_id', $company->id)->whereNotNull('entry_id')->latest('id')->firstOrFail();
+    $entry = \App\Models\FinanceEntry::withoutGlobalScopes()->find($estimate->entry_id);
+    echo json_encode(['estimated' => (int) round((float) $estimate->estimated_amount * 100), 'paid' => (int) round((float) $estimate->paid_amount * 100), 'entry_status' => $entry->status, 'entry_amount' => (int) round((float) $entry->amount * 100)]);
+}
+
+if ($action === 'fiscal-note') {
+    // NFC-e autorizada de produção no mês passado, com o XML arquivado como a emissão deixaria.
+    $company->forceFill(['fiscal_notes_enabled' => true])->save();
+    $issued = now()->subMonthNoOverflow()->startOfMonth()->addDays(14)->setTime(10, 0)->format('Y-m-d\TH:i:sP');
+    $key = '41261011222333000181650010000000021336013563';
+    $note = \App\Models\FiscalNote::withoutGlobalScopes()->create([
+        'company_id' => $company->id, 'branch_id' => $branch->id, 'model' => '65', 'status' => 'authorized', 'environment' => 'producao',
+        'issuer_cnpj' => '11222333000181', 'access_key' => $key, 'data' => ['request_payload' => ['data_emissao' => $issued, 'items' => [['valor_bruto' => 100.0]]]],
+    ]);
+    \Illuminate\Support\Facades\DB::table('fiscal_notes')->where('id', $note->id)->update(['created_at' => \Illuminate\Support\Carbon::parse($issued)->setTimezone(config('app.timezone'))]);
+    \Illuminate\Support\Facades\Storage::disk('local')->put("fiscal/{$company->id}/{$note->id}/xml.xml",
+        '<?xml version="1.0" encoding="UTF-8"?><nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><NFe><infNFe Id="NFe'.$key.'"><ide><mod>65</mod><nNF>2</nNF><serie>1</serie><tpAmb>1</tpAmb><dhEmi>'.$issued.'</dhEmi></ide><emit><CNPJ>11222333000181</CNPJ></emit><total><ICMSTot><vNF>100.00</vNF></ICMSTot></total></infNFe></NFe><protNFe><infProt><chNFe>'.$key.'</chNFe><cStat>100</cStat></infProt></protNFe></nfeProc>');
+    echo "note={$note->id}\n";
+}
+
+if ($action === 'package-files') {
+    $package = \App\Models\FinanceAccountingPackage::withoutGlobalScopes()->where('company_id', $company->id)->latest('id')->firstOrFail();
+    $files = [];
+    if ($package->path && \Illuminate\Support\Facades\Storage::disk('local')->exists($package->path)) {
+        $zip = new ZipArchive;
+        $zip->open(\Illuminate\Support\Facades\Storage::disk('local')->path($package->path));
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $files[] = $zip->getNameIndex($i);
+        }
+        $zip->close();
+    }
+    echo json_encode(['status' => $package->status, 'files' => $files, 'warnings' => $package->warnings, 'exports' => \App\Models\FiscalExport::withoutGlobalScopes()->where('company_id', $company->id)->pluck('status')]);
+}
+
 if ($action === 'recurrences') {
     $due = \Illuminate\Support\Facades\DB::table('finance_entries')->where('company_id', $company->id)->get(['id', 'description', 'status', 'due_date', 'recurrence_id']);
     echo json_encode(['entries' => $due->count(), 'with_recurrence' => $due->whereNotNull('recurrence_id')->count()]);
+}
+
+if ($action === 'enable-finance') {
+    // Atalho do E2E extra: o fluxo de contratação já é coberto por e2e.mjs.
+    $company->forceFill(['finance_module_enabled' => true])->save();
+    app(\App\Services\Finance\FinanceSetupService::class)->ensure($company->fresh());
+    echo "enabled\n";
+}
+
+if ($action === 'ifood-order') {
+    // Pedido iFood aceito: o observer cria o recebível agregado com a comissão prevista.
+    $ref = $argv[2] ?? 'IF-1';
+    $company->forceFill(['finance_settings' => array_replace_recursive($company->finance_settings ?? [], ['marketplaces' => ['ifood' => ['commission_pct' => 12, 'payout_weekday' => 3]]])])->save();
+    $order = Order::withoutGlobalScopes()->create([
+        'company_id' => $company->id, 'branch_id' => $branch->id, 'subtotal' => 90.00, 'total' => 100.00, 'delivery_fee' => 10.00,
+        'discount' => 0, 'fee' => 0, 'net_value' => 0, 'status' => 'preparing', 'payment_method' => 'ifood', 'order_type' => 'delivery',
+        'channel' => 'ifood', 'external_order_id' => $ref, 'order_number' => 'IF'.random_int(100000, 999999),
+    ]);
+    echo "order={$order->id}\n";
+}
+
+if ($action === 'entries') {
+    echo json_encode(\Illuminate\Support\Facades\DB::table('finance_entries')->where('company_id', $company->id)
+        ->get(['description', 'status', 'amount', 'expected_fee', 'source_type'])->map(fn ($e) => (array) $e)->all());
 }

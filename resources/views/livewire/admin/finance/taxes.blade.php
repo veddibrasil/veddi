@@ -82,6 +82,22 @@
                                         @foreach ((array) $e->breakdown as $tax => $cents)
                                             @if (isset($labels[$tax]) && $cents > 0)<span class="mr-2 whitespace-nowrap">{{ $labels[$tax] }} {{ Money::format((int) $cents) }}</span>@endif
                                         @endforeach
+                                        @php
+                                            $meiLimit = (int) ($e->breakdown['annual_limit'] ?? 0);
+                                            $meiUsed = (int) ($e->breakdown['year_revenue'] ?? 0);
+                                            $meiPct = $meiLimit > 0 ? round($meiUsed * 100 / $meiLimit, 1) : null;
+                                        @endphp
+                                        @if ($meiPct !== null)
+                                            <div class="mt-1 max-w-xs" role="img" aria-label="Limite anual do MEI usado: {{ number_format($meiPct, 1, ',', '.') }}%">
+                                                <div class="flex justify-between text-neutral-600 dark:text-neutral-300">
+                                                    <span>Limite anual do MEI</span>
+                                                    <span>{{ Money::format($meiUsed) }} de {{ Money::format($meiLimit) }} ({{ number_format($meiPct, 1, ',', '.') }}%)</span>
+                                                </div>
+                                                <div class="mt-1 h-1.5 rounded-full bg-neutral-200 dark:bg-zinc-700 overflow-hidden">
+                                                    <div class="h-full rounded-full {{ $meiPct > 100 ? 'bg-red-500' : ($meiPct >= 80 ? 'bg-amber-500' : 'bg-emerald-500') }}" style="width: {{ min(100, $meiPct) }}%"></div>
+                                                </div>
+                                            </div>
+                                        @endif
                                         @foreach ((array) $e->warnings as $warning)
                                             <span class="block text-amber-700 dark:text-amber-400">{{ $warning }}</span>
                                         @endforeach

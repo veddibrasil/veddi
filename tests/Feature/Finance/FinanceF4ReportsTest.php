@@ -101,6 +101,16 @@ it('fluxo de caixa mistura realizado e previsto e acha o primeiro dia negativo',
     Carbon::setTestNow();
 });
 
+it('fluxo de caixa por dia rotula o dia da semana em português', function () {
+    [$company, , , , , $report] = f4World();
+    app()->setLocale('pt_BR');
+
+    $flow = $report->cashFlow($company, Carbon::parse('2026-12-07'), Carbon::parse('2026-12-08'), 'day', null);
+
+    expect($flow['rows'][0]['label'])->toBe('07/12 (seg)')
+        ->and($flow['rows'][1]['label'])->toBe('08/12 (ter)');
+});
+
 function f4Screen(string $role = 'company_admin'): array
 {
     [$company, $branch, $bank, $setup, $ledger] = f4World();

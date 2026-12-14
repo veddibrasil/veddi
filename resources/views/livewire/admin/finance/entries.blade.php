@@ -87,15 +87,19 @@
                                     @elseif ($canSettle && $entry->status === 'settled')
                                         <x-admin.row-action icon="arrow-uturn-left" tip="Ver baixas" aria-label="Ver baixas de {{ $entry->description }}" wire:click="openSettle({{ $entry->id }})" />
                                     @endif
-                                    @if ($canManage && $entry->status !== 'cancelled')
+                                    @php
+                                        $canEditEntry = $entry->status === 'open' && $entry->source_type === 'manual';
+                                        $canCancelEntry = $entry->status === 'open';
+                                    @endphp
+                                    @if ($canManage && ($canEditEntry || $entry->recurrence_id || $canCancelEntry))
                                         <x-admin.row-menu label="Mais ações de {{ $entry->description }}">
-                                            @if ($entry->status === 'open' && $entry->source_type === 'manual')
+                                            @if ($canEditEntry)
                                                 <flux:menu.item icon="pencil-square" wire:click="edit({{ $entry->id }})">Editar</flux:menu.item>
                                             @endif
                                             @if ($entry->recurrence_id)
                                                 <flux:menu.item icon="stop" wire:click="stopRecurrence({{ $entry->id }})" wire:confirm="Encerrar a recorrência? Os títulos já criados continuam.">Encerrar recorrência</flux:menu.item>
                                             @endif
-                                            @if ($entry->status === 'open')
+                                            @if ($canCancelEntry)
                                                 <flux:menu.item icon="x-circle" variant="danger" wire:click="cancelEntry({{ $entry->id }})" wire:confirm="Cancelar “{{ $entry->description }}”?"
                                                     data-confirm-title="Cancelar lançamento?" data-confirm-action="Cancelar lançamento" data-confirm-variant="danger">Cancelar lançamento</flux:menu.item>
                                             @endif

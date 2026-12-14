@@ -534,7 +534,7 @@ Desempenho: empresa sem módulo = 1 checagem em cache por evento. Com módulo: 1
 - **Módulo pago** no `AddonModulePricing`: `'finance' => ['column' => 'finance_module_enabled', 'config' => 'finance.addon_monthly_price', ...]`.
 - Os módulos hoje são cobrados **por filial**. O financeiro é da empresa (DRE consolidado, contas corporativas). Duas opções:
   1. Preço por empresa (ex.: R$ 79/mês) + R$ 29 por filial adicional; ou
-  2. Por filial, como os outros (ex.: R$ 59/filial).
+  2. Por filial, como os outros (ex.: R$ 49/filial).
 - **30 dias grátis** na ativação, sem cartão.
 - Combo sugerido: **PDV + Fiscal + Financeiro** com desconto (o Estoque Geral já é incluso em PDV + Fiscal; o financeiro usa o CMV dele).
 - O que fica grátis para todos: a tela atual da Carteira (recebíveis Vindi) e o relatório de vendas.
@@ -608,6 +608,12 @@ Cada fase: branch própria a partir da `main`, PR pequeno, `vendor/bin/pint` e `
 | API financeira do iFood mudar ou exigir homologação demorada | Fase 1 com comissão configurável + OFX; F7 isolada |
 | Split payment mudar datas | Tratado como expectativa; só um campo no modelo |
 | Dados de saque antigos (`CompanyWithdrawal`) | Não apagar antes de conferir produção |
+
+---
+
+## 17b. Validação ponta a ponta (14/12/2026)
+
+Dois roteiros de navegador em ambiente isolado (sqlite descartável, HTTP externo bloqueado): `node tests/Browser/finance/e2e.mjs` (31 passos: contratação, telas, lançamentos, conciliação, impostos, contador, papel contador) e `node tests/Browser/finance/e2e-extra.mjs` (14 passos: maquininha e taxa, comissão e repasse de marketplace por CSV, baixa parcial com juros, estorno e cancelamento, recorrência, DRE comparativo e exports CSV/PDF, fluxo de caixa por dia/semana/mês, MEI/Presumido/Real, histórico de receita manual e CSV, fechar mês com bloqueio de lançamento e reabrir, de-para, 768 px e 390 px sem rolagem horizontal). Achados corrigidos: dia da semana do fluxo de caixa saía em inglês (`translatedFormat`), menu ⋯ vazio em título parcial e barra do limite anual do MEI ausente. Observações de produto sem correção: o mapeamento de colunas do CSV de repasse não adivinha pelo cabeçalho; o aviso de pedido aguardando aceite cobre filtros e ações do canto superior direito até ser aceito ou recusado.
 
 ---
 
