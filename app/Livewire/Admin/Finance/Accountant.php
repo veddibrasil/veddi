@@ -3,12 +3,11 @@
 namespace App\Livewire\Admin\Finance;
 
 use App\Exceptions\Finance\FinanceException;
-use App\Jobs\BuildAccountingPackageJob;
 use App\Models\FinanceAccount;
 use App\Models\FinanceAccountingPackage;
 use App\Models\FinanceCategory;
 use App\Models\FinancePeriodCloseLog;
-use App\Models\User;
+use App\Services\Finance\Accountant\AccountantAccessService;
 use App\Services\Finance\Accountant\AccountingPackageService;
 use App\Services\Finance\Accountant\PeriodCloseService;
 use App\Services\Finance\FinanceSetupService;
@@ -33,6 +32,10 @@ class Accountant extends Component
 
     /** @var array<int, string> */
     public array $accountCodes = [];
+
+    public string $inviteName = '';
+
+    public string $inviteEmail = '';
 
     public function mount(): void
     {
@@ -115,19 +118,81 @@ class Accountant extends Component
 
     private function queuePackage(): void
     {
-        $company = app('current.company');
-        $month = $this->monthDate();
+        app(AccountingPackageService::class)->queue(app('current.company'), $this->monthDate(), auth()->id());
+    }
 
-        // Um pacote em andamento por mês: clique repetido não enfileira outro.
-        $running = FinanceAccountingPackage::query()->whereDate('month', $month->toDateString())
-            ->whereIn('status', [FinanceAccountingPackage::STATUS_PENDING, FinanceAccountingPackage::STATUS_BUILDING])->exists();
+    /** Convidar e remover contador é gestão de usuários: só quem tem users.manage (o admin da empresa). */
+    private function canManageAccess(): bool
+    {
+        return auth()->user()->hasPermission('users.manage', app('current.company'));
+    }
 
-        if ($running) {
+    private function guardAccess(): void
+    {
+        abort_unless(app('current.company')->hasFinanceModule() && $this->canManageAccess(), 403);
+    }
+
+    public function inviteAccountant(): void
+    {
+        $this->guardAccess();
+
+        $this->validate([
+            'inviteName' => ['required', 'string', 'max:255'],
+            'inviteEmail' => ['required', 'email', 'max:255'],
+        ], [], ['inviteName' => 'nome', 'inviteEmail' => 'e-mail']);
+
+        try {
+            $result = app(AccountantAccessService::class)->invite(app('current.company'), $this->inviteName, $this->inviteEmail);
+        } catch (FinanceException $e) {
+            $this->addError('inviteEmail', $e->getMessage());
+
             return;
         }
 
-        $package = app(AccountingPackageService::class)->request($company, $month, auth()->id());
-        BuildAccountingPackageJob::dispatch($package->id);
+        $this->reset(['inviteName', 'inviteEmail']);
+        session()->flash('status', $result['status'] === AccountantAccessService::STATUS_RESENT
+            ? 'Convite reenviado.'
+            : 'Convite enviado. O contador define a senha pelo link do e-mail.');
+    }
+
+    public function resendInvite(int $userId): void
+    {
+        $this->guardAccess();
+        $company = app('current.company');
+        $service = app(AccountantAccessService::class);
+        $user = $service->accountants($company)->firstWhere('id', $userId);
+
+        if (! $user) {
+            session()->flash('error', 'Contador não encontrado nesta empresa.');
+
+            return;
+        }
+
+        try {
+            $service->invite($company, $user->name, $user->email);
+            session()->flash('status', 'Convite reenviado.');
+        } catch (FinanceException $e) {
+            session()->flash('error', $e->getMessage());
+        }
+    }
+
+    public function revokeAccountant(int $userId): void
+    {
+        $this->guardAccess();
+
+        // Ninguém tira o próprio acesso por aqui (o contador não chega nesta ação, mas fica a trava).
+        if ($userId === auth()->id()) {
+            session()->flash('error', 'Você não pode remover o próprio acesso.');
+
+            return;
+        }
+
+        try {
+            app(AccountantAccessService::class)->revoke(app('current.company'), $userId);
+            session()->flash('status', 'Acesso do contador removido.');
+        } catch (FinanceException $e) {
+            session()->flash('error', $e->getMessage());
+        }
     }
 
     public function saveCodes(): void
@@ -165,9 +230,7 @@ class Accountant extends Component
 
         $packages = FinanceAccountingPackage::query()->with('requester:id,name')->latest('id')->limit(12)->get();
 
-        $accountants = User::query()
-            ->whereHas('companies', fn ($q) => $q->where('companies.id', $company->id)->where('company_user.role', 'contador'))
-            ->orderBy('name')->get(['id', 'name', 'email']);
+        $accountants = app(AccountantAccessService::class)->accountants($company);
 
         return view('livewire.admin.finance.accountant', [
             'status' => app(PeriodCloseService::class)->status($company, $date),
@@ -178,6 +241,7 @@ class Accountant extends Component
             'accounts' => FinanceAccount::query()->where('active', true)->orderBy('name')->get(['id', 'name', 'type']),
             'accountants' => $accountants,
             'canSettings' => $this->canSettings(),
+            'canManageAccess' => $this->canManageAccess(),
         ])->layout('layouts.app', ['title' => 'Contador']);
     }
 }

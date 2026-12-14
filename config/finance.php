@@ -20,6 +20,10 @@ return [
     // Texto do extrato que identifica o saque da subconta Vindi/Yapay (R4: sugere transferência Vindi → banco).
     'vindi_statement_keywords' => array_filter(array_map('trim', explode(',', (string) env('FINANCE_VINDI_STATEMENT_KEYWORDS', 'vindi,yapay')))),
 
+    // Texto do extrato que identifica guia de imposto (casa com o DAS/imposto provisionado pela estimativa, F5).
+    // Palavra inteira, sem acento e sem diferenciar maiúscula.
+    'tax_statement_keywords' => array_filter(array_map('trim', explode(',', (string) env('FINANCE_TAX_STATEMENT_KEYWORDS', 'das,simples nacional,pgdas,darf,receita federal,rfb,das mei,dae,gnre,sefaz')))),
+
     // Quantos dias à frente a recorrência gera títulos abertos.
     'recurrence_horizon_days' => (int) env('FINANCE_RECURRENCE_HORIZON_DAYS', 60),
 

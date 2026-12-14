@@ -2,6 +2,7 @@
 
 namespace App\Services\Finance\Accountant;
 
+use App\Jobs\BuildAccountingPackageJob;
 use App\Models\BankTransaction;
 use App\Models\Company;
 use App\Models\FinanceAccount;
@@ -14,6 +15,7 @@ use App\Models\FiscalExport;
 use App\Models\Order;
 use App\Models\TaxEstimate;
 use App\Services\Finance\FinanceReportService;
+use App\Services\Fiscal\FiscalMonthlyExportService;
 use App\Support\Money;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
@@ -41,6 +43,68 @@ class AccountingPackageService
             'status' => FinanceAccountingPackage::STATUS_PENDING,
             'requested_by' => $userId,
         ]);
+    }
+
+    /**
+     * Pede o pacote e põe na fila. Sem lote fiscal do mês (empresa toda, produção) gerado depois do fim do mês,
+     * abre o lote primeiro e o pacote é montado quando o ZIP das notas fica pronto: o admin não precisa passar
+     * por Notas fiscais antes. Um pacote em andamento por mês: clique repetido devolve null.
+     */
+    public function queue(Company $company, CarbonImmutable $month, ?int $userId): ?FinanceAccountingPackage
+    {
+        $month = $month->startOfMonth();
+
+        $running = FinanceAccountingPackage::withoutGlobalScopes()->where('company_id', $company->id)
+            ->whereDate('month', $month->toDateString())
+            ->whereIn('status', [FinanceAccountingPackage::STATUS_PENDING, FinanceAccountingPackage::STATUS_BUILDING])->exists();
+
+        if ($running) {
+            return null;
+        }
+
+        $package = $this->request($company, $month, $userId);
+        $job = new BuildAccountingPackageJob($package->id);
+
+        if ($this->needsFiscalLot($company, $month)) {
+            try {
+                if (app(FiscalMonthlyExportService::class)->start($company->id, $userId, $month->format('Y-m'), 'producao', null, $job)) {
+                    return $package;
+                }
+            } catch (Throwable $e) {
+                // Sem fila para o lote: o pacote sai sem as notas (o LEIA-ME avisa).
+                report($e);
+            }
+        }
+
+        dispatch($job);
+
+        return $package;
+    }
+
+    /** Lote fiscal a gerar: módulo fiscal ligado e nenhum lote da empresa toda pronto (ou em andamento) que cubra o mês inteiro. */
+    private function needsFiscalLot(Company $company, CarbonImmutable $month): bool
+    {
+        if (! $company->canUseFiscalNotes()) {
+            return false;
+        }
+
+        $exports = $this->companyLots($company, $month)->whereIn('status', ['processing', 'ready', 'partial'])->get(['id', 'status', 'created_at']);
+
+        // Lote em andamento: não abre outro (o pacote sai com o último pronto, ou sem notas e com aviso).
+        if ($exports->contains('status', 'processing')) {
+            return false;
+        }
+
+        $monthEnd = Carbon::instance($month->endOfMonth());
+
+        return ! $exports->contains(fn ($e) => $e->created_at !== null && $e->created_at->gt($monthEnd));
+    }
+
+    /** Lotes de produção da empresa toda (sem filial) na competência. */
+    private function companyLots(Company $company, CarbonImmutable $month): \Illuminate\Database\Eloquent\Builder
+    {
+        return FiscalExport::withoutGlobalScopes()->where('company_id', $company->id)->where('month', $month->format('Y-m'))
+            ->where('environment', 'producao')->whereNull('branch_id');
     }
 
     /** Monta o ZIP. Qualquer falha marca o pacote como `failed` com mensagem curta (detalhe no log). */
@@ -373,19 +437,22 @@ class AccountingPackageService
     }
 
     /**
-     * Copia para notas/ o lote fiscal mais recente do mês (produção), se já foi gerado em Notas fiscais.
+     * Copia para notas/ o lote fiscal mais recente do mês (produção, empresa toda). queue() gera o lote antes
+     * quando falta.
      *
      * @return list<string> nomes gravados no pacote
      */
     private function fiscalNotes(Company $company, CarbonImmutable $month, ZipArchive $target, array &$warnings): array
     {
-        $export = FiscalExport::withoutGlobalScopes()->where('company_id', $company->id)->where('month', $month->format('Y-m'))
-            ->where('environment', 'producao')->whereIn('status', ['ready', 'partial'])->whereNotNull('path')->latest('id')->first();
+        // Só lote da empresa toda: o de uma filial deixaria as outras de fora sem aviso.
+        $export = $this->companyLots($company, $month)->whereIn('status', ['ready', 'partial'])->whereNotNull('path')->latest('id')->first();
 
         $disk = Storage::disk('local');
 
         if (! $export || ! $disk->exists($export->path)) {
-            $warnings[] = 'Sem lote fiscal do mês: gere em Notas fiscais para incluir os XMLs em notas/.';
+            $warnings[] = $company->canUseFiscalNotes()
+                ? 'Sem lote fiscal do mês (nenhuma nota de produção na competência ou lote ainda em geração): os XMLs ficaram de fora.'
+                : 'Notas fiscais desligadas na empresa: o pacote não leva XMLs.';
 
             return [];
         }

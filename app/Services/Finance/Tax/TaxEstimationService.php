@@ -6,6 +6,7 @@ use App\Exceptions\Finance\FinanceException;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\FinanceEntry;
+use App\Models\FinanceSettlement;
 use App\Models\TaxEstimate;
 use App\Models\TaxProfile;
 use App\Services\Finance\FinanceLedger;
@@ -92,10 +93,12 @@ class TaxEstimationService
                     $quarterRevenue += $this->revenue->monthForRbt($company, $profile, $month->copy()->subMonths($i));
                 }
             }
-            $calc = $this->presumido->estimate($month, $sales['total'], $sales['monophasic'], $quarterRevenue, $profile->icms_rate_default !== null ? (float) $profile->icms_rate_default : null);
+            $calc = $this->presumido->estimate($month, $sales['total'], $sales['monophasic'], $quarterRevenue,
+                $profile->icms_rate_default !== null ? (float) $profile->icms_rate_default : null, $this->revenue->icmsFromNotes($company, $profile, $month));
             $result['table_version'] = $calc['table_version'];
             $result['estimated'] = $calc['monthly'];
-            $result['breakdown'] = $calc['breakdown'];
+            // icms_notes é só detalhe (parte do ICMS que veio das notas); não soma de novo no total.
+            $result['breakdown'] = $calc['breakdown'] + ($calc['icms_from_notes'] !== null ? ['icms_notes' => $calc['icms_from_notes']] : []);
             $quarterly = $calc['quarterly'];
             $warnings = $calc['warnings'];
         } else {
@@ -185,14 +188,28 @@ class TaxEstimationService
         }
     }
 
-    /** Quanto do título já foi pago de fato, para comparar com o estimado. */
+    /**
+     * Quanto saiu do caixa de fato para o título (baixas, com juros e desconto, menos estornos), para comparar com o
+     * estimado. Vem da baixa à mão ou da guia casada na conciliação (BankReconciliationService::applyTax).
+     */
     private function syncPaid(TaxEstimate $estimate): void
     {
         if (! $estimate->entry_id) {
             return;
         }
 
-        $paid = FinanceEntry::withoutGlobalScopes()->whereKey($estimate->entry_id)->value('settled_amount');
-        $estimate->update(['paid_amount' => $paid]);
+        $estimate->update(['paid_amount' => Money::toDecimal($this->paidCents($estimate->entry_id))]);
+    }
+
+    /** @param  list<int>  $entryIds */
+    public function refreshPaid(array $entryIds): void
+    {
+        TaxEstimate::withoutGlobalScopes()->whereIn('entry_id', $entryIds)->get()->each(fn (TaxEstimate $e) => $this->syncPaid($e));
+    }
+
+    private function paidCents(int $entryId): int
+    {
+        return (int) FinanceSettlement::withoutGlobalScopes()->where('entry_id', $entryId)->get()
+            ->sum(fn (FinanceSettlement $s) => $s->cashCents());
     }
 }

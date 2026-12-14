@@ -179,6 +179,10 @@ Route::prefix('painel-senhas')->name('kiosk.board')->group(function () {
     });
 });
 
+// Convite do contador (financeiro): link assinado do e-mail, sem login. Leva à definição de senha.
+Route::get('/admin/convite-contador/{user}', \App\Http\Controllers\Finance\AccountantInvitationController::class)
+    ->whereNumber('user')->middleware('throttle:20,1')->name('finance.accountant.invite');
+
 Route::get('/{company}/acompanhar', \App\Livewire\Chat\OrderChat::class)->name('chat.tracking');
 Route::get('/{company}', \App\Livewire\Chat\OrderChat::class)->name('chat.company');
 

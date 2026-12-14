@@ -138,18 +138,33 @@
     </x-admin.form-card>
 
     <x-admin.form-card title="Acesso do contador" padding="p-4 space-y-3">
-        <p class="text-sm text-zinc-500">O contador entra só no Financeiro e nas notas fiscais, sem acesso a pedidos, clientes ou PDV. Crie o usuário em Usuários com o tipo "Contador".</p>
+        <p class="text-sm text-zinc-500">O contador entra só no Financeiro e nas notas fiscais, sem acesso a pedidos, clientes ou PDV, e recebe o aviso por e-mail quando o pacote do mês fica pronto. Tipos de usuário criados pela empresa com a permissão "Exportar pacote do contador" também aparecem aqui.</p>
+        <x-admin.flash-error />
         @if ($accountants->isEmpty())
             <p class="text-sm text-zinc-500">Nenhum contador cadastrado.</p>
         @else
-            <ul class="text-sm space-y-1">
+            <ul class="text-sm divide-y divide-zinc-100 dark:divide-zinc-800">
                 @foreach ($accountants as $a)
-                    <li wire:key="acct-{{ $a->id }}">{{ $a->name }} <span class="text-xs text-zinc-500">{{ $a->email }}</span></li>
+                    <li wire:key="acct-{{ $a->id }}" class="flex items-center justify-between gap-2 py-1.5">
+                        <span class="min-w-0 truncate">{{ $a->name }} <span class="text-xs text-zinc-500">{{ $a->email }}</span></span>
+                        @if ($canManageAccess)
+                            <span class="flex shrink-0 items-center gap-1">
+                                <x-admin.row-action icon="envelope" tip="Reenviar convite" wire:click="resendInvite({{ $a->id }})" />
+                                <x-admin.row-action icon="user-minus" tip="Remover acesso" wire:click="revokeAccountant({{ $a->id }})" wire:confirm="Remover o acesso de {{ $a->name }} ao financeiro desta empresa?" />
+                            </span>
+                        @endif
+                    </li>
                 @endforeach
             </ul>
         @endif
-        @if ($canSettings)
-            <flux:button size="sm" :href="route('admin.users.index')" wire:navigate>Abrir usuários</flux:button>
+
+        @if ($canManageAccess)
+            <form wire:submit="inviteAccountant" class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] items-end gap-3 pt-2">
+                <flux:input wire:model="inviteName" label="Nome do contador" maxlength="255" />
+                <flux:input wire:model="inviteEmail" type="email" label="E-mail" maxlength="255" />
+                <flux:button type="submit" variant="primary" icon="paper-airplane">Convidar</flux:button>
+            </form>
+            <p class="text-xs text-zinc-500">O e-mail leva um link para o contador definir a senha (vale 7 dias). Cada login acessa uma empresa só: o escritório usa um e-mail por cliente.</p>
         @endif
     </x-admin.form-card>
 

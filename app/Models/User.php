@@ -278,6 +278,7 @@ class User extends Authenticatable
 
         $pdv = $this->canReachModule($company, 'pdv');
         $stockPrimaryRoute = \App\Support\Stock\StockNavigation::primaryRoute($this, $company);
+        $financeRoute = \App\Support\Finance\FinanceNavigation::primaryRoute($this, $company);
         $candidates = [
             ['pdv.operate', 'admin.pdv', $pdv],
             ['pdv.sell', 'admin.pdv', $pdv],
@@ -288,6 +289,8 @@ class User extends Authenticatable
             ['coupons.view', 'admin.coupons.index', true],
             ['branches.view', 'admin.branches.index', true],
             ['orders.report', 'admin.orders.report', true],
+            // Tipo de contador criado pela empresa: primeira aba do financeiro que ele abre (módulo pago).
+            ['finance.view', $financeRoute ?? 'admin.finance.dashboard', $financeRoute !== null],
             ['fiscal.view', 'admin.fiscal.notes', (bool) $company->canUseFiscalNotes()],
         ];
 

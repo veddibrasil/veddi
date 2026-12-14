@@ -221,6 +221,7 @@ class Reconciliation extends Component
                 'settlement' => $service->applySettlement($tx, (int) $suggestion['settlement_id'], auth()->id()),
                 'transfer' => $service->applyTransfer($tx, $this->transaction((int) $suggestion['pair_id']), auth()->id()),
                 'vindi_transfer' => $service->applyVindiTransfer($tx, auth()->id()),
+                'tax' => $service->applyTax($tx, (int) $suggestion['entry_ids'][0], auth()->id()),
                 'rule' => $service->quickCreate($tx, $this->ruleData((int) $suggestion['rule_id']), auth()->id()),
             };
             session()->flash('status', 'Lançamento conciliado.');

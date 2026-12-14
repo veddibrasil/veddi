@@ -6,6 +6,7 @@ use App\Mail\AccountingPackageReady;
 use App\Models\Company;
 use App\Models\FinanceAccountingPackage;
 use App\Models\User;
+use App\Services\Finance\Accountant\AccountantAccessService;
 use App\Services\Finance\Accountant\AccountingPackageService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -48,9 +49,8 @@ class BuildAccountingPackageJob implements ShouldQueue
         try {
             $company = Company::findOrFail($package->company_id);
 
-            $recipients = User::query()
-                ->whereHas('companies', fn ($q) => $q->where('companies.id', $company->id)->where('company_user.role', 'contador'))
-                ->get();
+            // Contador = papel `contador` ou tipo da empresa com finance.export (AccountantAccessService).
+            $recipients = app(AccountantAccessService::class)->accountants($company);
 
             if ($package->requested_by && ($requester = User::find($package->requested_by))) {
                 $recipients->push($requester);

@@ -16,8 +16,8 @@ class BalanceService
      *
      * Uma transação conta como liberada quando status=released OU quando está
      * confirmed e a release_date já chegou — assim o saldo não depende de um job
-     * de liberação rodando (o ReleaseCompanyTransactionsJob está desligado desde
-     * que saque/antecipação foram para o portal Vindi).
+     * de liberação rodando (o job antigo de liberação foi removido no R7: saque e
+     * antecipação são feitos no portal Vindi).
      *
      * Estornadas (refunded) e em chargeback ficam fora de todos os saldos.
      *

@@ -22,7 +22,6 @@ class CompanyTransaction extends Model
         'release_date',
         'withdrawn',
         'withdrawn_at',
-        'withdrawal_id',
         'is_anticipated',
         'anticipation_fee',
         'description',
@@ -49,10 +48,5 @@ class CompanyTransaction extends Model
     public function payment(): BelongsTo
     {
         return $this->belongsTo(Payment::class);
-    }
-
-    public function withdrawal(): BelongsTo
-    {
-        return $this->belongsTo(CompanyWithdrawal::class);
     }
 }

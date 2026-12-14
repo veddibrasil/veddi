@@ -2,9 +2,14 @@
 
 namespace App\Services\Fiscal;
 
+use App\Jobs\BuildFiscalMonthlyArchive;
+use App\Jobs\PrepareFiscalExportDocument;
 use App\Models\FiscalExport;
 use App\Models\FiscalNote;
 use Carbon\CarbonImmutable;
+use Illuminate\Bus\Batch;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use ZipArchive;
@@ -29,6 +34,57 @@ class FiscalMonthlyExportService
                 ->orWhere(fn ($q) => $q->whereNull('branch_id')->whereHas('order', fn ($q) => $q->withoutGlobalScopes()->where('company_id', $companyId)->where('branch_id', $branchId)))))
             ->lazyById(200)->filter(fn ($note) => $this->issuedAt($note)->format('Y-m') === $month)
             ->pluck('id')->all();
+    }
+
+    /**
+     * Abre o lote mensal de XML: um job por nota e, no fim, o ZIP. $then roda depois do ZIP, dê certo ou não
+     * (o pacote do contador espera o lote e se vira sem ele). Sem nota na competência devolve null.
+     *
+     * @throws \Throwable quando a fila não aceita o lote (o registro fica `failed`)
+     */
+    public function start(int $companyId, ?int $userId, string $month, string $environment, ?int $branchId, ?ShouldQueue $then = null): ?FiscalExport
+    {
+        $ids = $this->noteIds($companyId, $month, $environment, $branchId);
+
+        if (! $ids) {
+            return null;
+        }
+
+        $export = FiscalExport::withoutGlobalScopes()->create([
+            'company_id' => $companyId, 'branch_id' => $branchId, 'user_id' => $userId,
+            'month' => $month, 'environment' => $environment, 'note_ids' => $ids,
+        ]);
+        $exportId = $export->id;
+
+        try {
+            Bus::batch(array_map(fn ($id) => new PrepareFiscalExportDocument($exportId, $id), $ids))
+                ->name('Lote mensal de XML #'.$exportId)->onQueue('low')->allowFailures()
+                ->finally(static function (Batch $batch) use ($exportId, $then) {
+                    if ($batch->cancelled()) {
+                        if ($then) {
+                            dispatch($then);
+                        }
+
+                        return;
+                    }
+
+                    if (! $then) {
+                        BuildFiscalMonthlyArchive::dispatch($exportId);
+
+                        return;
+                    }
+
+                    Bus::chain([new BuildFiscalMonthlyArchive($exportId), $then])
+                        ->catch(static fn () => dispatch($then))
+                        ->dispatch();
+                })->dispatch();
+        } catch (\Throwable $e) {
+            $export->update(['status' => 'failed']);
+
+            throw $e;
+        }
+
+        return $export;
     }
 
     /** Valida também arquivos já arquivados; nunca inclui HTML/XML malformado no lote. */

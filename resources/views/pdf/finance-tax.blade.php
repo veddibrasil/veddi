@@ -29,7 +29,7 @@
             <tr><td>Faixa</td><td class="num">{{ $estimate->bracket ?? '—' }}</td></tr>
             <tr><td>Alíquota nominal / efetiva</td><td class="num">{{ number_format((float) $estimate->nominal_rate, 2, ',', '.') }}% / {{ number_format((float) $estimate->effective_rate * 100, 4, ',', '.') }}%</td></tr>
             <tr><td><strong>Imposto estimado</strong></td><td class="num"><strong>{{ $money($estimate->estimated_amount) }}</strong></td></tr>
-            <tr><td>Pago (título baixado)</td><td class="num">{{ $money($estimate->paid_amount) }}</td></tr>
+            <tr><td>Pago (baixas e guias conciliadas)</td><td class="num">{{ $money($estimate->paid_amount) }}</td></tr>
             <tr><td>Tabela</td><td class="num">{{ $estimate->table_version ?? '—' }}</td></tr>
         </table>
         @foreach((array) $estimate->warnings as $warning)

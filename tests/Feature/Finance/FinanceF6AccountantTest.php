@@ -142,7 +142,7 @@ it('monta o pacote com os arquivos do mês, de-para e avisos', function () {
     // Saída: débito na despesa, crédito no banco. A entrada sem código na categoria fica de fora e vira aviso.
     $ledgerCsv = $zip->getFromName('lancamentos_contabeis.csv');
     expect($ledgerCsv)->toContain('4.1.01;1.1.02;100,00')->not->toContain('Venda sem código');
-    expect(implode(' ', $package->warnings))->toContain('sem código no de-para')->toContain('Sem estimativa de imposto')->toContain('Sem lote fiscal');
+    expect(implode(' ', $package->warnings))->toContain('sem código no de-para')->toContain('Sem estimativa de imposto')->toContain('Notas fiscais desligadas');
     expect($zip->getFromName('LEIA-ME.txt'))->toContain('Não substituem a apuração');
     $zip->close();
 });

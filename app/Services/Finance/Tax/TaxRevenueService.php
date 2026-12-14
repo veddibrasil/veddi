@@ -71,6 +71,88 @@ class TaxRevenueService
         return ['total' => max(0, $total), 'st' => $st, 'monophasic' => min($mono, max(0, $total - $st))];
     }
 
+    /** CST de ICMS com imposto próprio destacado na nota (regime normal). 51 (diferimento) e ST retida ficam de fora. */
+    private const ICMS_TAXED_CST = ['00', '10', '20', '70', '90'];
+
+    /**
+     * ICMS destacado nas notas autorizadas de produção do mês (NFC-e e NF-e de venda), para o Lucro Presumido
+     * (§10.6). Usa o que foi enviado ao provedor: icms_valor quando veio; senão base (valor do item − desconto +
+     * outras despesas + frete, ou icms_base_calculo) com redução e alíquota do item.
+     *
+     * covered = valor das notas (para saber quanto da receita ficou sem nota); unrated = itens tributados sem
+     * alíquota no envio (o chamador aplica a alíquota padrão do perfil).
+     *
+     * @return array{icms:int, covered:int, unrated:int, notes:int}
+     */
+    public function icmsFromNotes(Company $company, TaxProfile $profile, CarbonInterface $month): array
+    {
+        $result = ['icms' => 0, 'covered' => 0, 'unrated' => 0, 'notes' => 0];
+        $branchIds = $profile->branches()->pluck('branches.id')->all();
+
+        if ($branchIds === []) {
+            return $result;
+        }
+
+        $from = $month->copy()->startOfMonth()->startOfDay();
+        $to = $month->copy()->endOfMonth()->endOfDay();
+        $monthKey = $month->format('Y-m');
+        $exports = app(\App\Services\Fiscal\FiscalMonthlyExportService::class);
+
+        // A competência é a da emissão; a nota nasce no envio, então a janela de created_at com folga de um dia basta.
+        \App\Models\FiscalNote::withoutGlobalScopes()
+            ->where('company_id', $company->id)->where('status', 'authorized')->where('environment', 'producao')
+            ->where(fn ($q) => $q->whereIn('branch_id', $branchIds)
+                ->orWhere(fn ($q) => $q->whereNull('branch_id')->whereIn('order_id', DB::table('orders')->where('company_id', $company->id)->whereIn('branch_id', $branchIds)->select('id'))))
+            ->whereBetween('created_at', [$from->copy()->subDay(), $to->copy()->addDay()])
+            ->lazyById(200)
+            ->each(function (\App\Models\FiscalNote $note) use (&$result, $exports, $monthKey) {
+                if ($exports->issuedAt($note)->format('Y-m') !== $monthKey) {
+                    return;
+                }
+
+                $items = $note->data['request_payload']['items'] ?? null;
+                if (! is_array($items)) {
+                    return;
+                }
+
+                $result['notes']++;
+
+                foreach ($items as $item) {
+                    if (! is_array($item)) {
+                        continue;
+                    }
+
+                    $value = Money::toCents($item['valor_bruto'] ?? 0) - Money::toCents($item['valor_desconto'] ?? 0)
+                        + Money::toCents($item['valor_outras_despesas'] ?? 0) + Money::toCents($item['valor_frete'] ?? 0);
+                    $result['covered'] += $value;
+
+                    if (isset($item['icms_valor']) && is_numeric($item['icms_valor'])) {
+                        $result['icms'] += Money::toCents($item['icms_valor']);
+
+                        continue;
+                    }
+
+                    if (! in_array((string) ($item['icms_situacao_tributaria'] ?? ''), self::ICMS_TAXED_CST, true)) {
+                        continue;
+                    }
+
+                    $base = isset($item['icms_base_calculo']) && is_numeric($item['icms_base_calculo']) ? Money::toCents($item['icms_base_calculo']) : $value;
+                    $reduction = $item['icms_reducao_base_calculo'] ?? $item['icms_percentual_reducao'] ?? null;
+                    if (is_numeric($reduction) && (float) $reduction > 0) {
+                        $base -= Money::percent($base, (float) $reduction);
+                    }
+
+                    if (isset($item['icms_aliquota']) && is_numeric($item['icms_aliquota'])) {
+                        $result['icms'] += Money::percent(max(0, $base), (float) $item['icms_aliquota']);
+                    } else {
+                        $result['unrated'] += max(0, $base);
+                    }
+                }
+            });
+
+        return $result;
+    }
+
     /** Receita do mês para o RBT12: o histórico digitado vale; sem ele, as vendas do Veddi. */
     public function monthForRbt(Company $company, TaxProfile $profile, CarbonInterface $month): int
     {

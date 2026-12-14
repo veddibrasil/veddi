@@ -2,13 +2,9 @@
 
 namespace App\Livewire\Admin\Fiscal;
 
-use App\Jobs\BuildFiscalMonthlyArchive;
-use App\Jobs\PrepareFiscalExportDocument;
 use App\Models\Branch;
 use App\Models\FiscalExport;
 use App\Services\Fiscal\FiscalMonthlyExportService;
-use Illuminate\Bus\Batch;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
 
@@ -45,29 +41,16 @@ class MonthlyExport extends Component
         $branchId = $this->branchId !== '' ? (int) $this->branchId : null;
         $lockedBranchId = auth()->user()->lockedBranchId($company);
         abort_if($lockedBranchId !== null && $branchId !== $lockedBranchId, 403);
-        $ids = app(FiscalMonthlyExportService::class)->noteIds($company->id, $this->month, $this->environment, $branchId);
-        if (! $ids) {
-            $this->addError('month', 'Nenhuma nota autorizada ou cancelada encontrada nesta competência, filial e ambiente.');
+        try {
+            $export = app(FiscalMonthlyExportService::class)->start($company->id, auth()->id(), $this->month, $this->environment, $branchId);
+        } catch (\Throwable $e) {
+            report($e);
+            $this->addError('month', 'Não foi possível iniciar o lote. Tente novamente.');
 
             return;
         }
-        $export = FiscalExport::create([
-            'company_id' => $company->id, 'branch_id' => $branchId, 'user_id' => auth()->id(),
-            'month' => $this->month, 'environment' => $this->environment, 'note_ids' => $ids,
-        ]);
-        $exportId = $export->id;
-        try {
-            Bus::batch(array_map(fn ($id) => new PrepareFiscalExportDocument($exportId, $id), $ids))
-                ->name('Lote mensal de XML #'.$exportId)->onQueue('low')->allowFailures()
-                ->finally(static function (Batch $batch) use ($exportId) {
-                    if (! $batch->cancelled()) {
-                        BuildFiscalMonthlyArchive::dispatch($exportId);
-                    }
-                })->dispatch();
-        } catch (\Throwable $e) {
-            $export->update(['status' => 'failed']);
-            report($e);
-            $this->addError('month', 'Não foi possível iniciar o lote. Tente novamente.');
+        if (! $export) {
+            $this->addError('month', 'Nenhuma nota autorizada ou cancelada encontrada nesta competência, filial e ambiente.');
         }
     }
 

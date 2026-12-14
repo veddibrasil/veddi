@@ -94,6 +94,17 @@ class BankReconciliationService
             }
         }
 
+        if (! $isIn) {
+            $exactIds = $exact->pluck('id')->all();
+            foreach ($this->taxEntriesFor($tx)->reject(fn (FinanceEntry $e) => in_array($e->id, $exactIds, true)) as $entry) {
+                $diff = $target - $entry->openCents();
+                $out[] = [
+                    'type' => 'tax', 'confidence' => 'near', 'entry_ids' => [$entry->id], 'diff' => $diff, 'pair_id' => null, 'rule_id' => null,
+                    'label' => 'Imposto: '.$entry->description.' · estimado '.Money::format($entry->openCents()).($diff !== 0 ? ', pago '.Money::format($target) : ''),
+                ];
+            }
+        }
+
         if ($pair = $this->transferPair($tx)) {
             $from = $amount < 0 ? $tx : $pair;
             $to = $amount < 0 ? $pair : $tx;
@@ -326,6 +337,116 @@ class BankReconciliationService
         return $pairs->count() === 1 ? $pairs->first() : null;
     }
 
+    // ---------------------------------------------------------------- imposto (F5)
+
+    /** Janela do imposto: o DAS vence dia 20 e costuma ser pago do dia 1 em diante, às vezes com atraso. */
+    public const TAX_WINDOW_BEFORE_DUE_DAYS = 25;
+
+    public const TAX_WINDOW_AFTER_DUE_DAYS = 15;
+
+    /**
+     * Débito do extrato com cara de guia de imposto (DAS, DARF, Simples Nacional...) e o título provisionado pela
+     * estimativa (source_type tax_estimate). O valor real quase nunca bate com o estimado, por isso a sugestão
+     * ignora a tolerância de valor e nunca é aplicada sozinha.
+     *
+     * @return Collection<int, FinanceEntry>
+     */
+    private function taxEntriesFor(BankTransaction $tx): Collection
+    {
+        if ($tx->amountCents() >= 0 || ! $this->looksLikeTax($tx)) {
+            return collect();
+        }
+
+        $branchId = FinanceAccount::withoutGlobalScopes()->whereKey($tx->account_id)->value('branch_id');
+
+        return FinanceEntry::withoutGlobalScopes()
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->where('company_id', $tx->company_id)->where('direction', 'out')->where('source_type', 'tax_estimate')
+            ->whereIn('status', [FinanceEntry::STATUS_OPEN, FinanceEntry::STATUS_PARTIAL])
+            ->whereBetween('due_date', [
+                $tx->posted_at->copy()->subDays(self::TAX_WINDOW_AFTER_DUE_DAYS)->toDateString(),
+                $tx->posted_at->copy()->addDays(self::TAX_WINDOW_BEFORE_DUE_DAYS)->toDateString(),
+            ])
+            ->orderBy('due_date')->orderBy('id')
+            ->limit(3)
+            ->get();
+    }
+
+    private function looksLikeTax(BankTransaction $tx): bool
+    {
+        $haystack = ' '.preg_replace('/[^a-z0-9]+/', ' ', $this->normalize(($tx->memo ?? '').' '.($tx->payee ?? ''))).' ';
+
+        foreach ((array) config('finance.tax_statement_keywords', []) as $keyword) {
+            $needle = trim(preg_replace('/[^a-z0-9]+/', ' ', $this->normalize((string) $keyword)));
+            if ($needle !== '' && str_contains($haystack, ' '.$needle.' ')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Guia paga casada com o imposto provisionado: o título passa a valer o que o banco mostrou (o estimado fica
+     * guardado na estimativa, para o "estimado × pago"). Mês da competência fechado não deixa mudar o título:
+     * aí a diferença entra como juros (pagou mais) ou desconto (pagou menos) na baixa.
+     */
+    public function applyTax(BankTransaction $tx, int $entryId, ?int $userId = null): FinanceSettlement
+    {
+        $settlement = DB::transaction(function () use ($tx, $entryId, $userId) {
+            $tx = $this->lockUnmatched($tx);
+            $target = abs($tx->amountCents());
+
+            if ($tx->amountCents() >= 0) {
+                throw new FinanceException('Só débito no extrato pode ser pagamento de imposto.');
+            }
+
+            $account = FinanceAccount::withoutGlobalScopes()->where('company_id', $tx->company_id)->findOrFail($tx->account_id);
+            $entry = FinanceEntry::withoutGlobalScopes()->where('company_id', $tx->company_id)->lockForUpdate()->find($entryId);
+
+            if (! $entry || $entry->source_type !== 'tax_estimate' || $entry->direction !== 'out'
+                || ! in_array($entry->status, [FinanceEntry::STATUS_OPEN, FinanceEntry::STATUS_PARTIAL], true)) {
+                throw new FinanceException('Este imposto não está mais em aberto.');
+            }
+
+            if ($entry->openCents() !== $target) {
+                try {
+                    $entry = $this->ledger->resizeEntry($entry, Money::toCents($entry->settled_amount) + $target, Money::toCents($entry->expected_fee));
+                } catch (FinanceException) {
+                    // Competência fechada: o título fica com o estimado e a diferença vai na própria baixa.
+                }
+            }
+
+            $entry = $entry->fresh();
+            $open = $entry->openCents();
+            $diff = $target - $open;
+
+            $settlement = $this->ledger->settle($entry, $account, $open, $tx->posted_at, [
+                'bank_transaction_id' => $tx->id, 'user_id' => $userId, 'notes' => 'Conciliação bancária (guia de imposto)',
+                'interest' => max(0, $diff), 'discount' => max(0, -$diff),
+            ]);
+
+            $this->link($tx, $settlement->id, null, $this->effect($settlement));
+            $this->markMatched($tx, $userId);
+
+            return $settlement;
+        });
+
+        $this->refreshTaxPaid([$settlement->entry_id]);
+
+        return $settlement;
+    }
+
+    /** "Pago" da estimativa de imposto acompanha as baixas do título (conciliação ou baixa à mão). */
+    private function refreshTaxPaid(array $entryIds): void
+    {
+        $taxEntries = FinanceEntry::withoutGlobalScopes()->whereIn('id', $entryIds)->where('source_type', 'tax_estimate')->pluck('id')->all();
+
+        if ($taxEntries !== []) {
+            app(\App\Services\Finance\Tax\TaxEstimationService::class)->refreshPaid($taxEntries);
+        }
+    }
+
     // ---------------------------------------------------------------- regras
 
     public function matchRule(BankTransaction $tx): ?ReconciliationRule
@@ -375,7 +496,7 @@ class BankReconciliationService
             throw new FinanceException('Escolha ao menos um título.');
         }
 
-        return DB::transaction(function () use ($tx, $entryIds, $userId) {
+        $result = DB::transaction(function () use ($tx, $entryIds, $userId) {
             $tx = $this->lockUnmatched($tx);
             $account = FinanceAccount::withoutGlobalScopes()->where('company_id', $tx->company_id)->findOrFail($tx->account_id);
             $isIn = $tx->amountCents() > 0;
@@ -432,6 +553,10 @@ class BankReconciliationService
 
             return $settlements;
         });
+
+        $this->refreshTaxPaid($entryIds);
+
+        return $result;
     }
 
     /** Liga a linha do extrato a uma baixa que o lojista já tinha registrado; não cria nem altera baixa. */
@@ -545,7 +670,9 @@ class BankReconciliationService
     /** Volta o lançamento para "não identificado": estorna as baixas/transferências que a conciliação criou. */
     public function unmatch(BankTransaction $tx, ?int $userId = null): void
     {
-        DB::transaction(function () use ($tx, $userId) {
+        $touched = [];
+
+        DB::transaction(function () use ($tx, $userId, &$touched) {
             $tx = BankTransaction::withoutGlobalScopes()->where('company_id', $tx->company_id)->lockForUpdate()->findOrFail($tx->id);
 
             if ($tx->status === 'ignored') {
@@ -565,6 +692,7 @@ class BankReconciliationService
                     if ($settlement && $settlement->reverses_id === null && (int) $settlement->bank_transaction_id === $tx->id) {
                         // Baixa registrada pelo lojista e só ligada ao extrato (bank_transaction_id nulo) continua de pé.
                         $this->ledger->reverseSettlement($settlement, $userId, 'Conciliação desfeita');
+                        $touched[] = $settlement->entry_id;
 
                         $entry = FinanceEntry::withoutGlobalScopes()->find($settlement->entry_id);
                         if ($entry && in_array($entry->source_type, ['bank_quick', 'bank_rule'], true)) {
@@ -588,6 +716,8 @@ class BankReconciliationService
             BankTransactionMatch::withoutGlobalScopes()->where('company_id', $tx->company_id)->where('bank_transaction_id', $tx->id)->delete();
             $tx->update(['status' => 'unmatched', 'matched_at' => null, 'matched_by' => null]);
         });
+
+        $this->refreshTaxPaid($touched);
     }
 
     // ---------------------------------------------------------------- automático

@@ -1,7 +1,7 @@
 @php
     use App\Support\Money;
     $fmt = fn ($v) => Money::format(Money::toCents($v));
-    $labels = ['irpj' => 'IRPJ', 'csll' => 'CSLL', 'cofins' => 'Cofins', 'pis' => 'PIS', 'cpp' => 'CPP', 'icms' => 'ICMS', 'cbs' => 'CBS', 'ibs' => 'IBS', 'das_mei' => 'DAS-MEI', 'quarterly' => 'IRPJ/CSLL do trimestre'];
+    $labels = ['irpj' => 'IRPJ', 'csll' => 'CSLL', 'cofins' => 'Cofins', 'pis' => 'PIS', 'cpp' => 'CPP', 'icms' => 'ICMS', 'icms_notes' => 'sendo das notas', 'cbs' => 'CBS', 'ibs' => 'IBS', 'das_mei' => 'DAS-MEI', 'quarterly' => 'IRPJ/CSLL do trimestre'];
 @endphp
 <div class="space-y-4">
     <x-admin.page-header title="Impostos" description="Estimativa do imposto do mês por CNPJ, para provisionar o caixa.">

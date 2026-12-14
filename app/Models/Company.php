@@ -252,11 +252,6 @@ class Company extends Model
         return $this->hasMany(CompanyWalletEntry::class);
     }
 
-    public function withdrawals(): HasMany
-    {
-        return $this->hasMany(CompanyWithdrawal::class);
-    }
-
     public function transactions(): HasMany
     {
         return $this->hasMany(CompanyTransaction::class);

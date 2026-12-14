@@ -71,14 +71,6 @@ Schedule::command('whatsapp:sync-templates --pending')
     ->withoutOverlapping()
     ->onOneServer();
 
-// Não é necessário para o saldo: BalanceService já trata como liberada a transação
-// confirmed cuja release_date chegou.
-// Schedule::job(new \App\Jobs\ReleaseCompanyTransactionsJob)
-//     ->name('release-company-transactions')
-//     ->everyMinute()
-//     ->withoutOverlapping(expiresAt: 5)
-//     ->onOneServer();
-
 // Comentado: snapshot de rendimento depende de saldo Vindi/Asaas — endpoints não confirmados.
 // Schedule::job(new \App\Jobs\RecordPlatformYieldSnapshot)
 //     ->name('record-platform-yield')
