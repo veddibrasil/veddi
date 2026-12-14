@@ -2,6 +2,8 @@
 
 use App\Contracts\IfoodGatewayContract;
 use App\Models\CompanyWalletEntry;
+use App\Models\FinanceEntry;
+use App\Models\FinanceMarketplaceSettlement;
 use App\Models\Order;
 use App\Services\Ifood\IfoodFinancialReconciliationService;
 use App\Services\Payment\PaymentOrchestrator;
@@ -9,6 +11,16 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 
 uses(RefreshDatabase::class);
+
+function enableFinanceForIfood(array $ctx): void
+{
+    config()->set('finance.enabled', true);
+    config()->set('finance.company_ids', []);
+    $ctx['company']->forceFill([
+        'finance_module_enabled' => true,
+        'finance_settings' => ['marketplaces' => ['ifood' => ['commission_pct' => 12, 'payout_weekday' => 3]]],
+    ])->save();
+}
 
 function makeSettledIfoodOrder(array $ctx, float $fee = 2.00): Order
 {
@@ -25,7 +37,7 @@ function makeSettledIfoodOrder(array $ctx, float $fee = 2.00): Order
         'discount' => 0,
         'fee' => $fee,
         'net_value' => 50.00 - $fee,
-        'status' => 'paid',
+        'status' => 'preparing',
         'payment_method' => 'ifood',
         'order_type' => 'delivery',
         'channel' => 'ifood',
@@ -44,42 +56,49 @@ test('processIfoodPayments nunca dispara chamada HTTP de cobrança', function ()
     Http::assertNothingSent();
 });
 
-test('reconcile credita valor líquido do repasse e debita taxa da plataforma', function () {
+test('R5: reconcile corrige a comissão do recebível no razão novo e não grava na carteira legada', function () {
     $ctx = ifoodContext('rec1');
+    enableFinanceForIfood($ctx);
     $order = makeSettledIfoodOrder($ctx, fee: 2.00);
+
+    $daily = FinanceEntry::withoutGlobalScopes()->where('company_id', $ctx['company']->id)->where('source_type', 'daily_receivable')->sole();
+    expect((float) $daily->expected_fee)->toBe(6.0); // 12% de 50,00
 
     $gateway = Mockery::mock(IfoodGatewayContract::class);
     $gateway->shouldReceive('getSettlements')->once()->andReturn([
-        ['id' => 'settle-001', 'orderId' => $order->external_order_id, 'type' => 'ORDER', 'netAmount' => 44.50],
+        ['id' => 'settle-001', 'orderId' => $order->external_order_id, 'type' => 'ORDER', 'netAmount' => 41.00],
     ]);
 
     (new IfoodFinancialReconciliationService($gateway))->reconcile($ctx['integration'], now()->subDay(), now());
 
-    $credit = CompanyWalletEntry::where('order_id', $order->id)->where('type', 'credit')->first();
-    $fee = CompanyWalletEntry::where('order_id', $order->id)->where('type', 'fee')->first();
-
-    expect((float) $credit->amount)->toBe(44.50)
-        ->and((float) $fee->amount)->toBe(2.00);
+    $settlement = FinanceMarketplaceSettlement::withoutGlobalScopes()->where('ref', 'settle-001')->sole();
+    expect($settlement->status)->toBe('adjusted')
+        ->and((float) $settlement->commission)->toBe(9.0)
+        ->and((float) $daily->fresh()->expected_fee)->toBe(9.0)
+        ->and(CompanyWalletEntry::count())->toBe(0);
 });
 
-test('reconcile é idempotente — mesmo settlement processado duas vezes não duplica lançamento', function () {
+test('R5: reconcile é idempotente — mesmo settlement processado duas vezes não duplica nada', function () {
     $ctx = ifoodContext('rec2');
+    enableFinanceForIfood($ctx);
     $order = makeSettledIfoodOrder($ctx);
 
     $gateway = Mockery::mock(IfoodGatewayContract::class);
     $gateway->shouldReceive('getSettlements')->twice()->andReturn([
-        ['id' => 'settle-002', 'orderId' => $order->external_order_id, 'type' => 'ORDER', 'netAmount' => 44.50],
+        ['id' => 'settle-002', 'orderId' => $order->external_order_id, 'type' => 'ORDER', 'netAmount' => 41.00],
     ]);
 
     $service = new IfoodFinancialReconciliationService($gateway);
     $service->reconcile($ctx['integration'], now()->subDay(), now());
     $service->reconcile($ctx['integration'], now()->subDay(), now());
 
-    expect(CompanyWalletEntry::where('order_id', $order->id)->where('type', 'credit')->count())->toBe(1);
+    expect(FinanceMarketplaceSettlement::withoutGlobalScopes()->where('ref', 'settle-002')->count())->toBe(1)
+        ->and((float) FinanceEntry::withoutGlobalScopes()->where('source_type', 'daily_receivable')->sole()->expected_fee)->toBe(9.0);
 });
 
-test('reconcile de cancelamento gera lançamento de estorno (refund), não credit', function () {
+test('R5: settlement de cancelamento não vira linha de repasse', function () {
     $ctx = ifoodContext('rec3');
+    enableFinanceForIfood($ctx);
     $order = makeSettledIfoodOrder($ctx);
 
     $gateway = Mockery::mock(IfoodGatewayContract::class);
@@ -89,19 +108,34 @@ test('reconcile de cancelamento gera lançamento de estorno (refund), não credi
 
     (new IfoodFinancialReconciliationService($gateway))->reconcile($ctx['integration'], now()->subDay(), now());
 
-    expect(CompanyWalletEntry::where('order_id', $order->id)->where('type', 'refund')->exists())->toBeTrue()
-        ->and(CompanyWalletEntry::where('order_id', $order->id)->where('type', 'credit')->exists())->toBeFalse();
+    expect(FinanceMarketplaceSettlement::withoutGlobalScopes()->count())->toBe(0)
+        ->and(CompanyWalletEntry::count())->toBe(0);
+});
+
+test('R5: empresa sem o módulo financeiro não grava nada', function () {
+    $ctx = ifoodContext('rec5');
+    $order = makeSettledIfoodOrder($ctx);
+
+    $gateway = Mockery::mock(IfoodGatewayContract::class);
+    $gateway->shouldNotReceive('getSettlements');
+
+    (new IfoodFinancialReconciliationService($gateway))->reconcile($ctx['integration'], now()->subDay(), now());
+
+    expect(FinanceMarketplaceSettlement::withoutGlobalScopes()->count())->toBe(0)
+        ->and(CompanyWalletEntry::count())->toBe(0);
 });
 
 test('reconcile ignora settlement de pedido não encontrado sem lançar exceção', function () {
-    ['integration' => $integration] = ifoodContext('rec4');
+    $ctx = ifoodContext('rec4');
+    enableFinanceForIfood($ctx);
 
     $gateway = Mockery::mock(IfoodGatewayContract::class);
     $gateway->shouldReceive('getSettlements')->once()->andReturn([
         ['id' => 'settle-004', 'orderId' => 'ifood-order-inexistente', 'type' => 'ORDER', 'netAmount' => 10.00],
     ]);
 
-    (new IfoodFinancialReconciliationService($gateway))->reconcile($integration, now()->subDay(), now());
+    (new IfoodFinancialReconciliationService($gateway))->reconcile($ctx['integration'], now()->subDay(), now());
 
-    expect(CompanyWalletEntry::count())->toBe(0);
+    expect(FinanceMarketplaceSettlement::withoutGlobalScopes()->count())->toBe(0)
+        ->and(CompanyWalletEntry::count())->toBe(0);
 });

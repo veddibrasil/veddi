@@ -301,7 +301,7 @@ test('saldo trata como liberada a transação confirmada com data de liberação
         ->and($balance['total_balance'])->toBe(35.0);
 });
 
-test('carteira mostra estorno de taxa como devolução e o líquido de cada crédito', function () {
+test('carteira lê CompanyTransaction: mostra bruto, taxas e líquido, e o estorno marcado', function () {
     ['company' => $company, 'order' => $order] = financeLedgerContext();
 
     $payment = Payment::create([
@@ -316,14 +316,55 @@ test('carteira mostra estorno de taxa como devolução e o líquido de cada cré
     ]);
 
     financeConfirmPayment($order, $payment);
-    app(WalletServiceInterface::class)->debitForRefund($order->fresh(), $payment->fresh());
 
     $admin = User::factory()->create();
     $admin->companies()->attach($company->id, ['role' => 'company_admin']);
 
     Livewire::actingAs($admin)
         ->test(CompanyWallet::class)
-        ->assertSee('Taxas R$ 2,08 · líquido R$ 107,92')
+        ->assertSee('+ R$ 110,00', false)
+        ->assertSee('Taxas R$ 2,08 · líquido R$ 107,92');
+
+    CompanyTransaction::withoutGlobalScopes()->where('payment_id', $payment->id)->update(['status' => 'refunded']);
+
+    Livewire::actingAs($admin)
+        ->test(CompanyWallet::class)
+        ->assertSee('Estornado')
         ->assertSee('- R$ 110,00', false)
-        ->assertSee('+ R$ 1,14', false);
+        ->assertDontSee('Taxas R$ 2,08');
 });
+
+test('com o módulo financeiro a carteira redireciona para Recebíveis', function () {
+    ['company' => $company] = financeLedgerContext();
+    config()->set('finance.enabled', true);
+    $company->forceFill(['finance_module_enabled' => true])->save();
+
+    $admin = User::factory()->create();
+    $admin->companies()->attach($company->id, ['role' => 'company_admin']);
+
+    Livewire::actingAs($admin)
+        ->test(CompanyWallet::class)
+        ->assertRedirect(route('admin.finance.sales-receivables'));
+});
+
+test('R2: com a flag legada desligada nada é gravado em CompanyWalletEntry, e o saldo não muda', function (bool $legacy) {
+    config()->set('finance.legacy_wallet_entries', $legacy);
+    ['company' => $company, 'order' => $order] = financeLedgerContext();
+
+    $payment = Payment::create([
+        'order_id' => $order->id,
+        'vindi_transaction_token' => 'vindi_tok_r2',
+        'payment_gateway' => 'vindi',
+        'amount' => 110.00,
+        'platform_fee' => 1.14,
+        'company_net_amount' => 107.92,
+        'status' => 'pending',
+        'payment_token' => hash('sha256', 'r2'),
+    ]);
+
+    financeConfirmPayment($order, $payment);
+    app(WalletServiceInterface::class)->debitForRefund($order->fresh(), $payment->fresh());
+
+    expect(CompanyWalletEntry::where('company_id', $company->id)->count() > 0)->toBe($legacy)
+        ->and(CompanyTransaction::withoutGlobalScopes()->where('company_id', $company->id)->count())->toBe(1);
+})->with([true, false]);

@@ -45,35 +45,39 @@
     <div class="bg-white border rounded-xl shadow-sm p-6 dark:bg-zinc-800 dark:border-zinc-700">
         <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300 mb-4">Histórico de Movimentações</h2>
 
-        @if($entries->isEmpty())
+        @if($transactions->isEmpty())
             <p class="text-sm text-neutral-500 dark:text-neutral-400 text-center py-8">Nenhuma movimentação ainda. Os pedidos pagos online (Pix ou cartão pelo chat) aparecem aqui; dinheiro e maquininha vão direto para você.</p>
         @else
             <div class="space-y-2">
-                @foreach($entries as $entry)
+                @foreach($transactions as $transaction)
                     @php
-                        // Efeito no saldo: crédito soma; os demais tipos subtraem. Estorno de taxa
-                        // é gravado com valor negativo, então devolve dinheiro (aparece como +).
-                        $effect = $entry->type === 'credit' ? (float) $entry->amount : -(float) $entry->amount;
-                        $fees = $entry->type === 'credit' ? ($feesByCredit[$entry->order_id.'|'.$entry->reference] ?? 0.0) : 0.0;
+                        $refunded = $transaction->status === 'refunded';
+                        $fees = max(0.0, (float) $transaction->value - (float) $transaction->net_value);
+                        $releasing = ! $refunded && $transaction->release_date && $transaction->release_date->isFuture();
                     @endphp
                     <div class="flex items-center justify-between gap-3 py-2 border-b border-neutral-100 dark:border-zinc-700 last:border-0">
                         <div class="min-w-0">
-                            <p class="text-sm text-neutral-800 dark:text-neutral-200">{{ $entry->description }}</p>
+                            <p class="text-sm text-neutral-800 dark:text-neutral-200">{{ $transaction->description }}</p>
                             <p class="text-xs text-neutral-500 dark:text-neutral-400">
-                                {{ $entry->created_at->format('d/m/Y H:i') }}
+                                {{ $transaction->created_at->format('d/m/Y H:i') }}
+                                @if($refunded)
+                                    · Estornado
+                                @elseif($releasing)
+                                    · Libera em {{ $transaction->release_date->format('d/m/Y') }}
+                                @endif
                             </p>
                         </div>
                         <div class="text-right shrink-0">
                             <span @class([
                                 'text-sm font-semibold',
-                                'text-green-700 dark:text-green-400' => $effect >= 0,
-                                'text-red-500 dark:text-red-400' => $effect < 0,
+                                'text-green-700 dark:text-green-400' => ! $refunded,
+                                'text-red-500 dark:text-red-400 line-through' => $refunded,
                             ])>
-                                {{ $effect >= 0 ? '+' : '-' }} R$ {{ number_format(abs($effect), 2, ',', '.') }}
+                                {{ $refunded ? '-' : '+' }} R$ {{ number_format((float) $transaction->value, 2, ',', '.') }}
                             </span>
-                            @if($fees > 0)
+                            @if($fees > 0 && ! $refunded)
                                 <p class="text-xs text-neutral-500 dark:text-neutral-400">
-                                    Taxas R$ {{ number_format($fees, 2, ',', '.') }} · líquido R$ {{ number_format($effect - $fees, 2, ',', '.') }}
+                                    Taxas R$ {{ number_format($fees, 2, ',', '.') }} · líquido R$ {{ number_format((float) $transaction->net_value, 2, ',', '.') }}
                                 </p>
                             @endif
                         </div>
@@ -81,9 +85,9 @@
                 @endforeach
             </div>
 
-            @if($entries->hasPages())
+            @if($transactions->hasPages())
                 <div class="mt-4">
-                    {{ $entries->links() }}
+                    {{ $transactions->links() }}
                 </div>
             @endif
         @endif

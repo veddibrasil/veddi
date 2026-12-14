@@ -11,8 +11,8 @@ use Throwable;
 
 /**
  * Comentado em routes/console.php — endpoint da Financial API do iFood ainda não
- * confirmado em sandbox (mesmo racional de VindiReconciliationJob). Reativar
- * quando o formato real de settlement for validado (Fase 8).
+ * confirmado em sandbox. Reativar quando o formato real de settlement for validado (F7).
+ * O serviço já grava no razão novo (R5), não na carteira legada.
  */
 class ReconcileIfoodSettlementsJob implements ShouldQueue
 {

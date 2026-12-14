@@ -17,6 +17,9 @@ return [
     // Enquanto true, WalletService continua gravando CompanyWalletEntry (legado, §7.2 R2).
     'legacy_wallet_entries' => (bool) env('FINANCE_LEGACY_WALLET_ENTRIES', true),
 
+    // Texto do extrato que identifica o saque da subconta Vindi/Yapay (R4: sugere transferência Vindi → banco).
+    'vindi_statement_keywords' => array_filter(array_map('trim', explode(',', (string) env('FINANCE_VINDI_STATEMENT_KEYWORDS', 'vindi,yapay')))),
+
     // Quantos dias à frente a recorrência gera títulos abertos.
     'recurrence_horizon_days' => (int) env('FINANCE_RECURRENCE_HORIZON_DAYS', 60),
 

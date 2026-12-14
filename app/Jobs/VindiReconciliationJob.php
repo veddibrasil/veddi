@@ -2,23 +2,26 @@
 
 namespace App\Jobs;
 
+use App\Models\Company;
 use App\Models\CompanyTransaction;
-use App\Models\CompanyWalletEntry;
-use App\Models\CompanyWithdrawal;
+use App\Models\FinanceAccount;
+use App\Models\FinancePaymentPosting;
+use App\Models\Order;
 use App\Models\Payment;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Reconcilia as transações locais contra o que a Yapay realmente registrou.
+ * R6 (docs/plano-modulo-financeiro.md §7.2): confere os pagamentos Vindi pagos nos últimos dias contra o que o
+ * sistema deveria ter gravado, e avisa no Discord quando falta algo (webhook perdido, listener que falhou).
  *
- * O job roda semanalmente e detecta dois tipos de divergência:
- *   1. Transação paga na Yapay mas sem CompanyTransaction local (webhook perdido).
- *   2. Saldo disponível da subconta afiliada difere do saldo interno calculado.
+ *   1. `CompanyTransaction` (o que a Vindi deve à empresa; base do saldo): toda empresa.
+ *   2. Recebível do financeiro (`finance_payment_postings`, ref `payment:{id}`): só empresa com o módulo contratado,
+ *      e só pagamento posterior à ativação (a 1ª conta financeira criada); o anterior é do `finance:backfill`.
  *
- * Divergências são apenas logadas/alertadas — nunca corrigidas automaticamente
- * para evitar double-credit. Cabe ao operador investigar e corrigir via superadmin.
+ * Só loga e alerta, nunca corrige sozinho: reprocessar crédito automaticamente arrisca duplicar. O texto do alerta
+ * leva só ids, nunca valor de cliente, telefone ou token.
  */
 class VindiReconciliationJob implements ShouldQueue
 {
@@ -28,98 +31,92 @@ class VindiReconciliationJob implements ShouldQueue
 
     public int $timeout = 300;
 
-    public function __construct()
+    public function __construct(private readonly int $days = 7)
     {
         $this->onQueue('default');
     }
 
     public function handle(): void
     {
-        $startDate = now()->subDays(7)->toDateString();
-        $endDate = now()->toDateString();
-        $this->reconcileWalletEntries($startDate, $endDate);
-    }
+        $since = now()->subDays($this->days)->startOfDay();
+        $until = now();
 
-    /**
-     * Detecta pagamentos Vindi pagos sem entrada de crédito na CompanyWalletEntry
-     * e saques concluídos sem entrada de débito — sintomas do bug de external_id nulo.
-     */
-    private function reconcileWalletEntries(string $startDate, string $endDate): void
-    {
-        $missingCredits = 0;
-        $missingWithdrawals = 0;
+        $missingTransactions = 0;
+        $missingReceivables = 0;
+        $checked = 0;
+        $activation = [];
 
-        // Pagamentos Vindi confirmados sem entrada de crédito na carteira
-        Payment::whereNotNull('vindi_transaction_token')
+        Payment::query()
+            ->where('payment_gateway', 'vindi')
             ->where('status', 'paid')
-            ->whereBetween('paid_at', [$startDate.' 00:00:00', $endDate.' 23:59:59'])
-            ->each(function (Payment $payment) use (&$missingCredits) {
-                $reference = $payment->external_id ?? $payment->vindi_transaction_token;
-                if (! $reference) {
-                    return;
-                }
+            ->whereBetween('paid_at', [$since, $until])
+            ->orderBy('id')
+            ->chunkById(200, function ($payments) use (&$missingTransactions, &$missingReceivables, &$checked, &$activation) {
+                foreach ($payments as $payment) {
+                    $order = Order::withoutGlobalScopes()->find($payment->order_id);
+                    if (! $order) {
+                        continue;
+                    }
 
-                $hasCreditEntry = CompanyWalletEntry::where('reference', $reference)
-                    ->where('type', 'credit')
-                    ->exists();
+                    $checked++;
+                    $companyId = (int) $order->company_id;
 
-                if (! $hasCreditEntry) {
-                    $missingCredits++;
-                    Log::channel('discord')->critical('Reconciliação carteira: Payment pago sem entrada de crédito na CompanyWalletEntry', [
-                        'type' => 'reconciliation',
-                        'payment_id' => $payment->id,
-                        'order_id' => $payment->order_id,
-                        'vindi_token' => $payment->vindi_transaction_token,
-                        'external_id' => $payment->external_id,
-                        'amount' => $payment->amount,
-                        'action_needed' => 'Verificar se external_id estava nulo quando pagamento foi confirmado e recriar entrada manualmente',
-                    ]);
-                }
-            });
+                    $hasTransaction = CompanyTransaction::withoutGlobalScopes()
+                        ->where('company_id', $companyId)->where('payment_id', $payment->id)->exists();
 
-        // Saques concluídos sem entrada de débito na carteira
-        CompanyWithdrawal::withoutGlobalScopes()
-            ->where('status', 'done')
-            ->whereBetween('processed_at', [$startDate.' 00:00:00', $endDate.' 23:59:59'])
-            ->each(function (CompanyWithdrawal $withdrawal) use (&$missingWithdrawals) {
-                $description = 'Saque #'.$withdrawal->id;
+                    if (! $hasTransaction) {
+                        $missingTransactions++;
+                        Log::channel('discord')->critical('Reconciliação Vindi: pagamento pago sem CompanyTransaction (saldo da carteira não conta)', [
+                            'type' => 'reconciliation',
+                            'company_id' => $companyId,
+                            'payment_id' => $payment->id,
+                            'order_id' => $payment->order_id,
+                            'action_needed' => 'Webhook perdido ou falha no crédito; conferir o pagamento na Vindi antes de recriar a transação',
+                        ]);
+                    }
 
-                $hasWithdrawalEntry = CompanyWalletEntry::where('company_id', $withdrawal->company_id)
-                    ->where('type', 'withdrawal')
-                    ->where('description', $description)
-                    ->exists();
-
-                if (! $hasWithdrawalEntry) {
-                    $missingWithdrawals++;
-                    Log::channel('discord')->critical('Reconciliação carteira: Saque concluído sem entrada de débito na CompanyWalletEntry', [
-                        'type' => 'reconciliation',
-                        'withdrawal_id' => $withdrawal->id,
-                        'company_id' => $withdrawal->company_id,
-                        'amount' => $withdrawal->amount,
-                        'vindi_transfer_id' => $withdrawal->vindi_transfer_id,
-                        'action_needed' => 'Conferir o saque no portal Vindi e os lançamentos da carteira',
-                    ]);
+                    if ($this->missingReceivable($companyId, $payment, $activation)) {
+                        $missingReceivables++;
+                        Log::channel('discord')->critical('Reconciliação Vindi: pagamento pago sem recebível no financeiro', [
+                            'type' => 'reconciliation',
+                            'company_id' => $companyId,
+                            'payment_id' => $payment->id,
+                            'order_id' => $payment->order_id,
+                            'action_needed' => 'Listener do financeiro falhou; rodar finance:backfill {empresa} (idempotente)',
+                        ]);
+                    }
                 }
             });
-
-        Log::channel('payments')->info('Reconciliação de entradas de carteira concluída', [
-            'missing_credits' => $missingCredits,
-            'missing_withdrawal_entries' => $missingWithdrawals,
-            'period' => "{$startDate} → {$endDate}",
-        ]);
-
-        // Verifica CompanyTransactions sem wallet entry de crédito correspondente
-        $missingTransactions = CompanyTransaction::withoutGlobalScopes()
-            ->where('status', 'confirmed')
-            ->whereBetween('created_at', [$startDate.' 00:00:00', $endDate.' 23:59:59'])
-            ->whereDoesntHave('payment', fn ($q) => $q->whereNull('vindi_transaction_token'))
-            ->count();
 
         Log::channel('payments')->info('Reconciliação Vindi concluída', [
-            'period' => "{$startDate} → {$endDate}",
-            'missing_credits' => $missingCredits,
-            'missing_withdrawal_entries' => $missingWithdrawals,
+            'period' => $since->toDateString().' → '.$until->toDateString(),
+            'checked' => $checked,
+            'missing_transactions' => $missingTransactions,
+            'missing_receivables' => $missingReceivables,
         ]);
+    }
+
+    /** @param  array<int, ?string>  $activation  cache por empresa da data de ativação do financeiro */
+    private function missingReceivable(int $companyId, Payment $payment, array &$activation): bool
+    {
+        if (! array_key_exists($companyId, $activation)) {
+            $company = Company::withoutGlobalScopes()->find($companyId);
+            $activation[$companyId] = $company?->hasFinanceModule()
+                ? FinanceAccount::withoutGlobalScopes()->where('company_id', $companyId)->min('created_at')
+                : null;
+        }
+
+        $since = $activation[$companyId];
+
+        // Módulo desligado, ou ainda sem a base criada (a ativação cria as contas): nada a conferir.
+        if ($since === null || $payment->paid_at->lt($since)) {
+            return false;
+        }
+
+        return ! FinancePaymentPosting::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->where(fn ($q) => $q->where('ref', "payment:{$payment->id}")->orWhere('ref', 'like', "payment:{$payment->id}:p%"))
+            ->exists();
     }
 
     public function failed(\Throwable $exception): void

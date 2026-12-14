@@ -308,3 +308,36 @@ it('baixa manual de outra conta, valor ou direção não casa', function () {
         ->and(collect($service->suggestions(f3Tx($w, -10001, '2026-12-12', 'X', $other)))->where('type', 'settlement'))->toBeEmpty()
         ->and(collect($service->suggestions(f3Tx($w, 10000, '2026-12-12', 'Y', $other)))->where('type', 'settlement'))->toBeEmpty();
 });
+
+it('R4: crédito VINDI/YAPAY no extrato sugere transferência da conta Vindi e desfazer estorna', function () {
+    $w = f3World();
+    $vindi = FinanceAccount::withoutGlobalScopes()->where('company_id', $w['company']->id)->where('type', 'vindi')->firstOrFail();
+    $tx = f3Tx($w, 125075, '2026-12-08', 'CRED TED YAPAY PAGAMENTOS');
+    $plain = f3Tx($w, 9900, '2026-12-08', 'DEPOSITO AVULSO');
+
+    $service = app(BankReconciliationService::class);
+
+    expect(collect($service->suggestions($plain))->firstWhere('type', 'vindi_transfer'))->toBeNull();
+
+    $s = collect($service->suggestions($tx))->firstWhere('type', 'vindi_transfer');
+    expect($s)->not->toBeNull()->and($s['confidence'])->toBe('exact');
+
+    $transfer = $service->applyVindiTransfer($tx);
+    expect($tx->fresh()->status)->toBe('matched')
+        ->and($transfer->from_account_id)->toBe($vindi->id)
+        ->and($transfer->to_account_id)->toBe($w['bank']->id)
+        ->and(app(FinanceLedger::class)->balance($w['bank']))->toBe(125075);
+
+    // Mesma linha de novo: já conciliada, não duplica.
+    expect(fn () => $service->applyVindiTransfer($tx->fresh()))->toThrow(FinanceException::class);
+
+    $service->unmatch($tx->fresh());
+    expect($tx->fresh()->status)->toBe('unmatched')->and(app(FinanceLedger::class)->balance($w['bank']))->toBe(0);
+});
+
+it('R4: débito VINDI no extrato não vira saque, e extrato da própria conta Vindi não se sugere', function () {
+    $w = f3World();
+    $debit = f3Tx($w, -5000, '2026-12-08', 'TARIFA VINDI');
+
+    expect(collect(app(BankReconciliationService::class)->suggestions($debit))->firstWhere('type', 'vindi_transfer'))->toBeNull();
+});

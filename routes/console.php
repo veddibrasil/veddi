@@ -125,12 +125,13 @@ Schedule::command('fiscal:auto-issue')
     ->withoutOverlapping(expiresAt: 10)
     ->onOneServer();
 
-// Comentado: reconciliação depende de endpoints Yapay de saldo/listagem — não confirmados.
-// Schedule::job(new \App\Jobs\VindiReconciliationJob)
-//     ->name('vindi-reconciliation')
-//     ->weeklyOn(1, '03:00')
-//     ->withoutOverlapping()
-//     ->onOneServer();
+// R6: pagamento Vindi pago sem CompanyTransaction ou sem recebível no financeiro avisa no Discord.
+// Só confere o banco local (nenhuma chamada à Yapay), então roda sem depender de endpoint externo.
+Schedule::job(new \App\Jobs\VindiReconciliationJob)
+    ->name('vindi-reconciliation')
+    ->dailyAt('03:00')
+    ->withoutOverlapping()
+    ->onOneServer();
 
 // Comentado: reconciliação depende do endpoint da Financial API do iFood — não confirmado em sandbox ainda.
 // Schedule::job(new \App\Jobs\ReconcileIfoodSettlementsJob)

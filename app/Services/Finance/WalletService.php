@@ -18,6 +18,16 @@ class WalletService implements WalletServiceInterface
     ) {}
 
     /**
+     * R2 (docs/plano-modulo-financeiro.md §7.2): com `finance.legacy_wallet_entries` desligada o histórico
+     * legado (CompanyWalletEntry) deixa de ser gravado. A tela Carteira lê CompanyTransaction e o razão
+     * novo é `finance_*`, então nada depende mais dessa tabela. Saldo (BalanceService) nunca dependeu.
+     */
+    private function writesLegacyEntries(): bool
+    {
+        return (bool) config('finance.legacy_wallet_entries', true);
+    }
+
+    /**
      * Credit the company wallet for a confirmed order payment.
      *
      * Lançamentos: crédito bruto do pedido + taxa do gateway absorvida pela empresa
@@ -27,6 +37,10 @@ class WalletService implements WalletServiceInterface
      */
     public function creditForOrder(Order $order, Payment $payment): void
     {
+        if (! $this->writesLegacyEntries()) {
+            return;
+        }
+
         $company = $order->company ?? Company::find($order->company_id);
 
         if (! $company) {
@@ -133,6 +147,10 @@ class WalletService implements WalletServiceInterface
      */
     public function debitForRefund(Order $order, Payment $payment): void
     {
+        if (! $this->writesLegacyEntries()) {
+            return;
+        }
+
         $company = $order->company ?? Company::find($order->company_id);
 
         if (! $company) {

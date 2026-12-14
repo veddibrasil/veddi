@@ -101,6 +101,11 @@ class BankReconciliationService
                 'type' => 'transfer', 'confidence' => 'exact', 'entry_ids' => [], 'diff' => 0, 'pair_id' => $pair->id, 'rule_id' => null,
                 'label' => 'Transferência '.($from->account?->name ?? '').' → '.($to->account?->name ?? ''),
             ];
+        } elseif ($isIn && ($vindi = $this->vindiAccountFor($tx))) {
+            $out[] = [
+                'type' => 'vindi_transfer', 'confidence' => 'exact', 'entry_ids' => [], 'diff' => 0, 'pair_id' => null, 'rule_id' => null,
+                'label' => 'Saque da Vindi: '.$vindi->name.' → '.($tx->account?->name ?? 'conta'),
+            ];
         }
 
         return $out;
@@ -258,6 +263,55 @@ class BankReconciliationService
         }
 
         return $entry->openCents();
+    }
+
+    /**
+     * R4 (§7.2): saque feito no portal da Vindi aparece no extrato como crédito "VINDI"/"YAPAY". A conta Vindi
+     * não tem extrato próprio, então não há par: a sugestão cria a transferência Vindi → banco com o valor do crédito.
+     */
+    private function vindiAccountFor(BankTransaction $tx): ?FinanceAccount
+    {
+        $keywords = array_filter(array_map(fn ($k) => $this->normalize((string) $k), (array) config('finance.vindi_statement_keywords', [])));
+        $haystack = $this->normalize(($tx->memo ?? '').' '.($tx->payee ?? ''));
+
+        if ($keywords === [] || ! collect($keywords)->contains(fn ($k) => str_contains($haystack, $k))) {
+            return null;
+        }
+
+        return FinanceAccount::withoutGlobalScopes()
+            ->where('company_id', $tx->company_id)->where('type', 'vindi')->where('active', true)
+            ->where('id', '!=', $tx->account_id)
+            ->orderBy('id')->first();
+    }
+
+    /** Crédito de saque da Vindi no extrato: transferência da conta Vindi para a conta do extrato. */
+    public function applyVindiTransfer(BankTransaction $tx, ?int $userId = null): FinanceTransfer
+    {
+        return DB::transaction(function () use ($tx, $userId) {
+            $tx = $this->lockUnmatched($tx);
+
+            if ($tx->amountCents() <= 0) {
+                throw new FinanceException('Só crédito no extrato pode ser saque da Vindi.');
+            }
+
+            $from = $this->vindiAccountFor($tx);
+            if (! $from) {
+                throw new FinanceException('Conta Vindi não encontrada para esta empresa.');
+            }
+
+            $company = Company::withoutGlobalScopes()->findOrFail($tx->company_id);
+            $to = FinanceAccount::withoutGlobalScopes()->where('company_id', $company->id)->findOrFail($tx->account_id);
+
+            $transfer = $this->ledger->transfer($company, $from, $to, $tx->amountCents(), $tx->posted_at, [
+                'source_type' => 'bank_vindi', 'source_key' => (string) $tx->id, 'user_id' => $userId, 'description' => 'Saque da Vindi (conciliação bancária)',
+            ]);
+            $transfer->update(['to_bank_transaction_id' => $tx->id]);
+
+            $this->link($tx, null, $transfer->id, $tx->amountCents());
+            $this->markMatched($tx, $userId);
+
+            return $transfer;
+        });
     }
 
     private function transferPair(BankTransaction $tx): ?BankTransaction
