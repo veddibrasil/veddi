@@ -59,6 +59,8 @@
         <x-admin.stat-card label="Ponto de equilíbrio" :value="$ind['break_even'] === null ? '-' : $fmt($ind['break_even'])" hint="receita líquida no período" />
     </div>
 
+    @include('livewire.admin.finance._dre-chart')
+
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
         <table class="min-w-full text-sm">
             @if ($previous !== null)

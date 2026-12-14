@@ -273,3 +273,60 @@ it('comando finance:estimate-taxes só calcula perfis existentes e provisiona qu
     $this->artisan('finance:estimate-taxes', ['company' => $company->id])->assertSuccessful();
     expect(FinanceEntry::withoutGlobalScopes()->where('source_type', 'tax_estimate')->count())->toBeGreaterThan(0);
 });
+
+it('CSV do histórico: aceita cabeçalho, MM/AAAA e AAAA-MM, vírgula decimal, e lista linha inválida sem perder as boas', function () {
+    $csv = "\xEF\xBB\xBFmês;receita\n01/2025;12.345,67\n2025-02;\"R\$ 20.000,00\"\n\n03/2025;abc\n13/2025;100,00\n01/2025;15.000,00\n".now()->addMonth()->format('m/Y').";1,00\n";
+    $parsed = app(App\Services\Finance\Tax\RevenueHistoryCsvImporter::class)->parse($csv);
+
+    // Mês repetido vale o último; futuro, mês 13 e valor ruim viram erro.
+    expect($parsed['rows'])->toBe(['2025-01-01' => 1500000, '2025-02-01' => 2000000])
+        ->and($parsed['errors'])->toHaveCount(3)
+        ->and($parsed['errors'][0])->toContain('Linha 5');
+
+    $comma = app(App\Services\Finance\Tax\RevenueHistoryCsvImporter::class)->parse("2025-01,1000.50\n2025-02,2000.00");
+    expect($comma['rows'])->toBe(['2025-01-01' => 100050, '2025-02-01' => 200000]);
+});
+
+it('CSV do histórico: importa pela tela, atualiza em vez de duplicar e soma no RBT12 só do perfil da empresa', function () {
+    [$company] = f5World();
+    [$other] = f5World();
+    app()->instance('current.company', $other);
+    $otherProfile = app(TaxEstimationService::class)->ensureProfiles($other)->first();
+    app()->instance('current.company', $company);
+    $this->actingAs(f5User($company));
+
+    $component = Livewire\Livewire::test(App\Livewire\Admin\Finance\Taxes::class);
+    $profile = TaxProfile::withoutGlobalScopes()->where('company_id', $company->id)->sole();
+    $file = fn (string $body) => Illuminate\Http\UploadedFile::fake()->createWithContent('historico.csv', $body);
+
+    $component->set('csvProfileId', (string) $profile->id)->set('csvUpload', $file("01/2025;1000,00\n02/2025;2000,00"))
+        ->call('importHistoryCsv')->assertHasNoErrors();
+    $component->set('csvProfileId', (string) $profile->id)->set('csvUpload', $file("02/2025;2500,00\n03/2025;500,00\nxx;1"))
+        ->call('importHistoryCsv')->assertHasNoErrors();
+
+    $rows = TaxRevenueHistory::withoutGlobalScopes()->where('company_id', $company->id)->orderBy('month')->get();
+    expect($rows)->toHaveCount(3)
+        ->and($rows->pluck('amount')->map(fn ($v) => (string) $v)->all())->toBe(['1000.00', '2500.00', '500.00'])
+        ->and($rows->pluck('source')->unique()->all())->toBe(['csv'])
+        ->and($component->get('csvErrors'))->toHaveCount(1);
+
+    // Perfil de outra empresa não é alcançável pela tela.
+    expect(fn () => Livewire\Livewire::test(App\Livewire\Admin\Finance\Taxes::class)
+        ->set('csvProfileId', (string) $otherProfile->id)->set('csvUpload', $file('01/2025;1,00'))->call('importHistoryCsv'))
+        ->toThrow(Illuminate\Database\Eloquent\ModelNotFoundException::class);
+    expect(TaxRevenueHistory::withoutGlobalScopes()->where('company_id', $other->id)->count())->toBe(0);
+
+    // Arquivo sem linha válida: erro, nada gravado.
+    $component->set('csvProfileId', (string) $profile->id)->set('csvUpload', $file("lixo;lixo\nabc;def"))
+        ->call('importHistoryCsv')->assertHasErrors('csvUpload');
+});
+
+it('CSV do histórico: quem só lê (sem finance.settings) recebe 403', function () {
+    [$company] = f5World();
+    app()->instance('current.company', $company);
+    $this->actingAs(f5User($company, 'contador'));
+
+    Livewire\Livewire::test(App\Livewire\Admin\Finance\Taxes::class)
+        ->set('csvUpload', Illuminate\Http\UploadedFile::fake()->createWithContent('h.csv', '01/2025;1,00'))
+        ->call('importHistoryCsv')->assertForbidden();
+});

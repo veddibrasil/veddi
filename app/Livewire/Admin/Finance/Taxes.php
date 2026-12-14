@@ -7,10 +7,12 @@ use App\Models\TaxProfile;
 use App\Models\TaxRevenueHistory;
 use App\Services\Finance\Bank\AmountParser;
 use App\Services\Finance\FinanceSetupService;
+use App\Services\Finance\Tax\RevenueHistoryCsvImporter;
 use App\Services\Finance\Tax\TaxEstimationService;
 use App\Support\Money;
 use Illuminate\Support\Carbon;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 
 /**
  * Impostos (docs/plano-modulo-financeiro.md §10): perfil tributário por CNPJ raiz, histórico de receita,
@@ -19,6 +21,8 @@ use Livewire\Component;
  */
 class Taxes extends Component
 {
+    use WithFileUploads;
+
     /** @var array<int, array{regime:string, annex:string, state:string, icms:string, opening:string}> */
     public array $profiles = [];
 
@@ -31,6 +35,13 @@ class Taxes extends Component
     public string $histMonth = '';
 
     public string $histAmount = '';
+
+    public string $csvProfileId = '';
+
+    public $csvUpload = null;
+
+    /** @var array<int, string> */
+    public array $csvErrors = [];
 
     public function mount(): void
     {
@@ -130,6 +141,35 @@ class Taxes extends Component
 
         $this->histAmount = '';
         session()->flash('status', 'Receita do mês registrada no histórico.');
+    }
+
+    /** Importa o histórico de receita por CSV (mês;valor). Linha ruim é listada, as boas entram. */
+    public function importHistoryCsv(): void
+    {
+        abort_unless($this->canEdit(), 403);
+
+        $this->csvErrors = [];
+        $this->validate([
+            'csvProfileId' => ['required', 'integer'],
+            'csvUpload' => ['required', 'file', 'max:512', 'extensions:csv,txt'],
+        ], [], ['csvProfileId' => 'perfil', 'csvUpload' => 'arquivo']);
+
+        $profile = TaxProfile::query()->findOrFail((int) $this->csvProfileId);
+        $importer = app(RevenueHistoryCsvImporter::class);
+        $parsed = $importer->parse((string) file_get_contents($this->csvUpload->getRealPath()));
+
+        $this->csvErrors = $parsed['errors'];
+
+        if ($parsed['rows'] === []) {
+            $this->addError('csvUpload', 'Nenhuma linha válida no arquivo. Use duas colunas: mês (MM/AAAA) e receita bruta.');
+
+            return;
+        }
+
+        $result = $importer->import($profile, $parsed['rows']);
+        $this->reset('csvUpload');
+
+        session()->flash('status', "Histórico importado: {$result['created']} novo(s), {$result['updated']} atualizado(s)".($this->csvErrors ? ', '.count($this->csvErrors).' linha(s) ignorada(s).' : '.'));
     }
 
     public function removeHistory(int $id): void

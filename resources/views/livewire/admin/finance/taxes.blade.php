@@ -119,6 +119,30 @@
             @error('histProfileId') <p class="text-sm text-red-600">Escolha o perfil.</p> @enderror
             @error('histAmount') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
 
+            <div class="border-t border-neutral-100 dark:border-zinc-700 pt-3 space-y-2">
+                <p class="text-sm font-semibold">Importar vários meses por CSV</p>
+                <p class="text-xs text-zinc-500">Duas colunas por linha: mês (MM/AAAA ou AAAA-MM) e receita bruta. Cabeçalho é opcional; separador ; , ou tabulação. Mês já registrado é atualizado.</p>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                    <flux:select wire:model="csvProfileId" label="Perfil">
+                        <flux:select.option value="">Escolha</flux:select.option>
+                        @foreach ($profileModels as $profile)
+                            <flux:select.option value="{{ $profile->id }}">{{ $profile->name ?: $profile->cnpj_root }} ({{ $profile->cnpj_root }})</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                    <flux:input type="file" wire:model="csvUpload" accept=".csv,.txt" label="Arquivo (até 512 KB)" />
+                    <flux:button wire:click="importHistoryCsv">Importar</flux:button>
+                </div>
+                @error('csvProfileId') <p class="text-sm text-red-600">Escolha o perfil.</p> @enderror
+                @error('csvUpload') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
+                @if ($csvErrors)
+                    <ul class="text-xs text-amber-700 dark:text-amber-400 list-disc pl-4">
+                        @foreach (array_slice($csvErrors, 0, 10) as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                @endif
+            </div>
+
             @if ($history->isNotEmpty())
                 <ul class="divide-y divide-neutral-100 dark:divide-zinc-700 text-sm">
                     @foreach ($history as $row)

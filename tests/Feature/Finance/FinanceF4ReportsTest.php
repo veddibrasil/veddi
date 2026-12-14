@@ -161,3 +161,40 @@ it('painel mostra vencimentos de pagar e receber só da empresa', function () {
     $this->actingAs($user);
     Livewire\Livewire::test(App\Livewire\Admin\Finance\Dashboard::class)->assertSee('450,00')->assertDontSee('8.888,00');
 });
+
+it('fluxo de caixa mostra o gráfico com o resumo acessível e marca saldo negativo', function () {
+    [$company, $branch, $bank, $setup, $ledger, $user] = f4Screen();
+    $ledger->createEntry($company, ['direction' => 'out', 'description' => 'Conta grande', 'amount' => 500000, 'competence_date' => now()->addDays(3)->toDateString(), 'due_date' => now()->addDays(3)->toDateString(), 'account_id' => $bank->id]);
+    app()->instance('current.company', $company);
+    $this->actingAs($user);
+
+    Livewire\Livewire::test(App\Livewire\Admin\Finance\CashFlow::class)
+        ->set('accountFilter', (string) $bank->id)
+        ->assertSeeHtml('data-testid="cash-flow-chart"')
+        ->assertSeeHtml('<circle')
+        ->assertSeeHtml('role="img"')
+        ->assertSee('Entradas, saídas e saldo');
+});
+
+it('fluxo de caixa de um período só não desenha gráfico, nem quebra', function () {
+    [$company, , , , , $user] = f4Screen();
+    app()->instance('current.company', $company);
+    $this->actingAs($user);
+
+    Livewire\Livewire::test(App\Livewire\Admin\Finance\CashFlow::class)
+        ->set('from', now()->toDateString())->set('to', now()->toDateString())
+        ->assertDontSeeHtml('data-testid="cash-flow-chart"')->assertOk();
+});
+
+it('DRE mostra as barras do faturamento ao resultado só quando há movimento', function () {
+    [$company, , , $setup, $ledger, $user] = f4Screen();
+    app()->instance('current.company', $company);
+    $this->actingAs($user);
+
+    Livewire\Livewire::test(App\Livewire\Admin\Finance\Dre::class)->assertDontSeeHtml('data-testid="dre-chart"');
+
+    $ledger->createEntry($company, ['direction' => 'in', 'description' => 'Venda', 'amount' => 123456, 'competence_date' => now()->toDateString(), 'category_id' => $setup->categoryId($company->id, 'sales.pdv')]);
+
+    Livewire\Livewire::test(App\Livewire\Admin\Finance\Dre::class)
+        ->assertSeeHtml('data-testid="dre-chart"')->assertSee('Do faturamento ao resultado')->assertSee('Resultado líquido');
+});

@@ -262,3 +262,31 @@ it('leva a memória do imposto em PDF quando o mês tem estimativa', function ()
     $zip->close();
     expect(implode(' ', (array) $package->warnings))->not->toContain('Sem estimativa de imposto');
 });
+
+it('avisa por e-mail quem pediu o pacote e os contadores quando fica pronto, sem duplicar e sem derrubar', function () {
+    Storage::fake('local');
+    \Illuminate\Support\Facades\Mail::fake();
+    [$company, , , $admin] = f6World();
+    $accountant = User::factory()->create();
+    $accountant->companies()->attach($company->id, ['role' => 'contador', 'branch_id' => null]);
+    // Contador de outra empresa nunca recebe.
+    [$other] = f6World();
+    $stranger = User::factory()->create();
+    $stranger->companies()->attach($other->id, ['role' => 'contador', 'branch_id' => null]);
+    app()->instance('current.company', $company);
+
+    $package = app(AccountingPackageService::class)->request($company, f6Month(), $admin->id);
+    (new BuildAccountingPackageJob($package->id))->handle(app(AccountingPackageService::class));
+
+    \Illuminate\Support\Facades\Mail::assertQueued(\App\Mail\AccountingPackageReady::class, 2);
+    \Illuminate\Support\Facades\Mail::assertQueued(\App\Mail\AccountingPackageReady::class, fn ($m) => $m->hasTo($admin->email) && $m->package->is($package));
+    \Illuminate\Support\Facades\Mail::assertQueued(\App\Mail\AccountingPackageReady::class, fn ($m) => $m->hasTo($accountant->email));
+    \Illuminate\Support\Facades\Mail::assertNotQueued(\App\Mail\AccountingPackageReady::class, fn ($m) => $m->hasTo($stranger->email));
+
+    // Job reexecutado com pacote já pronto não reenvia.
+    (new BuildAccountingPackageJob($package->id))->handle(app(AccountingPackageService::class));
+    \Illuminate\Support\Facades\Mail::assertQueued(\App\Mail\AccountingPackageReady::class, 2);
+
+    $html = (new \App\Mail\AccountingPackageReady($admin, $company, $package->refresh()))->render();
+    expect($html)->toContain($company->name)->toContain('/admin/finance/accountant');
+});

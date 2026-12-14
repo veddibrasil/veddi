@@ -49,6 +49,8 @@
         <x-admin.alert variant="warning">O saldo previsto fica negativo a partir de {{ \Illuminate\Support\Carbon::parse($flow['first_negative'])->format('d/m/Y') }}. Antecipe recebíveis ou renegocie vencimentos.</x-admin.alert>
     @endif
 
+    @include('livewire.admin.finance._cash-flow-chart')
+
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
         <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
             <thead class="bg-neutral-50 dark:bg-zinc-700/50">
