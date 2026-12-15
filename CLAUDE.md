@@ -287,6 +287,17 @@ Regras que nao podem quebrar:
 - regra nova do chat que vale para pedido direto usa `OrderChannel::directValues()`; o aviso pelo nosso WhatsApp continua so `chat` (cliente da API e avisado pelo parceiro);
 - token, segredo, CPF, telefone, endereco e corpo do webhook nunca vao para log; so o hash do token no banco.
 
+### Impressao automatica (fila por filial)
+
+Impressao automatica de cupom (venda paga no PDV, producao de pedido aceito, "Finalizar Pedido" da comanda) vira linha em `print_jobs` via `App\Services\Printing\PrintQueue`; o agente JS (`resources/js/admin/print-agent.js`, no PDV, comandas e "Minha fila" de cozinha/bar) disputa a via com UPDATE condicional e so uma tela imprime. Guia: `docs/impressao.md`.
+
+Regras que nao podem quebrar:
+
+- nunca imprimir automatico direto do broadcast na tela: toda via automatica nasce na fila (`dedupe_key` unico por evento); criar via nunca derruba venda/aceite/comanda;
+- impressora USB so imprime com nome exato instalado no computador (`findInstalledPrinter`), nunca o match aproximado do QZ;
+- via de comanda guarda itens e quantidades do envio (via atrasada nao repete itens lancados depois);
+- nota fiscal continua so na tela que cobrou; totem (`resources/js/kiosk/printer.js`) fora da fila.
+
 ### Totem de autoatendimento
 
 O cliente pede e paga sozinho num aparelho preso a uma filial (`OrderChannel::Totem`, `order_type=pickup`), com senha de retirada por filial e dia. Guia, implantação e pendências: `docs/totem.md`; plano completo e decisoes de produto: `docs/plano-totem-autoatendimento.md`.

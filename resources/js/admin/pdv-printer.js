@@ -1,10 +1,15 @@
 import qz from 'qz-tray';
+import { findInstalledPrinter, isPrinterNotInstalled, PrinterNotInstalledError } from './printer-match.js';
+
+export { isPrinterNotInstalled };
 
 // QZ Tray roda na maquina do caixa (nao no servidor) e fala direto com a
 // impressora via socket raw na rede local. Sem isso, o Laravel remoto nao
 // tem como alcancar o hardware fisico do caixa.
 let qzConnection = null;
 let closedCallbackRegistered = false;
+// Impressoras instaladas neste computador (promise), lidas uma vez por conexao.
+let installedPrinters = null;
 
 function csrfToken() {
     return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
@@ -39,6 +44,7 @@ function connectQz() {
         qz.websocket.setClosedCallbacks(() => {
             console.warn('[auto-print] QZ Tray: socket fechou, limpando cache de conexao');
             qzConnection = null;
+            installedPrinters = null;
         });
         closedCallbackRegistered = true;
     }
@@ -120,22 +126,91 @@ function connectQz() {
     return qzConnection;
 }
 
-async function sendToPrinter(printer, base64Payload) {
+export function listInstalledPrinters(refresh = false) {
+    if (refresh || !installedPrinters) {
+        installedPrinters = qz.printers.find()
+            .then((found) => [].concat(found ?? []))
+            .catch((err) => {
+                installedPrinters = null;
+                throw err;
+            });
+    }
+
+    return installedPrinters;
+}
+
+// Nome exato da impressora USB neste computador. Sem ela aqui, falha com
+// PrinterNotInstalledError em vez de deixar o QZ Tray escolher uma "parecida"
+// (ver printer-match.js). Impressora instalada com a tela aberta: relista uma vez.
+async function resolveUsbPrinter(name) {
+    const found = findInstalledPrinter(name, await listInstalledPrinters())
+        ?? findInstalledPrinter(name, await listInstalledPrinters(true));
+
+    if (!found) {
+        throw new PrinterNotInstalledError(name);
+    }
+
+    return found;
+}
+
+// QZ Tray fechado/nao instalado (ex.: celular do garcom): nao tenta de novo a cada
+// consulta da fila, so depois de um tempo.
+let qzUnavailableUntil = 0;
+
+export async function qzReady() {
+    if (Date.now() < qzUnavailableUntil) {
+        return false;
+    }
+
+    try {
+        await connectQz();
+
+        return true;
+    } catch (err) {
+        qzUnavailableUntil = Date.now() + 60000;
+        console.info('[print-agent] QZ Tray indisponivel neste computador; nova tentativa em 60s', err?.message ?? err);
+
+        return false;
+    }
+}
+
+// Este computador consegue imprimir nessa impressora? USB: so com o nome exato instalado
+// aqui. Rede: qualquer computador com QZ Tray alcanca o IP.
+export async function canPrintHere(printer) {
+    if (!printer) {
+        return false;
+    }
+
+    if (printer.connection_type !== 'usb') {
+        return Boolean(printer.ip);
+    }
+
+    try {
+        return Boolean(findInstalledPrinter(printer.name, await listInstalledPrinters())
+            ?? findInstalledPrinter(printer.name, await listInstalledPrinters(true)));
+    } catch {
+        return false;
+    }
+}
+
+export async function sendToPrinter(printer, base64Payload) {
     console.log('[auto-print] sendToPrinter: iniciando', { connection_type: printer.connection_type, ip: printer.ip, port: printer.port, name: printer.name });
 
     await connectQz();
 
     if (printer.connection_type === 'usb') {
+        const name = await resolveUsbPrinter(printer.name);
+
         // Impressora USB instalada como impressora do SO (driver do fabricante) —
         // QZ Tray manda os mesmos bytes ESC/POS pelo nome da impressora, sem IP/porta.
         // forceRaw evita que o driver do Windows tente interpretar os bytes ESC/POS
         // como documento normal — sem isso o job "conclui" no QZ Tray mas nao sai
         // nada fisicamente na impressora.
-        const config = qz.configs.create(printer.name, { forceRaw: true });
+        const config = qz.configs.create(name, { forceRaw: true });
 
-        console.log('[auto-print] sendToPrinter: enviando via USB pra', printer.name);
+        console.log('[auto-print] sendToPrinter: enviando via USB pra', name);
         await qz.print(config, [{ type: 'raw', format: 'command', flavor: 'base64', data: base64Payload }]);
-        console.log('[auto-print] sendToPrinter: qz.print concluido (USB)', printer.name);
+        console.log('[auto-print] sendToPrinter: qz.print concluido (USB)', name);
 
         return;
     }
@@ -171,34 +246,8 @@ async function fetchAndPrint(url) {
     console.log('[auto-print] fetchAndPrint: impressão concluída sem erro', url);
 }
 
-// Falha de impressao (QZ Tray fechado, impressora offline, etc.) nunca deve
-// travar o caixa — so avisa via onError pra UI mostrar um toast, e os botoes
-// manuais de impressao continuam disponiveis como fallback.
-export function autoPrintOrderReceipt(orderId, stations, onError) {
-    (stations || []).forEach((station) => {
-        fetchAndPrint(`/admin/pdv/print/receipt/${orderId}/${station}`).catch((err) => {
-            console.warn('[pdv-printer] falha ao imprimir cupom', station, err);
-            onError?.(station, err);
-        });
-    });
-}
-
-// "Enviar à produção" da mesa: manda a comanda (filtrada por categoria do item)
-// só pras impressoras de cozinha/bar da filial que têm item daquela estação —
-// nunca pra 'geral' (esse é o cupom de cliente/balcão, com preço e pagamento).
-// Quando batchId é enviado (envio incremental), imprime só os itens novos daquele lote.
-export function autoPrintTabOrderTicket(orderId, stations, onError, batchId = null) {
-    console.log('[auto-print] autoPrintTabOrderTicket: chamado', { orderId, stations, batchId });
-    const query = batchId ? `?batch=${encodeURIComponent(batchId)}` : '';
-
-    (stations || []).forEach((station) => {
-        fetchAndPrint(`/admin/pdv/print/receipt/${orderId}/${station}${query}`).catch((err) => {
-            console.error('[auto-print] falha ao imprimir via da mesa', station, err);
-            onError?.(station, err);
-        });
-    });
-}
-
+// Cupom e vias automaticas saem pela fila de impressao (print-agent.js). Daqui so
+// sai a nota fiscal da venda desta tela e o que o operador manda imprimir.
 export function autoPrintFiscalNote(orderId, onError) {
     fetchAndPrint(`/admin/pdv/print/fiscal-note/${orderId}`).catch((err) => {
         console.warn('[pdv-printer] falha ao imprimir nota fiscal', err);

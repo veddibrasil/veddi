@@ -1,4 +1,4 @@
-import { autoPrintOrderReceipt, autoPrintTabOrderTicket, listenForFiscalNoteAuthorization, printStationReceipt } from './pdv-printer.js';
+import { listenForFiscalNoteAuthorization, printStationReceipt } from './pdv-printer.js';
 import { createBarcodeWedge } from './barcode-wedge.js';
 import { looksLikeBarcode, nextSplitPartIndex, parseQuickQtySearch, resolvePdvShortcut, resolveTabViewShortcut, worksOutsideCheckout } from './pdv-shortcuts.js';
 
@@ -26,7 +26,8 @@ function bindPdvGlobalListenersOnce() {
         pdvActiveInstance?.showToast(`${prefix}${e.detail.name} ${suffix}`);
     });
     window.addEventListener('order-paid', (e) => pdvActiveInstance?._handleOrderPaid(e.detail));
-    window.addEventListener('tab-order-finalized', (e) => pdvActiveInstance?._handleTabOrderFinalized(e.detail));
+    // Via da fila de impressão que falhou nesta tela (impressora offline, sem papel): avisa o caixa.
+    window.addEventListener('print-agent-error', (e) => pdvActiveInstance?.showToast(`Falha ao imprimir via (${e.detail.station}). Tentando de novo.`, 5000));
     window.addEventListener('tab-prebill-print', (e) => pdvActiveInstance?._handlePrebillPrint(e.detail));
     window.addEventListener('pdv-toast', (e) => pdvActiveInstance?.showToast(e.detail.message, e.detail.duration));
 
@@ -429,14 +430,11 @@ window.Alpine.data('pdvApp', () => ({
         }
     },
 
-    // Cupom imprime na hora (config auto_print da filial); a nota fiscal so
-    // fica pronta depois (emissao assincrona), entao so assina o canal do
-    // pedido e imprime quando o evento de autorizacao chegar — e so faz isso
-    // se o operador marcou "Emitir e imprimir nota fiscal" no pagamento (o
-    // backend so manda printFiscalNote quando a emissao foi enfileirada).
-    _handleOrderPaid({ orderId, stations, printFiscalNote }) {
-        autoPrintOrderReceipt(orderId, stations, () => this.showToast('Falha ao imprimir cupom automaticamente'));
-
+    // Cupom e vias de cozinha/bar saem pela fila de impressão (print-agent.js). A nota
+    // fiscal so fica pronta depois (emissao assincrona): este evento so chega quando o
+    // operador marcou "Emitir e imprimir nota fiscal", e a tela assina o canal do pedido
+    // e imprime quando a autorizacao chegar.
+    _handleOrderPaid({ orderId, printFiscalNote }) {
         if (printFiscalNote) {
             listenForFiscalNoteAuthorization(orderId, {
                 onPrintError: () => this.showToast('Falha ao imprimir nota fiscal automaticamente', 5000),
@@ -449,12 +447,6 @@ window.Alpine.data('pdvApp', () => ({
         // por cima do catalogo) — no mobile, garante que a tela volta pro catalogo em
         // vez de ficar presa no carrinho em tela cheia.
         this.mobileCartOpen = false;
-    },
-
-    // Garçom/caixa manda a comanda pra produção — quando há batchId (envio incremental),
-    // imprime apenas os itens novos na cozinha/bar.
-    _handleTabOrderFinalized({ orderId, stations, batchId = null }) {
-        autoPrintTabOrderTicket(orderId, stations, () => this.showToast('Falha ao imprimir pedido da mesa'), batchId);
     },
 
     // Pré-conta (conferência da mesa): imprime na térmica 'geral' se pareada, ou cai pro PDF.

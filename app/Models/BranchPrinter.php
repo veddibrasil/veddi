@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -33,6 +34,27 @@ class BranchPrinter extends Model
         'print_fiscal_note' => 'boolean',
         'active' => 'boolean',
     ];
+
+    /**
+     * Nome da impressora USB no sistema operacional. Espaço sobrando nas pontas fazia o QZ Tray
+     * não achar o nome exato e usar outra impressora cujo nome começa igual.
+     */
+    protected function printerName(): Attribute
+    {
+        return Attribute::set(fn (?string $value) => self::trimmedOrNull($value));
+    }
+
+    protected function name(): Attribute
+    {
+        return Attribute::set(fn (?string $value) => self::trimmedOrNull($value));
+    }
+
+    private static function trimmedOrNull(?string $value): ?string
+    {
+        $value = $value === null ? null : trim($value);
+
+        return $value === '' ? null : $value;
+    }
 
     public function branch(): BelongsTo
     {

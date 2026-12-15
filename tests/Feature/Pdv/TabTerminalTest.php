@@ -1,6 +1,5 @@
 <?php
 
-use App\Events\TabOrderSentToProduction;
 use App\Jobs\IssueFiscalNote;
 use App\Livewire\Admin\Pdv\TabTerminal;
 use App\Models\BranchPrinter;
@@ -10,12 +9,12 @@ use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PdvCashSession;
+use App\Models\PrintJob;
 use App\Models\Product;
 use App\Models\RestaurantTable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Event;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -1059,14 +1058,11 @@ test('botão Finalizar Pedido sempre avisa o operador, com ou sem impressora con
         ->call('addProduct', $product->id)
         ->assertHasNoErrors();
 
-    Event::fake([TabOrderSentToProduction::class]);
-
     $component->call('finalizeOrder')
         ->assertDispatched('pdv-toast', message: 'Pedido de Mesa 5 enviado pra produção.');
 
-    // Sem impressora cadastrada na filial não há o que mandar pra produção — evento
-    // de broadcast não dispara à toa.
-    Event::assertNotDispatched(TabOrderSentToProduction::class);
+    // Sem impressora cadastrada na filial não há o que mandar pra produção — nenhuma via na fila.
+    expect(PrintJob::withoutGlobalScopes()->count())->toBe(0);
 });
 
 test('Finalizar Pedido volta pra seleção de mesas/comandas, sem fechar a comanda', function () {
@@ -1122,12 +1118,9 @@ test('Finalizar Pedido broadcasta só pra cozinha/bar ativas com item da estaç�
 
     $orderId = Order::withoutGlobalScopes()->first()->id;
 
-    Event::fake([TabOrderSentToProduction::class]);
-
     $component->call('finalizeOrder');
 
-    Event::assertDispatched(TabOrderSentToProduction::class, fn ($event) => $event->order->id === $orderId
-        && collect($event->stations)->sort()->values()->all() === ['cozinha']);
+    expect(tabPrintJobs($orderId)->pluck('station')->all())->toBe(['cozinha']);
 });
 
 test('Finalizar Pedido não manda pra estação sem item dela, mesmo com impressora ativa', function () {
@@ -1175,14 +1168,11 @@ test('Finalizar Pedido não manda pra estação sem item dela, mesmo com impress
 
     $orderId = Order::withoutGlobalScopes()->first()->id;
 
-    Event::fake([TabOrderSentToProduction::class]);
-
     $component->call('finalizeOrder');
 
     // Pedido só tem item de cozinha — mesmo com impressora de bar ativa, bar não
     // recebe nada porque não há item dela nesse pedido.
-    Event::assertDispatched(TabOrderSentToProduction::class, fn ($event) => $event->order->id === $orderId
-        && collect($event->stations)->sort()->values()->all() === ['cozinha']);
+    expect(tabPrintJobs($orderId)->pluck('station')->all())->toBe(['cozinha']);
 });
 
 test('Finalizar Pedido sem comanda selecionada não dispara nada', function () {
@@ -1190,13 +1180,11 @@ test('Finalizar Pedido sem comanda selecionada não dispara nada', function () {
 
     $this->actingAs($admin);
 
-    Event::fake([TabOrderSentToProduction::class]);
-
     Livewire::test(TabTerminal::class)
         ->call('finalizeOrder')
         ->assertNotDispatched('pdv-toast');
 
-    Event::assertNotDispatched(TabOrderSentToProduction::class);
+    expect(PrintJob::withoutGlobalScopes()->count())->toBe(0);
 });
 
 test('garçom também pode usar o Finalizar Pedido (é o passo dele, não do caixa)', function () {
@@ -1218,42 +1206,86 @@ test('garçom também pode usar o Finalizar Pedido (é o passo dele, não do cai
 
     $orderId = Order::withoutGlobalScopes()->first()->id;
 
-    Event::fake([TabOrderSentToProduction::class]);
-
     $component->call('finalizeOrder')
         ->assertDispatched('pdv-toast');
 
-    Event::assertDispatched(TabOrderSentToProduction::class, fn ($event) => $event->order->id === $orderId);
+    // Garçom no celular não tem QZ Tray: a via fica na fila e a tela do caixa/cozinha imprime.
+    expect(tabPrintJobs($orderId)->pluck('station')->all())->toBe(['cozinha'])
+        ->and(tabPrintJobs($orderId)->first()->created_by)->toBe($waiter->id);
 });
 
-// ─── Impressão automática pra quem clicou "Finalizar Pedido" longe da impressora ──
+// ─── Finalizar Pedido vira via na fila da filial ──────────────────────────────
 
-test('broadcast de comanda finalizada dispara tab-order-finalized na tela de PDV com a filial certa', function () {
-    ['admin' => $admin, 'branch' => $branch] = pdvContext();
+test('Finalizar Pedido de novo manda só os itens novos na via da cozinha, e reimprimir tudo manda a comanda inteira', function () {
+    ['admin' => $admin, 'product' => $product, 'branch' => $branch, 'company' => $company] = pdvContext();
+    $table = openTable($company, $branch);
+
+    \App\Models\BranchPrinter::create([
+        'company_id' => $company->id, 'branch_id' => $branch->id, 'station' => 'cozinha',
+        'ip_address' => '192.168.0.11', 'port' => 9100, 'paper_width' => 80, 'active' => true,
+    ]);
+
+    $this->actingAs($admin);
+
+    $component = Livewire::test(TabTerminal::class)
+        ->set('selectedTableId', $table->id)
+        ->call('addProduct', $product->id)
+        ->call('finalizeOrder');
+
+    $order = Order::withoutGlobalScopes()->with('items')->first();
+    $itemId = $order->items->first()->id;
+
+    $component->call('openTableCard', $table->id)
+        ->call('addProduct', $product->id)
+        ->call('addProduct', $product->id)
+        ->call('finalizeOrder');
+
+    $component->call('openTableCard', $table->id)->call('finalizeOrder', true);
+
+    $jobs = tabPrintJobs($order->id);
+
+    expect($jobs)->toHaveCount(3)
+        ->and($jobs->pluck('reason')->all())->toBe(['tab', 'tab_more', 'tab'])
+        ->and($jobs->pluck('dedupe_key')->unique())->toHaveCount(3)
+        ->and($jobs[0]->items)->toBe([['item_id' => $itemId, 'qty' => 1]])
+        ->and($jobs[1]->items)->toBe([['item_id' => $itemId, 'qty' => 2]])
+        ->and($jobs[2]->items)->toBeNull();
+});
+
+test('Finalizar Pedido com tudo já enviado não cria via nova', function () {
+    ['admin' => $admin, 'product' => $product, 'branch' => $branch, 'company' => $company] = pdvContext();
+    $table = openTable($company, $branch);
+
+    \App\Models\BranchPrinter::create([
+        'company_id' => $company->id, 'branch_id' => $branch->id, 'station' => 'cozinha',
+        'ip_address' => '192.168.0.11', 'port' => 9100, 'paper_width' => 80, 'active' => true,
+    ]);
 
     $this->actingAs($admin);
 
     Livewire::test(TabTerminal::class)
-        ->call('onTabOrderSentToProductionBroadcast', [
-            'order_id' => 555,
-            'branch_id' => $branch->id,
-            'stations' => ['cozinha', 'geral'],
-        ])
-        ->assertDispatched('tab-order-finalized', orderId: 555);
+        ->set('selectedTableId', $table->id)
+        ->call('addProduct', $product->id)
+        ->call('finalizeOrder')
+        ->call('openTableCard', $table->id)
+        ->call('finalizeOrder')
+        ->assertDispatched('pdv-toast', message: 'Todos os itens de Mesa 5 já foram enviados pra produção.');
+
+    expect(tabPrintJobs(Order::withoutGlobalScopes()->first()->id))->toHaveCount(1);
 });
 
-test('broadcast de comanda finalizada de outra filial não dispara nada nesta tela', function () {
-    ['admin' => $admin, 'branch' => $branch] = pdvContext();
+test('tela de comandas informa ao agente de impressão a filial aberta e não escuta broadcast pra imprimir', function () {
+    ['admin' => $admin, 'branch' => $branch, 'company' => $company] = pdvContext();
 
     $this->actingAs($admin);
 
-    Livewire::test(TabTerminal::class)
-        ->call('onTabOrderSentToProductionBroadcast', [
-            'order_id' => 554,
-            'branch_id' => $branch->id + 999,
-            'stations' => ['cozinha'],
-        ])
-        ->assertNotDispatched('tab-order-finalized');
+    $component = Livewire::test(TabTerminal::class);
+
+    expect($component->instance()->printAgentConfig)->toBe([
+        'company' => $company->id,
+        'branches' => [$branch->id],
+        'stations' => BranchPrinter::STATIONS,
+    ])->and((fn () => $this->getListeners())->call($component->instance()))->toBe([]);
 });
 
 test('lançar item na comanda não dispara nada pra produção — só "Finalizar Pedido" avisa a cozinha/bar', function () {
@@ -1268,14 +1300,12 @@ test('lançar item na comanda não dispara nada pra produção — só "Finaliza
 
     $this->actingAs($admin);
 
-    Event::fake([TabOrderSentToProduction::class]);
-
     Livewire::test(TabTerminal::class)
         ->set('selectedTableId', $table->id)
         ->call('addProduct', $product->id)
         ->assertHasNoErrors();
 
-    Event::assertNotDispatched(TabOrderSentToProduction::class);
+    expect(PrintJob::withoutGlobalScopes()->count())->toBe(0);
 });
 
 test('checkbox de emitir nota fiscal só aparece com o módulo fiscal habilitado na empresa', function () {
@@ -1352,6 +1382,8 @@ test('fechar comanda NÃO reimprime cupom mesmo com impressora de auto-print con
         ->call('confirmCloseTab')
         ->assertSet('step', 'catalog')
         ->assertDispatched('order-paid', printFiscalNote: true, stations: []);
+
+    expect(PrintJob::withoutGlobalScopes()->count())->toBe(0);
 });
 
 test('fechar comanda sem marcar o checkbox e sem impressora de auto-print não dispara order-paid', function () {
@@ -1739,3 +1771,9 @@ test('timer de um cartão antigo não fecha o cartão da comanda fechada depois'
         ->assertSet('lastOrderId', 2)
         ->assertSet('lastOrderNumber', 'X-2');
 });
+
+/** Vias de produção da comanda, em ordem de criação. */
+function tabPrintJobs(int $orderId): \Illuminate\Support\Collection
+{
+    return PrintJob::withoutGlobalScopes()->where('order_id', $orderId)->orderBy('id')->get();
+}

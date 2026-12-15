@@ -45,8 +45,9 @@ class EscPosPrinterService implements PrinterServiceInterface
         return true;
     }
 
-    public function buildOrderReceipt(Order $order, string $station, ?Company $company = null, ?Collection $itemsOverride = null): string
+    public function buildOrderReceipt(Order $order, string $station, ?Company $company = null, ?Collection $itemsOverride = null, ?bool $newItemsOnly = null): string
     {
+        $newItemsOnly ??= $itemsOverride !== null;
         $connector = new MemoryPrintConnector;
         $printer = new Printer($connector);
         $paper = new ThermalWriter($printer, ThermalWriter::columnsFor($order->branch->receiptPaperWidth($station)));
@@ -74,7 +75,7 @@ class EscPosPrinterService implements PrinterServiceInterface
         $label = self::STATION_LABELS[$station] ?? null;
 
         if ($label !== null) {
-            $paper->line($itemsOverride !== null ? "== {$label} - ITEM NOVO ==" : "== {$label} ==", bold: true, center: true);
+            $paper->line($newItemsOnly ? "== {$label} - ITEM NOVO ==" : "== {$label} ==", bold: true, center: true);
         }
 
         if ($order->scheduled_at && ! $marketplace) {

@@ -356,6 +356,11 @@ Route::middleware(['auth', 'verified', 'company.active'])
         Route::get('/pdv/fiscal-note-status/{order}', [\App\Http\Controllers\Admin\Pdv\PrintPayloadController::class, 'fiscalNoteStatus'])->name('pdv.fiscal-note-status');
         Route::get('/pdv/qz-certificate', [\App\Http\Controllers\Admin\Pdv\QzTraySignatureController::class, 'certificate'])->name('pdv.qz-certificate');
         Route::post('/pdv/qz-sign', [\App\Http\Controllers\Admin\Pdv\QzTraySignatureController::class, 'sign'])->name('pdv.qz-sign');
+        // Fila de impressão automática: as telas da filial pegam cada via uma vez só (print-agent.js).
+        Route::get('/print-jobs', [\App\Http\Controllers\Admin\PrintJobController::class, 'index'])->name('print-jobs.index');
+        Route::post('/print-jobs/{printJob}/claim', [\App\Http\Controllers\Admin\PrintJobController::class, 'claim'])->name('print-jobs.claim');
+        Route::post('/print-jobs/{printJob}/complete', [\App\Http\Controllers\Admin\PrintJobController::class, 'complete'])->name('print-jobs.complete');
+        Route::post('/print-jobs/{printJob}/fail', [\App\Http\Controllers\Admin\PrintJobController::class, 'fail'])->name('print-jobs.fail');
 
     });
 

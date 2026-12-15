@@ -257,6 +257,29 @@ test('salva impressora USB com nome, sem exigir IP/porta', function () {
     expect($printer->ip_address)->toBeNull();
 });
 
+test('nome da impressora USB é salvo sem espaço nas pontas', function () {
+    $company = makePrinterTestCompany();
+    $branch = makePrinterTestBranch($company);
+
+    app()->instance('current.company', $company);
+
+    $admin = User::factory()->create();
+    $admin->companies()->attach($company->id, ['role' => 'company_admin']);
+
+    Livewire::actingAs($admin)
+        ->test(PrinterSettings::class, ['branch' => $branch])
+        ->set('station', 'cozinha')
+        ->set('name', '  cozinha  ')
+        ->set('connectionType', 'usb')
+        ->set('printerName', 'Elgin i7 Plus ')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $printer = BranchPrinter::where('branch_id', $branch->id)->first();
+    expect($printer->printer_name)->toBe('Elgin i7 Plus');
+    expect($printer->name)->toBe('cozinha');
+});
+
 test('impressora USB sem nome é rejeitada na validação', function () {
     $company = makePrinterTestCompany();
     $branch = makePrinterTestBranch($company);

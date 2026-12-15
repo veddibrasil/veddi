@@ -1738,172 +1738,53 @@ test('garçom (só pdv.waiter_operate) recebe 403 ao acessar Terminal — venda 
         ->assertForbidden();
 });
 
-// ─── Auto-impressão de pedido de fora (chat/marketplace): no aceite, não na chegada ──────
+// ─── Impressão automática: vira via na fila da filial (PrintQueue), não sai desta tela direto ──
+// Pedido de fora (chat/marketplace) aceito: ver tests/Feature/Printing/PrintQueueTest.php.
 
-test('pedido de fora que ainda espera aceite não imprime na chegada', function () {
-    ['admin' => $admin, 'branch' => $branch, 'company' => $company] = pdvContext();
+test('venda paga no PDV vira uma via por impressora automática na fila, sem mandar o JS imprimir', function () {
+    ['admin' => $admin, 'product' => $product, 'branch' => $branch, 'company' => $company] = pdvContext();
 
-    \App\Models\BranchPrinter::create([
-        'company_id' => $company->id, 'branch_id' => $branch->id, 'station' => 'cozinha',
-        'ip_address' => '192.168.0.20', 'port' => 9100, 'paper_width' => 80,
-        'auto_print' => true, 'active' => true,
-    ]);
+    foreach (['geral' => true, 'cozinha' => true, 'bar' => false] as $station => $auto) {
+        \App\Models\BranchPrinter::create([
+            'company_id' => $company->id, 'branch_id' => $branch->id, 'station' => $station,
+            'ip_address' => '192.168.0.2'.strlen($station), 'port' => 9100, 'paper_width' => 80,
+            'auto_print' => $auto, 'active' => true,
+        ]);
+    }
 
     $this->actingAs($admin);
 
     Livewire::test(Terminal::class)
-        ->call('onOrderBroadcastReceived', [
-            'order_id' => 990,
-            'branch_id' => $branch->id,
-            'order_type' => 'delivery',
-            'is_kitchen' => true,
-            'is_bar' => false,
-            'print_on_arrival' => false,
-        ])
+        ->call('addProduct', $product->id)
+        ->call('proceedToPayment')
+        ->set('paymentMethod', 'cash')
+        ->set('cashReceivedInput', '10.00')
+        ->call('processOrder')
         ->assertNotDispatched('order-paid');
+
+    $order = Order::withoutGlobalScopes()->first();
+    $jobs = \App\Models\PrintJob::withoutGlobalScopes()->where('order_id', $order->id)->get();
+
+    expect($jobs->pluck('station')->sort()->values()->all())->toBe(['cozinha', 'geral'])
+        ->and($jobs->pluck('reason')->unique()->all())->toBe(['paid'])
+        ->and($jobs->pluck('status')->unique()->all())->toBe(['pending'])
+        ->and($jobs->pluck('branch_id')->unique()->all())->toBe([$branch->id]);
 });
 
-test('pedido de fora que chegou já aceito imprime na chegada', function () {
+test('tela do PDV informa ao agente de impressão a filial aberta e não escuta broadcast de pedido pra imprimir', function () {
     ['admin' => $admin, 'branch' => $branch, 'company' => $company] = pdvContext();
-
-    \App\Models\BranchPrinter::create([
-        'company_id' => $company->id, 'branch_id' => $branch->id, 'station' => 'cozinha',
-        'ip_address' => '192.168.0.20', 'port' => 9100, 'paper_width' => 80,
-        'auto_print' => true, 'active' => true,
-    ]);
 
     $this->actingAs($admin);
 
-    Livewire::test(Terminal::class)
-        ->call('onOrderBroadcastReceived', [
-            'order_id' => 991,
-            'branch_id' => $branch->id,
-            'order_type' => 'delivery',
-            'is_kitchen' => true,
-            'is_bar' => false,
-            'print_on_arrival' => true,
-        ])
-        ->assertDispatched('order-paid', orderId: 991, printFiscalNote: false);
-});
+    $component = Livewire::test(Terminal::class);
 
-test('pedido de fora aceito com item de cozinha dispara order-paid quando a filial tem impressora auto_print ativa', function () {
-    ['admin' => $admin, 'branch' => $branch, 'company' => $company] = pdvContext();
+    expect($component->instance()->printAgentConfig)->toBe([
+        'company' => $company->id,
+        'branches' => [$branch->id],
+        'stations' => \App\Models\BranchPrinter::STATIONS,
+    ])->and((fn () => $this->getListeners())->call($component->instance()))->toBe([]);
 
-    \App\Models\BranchPrinter::create([
-        'company_id' => $company->id, 'branch_id' => $branch->id, 'station' => 'cozinha',
-        'ip_address' => '192.168.0.20', 'port' => 9100, 'paper_width' => 80,
-        'auto_print' => true, 'active' => true,
-    ]);
-
-    $this->actingAs($admin);
-
-    Livewire::test(Terminal::class)
-        ->call('onOrderAcceptedBroadcast', [
-            'order_id' => 999,
-            'branch_id' => $branch->id,
-            'order_type' => 'delivery',
-            'is_kitchen' => true,
-            'is_bar' => false,
-        ])
-        ->assertDispatched('order-paid', orderId: 999, printFiscalNote: false);
-});
-
-test('pedido com order_type pdv não dispara order-paid pelo broadcast — já tem impressão local própria', function () {
-    ['admin' => $admin, 'branch' => $branch, 'company' => $company] = pdvContext();
-
-    \App\Models\BranchPrinter::create([
-        'company_id' => $company->id, 'branch_id' => $branch->id, 'station' => 'cozinha',
-        'ip_address' => '192.168.0.20', 'port' => 9100, 'paper_width' => 80,
-        'auto_print' => true, 'active' => true,
-    ]);
-
-    $this->actingAs($admin);
-
-    Livewire::test(Terminal::class)
-        ->call('onOrderAcceptedBroadcast', [
-            'order_id' => 998,
-            'branch_id' => $branch->id,
-            'order_type' => 'pdv',
-            'is_kitchen' => true,
-            'is_bar' => false,
-        ])
-        ->assertNotDispatched('order-paid');
-});
-
-test('pedido de fora de outra filial não dispara order-paid nesta tela', function () {
-    ['admin' => $admin, 'branch' => $branch, 'company' => $company] = pdvContext();
-
-    \App\Models\BranchPrinter::create([
-        'company_id' => $company->id, 'branch_id' => $branch->id, 'station' => 'cozinha',
-        'ip_address' => '192.168.0.20', 'port' => 9100, 'paper_width' => 80,
-        'auto_print' => true, 'active' => true,
-    ]);
-
-    $this->actingAs($admin);
-
-    Livewire::test(Terminal::class)
-        ->call('onOrderAcceptedBroadcast', [
-            'order_id' => 997,
-            'branch_id' => $branch->id + 999,
-            'order_type' => 'delivery',
-            'is_kitchen' => true,
-            'is_bar' => false,
-        ])
-        ->assertNotDispatched('order-paid');
-});
-
-test('pedido de fora sem impressora auto_print ativa na estação não dispara order-paid', function () {
-    ['admin' => $admin, 'branch' => $branch, 'company' => $company] = pdvContext();
-
-    \App\Models\BranchPrinter::create([
-        'company_id' => $company->id, 'branch_id' => $branch->id, 'station' => 'bar',
-        'ip_address' => '192.168.0.20', 'port' => 9100, 'paper_width' => 80,
-        'auto_print' => true, 'active' => true,
-    ]);
-
-    $this->actingAs($admin);
-
-    Livewire::test(Terminal::class)
-        ->call('onOrderAcceptedBroadcast', [
-            'order_id' => 996,
-            'branch_id' => $branch->id,
-            'order_type' => 'delivery',
-            'is_kitchen' => true,
-            'is_bar' => false,
-        ])
-        ->assertNotDispatched('order-paid');
-});
-
-test('duas telas de PDV abertas na mesma filial tentam imprimir o mesmo pedido de fora cada uma — sem trava de "só a primeira"', function () {
-    // Sem lock de propósito: se uma tela sem impressora pareada vencesse a corrida de
-    // travar o pedido, ele nunca sairia impresso em lugar nenhum. Preferimos o risco
-    // raro de via duplicada (duas telas realmente pareadas com a mesma impressora) a
-    // silenciosamente não imprimir.
-    ['admin' => $admin, 'branch' => $branch, 'company' => $company] = pdvContext();
-
-    \App\Models\BranchPrinter::create([
-        'company_id' => $company->id, 'branch_id' => $branch->id, 'station' => 'cozinha',
-        'ip_address' => '192.168.0.20', 'port' => 9100, 'paper_width' => 80,
-        'auto_print' => true, 'active' => true,
-    ]);
-
-    $this->actingAs($admin);
-
-    $payload = [
-        'order_id' => 995,
-        'branch_id' => $branch->id,
-        'order_type' => 'delivery',
-        'is_kitchen' => true,
-        'is_bar' => false,
-    ];
-
-    Livewire::test(Terminal::class)
-        ->call('onOrderAcceptedBroadcast', $payload)
-        ->assertDispatched('order-paid', orderId: 995);
-
-    Livewire::test(Terminal::class)
-        ->call('onOrderAcceptedBroadcast', $payload)
-        ->assertDispatched('order-paid', orderId: 995);
+    $component->assertSeeHtml('data-print-agent=');
 });
 
 test('sidebar do caixa continua mostrando dashboard e painel completo', function () {

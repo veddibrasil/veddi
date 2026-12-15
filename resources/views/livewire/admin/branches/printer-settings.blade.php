@@ -106,6 +106,88 @@
         @endif
     </x-admin.form-card>
 
+    @if ($this->printers->where('active', true)->isNotEmpty())
+        <x-admin.form-card title="Este computador">
+            <div wire:ignore x-data="printerComputer(@js(['branch' => $branch->id, 'printers' => $this->computerPrinters]))" class="space-y-3">
+                <p class="text-sm text-neutral-600 dark:text-neutral-300">
+                    Cada cupom automático sai <strong>uma vez só</strong>, no computador que tem a impressora da estação.
+                    Deixe aberta a tela do PDV ou a fila da cozinha/bar nesses computadores, com o QZ Tray ligado.
+                    Impressora USB só imprime no computador onde ela está instalada; impressora de rede, em qualquer computador com o QZ Tray.
+                </p>
+
+                <p class="text-sm" x-show="status === 'checking'">Procurando o QZ Tray neste computador...</p>
+                <p class="text-sm text-red-600 dark:text-red-400" x-show="status === 'offline'" style="display: none;">
+                    QZ Tray não encontrado neste computador. Este computador não imprime cupom automático.
+                </p>
+
+                <div class="space-y-2" x-show="status === 'ready'" style="display: none;">
+                    <template x-for="printer in printers" :key="printer.station">
+                        <label class="flex flex-wrap items-center justify-between gap-3 border rounded-lg px-4 py-3 dark:border-zinc-700">
+                            <span class="text-sm">
+                                <span class="font-medium text-neutral-800 dark:text-neutral-200" x-text="printer.label"></span>
+                                <span class="block text-xs" :class="printer.here ? 'text-green-700 dark:text-green-400' : 'text-neutral-500 dark:text-neutral-400'" x-text="printer.hint"></span>
+                            </span>
+                            <span class="flex items-center gap-2 text-sm text-neutral-700 dark:text-neutral-300">
+                                <input type="checkbox" class="rounded border-neutral-300 text-amber-600 focus:ring-amber-500"
+                                    :disabled="!printer.here" :checked="printer.here && printer.enabled"
+                                    @change="toggle(printer.station, $event.target.checked)">
+                                Imprimir neste computador
+                            </span>
+                        </label>
+                    </template>
+
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400" x-show="installed.length">
+                        Impressoras instaladas aqui: <span x-text="installed.join(', ')"></span>
+                    </p>
+                </div>
+            </div>
+        </x-admin.form-card>
+    @endif
+
+    <x-admin.form-card title="Últimas impressões automáticas">
+        @if ($this->recentPrintJobs->isEmpty())
+            <p class="text-sm text-neutral-500 dark:text-neutral-400">Nenhum cupom automático nesta filial ainda.</p>
+        @else
+            <div class="overflow-x-auto">
+                <table class="table-stack w-full text-sm">
+                    <thead class="text-left text-xs text-neutral-500 dark:text-neutral-400">
+                        <tr>
+                            <th class="py-2 pr-3 font-medium">Quando</th>
+                            <th class="py-2 pr-3 font-medium">Pedido</th>
+                            <th class="py-2 pr-3 font-medium">Estação</th>
+                            <th class="py-2 pr-3 font-medium">Origem</th>
+                            <th class="py-2 pr-3 font-medium">Situação</th>
+                            <th class="py-2 font-medium"><span class="sr-only">Ações</span></th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
+                        @foreach ($this->recentPrintJobs as $job)
+                            <tr wire:key="print-job-{{ $job->id }}">
+                                <td class="py-2 pr-3 whitespace-nowrap" data-label="Quando">{{ $job->created_at->format('d/m H:i:s') }}</td>
+                                <td class="py-2 pr-3" data-label="Pedido">{{ $job->order?->order_number ?? '#'.$job->order_id }}</td>
+                                <td class="py-2 pr-3" data-label="Estação">{{ ucfirst($job->station) }}</td>
+                                <td class="py-2 pr-3" data-label="Origem">{{ $job->reasonLabel() }}</td>
+                                <td class="py-2 pr-3" data-label="Situação">
+                                    <flux:badge size="sm" :color="match ($job->status) { 'printed' => 'green', 'failed', 'expired' => 'red', default => 'amber' }">{{ $job->statusLabel() }}</flux:badge>
+                                    @if ($job->status === 'printed' && $job->printer_label)
+                                        <span class="block text-xs text-neutral-500 dark:text-neutral-400">{{ $job->printer_label }} · {{ $job->printed_at?->format('H:i:s') }}</span>
+                                    @elseif ($job->last_error && $job->status !== 'printed')
+                                        <span class="block text-xs text-red-600 dark:text-red-400">{{ $job->last_error }}</span>
+                                    @endif
+                                </td>
+                                <td class="py-2 text-right" data-label="">
+                                    @if ($canSave && $job->isNotPrinted())
+                                        <flux:button size="sm" variant="outline" wire:click="reprint({{ $job->id }})">Imprimir de novo</flux:button>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </x-admin.form-card>
+
     @if ($canSave)
     <x-admin.form-card :title="$editingId ? 'Editar impressora' : 'Adicionar impressora'" x-reveal="editingId" x-enter-next="$wire.save()">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">

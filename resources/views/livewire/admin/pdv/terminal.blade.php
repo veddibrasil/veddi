@@ -10,6 +10,7 @@
     class="flex flex-col flex-1 min-h-0 bg-zinc-50 text-neutral-900 dark:bg-[#0f1926] dark:text-neutral-100"
     data-pdv-view="{{ $pdvView }}"
     x-data="pdvApp()"
+    @if ($this->printAgentConfig) data-print-agent='@json($this->printAgentConfig)' @endif
     x-effect="watchPdvStep($wire.step)"
 >
 

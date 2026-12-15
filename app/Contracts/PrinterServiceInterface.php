@@ -21,9 +21,11 @@ interface PrinterServiceInterface
      * $itemsOverride ignora completamente o filtro por estação e imprime só
      * os itens (e quantidades) informados — usado no aviso automático de item
      * novo lançado na comanda, pra não reimprimir os itens que a cozinha/bar
-     * já recebeu.
+     * já recebeu. $newItemsOnly marca o papel como "ITEM NOVO" (padrão: só
+     * quando há $itemsOverride); o primeiro envio da comanda também leva a
+     * lista dos itens, mas sem a marca.
      */
-    public function buildOrderReceipt(Order $order, string $station, ?Company $company = null, ?Collection $itemsOverride = null): string;
+    public function buildOrderReceipt(Order $order, string $station, ?Company $company = null, ?Collection $itemsOverride = null, ?bool $newItemsOnly = null): string;
 
     /**
      * Monta os bytes ESC/POS do DANFE NFC-e completo (itens, totais, forma de

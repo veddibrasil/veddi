@@ -1,15 +1,14 @@
 <?php
 
-use App\Events\TabOrderSentToProduction;
 use App\Livewire\Admin\Pdv\TabTerminal;
 use App\Models\Branch;
 use App\Models\BranchPrinter;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\PrintJob;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Livewire\Livewire;
@@ -26,6 +25,12 @@ function salonKitchenPrinter($company, $branch): void
         'company_id' => $company->id, 'branch_id' => $branch->id, 'station' => 'cozinha',
         'ip_address' => '192.168.0.11', 'port' => 9100, 'paper_width' => 80, 'active' => true,
     ]);
+}
+
+/** Vias de impressão da comanda, em ordem de criação. */
+function salonPrintJobs(Order $order): \Illuminate\Support\Collection
+{
+    return PrintJob::withoutGlobalScopes()->where('order_id', $order->id)->orderBy('id')->get();
 }
 
 function salonOpenTabOn($component, $table, $product): Order
@@ -177,52 +182,50 @@ test('item com observação de preparo vira linha própria e a observação pode
     expect($order->fresh()->notes)->toBe('Cliente alérgico a amendoim');
 });
 
-test('envio à produção é incremental: 2º envio leva só o que entrou depois, 3º sem novidade não dispara', function () {
+test('envio à produção é incremental: 2º envio leva só o que entrou depois, 3º sem novidade não cria via', function () {
     ['admin' => $admin, 'product' => $product, 'branch' => $branch, 'company' => $company] = pdvContext();
     $table = openTable($company, $branch);
     salonKitchenPrinter($company, $branch);
 
     $this->actingAs($admin);
-    Event::fake([TabOrderSentToProduction::class]);
 
     $component = Livewire::test(TabTerminal::class);
     $order = salonOpenTabOn($component, $table, $product);
     $component->call('addProduct', $product->id); // 2x na mesma linha
     $component->call('finalizeOrder');
 
-    Event::assertDispatched(TabOrderSentToProduction::class, fn ($e) => $e->order->id === $order->id && $e->batchId === null);
     $item = $order->items()->sole();
+    $jobs = salonPrintJobs($order);
+    expect($jobs)->toHaveCount(1)
+        ->and($jobs[0]->station)->toBe('cozinha')
+        ->and($jobs[0]->reason)->toBe('tab')
+        ->and($jobs[0]->items)->toBe([['item_id' => $item->id, 'qty' => 2]]);
     expect($item->kitchen_sent_quantity)->toBe(2);
     expect($order->fresh()->production_sent_at)->not->toBeNull();
 
-    // Volta pra mesa, lança mais 1 e manda de novo: o lote leva só a unidade nova.
+    // Volta pra mesa, lança mais 1 e manda de novo: a via leva só a unidade nova.
     $component->call('openTableCard', $table->id)->call('addProduct', $product->id);
-    Event::fake([TabOrderSentToProduction::class]);
     $component->call('finalizeOrder');
 
-    $batchId = null;
-    Event::assertDispatched(TabOrderSentToProduction::class, function ($e) use (&$batchId, $order) {
-        $batchId = $e->batchId;
-
-        return $e->order->id === $order->id && $e->stations === ['cozinha'] && $e->batchId !== null;
-    });
-
-    $batch = Cache::get("pdv:production-batch:{$order->id}:{$batchId}");
-    expect($batch['cozinha'])->toBe([['item_id' => $item->id, 'qty' => 1]]);
+    $jobs = salonPrintJobs($order);
+    expect($jobs)->toHaveCount(2)
+        ->and($jobs[1]->station)->toBe('cozinha')
+        ->and($jobs[1]->reason)->toBe('tab_more')
+        ->and($jobs[1]->items)->toBe([['item_id' => $item->id, 'qty' => 1]]);
     expect($item->fresh()->kitchen_sent_quantity)->toBe(3);
 
-    // Nada novo: não dispara impressão, só avisa.
+    // Nada novo: não cria via, só avisa.
     $component->call('openTableCard', $table->id);
-    Event::fake([TabOrderSentToProduction::class]);
     $component->call('finalizeOrder')->assertDispatched('pdv-toast');
-    Event::assertNotDispatched(TabOrderSentToProduction::class);
+    expect(salonPrintJobs($order))->toHaveCount(2);
 
     // Reimprimir tudo continua possível.
     $component->call('openTableCard', $table->id)->call('finalizeOrder', true);
-    Event::assertDispatched(TabOrderSentToProduction::class, fn ($e) => $e->batchId === null);
+    $jobs = salonPrintJobs($order);
+    expect($jobs)->toHaveCount(3)->and($jobs[2]->items)->toBeNull()->and($jobs[2]->reason)->toBe('tab');
 });
 
-test('cupom da cozinha com lote imprime só a quantidade nova do item', function () {
+test('via da cozinha do envio incremental imprime só a quantidade nova do item', function () {
     ['admin' => $admin, 'product' => $product, 'branch' => $branch, 'company' => $company] = pdvContext();
     $table = openTable($company, $branch);
     salonKitchenPrinter($company, $branch);
@@ -237,7 +240,6 @@ test('cupom da cozinha com lote imprime só a quantidade nova do item', function
     DB::table('branch_product')->insert(['branch_id' => $branch->id, 'product_id' => $suco->id, 'available' => 1]);
 
     $this->actingAs($admin);
-    Event::fake([TabOrderSentToProduction::class]);
 
     $component = Livewire::test(TabTerminal::class);
     $order = salonOpenTabOn($component, $table, $product);
@@ -245,26 +247,26 @@ test('cupom da cozinha com lote imprime só a quantidade nova do item', function
     $component->call('openTableCard', $table->id)->call('addProduct', $product->id, 2)->call('addProduct', $suco->id);
     $component->call('finalizeOrder');
 
-    $batchId = null;
-    Event::assertDispatched(TabOrderSentToProduction::class, function ($e) use (&$batchId) {
-        $batchId = $e->batchId;
+    $jobs = salonPrintJobs($order);
+    expect($jobs)->toHaveCount(2); // sem impressora de bar, o suco não gera via
 
-        return $e->batchId !== null;
-    });
-
-    $payload = base64_decode($this->get(route('admin.pdv.print.receipt', [
-        'order' => $order->id, 'station' => 'cozinha', 'batch' => $batchId,
-    ]))->assertOk()->json('payload'));
+    $agent = 'tela-cozinha-01';
+    $payload = base64_decode($this->postJson(route('admin.print-jobs.claim', $jobs[1]), ['agent' => $agent])
+        ->assertOk()->json('payload'));
 
     expect($payload)->toContain('2x Coxinha')
+        ->toContain('ITEM NOVO')
         ->not->toContain('7x Coxinha')
         ->not->toContain('Suco de Laranja');
 
-    // Sem lote (ou lote desconhecido) volta a imprimir a comanda inteira da estação.
-    $full = base64_decode($this->get(route('admin.pdv.print.receipt', [
-        'order' => $order->id, 'station' => 'cozinha', 'batch' => 'nao-existe',
-    ]))->assertOk()->json('payload'));
-    expect($full)->toContain('7x Coxinha');
+    // A via do primeiro envio, impressa só agora (atrasada), leva o que foi enviado naquela
+    // hora (5), não a comanda de agora (7): senão a cozinha faria 2 coxinhas a mais.
+    $first = base64_decode($this->postJson(route('admin.print-jobs.claim', $jobs[0]), ['agent' => $agent])
+        ->assertOk()->json('payload'));
+    expect($first)->toContain('5x Coxinha')
+        ->not->toContain('7x Coxinha')
+        ->not->toContain('ITEM NOVO')
+        ->not->toContain('Suco de Laranja');
 });
 
 test('diminuir item já enviado não deixa contador de envio acima da quantidade', function () {

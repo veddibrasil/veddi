@@ -5,7 +5,6 @@ namespace App\Livewire\Admin\Pdv\Concerns;
 use App\Enums\OrderChannel;
 use App\Events\NewOrderPlaced;
 use App\Events\OrderStatusUpdated;
-use App\Events\TabOrderSentToProduction;
 use App\Exceptions\PdvPaymentException;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -14,9 +13,9 @@ use App\Models\RestaurantTable;
 use App\Services\Kiosk\KioskPaidHandler;
 use App\Services\Order\OrderService;
 use App\Services\Payment\PaymentOrchestrator;
+use App\Services\Printing\PrintQueue;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -461,35 +460,35 @@ trait HasOpenTabs
             ->get(['station'])
             ->pluck('station');
 
-        $useDeltaBatch = ! $reprintAll && $alreadySentBefore;
         $stations = $activePrinters
-            ->filter(fn (string $station) => $useDeltaBatch
-                ? ($pendingByStation[$station] !== [])
-                : $order->hasItemsForStation($station)
+            ->filter(fn (string $station) => $reprintAll
+                ? $order->hasItemsForStation($station)
+                : ($pendingByStation[$station] !== [])
             )
             ->values();
 
-        $batchId = null;
-
-        if ($useDeltaBatch && $stations->isNotEmpty()) {
-            $batchId = (string) Str::uuid();
-            Cache::put("pdv:production-batch:{$order->id}:{$batchId}", $pendingByStation, now()->addMinutes(5));
-        }
-
-        // Broadcast em vez de dispatch local: quem clica pode ser o garçom no celular,
-        // sem QZ Tray. Quem tem que imprimir é a tela de PDV com a impressora pareada.
+        // Fila de impressão em vez de broadcast pras telas: quem clica pode ser o garçom no
+        // celular, sem QZ Tray, e com várias telas abertas cada uma imprimia a sua via. A via
+        // fica na fila da filial e só a tela com a impressora da estação neste computador pega.
+        // A via guarda os itens e quantidades deste envio: se sair atrasada, depois de outro
+        // envio, não repete o que entrou depois. "Reimprimir tudo" leva a comanda inteira.
         if ($stations->isNotEmpty()) {
-            Log::channel('orders')->info('[auto-print] Finalizar Pedido: disparando TabOrderSentToProduction', [
+            $jobs = app(PrintQueue::class)->queueTab(
+                $order,
+                $stations->mapWithKeys(fn (string $station) => [$station => $reprintAll ? null : $pendingByStation[$station]])->all(),
+                incremental: ! $reprintAll && $alreadySentBefore,
+            );
+
+            Log::channel('orders')->info('[print-queue] Finalizar Pedido: vias de produção na fila', [
                 'order_id' => $order->id,
                 'branch_id' => $order->branch_id,
                 'stations' => $stations->all(),
-                'batch_id' => $batchId,
+                'print_job_ids' => $jobs->pluck('id')->all(),
+                'incremental' => ! $reprintAll && $alreadySentBefore,
                 'reprint' => $reprintAll,
             ]);
-
-            TabOrderSentToProduction::dispatch($order, $stations->all(), $batchId);
         } else {
-            Log::channel('orders')->info('[auto-print] Finalizar Pedido: nenhuma impressora ativa na filial, não broadcasta', [
+            Log::channel('orders')->info('[print-queue] Finalizar Pedido: nenhuma impressora ativa de cozinha/bar com item, nada na fila', [
                 'order_id' => $order->id,
                 'branch_id' => $order->branch_id,
             ]);
@@ -504,7 +503,7 @@ trait HasOpenTabs
         $this->audit('tab_order_finalized', [
             'order_id' => $order->id,
             'reason' => $order->table_label,
-            'metadata' => ['incremental' => $useDeltaBatch, 'reprint' => $reprintAll],
+            'metadata' => ['incremental' => ! $reprintAll && $alreadySentBefore, 'reprint' => $reprintAll],
         ]);
 
         unset($this->openTabs, $this->activeTabItems);

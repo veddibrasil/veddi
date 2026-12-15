@@ -9,11 +9,10 @@ use App\Models\Company;
 use App\Models\Order;
 use App\Models\Scopes\CompanyScope;
 use App\Services\Order\OrderClosingReportService;
+use App\Services\Printing\PrintQueue;
 use App\Support\Printing\ThermalWriter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class PrintPayloadController extends Controller
@@ -49,50 +48,13 @@ class PrintPayloadController extends Controller
         abort_unless($printer && $printer->active, 404);
 
         $company = app()->bound('current.company') ? app('current.company') : null;
-        $itemsOverride = $this->resolveProductionBatchItems($order, $station, $request->query('batch'));
 
-        $payload = app(PrinterServiceInterface::class)->buildOrderReceipt($order, $station, $company, $itemsOverride);
+        $payload = app(PrinterServiceInterface::class)->buildOrderReceipt($order, $station, $company);
 
         return response()->json([
             'printer' => $this->printerPayload($printer),
             'payload' => base64_encode($payload),
         ]);
-    }
-
-    /**
-     * Quando a comanda foi enviada incrementalmente para produção, o lote em cache traz apenas
-     * os itens (e quantidades delta) novos daquela estação, evitando reimprimir pratos já feitos.
-     */
-    private function resolveProductionBatchItems(Order $order, string $station, mixed $batchId): ?Collection
-    {
-        if (! is_string($batchId) || $batchId === '' || ! in_array($station, ['cozinha', 'bar'], true)) {
-            return null;
-        }
-
-        $batch = Cache::get("pdv:production-batch:{$order->id}:{$batchId}");
-
-        if (! is_array($batch) || empty($batch[$station])) {
-            return null;
-        }
-
-        $itemsById = $order->items->keyBy('id');
-        $override = collect();
-
-        foreach ($batch[$station] as $entry) {
-            $item = $itemsById->get((int) ($entry['item_id'] ?? 0));
-            $qty = (int) ($entry['qty'] ?? 0);
-
-            if (! $item || $qty <= 0) {
-                continue;
-            }
-
-            $clone = clone $item;
-            $clone->quantity = $qty;
-            $clone->subtotal = (float) $item->unit_price * $qty;
-            $override->push($clone);
-        }
-
-        return $override->isNotEmpty() ? $override : null;
     }
 
     /**
@@ -197,12 +159,7 @@ class PrintPayloadController extends Controller
      */
     private function printerPayload(BranchPrinter $printer): array
     {
-        return [
-            'connection_type' => $printer->connection_type,
-            'ip' => $printer->ip_address,
-            'port' => $printer->port,
-            'name' => $printer->printer_name,
-        ];
+        return PrintQueue::printerTarget($printer);
     }
 
     private function authorizeAccess(): void

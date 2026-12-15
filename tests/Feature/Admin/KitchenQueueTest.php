@@ -13,6 +13,7 @@ use App\Models\CompanyNotification;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\PrintJob;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\User;
@@ -320,33 +321,34 @@ test('marketplace confirmado fora do painel também dispara a via; cancelado nã
     Event::assertDispatched(OrderAcceptedForProduction::class, fn ($event) => $event->order->is($confirmed));
 });
 
-test('fila da cozinha imprime o pedido aceito na impressora automática da estação', function () {
+test('pedido aceito vira uma via na fila da cozinha com impressão automática; a tela só informa a estação ao agente', function () {
     $ctx = kitchenQueueContext();
-    $payload = ['order_id' => 321, 'branch_id' => $ctx['branch']->id, 'order_type' => 'delivery', 'is_kitchen' => true, 'is_bar' => false];
-
-    $this->actingAs($ctx['cozinha']);
-
-    Livewire::test(OrdersIndex::class)
-        ->call('onOrderAcceptedBroadcast', $payload)
-        ->assertNotDispatched('production-ticket-ready');
+    $order = kitchenQueueOrder($ctx, ['channel' => 'ifood', 'payment_method' => 'ifood', 'status' => 'pending', 'external_metadata' => ['ifood_status' => 'PLACED']]);
 
     BranchPrinter::create([
         'company_id' => $ctx['company']->id, 'branch_id' => $ctx['branch']->id, 'station' => 'cozinha',
         'ip_address' => '192.168.0.30', 'port' => 9100, 'paper_width' => 80, 'auto_print' => true, 'active' => true,
     ]);
+    BranchPrinter::create([
+        'company_id' => $ctx['company']->id, 'branch_id' => $ctx['branch']->id, 'station' => 'bar',
+        'ip_address' => '192.168.0.31', 'port' => 9100, 'paper_width' => 80, 'auto_print' => true, 'active' => true,
+    ]);
 
-    Livewire::test(OrdersIndex::class)
-        ->call('onOrderAcceptedBroadcast', $payload)
-        ->assertDispatched('production-ticket-ready', orderId: 321, stations: ['cozinha'])
-        ->call('onNewOrderBroadcast', $payload + ['print_on_arrival' => false])
-        ->assertNotDispatched('production-ticket-ready')
-        ->call('onNewOrderBroadcast', $payload + ['print_on_arrival' => true])
-        ->assertDispatched('production-ticket-ready', orderId: 321);
+    $order->update(['status' => 'preparing', 'external_metadata' => ['ifood_status' => 'CONFIRMED']]);
+
+    // Só item de cozinha: bar não ganha via, mesmo com impressora automática.
+    $jobs = PrintJob::withoutGlobalScopes()->where('order_id', $order->id)->get();
+    expect($jobs->pluck('station')->all())->toBe(['cozinha'])
+        ->and($jobs->first()->reason)->toBe('production');
+
+    $this->actingAs($ctx['cozinha']);
+    expect(Livewire::test(OrdersIndex::class)->instance()->printAgentConfig)->toBe([
+        'company' => $ctx['company']->id, 'branches' => [$ctx['branch']->id], 'stations' => ['cozinha'],
+    ]);
 
     $this->actingAs($ctx['bar']);
-    Livewire::test(OrdersIndex::class)
-        ->call('onOrderAcceptedBroadcast', $payload)
-        ->assertNotDispatched('production-ticket-ready');
+    Livewire::test(OrdersIndex::class)->assertSeeHtml('data-print-agent=');
+    expect(Livewire::test(OrdersIndex::class)->instance()->printAgentConfig['stations'])->toBe(['bar']);
 });
 
 // ─── Aviso de agendado ────────────────────────────────────────────────────────

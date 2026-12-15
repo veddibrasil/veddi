@@ -7,7 +7,6 @@ use App\Events\OrderStatusUpdated;
 use App\Exceptions\IfoodApiException;
 use App\Livewire\Admin\Orders\Concerns\HandlesFood99Orders;
 use App\Livewire\Admin\Orders\Concerns\HandlesKeetaOrders;
-use App\Models\BranchPrinter;
 use App\Models\Company;
 use App\Models\IfoodDispute;
 use App\Models\IfoodIntegration;
@@ -185,89 +184,28 @@ class Index extends Component
             "echo-private:orders.{$this->companyId},KeetaOrderNotImported" => '$refresh',
         ];
 
-        // "Minha fila" é a tela que cozinha/bar realmente usa no dia a dia (não tem
-        // pdv.operate/pdv.waiter_operate pra acessar o Terminal/Mesas do PDV) — sem
-        // este listener aqui, "Finalizar Pedido" do garçom nunca chega em lugar
-        // nenhum que essas roles conseguem abrir.
-        if (in_array($this->userStation, ['cozinha', 'bar'], true)) {
-            $listeners["echo-private:orders.{$this->companyId},TabOrderSentToProduction"] = 'onTabOrderSentToProductionBroadcast';
-            // Chat e marketplace imprimem a via no aceite, não na chegada; a cozinha muitas vezes
-            // nem tem o PDV aberto, então a própria fila também imprime.
-            $listeners["echo-private:orders.{$this->companyId},NewOrderPlaced"] = 'onNewOrderBroadcast';
-            $listeners["echo-private:orders.{$this->companyId},OrderAcceptedForProduction"] = 'onOrderAcceptedBroadcast';
-        }
-
         return $listeners;
     }
 
-    /** Pedido novo: atualiza a fila; imprime só o que chegou já aceito (ver NewOrderPlaced::$printOnArrival). */
-    public function onNewOrderBroadcast(array $event): void
-    {
-        if ($event['print_on_arrival'] ?? false) {
-            $this->printProductionTicket($event);
-        }
-    }
-
-    public function onOrderAcceptedBroadcast(array $event): void
-    {
-        $this->printProductionTicket($event);
-    }
-
     /**
-     * Via de produção do pedido aceito, na impressora desta estação com impressão automática.
-     * Mesma regra das telas do PDV (HasAutoPrint): sem trava de "só uma tela imprime".
+     * "Minha fila" da cozinha/bar é a tela que essas funções usam no dia a dia (sem PDV): ela
+     * pega as vias da própria estação na fila de impressão da filial (print-agent.js). Uma via
+     * sai uma vez só, mesmo com o PDV e a fila abertos ao mesmo tempo.
+     *
+     * @return array{company: int, branches: array<int, int>, stations: array<int, string>}|null
      */
-    private function printProductionTicket(array $event): void
+    #[\Livewire\Attributes\Computed]
+    public function printAgentConfig(): ?array
     {
-        $branchId = (int) ($event['branch_id'] ?? 0);
-
-        if (($event['order_type'] ?? null) === 'pdv' || ($this->userBranchId !== null && $branchId !== $this->userBranchId)) {
-            return;
+        if (! $this->companyId || ! in_array($this->userStation, ['cozinha', 'bar'], true)) {
+            return null;
         }
 
-        if (! ($event[$this->userStation === 'cozinha' ? 'is_kitchen' : 'is_bar'] ?? false)) {
-            return;
-        }
+        $branches = $this->userBranchId !== null
+            ? [$this->userBranchId]
+            : \App\Models\Branch::withoutGlobalScopes()->where('company_id', $this->companyId)->where('active', true)->pluck('id')->all();
 
-        $hasAutoPrinter = BranchPrinter::where('branch_id', $branchId)
-            ->where('station', $this->userStation)
-            ->where('auto_print', true)
-            ->where('active', true)
-            ->exists();
-
-        if (! $hasAutoPrinter) {
-            return;
-        }
-
-        $this->dispatch('production-ticket-ready', orderId: $event['order_id'], stations: [$this->userStation]);
-    }
-
-    /**
-     * Garçom mandou a comanda pra produção — filtra só a estação deste usuário
-     * (cozinha só reage a via de cozinha, bar só à de bar) e a filial dele, quando
-     * a role tiver uma associada. Mesmo evento/payload que já alimenta o PDV (ver
-     * HasAutoPrint::onTabOrderSentToProductionBroadcast).
-     */
-    public function onTabOrderSentToProductionBroadcast(array $event): void
-    {
-        if ($this->userBranchId !== null && (int) ($event['branch_id'] ?? 0) !== $this->userBranchId) {
-            return;
-        }
-
-        $stations = collect($event['stations'] ?? [])->filter(fn ($station) => $station === $this->userStation)->values();
-
-        if ($stations->isEmpty()) {
-            return;
-        }
-
-        Log::channel('orders')->info('[auto-print] fila cozinha/bar recebeu TabOrderSentToProduction, repassando pro JS imprimir', [
-            'order_id' => $event['order_id'] ?? null,
-            'user_station' => $this->userStation,
-            'user_branch_id' => $this->userBranchId,
-            'stations' => $stations->all(),
-        ]);
-
-        $this->dispatch('tab-order-finalized', orderId: $event['order_id'], stations: $stations);
+        return ['company' => (int) $this->companyId, 'branches' => array_map('intval', $branches), 'stations' => [$this->userStation]];
     }
 
     public function updatingSearch(): void

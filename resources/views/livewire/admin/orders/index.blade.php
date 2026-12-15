@@ -1,4 +1,4 @@
-<div class="space-y-4" x-data="stationPrintListener()">
+<div class="space-y-4" x-data="stationPrintListener()" @if ($this->printAgentConfig) data-print-agent='@json($this->printAgentConfig)' @endif>
 @error('orderAcceptance')
     <p role="alert" class="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-300">{{ $message }}</p>
 @enderror

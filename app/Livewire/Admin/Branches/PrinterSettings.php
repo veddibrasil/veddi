@@ -5,6 +5,8 @@ namespace App\Livewire\Admin\Branches;
 use App\Contracts\PrinterServiceInterface;
 use App\Models\Branch;
 use App\Models\BranchPrinter;
+use App\Models\PrintJob;
+use App\Services\Printing\PrintQueue;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -198,6 +200,51 @@ class PrinterSettings extends Component
         session()->flash('status', 'Impressora salva.');
         $this->resetForm();
         $this->returnToSetup($this->branch->id);
+    }
+
+    /**
+     * Últimas vias da fila de impressão desta filial (status, onde saiu, erro).
+     *
+     * @return Collection<int, PrintJob>
+     */
+    public function getRecentPrintJobsProperty(): Collection
+    {
+        return PrintJob::query()
+            ->where('branch_id', $this->branch->id)
+            ->with('order:id,order_number')
+            ->latest('id')
+            ->limit(30)
+            ->get();
+    }
+
+    /** Impressoras desta filial pro painel "Este computador" (print-agent.js decide o que imprime aqui). */
+    public function getComputerPrintersProperty(): array
+    {
+        return $this->printers
+            ->where('active', true)
+            ->map(fn (BranchPrinter $printer) => [
+                'station' => $printer->station,
+                'label' => ucfirst($printer->station).($printer->name ? ' — '.$printer->name : ''),
+                'connection_type' => $printer->connection_type,
+                'name' => $printer->printer_name,
+                'ip' => $printer->ip_address,
+            ])
+            ->values()
+            ->all();
+    }
+
+    /** Via que falhou ou não saiu: entra de novo na fila (a tela com a impressora imprime). */
+    public function reprint(int $printJobId): void
+    {
+        $this->authorizeSave();
+
+        $job = PrintJob::query()->where('branch_id', $this->branch->id)->findOrFail($printJobId);
+
+        $queued = app(PrintQueue::class)->queueReprint($job);
+
+        session()->flash('status', $queued
+            ? 'Via enviada de novo para a fila de impressão.'
+            : 'Não foi possível reenviar: confira se a impressora da estação está ativa.');
     }
 
     public function delete(int $printerId): void
