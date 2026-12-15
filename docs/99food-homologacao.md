@@ -150,3 +150,7 @@ Sem teste real ainda: entregador da 99 (o sandbox não atribui), dinheiro com `s
 - Agendamentos em `routes/console.php`: tokens (10 min), reconciliação de pedidos (3 min, também busca `shop_paid_money` atrasado), solicitações vencidas e pausas da filial (1 min), resultado do upload de cardápio (1 min, um job por loja), cardápio completo (04:30).
 - Evento com falha: aba Diagnóstico › Reprocessar.
 - Lojas de todas as empresas: `/superadmin/integracoes`.
+
+## Pausa de produto (atualizado)
+
+Desativar o produto (Ativo), tirar do canal 99Food ou zerar o estoque na filial envia `updateItemStatus` (2 = indisponível, 1 = volta a vender) na hora por `SetFood99ItemStatusJob`, tanto pelo observer quanto pelo formulário do produto (que grava por query e avisa explicitamente). O upload completo, com debounce, continua como reforço. Pendente: validar ao vivo na loja de teste.

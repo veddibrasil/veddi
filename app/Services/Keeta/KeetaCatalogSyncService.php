@@ -105,6 +105,26 @@ class KeetaCatalogSyncService
         }
     }
 
+    /**
+     * Manda o status atual dos produtos (pausa na Keeta, pausa e estoque da filial) por ITEM_OFFER.
+     * O que não está no cardápio publicado fica de fora: sair do cardápio é recarga completa.
+     *
+     * @param  array<int, int>  $productIds
+     */
+    public function syncItemsAvailability(KeetaIntegration $integration, array $productIds): void
+    {
+        if ($productIds === [] || ! $integration->isOperational() || ! $integration->hasPublishedCatalog()) {
+            return;
+        }
+
+        $status = $this->withinCompany($integration, fn () => $this->builder->availabilityFor($integration, $productIds));
+
+        foreach ([true, false] as $available) {
+            $ids = array_keys(array_filter($status, fn (bool $value) => $value === $available));
+            $this->setItemsStatus($integration, $ids, $available);
+        }
+    }
+
     public function forget(KeetaIntegration $integration): void
     {
         Cache::forget($this->cacheKey($integration));

@@ -263,3 +263,91 @@ it('salva, valida e remove a restrição de horário Keeta no cadastro do produt
     $merchant = app(KeetaCatalogBuilder::class)->build($ctx['integration'])['merchant'];
     expect($merchant['itemOffers'][0])->not->toHaveKey('availabilityId');
 });
+
+it('pausar na Keeta mantém o produto no cardápio como indisponível, sem tirar dos outros canais', function () {
+    $ctx = keetaContext();
+    Queue::fake();
+    $ctx['product']->update(['keeta_paused' => true]);
+
+    $merchant = app(KeetaCatalogBuilder::class)->build($ctx['integration'])['merchant'];
+    expect($merchant['itemOffers'])->toHaveCount(1)
+        ->and($merchant['itemOffers'][0]['status'])->toBe('UNAVAILABLE')
+        ->and($merchant['items'][0]['status'])->toBe('UNAVAILABLE')
+        ->and(\Illuminate\Support\Facades\DB::table('branch_product')->where('product_id', $ctx['product']->id)->value('available'))->toBe(1);
+
+    // Retirar do canal é outra coisa: sai do cardápio.
+    $ctx['product']->update(['keeta_paused' => false, 'available_in_keeta' => false]);
+    expect(app(KeetaCatalogBuilder::class)->build($ctx['integration'])['merchant']['itemOffers'] ?? [])->toBe([]);
+});
+
+it('pausar e retomar na Keeta avisa na hora por ITEM_OFFER e agenda a recarga de reforço', function () {
+    $ctx = keetaContext();
+    Queue::fake();
+
+    $ctx['product']->update(['keeta_paused' => true]);
+    Queue::assertPushed(\App\Jobs\SetKeetaItemStatusJob::class, fn ($job) => $job->branchId === $ctx['branch']->id && $job->productIds === [$ctx['product']->id]);
+    Queue::assertPushed(SyncKeetaCatalogJob::class, fn ($job) => $job->branchId === $ctx['branch']->id);
+
+    Queue::fake();
+    $ctx['product']->update(['price' => 12]);
+    Queue::assertNotPushed(\App\Jobs\SetKeetaItemStatusJob::class);
+});
+
+it('envia o status atual do item (pausa na Keeta, filial ou estoque) e deixa de fora quem não está no cardápio', function () {
+    $ctx = keetaContext();
+    fakeKeetaApi();
+    $job = fn () => (new \App\Jobs\SetKeetaItemStatusJob($ctx['branch']->id, [$ctx['product']->id]))->handle(app(\App\Services\Keeta\KeetaCatalogSyncService::class));
+    $offer = 'veddi-po'.$ctx['product']->id;
+    $sentStatus = fn (string $status) => fn (Request $r) => str_ends_with($r->url(), '/v1/merchantUpdate/'.$ctx['integration']->merchant_ref)
+        && json_decode($r->body(), true) === ['entityType' => 'ITEM_OFFER', 'updatedObjects' => [['id' => $offer, 'status' => $status]]];
+
+    $ctx['product']->updateQuietly(['keeta_paused' => true]);
+    $job();
+    Http::assertSent($sentStatus('UNAVAILABLE'));
+
+    $ctx['product']->updateQuietly(['keeta_paused' => false]);
+    $job();
+    Http::assertSent($sentStatus('AVAILABLE'));
+
+    // Pausa da filial vence mesmo com o produto liberado na Keeta.
+    \Illuminate\Support\Facades\DB::table('branch_product')->where('product_id', $ctx['product']->id)->update(['available' => false]);
+    fakeKeetaApi();
+    $job();
+    Http::assertSent($sentStatus('UNAVAILABLE'));
+
+    // Produto retirado do canal não vai por ITEM_OFFER (sair do cardápio é recarga completa).
+    $ctx['product']->updateQuietly(['available_in_keeta' => false]);
+    fakeKeetaApi();
+    $job();
+    Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/v1/merchantUpdate/'));
+});
+
+it('pausa ou reativa pela filial também avisa na hora', function () {
+    $ctx = keetaContext();
+    \Illuminate\Support\Facades\DB::table('branch_product')->where('product_id', $ctx['product']->id)
+        ->update(['track_stock' => true, 'quantity' => 2]);
+    Queue::fake();
+
+    app(\App\Services\Order\StockService::class)->setQuantity($ctx['branch'], $ctx['product'], 0, 'esgotado');
+    Queue::assertPushed(\App\Jobs\SetKeetaItemStatusJob::class, fn ($job) => $job->branchId === $ctx['branch']->id);
+});
+
+it('o formulário do produto pausa na Keeta e desfaz a pausa ao tirar o produto do canal', function () {
+    $ctx = keetaContext();
+    $admin = \App\Models\User::factory()->create();
+    $ctx['company']->users()->attach($admin->id, ['role' => 'company_admin']);
+    Queue::fake();
+
+    \Livewire\Livewire::actingAs($admin)->test(\App\Livewire\Admin\Products\Form::class, ['product' => $ctx['product']->fresh()])
+        ->assertSet('keeta_paused', false)
+        ->set('keeta_paused', true)
+        ->call('save')->assertHasNoErrors();
+    expect($ctx['product']->fresh()->keeta_paused)->toBeTrue();
+    Queue::assertPushed(\App\Jobs\SetKeetaItemStatusJob::class);
+
+    \Livewire\Livewire::actingAs($admin)->test(\App\Livewire\Admin\Products\Form::class, ['product' => $ctx['product']->fresh()])
+        ->assertSet('keeta_paused', true)
+        ->set('available_in_keeta', false)
+        ->call('save')->assertHasNoErrors();
+    expect($ctx['product']->fresh())->available_in_keeta->toBeFalse()->keeta_paused->toBeFalse();
+});

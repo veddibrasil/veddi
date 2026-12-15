@@ -5,6 +5,7 @@ namespace App\Services\Order;
 use App\Enums\OrderChannel;
 use App\Exceptions\InsufficientStockException;
 use App\Jobs\SetFood99ItemStatusJob;
+use App\Jobs\SetKeetaItemStatusJob;
 use App\Jobs\SyncIfoodCatalogJob;
 use App\Jobs\SyncKeetaCatalogJob;
 use App\Jobs\SyncOrderSuppliesJob;
@@ -639,6 +640,7 @@ class StockService
         }
 
         if (config('keeta.enabled') && ($companyId = DB::table('branches')->where('id', $branchId)->value('company_id'))) {
+            SetKeetaItemStatusJob::forProduct((int) $companyId, $productId, [$branchId]);
             SyncKeetaCatalogJob::debounceForCompany((int) $companyId, [$branchId]);
         }
     }

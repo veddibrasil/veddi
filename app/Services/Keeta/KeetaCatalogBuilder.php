@@ -80,7 +80,7 @@ class KeetaCatalogBuilder
                     $groups[$group->id] ??= $this->group($group, $items, count($groups));
                 }
 
-                $available = $availability[$product->id] ?? false;
+                $available = ($availability[$product->id] ?? false) && ! $product->keeta_paused;
                 $availabilityId = null;
                 if ($product->keeta_availability) {
                     $availabilityId = 'veddi-a'.$product->id;
@@ -258,6 +258,23 @@ class KeetaCatalogBuilder
         $text = trim(preg_replace('/\s+/', ' ', strip_tags((string) $html)));
 
         return $text === '' ? null : Str::limit($text, 500, '');
+    }
+
+    /**
+     * Disponibilidade atual (pausa na Keeta, pausa/estoque da filial) dos produtos que estão no cardápio
+     * publicado; produto fora do cardápio (inativo, sem canal Keeta, fora da filial) não aparece.
+     *
+     * @param  array<int, int>  $productIds
+     * @return array<int, bool>
+     */
+    public function availabilityFor(KeetaIntegration $integration, array $productIds): array
+    {
+        $products = $this->sellableProducts($integration)->whereIn('id', $productIds);
+        $availability = $this->availability($integration->branch_id, $products->modelKeys());
+
+        return $products->mapWithKeys(fn (Product $product) => [
+            $product->id => ($availability[$product->id] ?? false) && ! $product->keeta_paused,
+        ])->all();
     }
 
     private function sellableProducts(KeetaIntegration $integration): Collection

@@ -4,6 +4,7 @@ namespace App\Observers;
 
 use App\Jobs\DisableIfoodItemJob;
 use App\Jobs\SetFood99ItemStatusJob;
+use App\Jobs\SetKeetaItemStatusJob;
 use App\Jobs\SyncFood99CatalogJob;
 use App\Jobs\SyncIfoodCatalogJob;
 use App\Jobs\SyncKeetaCatalogJob;
@@ -50,11 +51,18 @@ class ProductObserver
      */
     private function syncKeeta(Product $product): void
     {
-        if (! config('keeta.enabled') || ! $product->wasChanged(['active', 'available_in_keeta', 'keeta_availability', 'name', 'price', 'promo_price_enabled', 'promo_price_type', 'promo_price_value', 'description', 'image_path', 'product_category_id', 'sort_order'])) {
+        if (! config('keeta.enabled') || ! $product->wasChanged(['active', 'available_in_keeta', 'keeta_paused', 'keeta_availability', 'name', 'price', 'promo_price_enabled', 'promo_price_type', 'promo_price_value', 'description', 'image_path', 'product_category_id', 'sort_order'])) {
             return;
         }
 
-        SyncKeetaCatalogJob::debounceForCompany($product->company_id, $product->branches()->pluck('branches.id')->all());
+        $branchIds = $product->branches()->pluck('branches.id')->all();
+
+        // Pausar/retomar na Keeta vale na hora; a recarga completa abaixo fica de reforço.
+        if ($product->wasChanged('keeta_paused')) {
+            SetKeetaItemStatusJob::forProduct($product->company_id, $product->id, $branchIds);
+        }
+
+        SyncKeetaCatalogJob::debounceForCompany($product->company_id, $branchIds);
     }
 
     /**
@@ -71,6 +79,9 @@ class ProductObserver
         $branchIds = DB::table('branch_product')->where('product_id', $product->id)->pluck('branch_id')->all();
 
         if ($product->wasChanged('available_in_99food')) {
+            // Sair do canal pausa o item na hora (o upload completo só roda depois do debounce).
+            SetFood99ItemStatusJob::forProduct($product->company_id, $product->id, $branchIds);
+
             Food99Integration::withoutGlobalScopes()
                 ->where('company_id', $product->company_id)
                 ->where('status', Food99Integration::STATUS_ACTIVE)

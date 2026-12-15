@@ -218,3 +218,33 @@ it('não mexe na 99 de outra empresa ao pausar produto', function () {
     Http::assertSent(fn (Request $r) => $r['auth_token'] === 'token-99-A');
     Http::assertNotSent(fn (Request $r) => $r['auth_token'] === 'token-99-B');
 });
+
+it('pausa o item na 99 na hora quando o produto sai do canal e volta a vender ao retornar', function () {
+    $ctx = food99Context();
+    // O upload completo (debounce) é de reforço e roda à parte; aqui só o status em tempo real.
+    \Illuminate\Support\Facades\Queue::fake([SyncFood99CatalogJob::class]);
+    Http::fake(['*' => Http::response(food99Ok(), 200)]);
+
+    $ctx['product']->update(['available_in_99food' => false]);
+
+    Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/v3/item/item/updateItemStatus')
+        && $r['app_item_ids'] === ['veddi-p'.$ctx['product']->id] && $r['status'] === 2);
+
+    $ctx['product']->update(['available_in_99food' => true]);
+
+    Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/v3/item/item/updateItemStatus')
+        && $r['app_item_ids'] === ['veddi-p'.$ctx['product']->id] && $r['status'] === 1);
+});
+
+it('o formulário do produto pausa na 99 na hora ao desativar ou tirar do canal', function () {
+    $ctx = food99Context();
+    $admin = \App\Models\User::factory()->create();
+    $ctx['company']->users()->attach($admin->id, ['role' => 'company_admin']);
+    \Illuminate\Support\Facades\Queue::fake();
+
+    \Livewire\Livewire::actingAs($admin)->test(\App\Livewire\Admin\Products\Form::class, ['product' => $ctx['product']->fresh()])
+        ->set('available_in_99food', false)
+        ->call('save')->assertHasNoErrors();
+
+    \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\SetFood99ItemStatusJob::class, fn ($job) => $job->branchId === $ctx['branch']->id && $job->productIds === [$ctx['product']->id] && ! $job->disable);
+});

@@ -208,8 +208,12 @@
                             @endif
                         @endif
                         @if ($this->keetaEnabled)
-                            <flux:checkbox wire:model="available_in_keeta" label="Disponível na Keeta"
-                                description="Entra no cardápio publicado da Keeta. Foto só com endereço HTTPS público." />
+                            <flux:checkbox wire:model.live="available_in_keeta" label="Disponível na Keeta"
+                                description="Entra no cardápio publicado da Keeta. Desmarcar tira o produto do cardápio. Foto só com endereço HTTPS público." />
+                            @if ($available_in_keeta)
+                                <flux:checkbox wire:model="keeta_paused" label="Pausar na Keeta"
+                                    description="O produto continua no cardápio da Keeta, mas aparece como indisponível. Segue à venda nos outros canais." />
+                            @endif
                         @endif
                     </div>
                     @if ($this->keetaEnabled)
