@@ -7,7 +7,12 @@ use Carbon\CarbonInterface;
 
 /**
  * Estimativa do DAS do Simples Nacional (Anexo I). Alíquota efetiva = (RBT12 × nominal − dedução) ÷ RBT12,
- * arredondada em 4 casas percentuais. ICMS-ST reduz a fatia do ICMS e o monofásico a de PIS/Cofins (só 2026).
+ * arredondada em 4 casas percentuais. ICMS-ST reduz a fatia do ICMS e o monofásico a de PIS/Cofins (só até 12/2026).
+ *
+ * Duas regras da Resolução CGSN 190/2026, válidas a partir de 01/2027:
+ * - empresa no 1º e 2º mês de atividade usa a alíquota da 1ª faixa ($firstBracketOnly);
+ * - quem optou por recolher CBS e IBS fora do DAS ($ibsCbsOutside) tem essas fatias retiradas do DAS.
+ *
  * Provisão para planejamento, não apuração.
  */
 class SimplesEstimator
@@ -17,7 +22,7 @@ class SimplesEstimator
     /**
      * @return array{table_version:?string, bracket:?int, nominal_rate:float, deduction:int, effective_rate:float, estimated:int, breakdown:array<string,int>, warnings:list<string>}
      */
-    public function estimate(CarbonInterface $month, int $rbt12, int $revenue, int $revenueSt = 0, int $revenueMono = 0, string $annex = 'I'): array
+    public function estimate(CarbonInterface $month, int $rbt12, int $revenue, int $revenueSt = 0, int $revenueMono = 0, string $annex = 'I', bool $firstBracketOnly = false, bool $ibsCbsOutside = false): array
     {
         $table = $this->tables->find('simples', $annex, $month);
         $empty = ['table_version' => null, 'bracket' => null, 'nominal_rate' => 0.0, 'deduction' => 0, 'effective_rate' => 0.0, 'estimated' => 0, 'breakdown' => [], 'warnings' => []];
@@ -37,10 +42,14 @@ class SimplesEstimator
                 break;
             }
         }
+        if ($firstBracketOnly) {
+            $index = 0;
+            $warnings[] = 'Início de atividade (1º e 2º mês): alíquota da 1ª faixa, regra da Resolução CGSN 190/2026.';
+        }
         $row = $brackets[$index];
         $lastLimit = (int) end($brackets)['up_to'];
 
-        $effective = $rbt12 > 0
+        $effective = $rbt12 > 0 && ! $firstBracketOnly
             ? round(($rbt12 * $row['nominal'] / 100 - $row['deduction']) / $rbt12, 6)
             : round($row['nominal'] / 100, 6);
         $effective = max(0.0, $effective);
@@ -50,6 +59,11 @@ class SimplesEstimator
         $normal = $revenue - $revenueSt - $revenueMono;
 
         $shares = $row['shares'];
+        if ($ibsCbsOutside && (isset($shares['cbs']) || isset($shares['ibs']))) {
+            // CBS e IBS recolhidos pelo regime regular saem do DAS; a apuração deles não é deste módulo.
+            $shares = array_diff_key($shares, ['cbs' => true, 'ibs' => true]);
+            $warnings[] = 'CBS e IBS recolhidos por fora do DAS (regime regular): o valor estimado não os inclui e a apuração deles é do contador.';
+        }
         $segments = [
             [$normal, $shares],
             [$revenueSt, array_diff_key($shares, ['icms' => true])],
@@ -81,7 +95,7 @@ class SimplesEstimator
             $warnings[] = 'Perto do sublimite de R$ 3,6 milhões do Simples.';
         }
 
-        if ($index < count($brackets) - 1 && $rbt12 >= $row['up_to'] * 0.9) {
+        if (! $firstBracketOnly && $index < count($brackets) - 1 && $rbt12 >= $row['up_to'] * 0.9) {
             $warnings[] = 'Receita dos últimos 12 meses a menos de 10% da próxima faixa.';
         }
         if ($rbt12 > 0 && $revenue > ($rbt12 / 12) * 1.5) {

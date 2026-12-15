@@ -1,6 +1,7 @@
 # Plano: módulo financeiro Veddi (gestão do lojista, recebíveis, carteira e impostos)
 
 > Versão 1, 12/12/2026. Base: `main` de `veddibrasil/veddi` (commit `d6cfc33`, 11/12/2026), lida no clone; pesquisa de mercado, de tributação e de APIs feita em 12/12/2026 (fontes no fim).
+> Plano de liberação (bloqueios verificados em 15/12/2026): `docs/financeiro-plano-liberacao.md`. Backlog posterior: `docs/financeiro-backlog-posterior.md`.
 > Itens `[A CONFIRMAR]` dependem de fornecedor, de contador ou de teste. Itens `[A DECIDIR]` são escolhas de produto. Lista consolidada em §17.
 > Feito para o Claude Code executar fase por fase: cada fase tem arquivos, regras, testes e critério de aceite.
 > **Não é assessoria contábil.** O módulo estima impostos para provisão e conferência; quem apura e declara é o contador.
@@ -626,7 +627,8 @@ Dois roteiros de navegador em ambiente isolado (sqlite descartável, HTTP extern
 - Adquirentes: prazos padrão de crédito por modalidade; formato do depósito (por dia, por lote, por bandeira).
 - Ponto único onde `Payment` vira `paid` no `PaymentOrchestrator` e no `CardTerminalPaymentResolver`.
 - Contador: tratamento de taxa de serviço/gorjeta e de promoções custeadas pelo marketplace na receita do Simples; regra de início de atividade; consequências do excesso do MEI; segregação de CBS para bebidas no Simples em 2027.
-- Repartição completa do Anexo I por faixa (2026 e 2027–2028) conferida no texto da LC 123, LC 214 e Resolução CGSN 196/2026.
+- ~~Repartição completa do Anexo I por faixa (2026 e 2027–2028)~~ **Conferida em 15/12/2026** no texto da LC 123 (2026) e da LC 214/2025, Anexo XVIII (2027 em diante); o seed bate. As resoluções são a CGSN 183/2025 e a 190 e 191/2026 (não existe a "196"). Vigência de 2027 fechada e 2029–2033 semeadas em 15/12/2026 (B1).
+- Lista de NCM monofásico: seed excessivo corrigido em 15/12/2026 (4 NCM de 8 dígitos, só até 12/2026, segregação desligada por padrão): `docs/financeiro-plano-liberacao.md` B2.
 - Atividade de restaurante permitida ao MEI.
 - Ordem das reduções da CBS no regime específico (redução de 0,1 p.p. × redução de 40%).
 - Campos de gorjeta e intermediação na NFC-e (Focus NFe) para a exclusão de base em 2027.

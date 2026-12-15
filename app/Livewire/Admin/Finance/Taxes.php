@@ -23,12 +23,14 @@ class Taxes extends Component
 {
     use WithFileUploads;
 
-    /** @var array<int, array{regime:string, annex:string, state:string, icms:string, opening:string}> */
+    /** @var array<int, array{regime:string, annex:string, state:string, icms:string, opening:string, ibs_outside:bool}> */
     public array $profiles = [];
 
     public bool $provision = false;
 
     public bool $excludeServiceFee = false;
+
+    public bool $segregateMonophasic = false;
 
     public string $histProfileId = '';
 
@@ -55,6 +57,7 @@ class Taxes extends Component
 
         $this->provision = (bool) $company->financeSetting('tax.provision', false);
         $this->excludeServiceFee = (bool) $company->financeSetting('tax.exclude_service_fee', false);
+        $this->segregateMonophasic = (bool) $company->financeSetting('tax.segregate_monophasic', false);
         $this->histMonth = now()->subMonthNoOverflow()->format('Y-m');
     }
 
@@ -71,6 +74,7 @@ class Taxes extends Component
                 'regime' => $p->regime, 'annex' => (string) $p->simples_annex, 'state' => (string) $p->state,
                 'icms' => $p->icms_rate_default !== null ? rtrim(rtrim(number_format((float) $p->icms_rate_default, 4, ',', ''), '0'), ',') : '',
                 'opening' => $p->opening_month?->format('Y-m') ?? '',
+                'ibs_outside' => (bool) data_get($p->ibs_cbs_mode, 'regular', false),
             ];
         }
     }
@@ -87,6 +91,7 @@ class Taxes extends Component
             "profiles.{$id}.state" => ['nullable', 'alpha', 'size:2'],
             "profiles.{$id}.icms" => ['nullable', 'string', 'max:8'],
             "profiles.{$id}.opening" => ['nullable', 'date_format:Y-m'],
+            "profiles.{$id}.ibs_outside" => ['boolean'],
         ]);
 
         $icms = $row['icms'] === '' ? null : (float) str_replace(',', '.', $row['icms']);
@@ -98,6 +103,7 @@ class Taxes extends Component
 
         $profile->update([
             'regime' => $row['regime'], 'simples_annex' => $row['annex'] ?: 'I', 'state' => $row['state'] !== '' ? strtoupper($row['state']) : null,
+            'ibs_cbs_mode' => ! empty($row['ibs_outside']) ? ['regular' => true, 'from' => '2027-01'] : null,
             'icms_rate_default' => $icms, 'opening_month' => $row['opening'] !== '' ? Carbon::createFromFormat('Y-m', $row['opening'])->startOfMonth()->toDateString() : null,
         ]);
 
@@ -110,7 +116,7 @@ class Taxes extends Component
 
         $company = app('current.company');
         $settings = (array) $company->finance_settings;
-        $settings['tax'] = ['provision' => $this->provision, 'exclude_service_fee' => $this->excludeServiceFee] + (array) ($settings['tax'] ?? []);
+        $settings['tax'] = ['provision' => $this->provision, 'exclude_service_fee' => $this->excludeServiceFee, 'segregate_monophasic' => $this->segregateMonophasic] + (array) ($settings['tax'] ?? []);
         $company->update(['finance_settings' => $settings]);
 
         session()->flash('status', 'Opções salvas. A provisão vale para os próximos cálculos.');

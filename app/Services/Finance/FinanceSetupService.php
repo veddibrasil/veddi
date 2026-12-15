@@ -127,7 +127,8 @@ class FinanceSetupService
     /** Conta da adquirente (Stone, Cielo...). Sem adquirente conhecida: "Maquininha". */
     public function acquirerAccount(Company $company, ?string $provider): FinanceAccount
     {
-        $provider = $provider ? strtolower(trim($provider)) : 'maquininha';
+        $provider = $provider ? rtrim(substr(strtolower(trim($provider)), 0, 40), '-') : 'maquininha';
+        $provider = $provider !== '' ? $provider : 'maquininha';
         $name = $provider === 'maquininha' ? 'Maquininha' : 'Maquininha '.ucfirst($provider);
 
         return $this->systemAccount($company, "acquirer:{$provider}", [

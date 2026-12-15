@@ -46,6 +46,12 @@
                 <flux:input wire:model="profiles.{{ $profile->id }}.state" label="UF" maxlength="2" :disabled="! $canEdit" />
                 <flux:input wire:model="profiles.{{ $profile->id }}.icms" label="ICMS padrão (%)" placeholder="Presumido" :disabled="! $canEdit" />
             </div>
+            @if (($profiles[$profile->id]['regime'] ?? '') === 'simples')
+                <flux:checkbox wire:model="profiles.{{ $profile->id }}.ibs_outside" label="Recolho CBS e IBS fora do DAS (opção feita em setembro de 2026, vale a partir de 01/2027)" :disabled="! $canEdit" />
+            @endif
+            @if (in_array($profiles[$profile->id]['regime'] ?? '', ['presumido', 'real'], true) && now()->gte('2027-01-01'))
+                <x-admin.alert variant="warning">Lucro Presumido e Real não são estimados a partir de 01/2027: o regime muda com a reforma tributária e o sistema ainda não calcula. Use a apuração do seu contador.</x-admin.alert>
+            @endif
             @error("profiles.{$profile->id}.*") <p class="text-sm text-red-600">{{ $message }}</p> @enderror
             @if ($canEdit)
                 <flux:button size="sm" wire:click="saveProfile({{ $profile->id }})">Salvar perfil</flux:button>
@@ -116,6 +122,8 @@
         <x-admin.form-card title="Opções" padding="p-4 space-y-3">
             <flux:checkbox wire:model="provision" label="Provisionar o imposto como conta a pagar (vence dia 20 do mês seguinte)" />
             <flux:checkbox wire:model="excludeServiceFee" label="Tirar a taxa de serviço da receita (só se repassada integralmente aos funcionários)" />
+            <flux:checkbox wire:model="segregateMonophasic" label="Separar a receita de bebidas frias monofásicas (vale só até 12/2026)" />
+            <p class="text-xs text-zinc-500">Desligado por padrão: o imposto estimado fica maior, nunca menor. Ligue só depois de confirmar com seu contador que a empresa é varejista (75% da receita a consumidor final) e que as bebidas estão na lista da Lei 13.097/2015. Taxa de serviço não repassada integralmente aos funcionários conta como receita.</p>
             <flux:button size="sm" wire:click="saveOptions">Salvar opções</flux:button>
         </x-admin.form-card>
 

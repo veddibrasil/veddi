@@ -76,9 +76,14 @@ class TaxEstimationService
 
         if ($profile->regime === 'simples') {
             $rbt = $this->revenue->rbt12($company, $profile, $month, $sales['total']);
-            $calc = $this->simples->estimate($month, $rbt['rbt12'], $sales['total'], $sales['st'], $sales['monophasic'], $profile->simples_annex ?: 'I');
+            $outside = $month->gte(TaxRevenueService::STARTUP_RULE_FROM) && (bool) data_get($profile->ibs_cbs_mode, 'regular', false);
+            $calc = $this->simples->estimate($month, $rbt['rbt12'], $sales['total'], $sales['st'], $sales['monophasic'], $profile->simples_annex ?: 'I', $rbt['first_bracket'], $outside);
             $result = ['rbt12' => $rbt['rbt12']] + $calc;
             $warnings = array_merge($rbt['warnings'], $calc['warnings']);
+
+            if ($sales['monophasic'] > 0) {
+                $warnings[] = 'Receita monofásica segregada ('.Money::format($sales['monophasic']).'): só vale para empresa varejista (75% da receita a consumidor final) e bebida listada na Lei 13.097/2015. Confirme com o contador.';
+            }
         } elseif ($profile->regime === 'mei') {
             $year = $this->revenue->yearToDate($company, $profile, $month);
             $calc = $this->mei->estimate($month, $year, $profile->simples_annex === 'IS');

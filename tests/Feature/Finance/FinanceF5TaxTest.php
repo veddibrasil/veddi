@@ -126,8 +126,9 @@ it('RBT12 usa histórico digitado e as vendas do Veddi, e avisa quando faltam me
     expect((float) $e->rbt12)->toBe(120000.0); // média 10 mil × 12
 });
 
-it('segrega ICMS-ST do produto pelo CSOSN 500 e monofásico pelo NCM', function () {
+it('segrega ICMS-ST do produto pelo CSOSN 500 e monofásico pelo NCM (monofásico só com a opção ligada)', function () {
     [$company, [$branch], $service] = f5World();
+    $company->update(['finance_settings' => ['tax' => ['segregate_monophasic' => true]]]);
     $category = ProductCategory::withoutGlobalScopes()->create(['company_id' => $company->id, 'name' => 'Bebidas', 'sort_order' => 1, 'active' => true]);
     $mk = fn (string $name, array $fiscal) => Product::withoutGlobalScopes()->create(['company_id' => $company->id, 'product_category_id' => $category->id, 'name' => $name, 'price' => 10, 'active' => true, 'sort_order' => 1, 'fiscal_data' => $fiscal]);
     $st = $mk('Refri ST', ['icms_situation' => '500', 'ncm' => '22021000']);

@@ -19,6 +19,12 @@ use Illuminate\Support\Facades\DB;
  */
 class TaxRevenueService
 {
+    /** Competência a partir da qual vale a regra de início de atividade da Resolução CGSN 190/2026. */
+    public const STARTUP_RULE_FROM = '2027-01-01';
+
+    /** Última competência com PIS/Cofins monofásico: em 2027 eles saem do DAS e a CBS não tem equivalente. */
+    public const MONOPHASIC_UNTIL = '2026-12-31';
+
     /** @var array<string, list<string>> */
     private array $monophasic = [];
 
@@ -48,6 +54,10 @@ class TaxRevenueService
             ->whereIn('order_id', (clone $orders)->select('id'))->whereNotNull('product_id')
             ->groupBy('product_id')->selectRaw('product_id, SUM(subtotal) as amount')->get();
 
+        // Segregar o monofásico tira PIS/Cofins do DAS e baixa o imposto: só com opção da empresa (confirmada com o
+        // contador) e só até 12/2026. Sem a opção, a receita fica toda na alíquota cheia (estimativa a maior).
+        $segregateMono = (bool) $company->financeSetting('tax.segregate_monophasic', false) && $month->copy()->startOfMonth()->lte(self::MONOPHASIC_UNTIL);
+
         $st = 0;
         $mono = 0;
         if ($items->isNotEmpty()) {
@@ -60,7 +70,7 @@ class TaxRevenueService
 
                 if ((string) ($fiscal['icms_situation'] ?? '') === '500') {
                     $st += $cents;
-                } elseif ($this->isMonophasic((string) ($fiscal['ncm'] ?? ''), $prefixes)) {
+                } elseif ($segregateMono && $this->isMonophasic((string) ($fiscal['ncm'] ?? ''), $prefixes)) {
                     $mono += $cents;
                 }
             }
@@ -167,19 +177,24 @@ class TaxRevenueService
      * RBT12 dos 12 meses anteriores ao mês. Empresa com menos de 12 meses (opening_month): média dos meses
      * de atividade × 12; no primeiro mês, a receita do próprio mês × 12.
      *
-     * @return array{rbt12:int, months:int, warnings:list<string>}
+     * Resolução CGSN 190/2026, a partir de 01/2027: no 1º e no 2º mês de atividade vale a alíquota da 1ª faixa
+     * (`first_bracket`; o RBT12 devolvido é só informativo); do 3º ao 13º a receita acumulada é anualizada (a mesma
+     * média × 12); do 14º em diante, o RBT12 dos 12 meses anteriores.
+     *
+     * @return array{rbt12:int, months:int, warnings:list<string>, first_bracket:bool}
      */
     public function rbt12(Company $company, TaxProfile $profile, CarbonInterface $month, int $currentRevenue): array
     {
         $first = $month->copy()->startOfMonth();
         $opening = $profile->opening_month?->copy()->startOfMonth();
         $warnings = [];
+        $newRule = $first->gte(self::STARTUP_RULE_FROM);
 
         $active = $opening ? max(0, (int) $opening->diffInMonths($first)) : 12;
 
         if ($opening && $active < 12) {
             if ($active === 0) {
-                return ['rbt12' => $currentRevenue * 12, 'months' => 0, 'warnings' => ['Primeiro mês de atividade: RBT12 proporcional à receita do próprio mês.']];
+                return ['rbt12' => $currentRevenue * 12, 'months' => 0, 'first_bracket' => $newRule, 'warnings' => ['Primeiro mês de atividade: RBT12 proporcional à receita do próprio mês.']];
             }
 
             $sum = 0;
@@ -187,7 +202,7 @@ class TaxRevenueService
                 $sum += $this->monthForRbt($company, $profile, $first->copy()->subMonths($i));
             }
 
-            return ['rbt12' => intdiv($sum * 12, $active), 'months' => $active, 'warnings' => ['Menos de 12 meses de atividade: RBT12 proporcional à média dos meses anteriores.']];
+            return ['rbt12' => intdiv($sum * 12, $active), 'months' => $active, 'first_bracket' => $newRule && $active === 1, 'warnings' => ['Menos de 12 meses de atividade: RBT12 proporcional à média dos meses anteriores.']];
         }
 
         $sum = 0;
@@ -206,7 +221,7 @@ class TaxRevenueService
             $warnings[] = "Faltam {$missing} dos 12 meses anteriores (sem histórico nem vendas no Veddi): o RBT12 pode estar subestimado. Informe o histórico de receita ou a data de abertura.";
         }
 
-        return ['rbt12' => $sum, 'months' => 12, 'warnings' => $warnings];
+        return ['rbt12' => $sum, 'months' => 12, 'first_bracket' => false, 'warnings' => $warnings];
     }
 
     /** Primeiro mês com algum dado: histórico digitado ou primeira venda do Veddi no perfil. */
