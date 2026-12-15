@@ -14,6 +14,8 @@
         </x-slot:actions>
     </x-admin.page-header>
 
+    <x-admin.menu-guide context="products" />
+
     @if (! $reorderMode)
         <x-admin.sales-suggestions context="products" :category-id="$categoryFilter ?: null" />
     @endif

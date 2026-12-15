@@ -16,6 +16,27 @@ abstract class TestCase extends BaseTestCase
      */
     public static bool $mirrorCompanyModules = true;
 
+    /**
+     * O storage/ é o mesmo no Docker e no host, e o Livewire grava o caminho absoluto da view
+     * compilada dentro da classe em cache (ex.: /var/www/html/...). Cada máquina usa a própria
+     * pasta de views nos testes, senão o host lê o cache do container e quebra com 500.
+     */
+    public function createApplication()
+    {
+        if (! getenv('VIEW_COMPILED_PATH')) {
+            $path = dirname(__DIR__).'/storage/framework/testing/views-'.substr(md5(dirname(__DIR__)), 0, 8);
+
+            if (! is_dir($path)) {
+                @mkdir($path, 0775, true);
+            }
+
+            putenv('VIEW_COMPILED_PATH='.$path);
+            $_ENV['VIEW_COMPILED_PATH'] = $_SERVER['VIEW_COMPILED_PATH'] = $path;
+        }
+
+        return parent::createApplication();
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

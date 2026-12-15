@@ -124,6 +124,29 @@ select:focus[data-flux-control] {
     border-right-color: #5c0079 !important;
 }
 
+.veddi-sidebar [data-flux-sidebar-group] > button {
+    color: rgba(255, 255, 255, 0.88);
+    min-height: 2.75rem;
+    height: auto;
+    padding-block: 0.5rem;
+}
+
+.veddi-sidebar [data-flux-sidebar-group] > button:hover {
+    color: white;
+    background-color: rgba(255, 255, 255, 0.1);
+}
+
+.veddi-sidebar [data-flux-sidebar-group] > button:focus-visible {
+    outline: 2px solid white;
+    outline-offset: -2px;
+}
+
+.veddi-sidebar [data-flux-sidebar-group] > button > span {
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+    text-align: start;
+}
+
 /* Headings dos grupos */
 .veddi-sidebar [data-flux-sidebar-group] > div:first-child .text-zinc-400,
 .veddi-sidebar [data-flux-sidebar-group] > div:first-child div {

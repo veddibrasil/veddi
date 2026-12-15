@@ -3,6 +3,8 @@
     x-init="$watch(() => $wire.deletingId, val => val ? $flux.modal('confirm-delete-category').show() : $flux.modal('confirm-delete-category').close())">
     <x-admin.page-header title="Categorias" description="Grupos em que os produtos aparecem no cardápio." />
 
+    <x-admin.menu-guide context="categories" />
+
     @if (session('status'))
         {{-- No guia o aviso é o do próprio guia. --}}
         <div data-setup-hide role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
@@ -18,7 +20,7 @@
 
     {{-- Form --}}
     @if($editingId ? $canUpdate : $canCreate)
-    <form wire:submit="save" x-reveal="editingId" class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700">
+    <form id="menu-category-form" wire:submit="save" x-reveal="editingId" class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700">
         <p class="font-semibold text-sm text-neutral-700 dark:text-neutral-300">
             {{ $editingId ? 'Editar categoria' : 'Nova categoria' }}
         </p>
@@ -32,15 +34,15 @@
         </div>
         @endif
         {{-- Empilha no mobile: em 375px a linha única deixava o campo Nome com ~40px. --}}
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-2">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-2">
             <div class="sm:flex-1">
-                <flux:input wire:model="name" label="Nome" placeholder="Ex: Coxinhas" />
+                <flux:input wire:model="name" label="Nome" placeholder="Ex: Coxinhas" description:trailing="Título da seção que aparece para o cliente. Obrigatório." />
             </div>
             <div class="sm:w-24">
-                <flux:input wire:model="sort_order" label="Ordem" type="number" placeholder="0" min="0" />
+                <flux:input wire:model="sort_order" label="Ordem" type="number" placeholder="0" min="0" description:trailing="Menores primeiro." />
             </div>
             <div class="sm:w-40">
-                <flux:select wire:model="station" label="Estação">
+                <flux:select wire:model="station" label="Estação" description:trailing="Destino no preparo.">
                     <flux:select.option value="">Ambos</flux:select.option>
                     <flux:select.option value="cozinha">Cozinha</flux:select.option>
                     <flux:select.option value="bar">Bar</flux:select.option>

@@ -83,7 +83,7 @@ function stockNavWorld(bool $stockEnabled = true): array
     ];
 }
 
-test('sidebar tem no maximo 2 links de estoque e as demais telas ficam em abas', function () {
+test('sidebar mostra todas as seções permitidas do estoque em um menu expansível', function () {
     $w = stockNavWorld(stockEnabled: true);
 
     $html = $this->actingAs($w['admin'])
@@ -95,17 +95,25 @@ test('sidebar tem no maximo 2 links de estoque e as demais telas ficam em abas',
     preg_match('#<ui-sidebar.*?</ui-sidebar>#s', $html, $sidebarMatch);
     $sidebar = $sidebarMatch[0] ?? $html;
 
-    expect($sidebar)->toContain(route('admin.stock.index'))
-        ->toContain(route('admin.stock.cost-reports'))
-        ->not->toContain(route('admin.stock.products'))
-        ->not->toContain(route('admin.stock.suppliers'))
-        ->not->toContain(route('admin.stock.entries'))
-        ->not->toContain(route('admin.stock.counts'))
-        ->not->toContain(route('admin.stock.losses'))
-        ->not->toContain(route('admin.stock.movements'))
-        ->not->toContain(route('admin.stock.shopping'))
-        ->not->toContain(route('admin.stock.coverage'))
-        ->not->toContain(route('admin.stock.settings'));
+    foreach (StockNavigation::tabs($w['admin'], $w['company']) as $tab) {
+        expect($sidebar)->toContain(route($tab['route']));
+    }
+    expect($sidebar)->toContain('<ui-disclosure')->toContain('data-flux-sidebar-group');
+
+    $document = new DOMDocument;
+    @$document->loadHTML($sidebar);
+    $xpath = new DOMXPath($document);
+    foreach ([
+        'suppliers' => 'catalog',
+        'entries' => 'purchases',
+        'counts' => 'control',
+        'cost-reports' => 'reports',
+    ] as $section => $group) {
+        $submenu = $xpath->query('//ui-disclosure[@data-sidebar-submenu="stock-'.$group.'"]')->item(0);
+        expect($submenu)->not->toBeNull();
+        expect($submenu->hasAttribute('open'))->toBeFalse();
+        expect($xpath->query('.//a[@href="'.route('admin.stock.'.$section).'"]', $submenu)->length)->toBe(1);
+    }
 
     // Na pagina interna, as abas contêm todas as 10 secoes operacionais (incluindo Produtos revenda).
     expect($html)->toContain('aria-label="Seções do estoque"')

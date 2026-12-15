@@ -128,8 +128,12 @@ test('conciliação da maquininha fica no Financeiro e marca o item atual', func
     $group = $xpath->query('ancestor::*[@data-flux-sidebar-group][1]', $link)->item(0);
 
     expect($link->hasAttribute('data-current'))->toBeTrue();
-    expect($group->textContent)->toContain('Financeiro')->not->toContain('Configurações');
-    expect($xpath->query('//a[@href="'.route('admin.pdv.card-reconcile').'"]')->length)->toBe(1);
+    expect($group->textContent)->toContain('Conciliação')->not->toContain('Configurações');
+    expect($group->hasAttribute('open'))->toBeFalse();
+    $parent = $xpath->query('ancestor::*[@data-flux-sidebar-group][1]', $group)->item(0);
+    expect($parent->textContent)->toContain('Financeiro');
+    expect($parent->hasAttribute('open'))->toBeTrue();
+    expect($xpath->query('.//a[@href="'.route('admin.pdv.card-reconcile').'"]', $group)->length)->toBe(1);
 });
 
 test('gerente com permissão de conciliação tem acesso pelo Financeiro sem configurações da empresa', function () {

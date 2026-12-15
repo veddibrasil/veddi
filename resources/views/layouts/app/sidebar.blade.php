@@ -31,7 +31,7 @@
            class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[#7A00A3] focus:shadow-lg focus:ring-2 focus:ring-[#7A00A3]">
             Pular para o conteúdo principal
         </a>
-        <flux:sidebar sticky collapsible="mobile" class="veddi-sidebar border-e border-[#5c0079]">
+        <flux:sidebar sticky collapsible="mobile" class="veddi-sidebar border-e border-[#5c0079]" data-sidebar-context="{{ $user?->id }}:{{ $company?->id ?? 'superadmin' }}">
             <flux:sidebar.header>
                 <x-app-logo :sidebar="true" href="{{ $user ? route($user->homeRouteName()) : route('admin.dashboard') }}" wire:navigate />
 
@@ -81,7 +81,7 @@
             <flux:sidebar.nav>
 
                 @if(auth()->user()?->isSuperAdmin())
-                    <flux:sidebar.group heading="Administração" class="grid">
+                    <flux:sidebar.group heading="Administração" expandable :expanded="true">
                         <flux:sidebar.item icon="home" :href="route('superadmin.dashboard')" :current="request()->routeIs('superadmin.dashboard')" wire:navigate>
                             Dashboard
                         </flux:sidebar.item>
@@ -107,33 +107,33 @@
                 @else
                     @if($isWaiterOnly)
                         @if($company?->pdv_module_enabled && $company?->waiter_module_enabled)
-                            <flux:sidebar.group heading="PDV" class="grid">
+                            <flux:sidebar.group heading="PDV" expandable :expanded="true">
                                 <flux:sidebar.item icon="table-cells" :href="route('admin.pdv.tabs')" :current="request()->routeIs('admin.pdv.tabs')" wire:navigate>
                                     Mesas / Comandas
                                 </flux:sidebar.item>
                             </flux:sidebar.group>
                         @endif
                     @elseif($isDeliveryOnly)
-                        <flux:sidebar.group heading="Entregas" class="grid">
+                        <flux:sidebar.group heading="Entregas" expandable :expanded="true">
                             <flux:sidebar.item icon="truck" :href="route('admin.orders.index')" :current="request()->routeIs('admin.orders.*')" wire:navigate>
                                 Minhas entregas
                             </flux:sidebar.item>
                         </flux:sidebar.group>
                     @elseif($isStationOnly)
-                        <flux:sidebar.group heading="Minha fila" class="grid">
+                        <flux:sidebar.group heading="Minha fila" expandable :expanded="true">
                             <flux:sidebar.item icon="fire" :href="route('admin.orders.index')" :current="request()->routeIs('admin.orders.*')" wire:navigate>
                                 Pedidos
                             </flux:sidebar.item>
                         </flux:sidebar.group>
                         @if($can('pdv.sell') && $company?->pdv_module_enabled)
-                            <flux:sidebar.group heading="PDV" class="grid">
+                            <flux:sidebar.group heading="PDV" expandable :expanded="true">
                                 <flux:sidebar.item icon="computer-desktop" :href="route('admin.pdv.checkout')" :current="request()->routeIs('admin.pdv.checkout')" wire:navigate>
                                     Venda direta
                                 </flux:sidebar.item>
                             </flux:sidebar.group>
                         @endif
                         @if($canPauseProducts)
-                            <flux:sidebar.group heading="Cardápio" class="grid">
+                            <flux:sidebar.group heading="Cardápio" expandable :expanded="true">
                                 <flux:sidebar.item icon="pause-circle" :href="route('admin.products.pauses')" :current="request()->routeIs('admin.products.pauses')" wire:navigate>
                                     Pausar produtos
                                 </flux:sidebar.item>
@@ -141,17 +141,15 @@
                         @endif
                         @php $stationStockRoute = \App\Support\Stock\StockNavigation::primaryRoute($user, $company); @endphp
                         @if($stationStockRoute)
-                            <flux:sidebar.group heading="Estoque" class="grid">
-                                <flux:sidebar.item icon="archive-box" :href="route($stationStockRoute)" :current="request()->routeIs('admin.stock.*')" wire:navigate>
-                                    Estoque
-                                </flux:sidebar.item>
+                            <flux:sidebar.group heading="Estoque" expandable :expanded="true">
+                                <x-admin.sidebar-module module="stock" :tabs="\App\Support\Stock\StockNavigation::tabs($user, $company)" />
                             </flux:sidebar.group>
                         @endif
                     @else
 
                     {{-- Dashboard é do painel administrativo (User::canAccessDashboard): caixa e demais papéis operacionais não veem. --}}
                     @if($company && $user?->canAccessDashboard($company))
-                        <flux:sidebar.group :heading="__('Plataforma')" class="grid">
+                        <flux:sidebar.group :heading="__('Plataforma')" expandable :expanded="true">
                             <flux:sidebar.item icon="home" :href="route('admin.dashboard')" :current="request()->routeIs('admin.dashboard')" wire:navigate>
                                 {{ __('Dashboard') }}
                             </flux:sidebar.item>
@@ -169,7 +167,7 @@
                         $showSoldItems = $company && $user?->isCompanyAdmin($company);
                     @endphp
                     @if($can('orders.view') || $can('orders.report') || $showSoldItems)
-                        <flux:sidebar.group heading="Pedidos" class="grid">
+                        <flux:sidebar.group heading="Pedidos" expandable :expanded="true">
                             @if($can('orders.view'))
                                 <flux:sidebar.item icon="list-bullet" :href="route('admin.orders.index')" :current="request()->routeIs('admin.orders.index') || request()->routeIs('admin.orders.show')" wire:navigate>
                                     Pedidos
@@ -189,7 +187,7 @@
                     @endif
 
                     @if(($can('pdv.operate') || $can('pdv.sell') || $canWaiterPdv) && $company?->pdv_module_enabled)
-                        <flux:sidebar.group heading="PDV" class="grid">
+                        <flux:sidebar.group heading="PDV" expandable :expanded="true">
                                 <flux:sidebar.item icon="computer-desktop" :href="route('admin.pdv')" :current="request()->routeIs('admin.pdv') || request()->routeIs('admin.pdv.checkout') || request()->routeIs('admin.pdv.tabs')" wire:navigate>
                                     PDV
                                 </flux:sidebar.item>
@@ -210,9 +208,8 @@
                         $showBranches   = $can('branches.view') && $canAdminOrManagerRoutes;
                         $showCategories = $can('categories.view') && $canAdminOrManagerRoutes;
                         $showProducts   = $can('products.view') && $canAdminOrManagerRoutes;
-                        $stockPrimaryRoute = \App\Support\Stock\StockNavigation::primaryRoute($user, $company);
-                        $showCostReports = \App\Support\Stock\StockNavigation::canViewCostReports($user, $company);
-                        $showStock      = $stockPrimaryRoute !== null || $showCostReports;
+                        $stockTabs = \App\Support\Stock\StockNavigation::tabs($user, $company);
+                        $showStock = $stockTabs !== [];
                         $showCoupons    = $can('coupons.view') && $canAdminOrManagerRoutes;
                         $showPauses     = $canPauseProducts;
                         $showCardapio   = $showCategories || $showProducts || $showCoupons || $showPauses;
@@ -220,15 +217,28 @@
 
                     {{-- Filial é a loja (endereço, horários, entrega, impressoras), não item de cardápio: grupo próprio, antes do cardápio. --}}
                     @if($showBranches)
-                        <flux:sidebar.group heading="Loja" class="grid">
-                            <flux:sidebar.item icon="building-storefront" :href="route('admin.branches.index')" :current="request()->routeIs('admin.branches.*')" wire:navigate>
+                        <flux:sidebar.group heading="Loja" expandable :expanded="true">
+                            <flux:sidebar.item icon="building-storefront" :href="route('admin.branches.index')" :current="request()->routeIs('admin.branches.index')" wire:navigate>
                                 {{ $isBranchScoped ? 'Minha filial' : 'Filiais' }}
                             </flux:sidebar.item>
+                            @if($can('branches.create') && ! $isBranchScoped)
+                                <flux:sidebar.item icon="plus" :href="route('admin.branches.create')" :current="request()->routeIs('admin.branches.create')" wire:navigate>
+                                    Nova filial
+                                </flux:sidebar.item>
+                            @endif
+                            @php
+                                $sidebarBranches = $company->branches()
+                                    ->when($user->lockedBranchId($company), fn ($query, $branchId) => $query->whereKey($branchId))
+                                    ->orderBy('name')->get();
+                            @endphp
+                            @foreach($sidebarBranches as $sidebarBranch)
+                                <x-admin.sidebar-branch :branch="$sidebarBranch" />
+                            @endforeach
                         </flux:sidebar.group>
                     @endif
 
                     @if($showCardapio)
-                        <flux:sidebar.group heading="Cardápio" class="grid">
+                        <flux:sidebar.group heading="Cardápio" expandable :expanded="true">
                             @if($showCategories)
                                 <flux:sidebar.item icon="tag" :href="route('admin.categories.index')" :current="request()->routeIs('admin.categories.*')" wire:navigate>
                                     Categorias
@@ -253,22 +263,13 @@
                     @endif
 
                     @if($showStock)
-                        <flux:sidebar.group heading="Estoque" class="grid">
-                            @if($stockPrimaryRoute)
-                                <flux:sidebar.item icon="archive-box" :href="route($stockPrimaryRoute)" :current="request()->routeIs('admin.stock.*') && ! request()->routeIs('admin.stock.cost-reports')" wire:navigate>
-                                    Estoque
-                                </flux:sidebar.item>
-                            @endif
-                            @if($showCostReports)
-                                <flux:sidebar.item icon="chart-bar" :href="route('admin.stock.cost-reports')" :current="request()->routeIs('admin.stock.cost-reports')" wire:navigate>
-                                    Relatórios de custo
-                                </flux:sidebar.item>
-                            @endif
+                        <flux:sidebar.group heading="Estoque" expandable :expanded="true">
+                            <x-admin.sidebar-module module="stock" :tabs="$stockTabs" />
                         </flux:sidebar.group>
                     @endif
 
                     @if($company?->canUseFiscalNotes() && ($can('fiscal.view') || $can('fiscal.issue') || $can('fiscal.settings')))
-                        <flux:sidebar.group heading="Fiscal" class="grid">
+                        <flux:sidebar.group heading="Fiscal" expandable :expanded="true">
                             @if($can('fiscal.view'))
                                 <flux:sidebar.item icon="clipboard-document-check" :href="route('admin.fiscal.control')" :current="request()->routeIs('admin.fiscal.control')" wire:navigate>
                                     Controle de notas
@@ -303,7 +304,7 @@
                     @endphp
 
                     @if($showUsers || $showRoles)
-                        <flux:sidebar.group heading="Equipe" class="grid">
+                        <flux:sidebar.group heading="Equipe" expandable :expanded="true">
                             @if($showUsers)
                                 <flux:sidebar.item icon="users" :href="route('admin.users.index')" :current="request()->routeIs('admin.users.*')" wire:navigate>
                                     Usuários
@@ -318,33 +319,30 @@
                     @endif
 
                     {{-- Conciliação é financeira e tem permissão própria, independente das configurações. --}}
-                    @php $financePrimaryRoute = $canAdminOrManagerRoutes || ($roleSlug === 'contador') ? \App\Support\Finance\FinanceNavigation::primaryRoute($user, $company) : null; @endphp
-                    @if($showSettings || $showCardReconciliation || $financePrimaryRoute)
-                        <flux:sidebar.group heading="Financeiro" class="grid">
-                            @if($financePrimaryRoute)
-                                <flux:sidebar.item icon="chart-pie" :href="route($financePrimaryRoute)" :current="request()->routeIs('admin.finance.*')" wire:navigate>
-                                    Financeiro
-                                </flux:sidebar.item>
-                            @endif
-                            @if($showSettings)
-                                <flux:sidebar.item icon="credit-card" :href="route('admin.billing')" :current="request()->routeIs('admin.billing')" wire:navigate>
-                                    Assinatura
-                                </flux:sidebar.item>
-                                <flux:sidebar.item icon="banknotes" :href="route('admin.wallet')" :current="request()->routeIs('admin.wallet')" wire:navigate>
-                                    Carteira
-                                </flux:sidebar.item>
-                            @endif
-                            @if($showCardReconciliation)
-                                @php $pendingReconcileCount = \App\Support\CardTerminal\PendingReconciliationCount::for($company, $user); @endphp
-                                <flux:sidebar.item icon="check-badge" :href="route('admin.pdv.card-reconcile')" :current="request()->routeIs('admin.pdv.card-reconcile')" :badge="$pendingReconcileCount > 0 ? $pendingReconcileCount : null" badge:color="amber" wire:navigate>
-                                    Conciliar maquininha
-                                </flux:sidebar.item>
-                            @endif
+                    @php
+                        $financeTabs = \App\Support\Finance\FinanceNavigation::tabs($user, $company);
+                        if ($showSettings) {
+                            $financeTabs['billing'] = ['label' => 'Assinatura', 'route' => 'admin.billing', 'icon' => 'credit-card'];
+                            $financeTabs['wallet'] = ['label' => 'Carteira', 'route' => 'admin.wallet', 'icon' => 'banknotes'];
+                        }
+                        if ($showCardReconciliation) {
+                            $pendingReconcileCount = \App\Support\CardTerminal\PendingReconciliationCount::for($company, $user);
+                            $financeTabs['card-reconcile'] = [
+                                'label' => 'Conciliar maquininha',
+                                'route' => 'admin.pdv.card-reconcile',
+                                'icon' => 'check-badge',
+                                'badge' => $pendingReconcileCount > 0 ? $pendingReconcileCount : null,
+                            ];
+                        }
+                    @endphp
+                    @if($showSettings || $showCardReconciliation || $financeTabs !== [])
+                        <flux:sidebar.group heading="Financeiro" expandable :expanded="true">
+                            <x-admin.sidebar-module module="finance" :tabs="$financeTabs" />
                         </flux:sidebar.group>
                     @endif
 
                     @if($showSettings)
-                        <flux:sidebar.group heading="Configurações" class="grid">
+                        <flux:sidebar.group heading="Configurações" expandable :expanded="true">
                             <flux:sidebar.item icon="cog-6-tooth" :href="route('admin.settings')" :current="request()->routeIs('admin.settings')" wire:navigate>
                                 Empresa
                             </flux:sidebar.item>

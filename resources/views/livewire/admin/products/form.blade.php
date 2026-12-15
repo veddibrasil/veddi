@@ -15,6 +15,8 @@
         @endif
     </x-admin.page-header>
 
+    <x-admin.menu-guide context="form" :expanded="! $isEditing" />
+
     @if ($isEditing && $product)
         <x-admin.sales-suggestions context="products" :product-id="$product->id" />
     @endif
@@ -23,7 +25,7 @@
 
         {{-- Coluna principal --}}
         <div class="lg:col-span-2 space-y-6">
-            <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
+            <div id="menu-product-info" tabindex="-1" class="scroll-mt-6 bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
                 <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Informações do produto</h2>
 
                 @if($isSuperAdmin)
@@ -38,7 +40,7 @@
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                        <flux:input wire:model="name" label="Nome do produto" placeholder="Ex: Coxinha de Frango" />
+                        <flux:input wire:model="name" label="Nome do produto" placeholder="Ex: Coxinha de Frango" description:trailing="Nome que o cliente verá no cardápio. Obrigatório." />
                     </div>
 
                     @if (!$isVariant)
@@ -58,7 +60,7 @@
                             Preço definido pelas variações
                         </label>
                         <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                            Ative quando o produto não tem preço único — cada opção define o valor (ex: tamanhos P / M / G com preços distintos).
+                            Ative quando o produto não tem preço único — cada opção define o valor (ex: tamanhos P / M / G com preços distintos). Ativar zera o preço base atual.
                         </p>
                     </div>
                 </div>
@@ -120,9 +122,9 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div x-data="{}"
                          x-init="$watch(() => $wire.showCategoryModal, val => val ? $flux.modal('create-category').show() : $flux.modal('create-category').close())">
-                        <flux:label class="block mb-1">Categoria</flux:label>
+                        <label for="menu-product-category" class="block mb-1 text-sm font-medium text-neutral-700 dark:text-neutral-200">Categoria</label>
                         <div class="relative">
-                            <flux:select aria-label="Categoria" wire:model="product_category_id">
+                            <flux:select id="menu-product-category" aria-label="Categoria" wire:model="product_category_id" aria-describedby="menu-category-help">
                                 <flux:select.option value="0">Selecione...</flux:select.option>
                                 @foreach ($categories as $cat)
                                     <flux:select.option value="{{ $cat->id }}">{{ $cat->name }}</flux:select.option>
@@ -138,6 +140,7 @@
                             </button>
                             @endif
                         </div>
+                        <p id="menu-category-help" class="mt-1 text-xs text-neutral-600 dark:text-neutral-300">Escolha a seção do cardápio. Obrigatório. O botão + cria uma nova categoria.</p>
                         @error('product_category_id') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
 
                         <flux:modal name="create-category" class="w-full max-w-sm"
@@ -171,7 +174,7 @@
                     @error('barcode') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>
                 <div>
-                    <flux:textarea wire:model="description" label="Descrição (opcional)" placeholder="Descrição do produto. Aceita HTML simples (b, i, u, br, p, ul, ol, li, a)." rows="10" />
+                    <flux:textarea wire:model="description" label="Descrição (opcional)" description:trailing="Conte os ingredientes, o tamanho e o que acompanha o produto." placeholder="Descrição do produto. Aceita HTML simples (b, i, u, br, p, ul, ol, li, a)." rows="10" />
                 </div>
 
                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
@@ -182,7 +185,7 @@
                 </div>
 
                 <fieldset class="space-y-3">
-                    <legend class="text-sm font-medium text-neutral-700 dark:text-neutral-200">Onde vender</legend>
+                    <legend id="menu-product-availability" tabindex="-1" class="scroll-mt-6 text-sm font-medium text-neutral-700 dark:text-neutral-200">Onde vender</legend>
                     <div class="grid grid-cols-1 sm:grid-cols-2 items-start gap-3">
                         @if ($this->pdvEnabled)
                             <flux:checkbox wire:model="available_in_pdv" label="Disponível no PDV" />
@@ -248,8 +251,8 @@
 
             {{-- Filiais --}}
             <div class="bg-white border rounded-xl shadow-sm p-6 space-y-3 dark:bg-zinc-800 dark:border-zinc-700">
-                <div class="flex items-start justify-between gap-4">
-                    <div>
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+                    <div class="min-w-0">
                         <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Disponível nas filiais</h2>
                         <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
                             Define em quais filiais este produto aparece no cardápio.
@@ -283,7 +286,7 @@
             {{-- Grupos de Opções --}}
             <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
                 <div class="flex items-center justify-between gap-2 flex-wrap">
-                    <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Grupos de opções</h2>
+                    <h2 id="menu-product-options" tabindex="-1" class="scroll-mt-6 font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Grupos de opções</h2>
                     <div class="flex items-center gap-2">
                         @if ($availableGroups->isNotEmpty())
                             <flux:button type="button" wire:click="$set('showGroupPicker', true)" size="sm" variant="ghost">
@@ -295,6 +298,8 @@
                         </flux:button>
                     </div>
                 </div>
+
+                <p class="text-sm text-neutral-600 dark:text-neutral-300">Opcional para produtos de preço único. Crie perguntas como “Quer adicionais?” e inclua as escolhas. Para variações, o primeiro grupo define o preço.</p>
 
                 {{-- Picker de grupos existentes --}}
                 @if ($showGroupPicker)
@@ -420,7 +425,7 @@
                                 <div>
                                     <flux:input wire:model="optionGroups.{{ $gi }}.min_qty"
                                         type="number" min="0"
-                                        label="Quantidade mínima"
+                                        label="Quantidade mínima" description:trailing="Use 0 para opcional ou 1 para exigir uma escolha."
                                         placeholder="Ex: 0" />
                                     @error("optionGroups.{$gi}.min_qty")
                                         <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
@@ -802,6 +807,7 @@
         {{-- Coluna lateral - Imagem --}}
         <div class="bg-white border rounded-xl shadow-sm p-6 space-y-3 dark:bg-zinc-800 dark:border-zinc-700">
             <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Imagem</h2>
+            <p class="text-sm text-neutral-600 dark:text-neutral-300">Foto que aparece no cardápio. Envie até 2 MB; para iFood, use JPG ou PNG.</p>
             <x-image-upload
                 model="image"
                 :current-url="$isEditing && $product->image_path ? $product->image_url : null"
@@ -887,7 +893,9 @@
     </details>
     @endif
 
-    <div class="flex gap-3 pb-8">
+    <div id="menu-product-save" tabindex="-1" class="scroll-mt-6 space-y-3 pb-8">
+        <p class="text-sm text-neutral-600 dark:text-neutral-300">Antes de salvar, confira o preço, as opções, os canais e as filiais. Depois, abra o link da loja e confira como cliente.</p>
+        <div class="flex flex-wrap gap-3">
         @if ($canSave)
         <x-admin.button wire:click="save"
             wire:loading.attr="disabled">
@@ -901,5 +909,6 @@
             class="inline-flex items-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-500 dark:border-zinc-600 dark:bg-zinc-700 dark:text-neutral-100 dark:hover:bg-zinc-600">
             {{ $canSave ? ($returnTo ? 'Voltar sem salvar' : 'Cancelar') : 'Voltar' }}
         </a>
+        </div>
     </div>
 </div>

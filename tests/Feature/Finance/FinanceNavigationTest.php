@@ -52,7 +52,7 @@ it('sem o módulo contratado ou sem o papel não há aba', function () {
     expect(FinanceNavigation::tabs($cook, $company2))->toBe([]);
 });
 
-it('cada tela mostra as abas com a atual marcada e a sidebar tem um item só', function () {
+it('cada tela mostra as abas e a sidebar expõe todas as seções permitidas', function () {
     [$company, $user] = fnavWorld();
     $this->actingAs($user);
 
@@ -62,8 +62,37 @@ it('cada tela mostra as abas com a atual marcada e a sidebar tem um item só', f
         expect($html)->toContain('aria-label="Seções do financeiro"')->and($html)->toContain('aria-current="page"');
     }
 
-    // Painel: um link na sidebar (item "Financeiro") e outro na aba.
     $html = $this->get(route('admin.finance.dre'))->getContent();
-    expect(substr_count($html, 'href="'.route('admin.finance.dashboard').'"'))->toBeGreaterThanOrEqual(2)
-        ->and(substr_count($html, 'href="'.route('admin.finance.payables').'"'))->toBe(1); // só a aba
+    preg_match('#<ui-sidebar.*?</ui-sidebar>#s', $html, $match);
+    $sidebar = $match[0];
+    foreach (FinanceNavigation::tabs($user, $company) as $tab) {
+        expect($sidebar)->toContain('href="'.route($tab['route']).'"');
+    }
+    expect($sidebar)->toContain('<ui-disclosure')->toContain(' open ');
+
+    $document = new DOMDocument;
+    @$document->loadHTML($sidebar);
+    $xpath = new DOMXPath($document);
+    foreach ([
+        'payables' => 'movements',
+        'reconciliation' => 'reconciliation',
+        'dre' => 'reports',
+        'taxes' => 'accounting',
+        'accounts' => 'settings',
+    ] as $section => $group) {
+        $submenu = $xpath->query('//ui-disclosure[@data-sidebar-submenu="finance-'.$group.'"]')->item(0);
+        expect($submenu)->not->toBeNull();
+        expect($submenu->hasAttribute('open'))->toBeFalse();
+        expect($xpath->query('.//a[@href="'.route('admin.finance.'.$section).'"]', $submenu)->length)->toBe(1);
+    }
+});
+
+it('sidebar do contador não expõe configurações financeiras nem filiais', function () {
+    [$company, $user] = fnavWorld('contador');
+    $html = $this->actingAs($user)->get(route('admin.finance.dashboard'))->assertOk()->getContent();
+    preg_match('#<ui-sidebar.*?</ui-sidebar>#s', $html, $match);
+
+    expect($match[0])->toContain(route('admin.finance.accountant'))
+        ->not->toContain('href="'.route('admin.finance.settings').'"')
+        ->not->toContain('href="'.route('admin.branches.index').'"');
 });
