@@ -222,7 +222,11 @@ class PaymentReceivableService
             $newAmount = Money::toCents($entry->amount) - $gross;
             $refundEntryId = null;
 
-            if ($entry->status !== FinanceEntry::STATUS_CANCELLED && $newAmount >= Money::toCents($entry->settled_amount)) {
+            // Mês fechado nunca muda (resizeEntry recusaria e o `safely` engoliria o estorno, deixando a receita
+            // inflada): o estorno entra como saída no mês corrente, como no título já baixado.
+            $monthClosed = $this->ledger->isMonthClosed($company->id, Carbon::parse($entry->competence_date));
+
+            if (! $monthClosed && $entry->status !== FinanceEntry::STATUS_CANCELLED && $newAmount >= Money::toCents($entry->settled_amount)) {
                 $this->ledger->resizeEntry($entry, $newAmount, max(0, Money::toCents($entry->expected_fee) - $fee));
             } else {
                 $refund = $this->ledger->createEntry($company, [

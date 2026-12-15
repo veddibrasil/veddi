@@ -1083,6 +1083,14 @@ class Entries extends Component
                 'notes' => $this->form_notes ?: null,
             ]);
 
+            // Frete, IPI, ST e descontos da nota (vNF menos a soma das linhas) não são linha do rascunho: sem guardar
+            // essa diferença, salvar o rascunho derrubava o total da nota e as duplicatas deixavam de bater.
+            $previousLinesSum = (float) $entry->lines()->get()->sum(fn ($line) => (float) $line->quantity * (float) $line->unit_cost);
+            $noteExtras = (float) $entry->total > 0 ? round((float) $entry->total - $previousLinesSum, 2) : 0.0;
+            if (abs($noteExtras) < 0.01) {
+                $noteExtras = 0.0; // arredondamento do total, não frete
+            }
+
             $entry->lines()->delete();
         } else {
             $entry = StockEntry::create([
@@ -1147,7 +1155,7 @@ class Entries extends Component
         $total = collect($this->lines)
             ->sum(fn ($l) => (float) $l['qty'] * (float) $l['unit_cost']);
 
-        $entry->update(['total' => $total]);
+        $entry->update(['total' => max(0, round($total + ($noteExtras ?? 0.0), 2))]);
         StockUserPreferences::rememberBranchId(auth()->user(), $company, $branch->id);
 
         return $entry;

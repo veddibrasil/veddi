@@ -53,17 +53,18 @@ class FinanceLedger
         $competence = Carbon::parse($data['competence_date'])->startOfDay();
         $due = isset($data['due_date']) ? Carbon::parse($data['due_date'])->startOfDay() : $competence->copy();
 
-        $this->assertMonthOpen($company->id, $competence);
-
         $sourceType = $data['source_type'] ?? 'manual';
         $sourceKey = $data['source_key'] ?? null;
 
+        // Título automático já criado é devolvido antes de olhar o mês: repetição de job depois do fechamento é inofensiva.
         if ($sourceKey !== null) {
             $existing = $this->findBySource($company->id, $sourceType, $sourceKey);
             if ($existing) {
                 return $existing;
             }
         }
+
+        $this->assertMonthOpen($company->id, $competence);
 
         $attributes = [
             'company_id' => $company->id,

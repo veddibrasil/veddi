@@ -44,12 +44,17 @@ class StockEntryFinanceService
         $categoryId = $this->categoryId($company, $entry);
         $created = [];
 
+        // Nota de mês já fechado (importada depois do fechamento): a compra existe e precisa ser paga, então a
+        // competência vai para hoje em vez de o título nunca nascer (assertMonthOpen recusaria e o safely engoliria).
+        $shifted = $this->ledger->isMonthClosed($company->id, $entry->entry_date);
+        $competence = $shifted ? now()->toDateString() : $entry->entry_date;
+
         foreach ($installments as $index => $installment) {
             $created[] = $this->ledger->createEntry($company, [
                 'direction' => 'out',
                 'description' => 'Compra'.($entry->reference_number ? " NF {$entry->reference_number}" : " #{$entry->id}").($count > 1 ? ' ('.($index + 1)."/{$count})" : ''),
                 'amount' => $installment['amount'],
-                'competence_date' => $entry->entry_date,
+                'competence_date' => $competence,
                 'due_date' => $installment['due_date'],
                 'branch_id' => $entry->branch_id,
                 'category_id' => $categoryId,
@@ -60,6 +65,7 @@ class StockEntryFinanceService
                 'source_key' => "{$entry->id}:".($index + 1),
                 'installment' => $count > 1 ? $index + 1 : null,
                 'installments_total' => $count > 1 ? $count : null,
+                'meta' => $shifted ? ['original_entry_date' => $entry->entry_date->toDateString(), 'competence_shifted' => true] : null,
             ]);
         }
 
