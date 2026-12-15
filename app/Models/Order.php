@@ -594,6 +594,12 @@ class Order extends Model
         return KeetaOrderDetails::for($this);
     }
 
+    /** Nome da linha de orders.service_fee: na Keeta é a taxa que a loja recebe (pedido mínimo...), nunca a "Taxa de serviço" que o cliente paga à Keeta. */
+    public function serviceFeeLabel(): string
+    {
+        return $this->keetaDetails()?->serviceFeeLabel() ?? 'Taxa de serviço';
+    }
+
     /** Pedido que nasceu num marketplace (iFood, 99Food, Keeta). */
     public function isMarketplaceOrder(): bool
     {

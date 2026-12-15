@@ -99,8 +99,22 @@
             @if ($keeta->reportedTotal() !== null && abs($keeta->reportedTotal() - (float) $order->total) > 0.01)
                 <p class="text-xs text-amber-700 dark:text-amber-400">Total informado pela Keeta: {{ $money($keeta->reportedTotal()) }} (o VEDDI recalcula itens ligados pelo seu cardápio).</p>
             @endif
-            @if ((float) $keeta->get('keeta_order_amount', 0) > 0)
-                <p class="text-xs text-neutral-500 dark:text-neutral-400">Valor pago pelo cliente na Keeta (com taxas da Keeta): {{ $money($keeta->get('keeta_order_amount')) }}</p>
+            @if ($keeta->customerPaidTotal() > 0 && abs($keeta->customerPaidTotal() - (float) $order->total) > 0.01)
+                <div data-testid="keeta-paid-breakdown" class="mt-2 rounded-lg bg-neutral-50 px-3 py-2 text-xs text-neutral-600 dark:bg-zinc-700/50 dark:text-neutral-300">
+                    <p>O cliente pagou <strong>{{ $money($keeta->customerPaidTotal()) }}</strong> na Keeta. Desse valor:</p>
+                    <p>• {{ $money($order->total) }} é do pedido da loja (total acima).</p>
+                    @forelse ($keeta->marketplaceFeeLines() as $fee)
+                        <p>• {{ $money($fee['value']) }} {{ mb_strtolower($fee['label']) }}, fica com a Keeta.</p>
+                    @empty
+                        @if ($keeta->marketplaceFeeTotal() > 0)
+                            <p>• {{ $money($keeta->marketplaceFeeTotal()) }} em taxas da Keeta, ficam com ela.</p>
+                        @endif
+                    @endforelse
+                    @php $unexplained = round($keeta->customerPaidTotal() - (float) $order->total - $keeta->marketplaceFeeTotal(), 2); @endphp
+                    @if (abs($unexplained) > 0.01)
+                        <p class="text-amber-700 dark:text-amber-400">• {{ $money(abs($unexplained)) }} de diferença {{ $unexplained > 0 ? 'a mais' : 'a menos' }} (desconto pago pela Keeta ou item que o VEDDI reprecificou pelo cardápio).</p>
+                    @endif
+                </div>
             @endif
         </div>
     </div>

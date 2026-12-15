@@ -311,12 +311,42 @@ class KeetaOrderDetails implements MarketplaceOrderDetails
         }, $this->get('promotions', []));
     }
 
+    /** Taxas que a loja recebe (pedido mínimo, gorjeta...) e que entram no total dela. */
     public function additionalFeeLines(): array
     {
         return array_map(fn (array $fee) => [
-            'label' => (string) ($fee['label'] ?? 'Taxa'),
+            'label' => KeetaOrderDTO::feeLabel((string) ($fee['label'] ?? ''), null),
             'value' => (float) ($fee['value'] ?? 0.0),
         ], $this->get('additional_fees', []));
+    }
+
+    /** Taxas que o cliente pagou à Keeta (serviço, entrega Keeta...): não entram no total da loja. */
+    public function marketplaceFeeLines(): array
+    {
+        return array_map(fn (array $fee) => [
+            'label' => KeetaOrderDTO::feeLabel((string) ($fee['label'] ?? ''), null),
+            'value' => (float) ($fee['value'] ?? 0.0),
+        ], $this->get('marketplace_fee_lines', []));
+    }
+
+    /** Quanto o cliente pagou à Keeta em taxas dela (serviço, entrega Keeta...): fora do total da loja. */
+    public function marketplaceFeeTotal(): float
+    {
+        return round((float) $this->get('marketplace_fees', 0.0), 2);
+    }
+
+    /** Valor que o cliente pagou na Keeta (itens + todas as taxas − descontos); o da loja é orders.total. */
+    public function customerPaidTotal(): float
+    {
+        return round((float) $this->get('keeta_order_amount', 0.0), 2);
+    }
+
+    /** Nome do que está em orders.service_fee: as taxas recebidas pela loja, não "Taxa de serviço" da Keeta. */
+    public function serviceFeeLabel(): string
+    {
+        $labels = array_values(array_unique(array_column($this->additionalFeeLines(), 'label')));
+
+        return $labels === [] ? 'Taxa adicional' : implode(' + ', $labels);
     }
 
     public function reportedTotal(): ?float

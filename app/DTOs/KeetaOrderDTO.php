@@ -249,6 +249,11 @@ readonly class KeetaOrderDTO
                 array_filter($this->fees, fn (array $fee) => $fee['received_by'] === 'MERCHANT' && $fee['type'] !== 'DELIVERY_FEE'),
             )),
             'marketplace_fees' => $this->marketplaceFees,
+            // Taxas que o cliente paga à Keeta (não entram no total da loja): só pra conferência com o portal.
+            'marketplace_fee_lines' => array_values(array_map(
+                fn (array $fee) => ['label' => $fee['label'], 'value' => $fee['value']],
+                array_filter($this->fees, fn (array $fee) => $fee['received_by'] !== 'MERCHANT'),
+            )),
             'shop_subsidy' => $this->shopSubsidy,
             'reported_items_price' => $this->itemsPrice,
             'reported_items_discount' => $this->itemsDiscount,
@@ -316,16 +321,32 @@ readonly class KeetaOrderDTO
         }, array_filter(is_array($rawDiscounts) ? $rawDiscounts : [], 'is_array')), fn (array $promo) => $promo['value'] > 0));
     }
 
+    /** Nome em português por tipo de taxa; a Keeta manda o próprio código do tipo ("MIN_ORDER_FEE") como name. */
+    public const FEE_LABELS = [
+        'DELIVERY_FEE' => 'Taxa de entrega',
+        'SERVICE_FEE' => 'Taxa de serviço',
+        'TIP' => 'Gorjeta',
+        'MIN_ORDER_FEE' => 'Taxa de pedido mínimo',
+    ];
+
+    public static function feeLabel(?string $name, ?string $type): string
+    {
+        $type = strtoupper(trim((string) $type));
+        $name = trim((string) $name);
+        $asCode = strtoupper(str_replace([' ', '-'], '_', $name));
+
+        // Sem nome, ou nome que é só o código do tipo: usa o rótulo em português.
+        if ($name === '' || isset(self::FEE_LABELS[$asCode])) {
+            return self::FEE_LABELS[$type] ?? self::FEE_LABELS[$asCode] ?? ($name !== '' ? $name : 'Taxa');
+        }
+
+        return $name;
+    }
+
     private static function fees(mixed $rawFees): array
     {
         return array_values(array_filter(array_map(fn (array $fee) => [
-            'label' => (string) ($fee['name'] ?? match (strtoupper((string) ($fee['type'] ?? ''))) {
-                'DELIVERY_FEE' => 'Taxa de entrega',
-                'SERVICE_FEE' => 'Taxa de serviço',
-                'TIP' => 'Gorjeta',
-                'MIN_ORDER_FEE' => 'Taxa de pedido mínimo',
-                default => 'Taxa',
-            }),
+            'label' => self::feeLabel(isset($fee['name']) ? (string) $fee['name'] : null, isset($fee['type']) ? (string) $fee['type'] : null),
             'value' => self::money($fee['price'] ?? null),
             'type' => strtoupper((string) ($fee['type'] ?? '')),
             'received_by' => strtoupper((string) ($fee['receivedBy'] ?? 'MARKETPLACE')),

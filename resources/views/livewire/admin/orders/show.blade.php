@@ -482,7 +482,7 @@
                             @endif
                             @if ($order->service_fee > 0)
                                 <div class="flex items-center justify-between text-sm text-neutral-500 dark:text-neutral-400">
-                                    <span>Taxa de serviço</span>
+                                    <span>{{ $order->serviceFeeLabel() }}</span>
                                     <span>R$ {{ number_format($order->service_fee, 2, ',', '.') }}</span>
                                 </div>
                             @endif
@@ -569,7 +569,7 @@
                             @endif
                             @if ($order->service_fee > 0)
                                 <div class="flex items-center justify-between text-sm text-neutral-500 dark:text-neutral-400">
-                                    <span>Taxa de serviço</span>
+                                    <span>{{ $order->serviceFeeLabel() }}</span>
                                     <span>R$ {{ number_format($order->service_fee, 2, ',', '.') }}</span>
                                 </div>
                             @endif
@@ -595,6 +595,28 @@
                                 <p class="font-bold text-neutral-700 dark:text-neutral-200">Total</p>
                                 <p class="font-bold text-lg text-amber-600 dark:text-amber-400">R$ {{ number_format($order->total, 2, ',', '.') }}</p>
                             </div>
+                            {{-- Keeta: o cliente paga taxas à Keeta além do pedido; ficam fora do total da loja, mas a conta fecha aqui. --}}
+                            @if (($keetaTotals = $order->keetaDetails()) && $keetaTotals->marketplaceFeeTotal() > 0)
+                                <div data-testid="keeta-totals-fees" class="space-y-1 pt-1 text-xs text-neutral-500 dark:text-neutral-400">
+                                    @forelse ($keetaTotals->marketplaceFeeLines() as $fee)
+                                        <div class="flex items-center justify-between">
+                                            <span>{{ $fee['label'] }} (paga à Keeta)</span>
+                                            <span>R$ {{ number_format($fee['value'], 2, ',', '.') }}</span>
+                                        </div>
+                                    @empty
+                                        <div class="flex items-center justify-between">
+                                            <span>Taxas da Keeta (pagas pelo cliente à Keeta)</span>
+                                            <span>R$ {{ number_format($keetaTotals->marketplaceFeeTotal(), 2, ',', '.') }}</span>
+                                        </div>
+                                    @endforelse
+                                    @if ($keetaTotals->customerPaidTotal() > 0)
+                                        <div class="flex items-center justify-between font-semibold text-neutral-600 dark:text-neutral-300">
+                                            <span>Cliente pagou na Keeta</span>
+                                            <span>R$ {{ number_format($keetaTotals->customerPaidTotal(), 2, ',', '.') }}</span>
+                                        </div>
+                                    @endif
+                                </div>
+                            @endif
                         </div>
                     </div>
                 @endif

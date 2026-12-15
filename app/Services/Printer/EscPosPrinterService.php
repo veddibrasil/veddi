@@ -453,7 +453,7 @@ class EscPosPrinterService implements PrinterServiceInterface
         }
 
         if ((float) $order->service_fee > 0) {
-            $paper->row('Taxa de servico', $this->money($order->service_fee));
+            $paper->row(\Illuminate\Support\Str::ascii($order->serviceFeeLabel()), $this->money($order->service_fee));
         }
 
         if ((float) $order->couvert_fee > 0) {

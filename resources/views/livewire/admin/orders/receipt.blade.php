@@ -146,7 +146,7 @@
         @endif
         @if ($order->service_fee > 0)
             <tr>
-                <td>Taxa de servico</td>
+                <td>{{ \Illuminate\Support\Str::ascii($order->serviceFeeLabel()) }}</td>
                 <td class="val">R$&nbsp;{{ number_format($order->service_fee, 2, ',', '.') }}</td>
             </tr>
         @endif

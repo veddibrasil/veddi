@@ -102,6 +102,87 @@ it('contabiliza MIN_ORDER_FEE conforme quem recebe a taxa e preserva o total Kee
     expect($dto->serviceFee)->toBe(0.0)->and($dto->reportedTotal)->toBe(20.0)->and($dto->orderAmount)->toBe(29.48);
 });
 
+it('nomeia a taxa de pedido mínimo e separa a taxa de serviço paga à Keeta', function () {
+    $ctx = keetaContext();
+    $raw = keetaOrder($ctx);
+    // Pedido real: a Keeta manda o código do tipo como name.
+    $raw['otherFees'] = [
+        ['name' => 'MIN_ORDER_FEE', 'type' => 'MIN_ORDER_FEE', 'receivedBy' => 'MERCHANT', 'price' => ['value' => 50.0]],
+        ['name' => 'SERVICE_FEE', 'type' => 'SERVICE_FEE', 'receivedBy' => 'MARKETPLACE', 'price' => ['value' => 0.99]],
+    ];
+    $order = receiveKeetaOrder($this, $ctx, $raw);
+    $details = $order->keetaDetails();
+
+    expect((float) $order->service_fee)->toBe(50.0)
+        ->and($order->serviceFeeLabel())->toBe('Taxa de pedido mínimo')
+        ->and($details->additionalFeeLines())->toBe([['label' => 'Taxa de pedido mínimo', 'value' => 50.0]])
+        ->and($details->marketplaceFeeLines())->toBe([['label' => 'Taxa de serviço', 'value' => 0.99]]);
+
+    // Pedido gravado antes da correção ainda tinha o código como rótulo.
+    $metadata = $order->external_metadata;
+    $metadata['additional_fees'][0]['label'] = 'MIN_ORDER_FEE';
+    $order->external_metadata = $metadata;
+    expect($order->keetaDetails()->additionalFeeLines()[0]['label'])->toBe('Taxa de pedido mínimo');
+});
+
+it('o resumo do pedido explica a diferença entre o que o cliente pagou na Keeta e o total da loja', function () {
+    $ctx = keetaContext();
+    // Pedido 2634 real: itens 23,50 + pedido mínimo da loja 35, mais 1,99 de taxas da Keeta.
+    $raw = keetaOrder($ctx);
+    $raw['otherFees'] = [
+        ['name' => 'MIN_ORDER_FEE', 'type' => 'MIN_ORDER_FEE', 'receivedBy' => 'MERCHANT', 'price' => ['value' => 35.0]],
+        ['name' => 'SERVICE_FEE', 'type' => 'SERVICE_FEE', 'receivedBy' => 'MARKETPLACE', 'price' => ['value' => 0.99]],
+        ['name' => 'DELIVERY_FEE', 'type' => 'DELIVERY_FEE', 'receivedBy' => 'MARKETPLACE', 'price' => ['value' => 1.0]],
+    ];
+    $raw['discounts'] = [];
+    $raw['total'] = ['itemsPrice' => ['value' => 23.5], 'otherFees' => ['value' => 36.99], 'orderAmount' => ['value' => 60.49]];
+    $raw['payments'] = ['prepaid' => 60.49, 'pending' => 0, 'methods' => [['value' => 60.49, 'type' => 'PREPAID', 'method' => 'OTHER']]];
+    $order = receiveKeetaOrder($this, $ctx, $raw);
+
+    expect((float) $order->total)->toBe(58.5)
+        ->and((float) $order->payments->sum('amount'))->toBe(58.5)
+        ->and($order->keetaDetails()->customerPaidTotal())->toBe(60.49)
+        ->and($order->keetaDetails()->marketplaceFeeTotal())->toBe(1.99);
+
+    $html = view('livewire.admin.orders.partials.keeta-summary', ['order' => $order])->render();
+    expect($html)->toContain('keeta-paid-breakdown')
+        ->toContain('R$ 60,49')->toContain('R$ 58,50')
+        ->toContain('R$ 0,99 taxa de serviço, fica com a Keeta')
+        ->toContain('R$ 1,00 taxa de entrega, fica com a Keeta')
+        ->toContain('Taxa de pedido mínimo')
+        ->not->toContain('de diferença');
+
+    // Pedido gravado antes de existir o detalhe por taxa: mostra o total das taxas da Keeta.
+    $metadata = $order->external_metadata;
+    unset($metadata['marketplace_fee_lines']);
+    $order->external_metadata = $metadata;
+    $html = view('livewire.admin.orders.partials.keeta-summary', ['order' => $order])->render();
+    expect($html)->toContain('R$ 1,99 em taxas da Keeta');
+});
+
+it('a tela do pedido lista as taxas da Keeta abaixo do total da loja e o valor que o cliente pagou', function () {
+    $ctx = keetaContext();
+    $raw = keetaOrder($ctx);
+    $raw['otherFees'] = [
+        ['name' => 'MIN_ORDER_FEE', 'type' => 'MIN_ORDER_FEE', 'receivedBy' => 'MERCHANT', 'price' => ['value' => 35.0]],
+        ['name' => 'SERVICE_FEE', 'type' => 'SERVICE_FEE', 'receivedBy' => 'MARKETPLACE', 'price' => ['value' => 0.99]],
+    ];
+    $raw['discounts'] = [];
+    $raw['total'] = ['itemsPrice' => ['value' => 23.5], 'otherFees' => ['value' => 35.99], 'orderAmount' => ['value' => 59.49]];
+    $raw['payments'] = ['prepaid' => 59.49, 'pending' => 0, 'methods' => [['value' => 59.49, 'type' => 'PREPAID', 'method' => 'OTHER']]];
+    $order = receiveKeetaOrder($this, $ctx, $raw);
+    $admin = \App\Models\User::factory()->create();
+    $ctx['company']->users()->attach($admin->id, ['role' => 'company_admin']);
+
+    \Livewire\Livewire::actingAs($admin)->test(\App\Livewire\Admin\Orders\Show::class, ['order' => $order])
+        ->assertSeeHtml('keeta-totals-fees')
+        ->assertSee('Taxa de pedido mínimo')
+        ->assertSee('Taxa de serviço (paga à Keeta)')
+        ->assertSee('Cliente pagou na Keeta')
+        ->assertSee('R$ 59,49')
+        ->assertSee('R$ 0,99');
+});
+
 it('confirma, marca pronto e conclui pelos eventos da entrega Keeta', function () {
     $ctx = keetaContext();
     $raw = keetaOrder($ctx);
