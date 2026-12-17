@@ -982,7 +982,7 @@ class Show extends Component
         $query = Product::query()
             ->where('active', true)
             ->where('name', 'like', '%'.trim($this->productSearch).'%')
-            ->whereHas('branches', fn ($q) => $q->where('branches.id', $this->order->branch_id)->where('branch_product.available', true));
+            ->whereHas('branches', fn ($q) => $q->where('branches.id', $this->order->branch_id)->where('branch_product.available', true)->whereNull('branch_product.system_paused_at'));
 
         if ($company) {
             $query->where('company_id', $company->id);
@@ -1065,7 +1065,7 @@ class Show extends Component
         $query = Product::query()
             ->where('active', true)
             ->where('name', 'like', '%'.trim($this->swapProductSearch).'%')
-            ->whereHas('branches', fn ($q) => $q->where('branches.id', $this->order->branch_id)->where('branch_product.available', true));
+            ->whereHas('branches', fn ($q) => $q->where('branches.id', $this->order->branch_id)->where('branch_product.available', true)->whereNull('branch_product.system_paused_at'));
 
         if ($company) {
             $query->where('company_id', $company->id);
@@ -1092,7 +1092,7 @@ class Show extends Component
         $product = Product::query()
             ->where('id', $productId)
             ->where('active', true)
-            ->whereHas('branches', fn ($q) => $q->where('branches.id', $this->order->branch_id)->where('branch_product.available', true))
+            ->whereHas('branches', fn ($q) => $q->where('branches.id', $this->order->branch_id)->where('branch_product.available', true)->whereNull('branch_product.system_paused_at'))
             ->with(['optionGroups.options', 'optionGroups.inactiveOptions'])
             ->first();
 

@@ -323,16 +323,18 @@ class Food99CatalogSyncService implements Food99EventHandler
      */
     public function syncAvailability(Food99Integration $integration, array $productIds): void
     {
-        $products = Product::withoutGlobalScopes()->where('company_id', $integration->company_id)->whereIn('id', $productIds)->get();
-        $availability = $this->availability($integration->branch_id, $products->modelKeys());
+        Cache::lock("food99:catalog:{$integration->id}", 120)->block(10, function () use ($integration, $productIds) {
+            $products = Product::withoutGlobalScopes()->where('company_id', $integration->company_id)->whereIn('id', $productIds)->get();
+            $availability = $this->availability($integration->branch_id, $products->modelKeys());
 
-        $byStatus = $products->groupBy(fn (Product $product) => $product->active && $product->available_in_99food && ($availability[$product->id] ?? false) ? 1 : 2);
+            $byStatus = $products->groupBy(fn (Product $product) => $product->active && $product->available_in_99food && ($availability[$product->id] ?? false) ? 1 : 2);
 
-        foreach ($byStatus as $status => $group) {
-            foreach ($group->chunk(100) as $chunk) {
-                $this->gateway->updateItemStatus($integration, $chunk->map(fn (Product $product) => $this->itemId($product->id))->values()->all(), (int) $status);
+            foreach ($byStatus as $status => $group) {
+                foreach ($group->chunk(100) as $chunk) {
+                    $this->gateway->updateItemStatus($integration, $chunk->map(fn (Product $product) => $this->itemId($product->id))->values()->all(), (int) $status);
+                }
             }
-        }
+        });
     }
 
     /** Produto sai de venda na 99 (exclusão definitiva ou filial desmarcada). */
@@ -380,6 +382,7 @@ class Food99CatalogSyncService implements Food99EventHandler
     private function availability(int $branchId, array $productIds): array
     {
         return DB::table('branch_product')->where('branch_id', $branchId)->whereIn('product_id', $productIds)
+            ->whereNull('food99_paused_at')
             ->get(['product_id', 'available', 'track_stock', 'quantity'])
             ->mapWithKeys(fn ($row) => [$row->product_id => (bool) $row->available && (! $row->track_stock || (int) $row->quantity > 0)])
             ->all();

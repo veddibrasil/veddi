@@ -151,8 +151,7 @@ test('papel só abre as telas que tem; todas as outras respondem 403', function 
         ->and($blocked)->toBe([], 'telas do papel que deram 403');
 })->with('papeis e telas permitidas');
 
-// Exceção de produto: "Pausar produtos" é só de caixa, cozinha e bar.
-test('company_admin não recebe 403 em nenhuma tela do painel além da pausa de produtos', function () {
+test('company_admin não recebe 403 nas telas do painel', function () {
     $w = matrixWorld();
     $admin = matrixUser($w['company'], $w['branch'], 'company_admin');
 
@@ -163,7 +162,7 @@ test('company_admin não recebe 403 em nenhuma tela do painel além da pausa de 
         }
     }
 
-    expect($forbidden)->toBe(['admin.products.pauses']);
+    expect($forbidden)->toBe([]);
 });
 
 test('visitante sem login é mandado ao login em toda tela do painel', function () {

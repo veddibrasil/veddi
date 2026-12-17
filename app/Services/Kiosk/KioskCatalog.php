@@ -168,6 +168,7 @@ class KioskCatalog
             ->where('products.active', true)
             ->where('products.available_in_totem', true)
             ->where('bp.available', true)
+            ->whereNull('bp.system_paused_at')
             ->where(fn ($q) => $q->where('bp.track_stock', false)->orWhere('bp.quantity', '>', 0));
     }
 

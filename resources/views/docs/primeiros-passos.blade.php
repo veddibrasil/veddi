@@ -158,7 +158,7 @@
                     ['PDV', 'PDV e Relatório PDV', 'vender no balcão, mesa ou comanda e conferir caixa', 'pdv'],
                     ['Loja', 'Filiais (ou Minha filial para gerente)', 'endereço, horário, entrega, pagamentos, impressoras, maquininhas, mesas e pausas', 'filiais'],
                     ['Cardápio', 'Categorias, Produtos', 'montar o cardápio e fichas técnicas', 'cardapio'],
-                    ['Cardápio', 'Pausar produtos (só caixa, cozinha e bar)', 'tirar um item de venda na filial sem excluir', 'pausar-produtos'],
+                    ['Cardápio', 'Pausar produtos', 'tirar um item de venda na filial sem excluir', 'pausar-produtos'],
                     ['Cardápio', 'Cupons', 'criar promoções', 'cupons'],
                     ['Estoque', 'Estoque', 'controlar produtos de revenda ou gerir insumos, fornecedores, entradas, NF-e, compras, contagem, perdas e extrato (Estoque Geral)', 'estoque-insumos'],
                     ['Estoque', 'Relatórios de custo', 'acompanhar consumo, perdas, margem por produto e CMV (Estoque Geral)', 'relatorios'],

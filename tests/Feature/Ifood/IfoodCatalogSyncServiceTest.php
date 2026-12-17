@@ -204,14 +204,10 @@ test('syncAvailability não faz nada quando produto ainda não tem ifood_item_id
     (new IfoodCatalogSyncService($gateway))->syncAvailability($branch, $product);
 });
 
-test('syncAvailability envia UNAVAILABLE quando produto é pausado (active=false)', function () {
+test('syncAvailability envia o status atual mesmo com uma instância antiga do produto', function () {
     ['branch' => $branch, 'product' => $product] = ifoodContext('cat4');
 
-    // ProductObserver também reage a esse update despachando SyncIfoodCatalogJob de
-    // verdade (fila sync) — Bus::fake() evita que ele rode com o gateway real aqui,
-    // já que este teste quer testar syncAvailability isoladamente com o mock.
-    Bus::fake();
-    $product->update(['active' => false]);
+    $product->fresh()->updateQuietly(['active' => false]);
 
     $gateway = Mockery::mock(IfoodGatewayContract::class);
     $gateway->shouldReceive('getCatalogItem')->andReturnNull()->byDefault();
@@ -219,6 +215,27 @@ test('syncAvailability envia UNAVAILABLE quando produto é pausado (active=false
     $gateway->shouldReceive('updateItemStatuses')->once()->withArgs(fn ($integration, $items) => $items === [['id' => 'ifood-item-coxinha-cat4', 'status' => 'UNAVAILABLE']]);
 
     (new IfoodCatalogSyncService($gateway))->syncAvailability($branch, $product);
+});
+
+test('iFood respeita a pausa própria nos dois envios e continua vendendo na pausa só do sistema', function () {
+    ['branch' => $branch, 'product' => $product, 'integration' => $integration] = ifoodContext('channel');
+    $pivot = DB::table('branch_product')->where('branch_id', $branch->id)->where('product_id', $product->id);
+    $pivot->update(['system_paused_at' => now(), 'ifood_paused_at' => now()]);
+
+    $gateway = Mockery::mock(IfoodGatewayContract::class);
+    $gateway->shouldReceive('getCatalogItem')->andReturnNull()->byDefault();
+    $gateway->shouldReceive('createCategory')->once()->andReturn('categoria-ifood');
+    $gateway->shouldReceive('syncCatalog')->once()->withArgs(fn ($integration, $payload) => $payload['item']['status'] === 'UNAVAILABLE');
+    $gateway->shouldReceive('updateItemStatuses')->once()->ordered()
+        ->withArgs(fn ($integration, $items) => $items[0]['status'] === 'UNAVAILABLE');
+    $gateway->shouldReceive('updateItemStatuses')->once()->ordered()
+        ->withArgs(fn ($integration, $items) => $items[0]['status'] === 'AVAILABLE');
+
+    $catalog = new IfoodCatalogSyncService($gateway);
+    $catalog->syncFullCatalog($integration);
+    $catalog->syncAvailability($branch, $product);
+    $pivot->update(['ifood_paused_at' => null]);
+    $catalog->syncAvailability($branch, $product);
 });
 
 test('ProductObserver dispara SyncIfoodCatalogJob quando active muda e há integração ativa na filial', function () {

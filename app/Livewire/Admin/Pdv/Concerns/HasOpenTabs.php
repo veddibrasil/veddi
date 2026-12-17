@@ -296,6 +296,7 @@ trait HasOpenTabs
             && $product->branches()
                 ->where('branches.id', $this->selectedBranchId)
                 ->where('branch_product.available', true)
+                ->whereNull('branch_product.system_paused_at')
                 ->exists();
 
         if (! $availableInBranch) {

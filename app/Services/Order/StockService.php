@@ -3,6 +3,7 @@
 namespace App\Services\Order;
 
 use App\Enums\OrderChannel;
+use App\Enums\ProductPauseChannel;
 use App\Exceptions\InsufficientStockException;
 use App\Jobs\SetFood99ItemStatusJob;
 use App\Jobs\SetKeetaItemStatusJob;
@@ -523,8 +524,46 @@ class StockService
         return true;
     }
 
+    public function setChannelPaused(Branch $branch, Product $product, User $user, ProductPauseChannel $channel, bool $pause): bool
+    {
+        if ($channel === ProductPauseChannel::All) {
+            return $this->setPaused($branch, $product, $user, $pause);
+        }
+
+        return DB::transaction(function () use ($branch, $product, $user, $channel, $pause) {
+            $column = $channel->pauseColumn();
+            $query = DB::table('branch_product')->where('branch_id', $branch->id)->where('product_id', $product->id);
+            $pivot = (clone $query)->lockForUpdate()->first([$column]);
+            if (! $pivot) {
+                return false;
+            }
+
+            if ($pause === ($pivot->{$column} !== null)) {
+                return true;
+            }
+
+            $query->update([$column => $pause ? now() : null]);
+
+            if ($channel === ProductPauseChannel::System) {
+                $this->forgetMenu($branch->id, $branch->company_id);
+            } else {
+                $this->dispatchMarketplaceAvailability($branch->id, $product->id, $channel);
+            }
+
+            Log::channel('audit')->info($pause ? 'Produto pausado no canal' : 'Produto retomado no canal', [
+                'user_id' => $user->id,
+                'company_id' => $branch->company_id,
+                'branch_id' => $branch->id,
+                'product_id' => $product->id,
+                'channel' => $channel->value,
+            ]);
+
+            return true;
+        });
+    }
+
     /**
-     * Estoque devolve o item à venda apenas se não há pausa manual nem bloqueio por insumo.
+     * Estoque devolve o item à venda apenas se não há pausa geral nem bloqueio por insumo.
      * `protected` para que PauseProductsBySupplyJob possa recalcular `available`.
      */
     protected function sellable(?object $pivot, bool $hasStock): bool
@@ -626,20 +665,23 @@ class StockService
             return;
         }
 
-        $hasIntegration = IfoodIntegration::withoutGlobalScopes()
-            ->where('branch_id', $branchId)
-            ->where('status', 'active')
-            ->exists();
+        $this->dispatchMarketplaceAvailability($branchId, $productId, ProductPauseChannel::All);
+    }
 
-        if ($hasIntegration) {
+    private function dispatchMarketplaceAvailability(int $branchId, int $productId, ProductPauseChannel $channel): void
+    {
+        if (in_array($channel, [ProductPauseChannel::All, ProductPauseChannel::Ifood], true)
+            && IfoodIntegration::withoutGlobalScopes()->where('branch_id', $branchId)->where('status', 'active')->exists()) {
             SyncIfoodCatalogJob::dispatch($branchId, $productId)->afterCommit();
         }
 
-        if (config('food99.enabled') && ($companyId = DB::table('branches')->where('id', $branchId)->value('company_id'))) {
+        if (in_array($channel, [ProductPauseChannel::All, ProductPauseChannel::Food99], true)
+            && config('food99.enabled') && ($companyId = DB::table('branches')->where('id', $branchId)->value('company_id'))) {
             SetFood99ItemStatusJob::forProduct((int) $companyId, $productId, [$branchId]);
         }
 
-        if (config('keeta.enabled') && ($companyId = DB::table('branches')->where('id', $branchId)->value('company_id'))) {
+        if (in_array($channel, [ProductPauseChannel::All, ProductPauseChannel::Keeta], true)
+            && config('keeta.enabled') && ($companyId = DB::table('branches')->where('id', $branchId)->value('company_id'))) {
             SetKeetaItemStatusJob::forProduct((int) $companyId, $productId, [$branchId]);
             SyncKeetaCatalogJob::debounceForCompany((int) $companyId, [$branchId]);
         }

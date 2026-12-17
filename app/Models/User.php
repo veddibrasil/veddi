@@ -110,7 +110,7 @@ class User extends Authenticatable
 
     public function canPauseProducts(Company $company): bool
     {
-        return in_array($this->roleForCompany($company), ['caixa', 'bar', 'cozinha'], true)
+        return in_array($this->roleForCompany($company), ['company_admin', 'caixa', 'bar', 'cozinha'], true)
             && $this->hasPermission('products.pause', $company);
     }
 

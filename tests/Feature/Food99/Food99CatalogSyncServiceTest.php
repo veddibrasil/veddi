@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\CheckFood99CatalogTaskJob;
+use App\Jobs\SetFood99ItemStatusJob;
 use App\Jobs\SyncFood99CatalogJob;
 use App\Models\CompanyNotification;
 use App\Models\Food99WebhookEvent;
@@ -200,6 +201,28 @@ it('pausa o item na 99 em tempo real quando o produto é desativado', function (
         && $r['app_item_ids'] === ['veddi-p'.$ctx['product']->id] && $r['status'] === 2);
 });
 
+it('tenta de novo com o status atual quando a 99Food recusa o item apesar do errno zero', function () {
+    $ctx = food99Context();
+    $itemId = 'veddi-p'.$ctx['product']->id;
+    $pivot = DB::table('branch_product')->where('branch_id', $ctx['branch']->id)->where('product_id', $ctx['product']->id);
+    $pivot->update(['available' => false, 'paused_at' => now()]);
+
+    Http::fake([
+        '*/v3/item/item/updateItemStatus' => Http::sequence()
+            ->push(food99Ok(['success' => [], 'failed' => [$itemId]]))
+            ->push(food99Ok(['success' => [$itemId], 'failed' => []])),
+    ]);
+    $job = new SetFood99ItemStatusJob($ctx['branch']->id, [$ctx['product']->id]);
+
+    expect(fn () => $job->handle(food99Catalog()))
+        ->toThrow(\App\Exceptions\Food99ApiException::class, $itemId);
+
+    $pivot->update(['available' => true, 'paused_at' => null]);
+    $job->handle(food99Catalog());
+
+    expect(Http::recorded()->map(fn ($pair) => $pair[0]['status'])->all())->toBe([2, 1]);
+});
+
 it('tira o item de venda quando o estoque zera pelo pedido', function () {
     $ctx = food99Context();
     DB::table('branch_product')->where('product_id', $ctx['product']->id)->update(['track_stock' => true, 'quantity' => 2]);
@@ -208,6 +231,22 @@ it('tira o item de venda quando o estoque zera pelo pedido', function () {
     app(StockService::class)->setQuantity($ctx['branch'], $ctx['product'], 0, 'Contagem');
 
     Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/v3/item/item/updateItemStatus') && $r['status'] === 2);
+});
+
+it('99Food respeita a pausa própria nos dois envios e continua vendendo na pausa só do sistema', function () {
+    $ctx = food99Context();
+    $pivot = DB::table('branch_product')->where('branch_id', $ctx['branch']->id)->where('product_id', $ctx['product']->id);
+    $pivot->update(['system_paused_at' => now(), 'food99_paused_at' => now()]);
+    Http::fake(['*' => Http::response(food99Ok(), 200)]);
+
+    $catalog = food99Catalog();
+    expect($catalog->buildMenu($ctx['integration'])['menu']['items'][0]['status'])->toBe(2);
+    $job = new SetFood99ItemStatusJob($ctx['branch']->id, [$ctx['product']->id]);
+    $job->handle($catalog);
+    $pivot->update(['food99_paused_at' => null]);
+    $job->handle($catalog);
+
+    expect(Http::recorded()->map(fn ($pair) => $pair[0]['status'])->all())->toBe([2, 1]);
 });
 
 it('não mexe na 99 de outra empresa ao pausar produto', function () {

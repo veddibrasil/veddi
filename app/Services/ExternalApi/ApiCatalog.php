@@ -331,11 +331,13 @@ class ApiCatalog
 
         $trackStock = (bool) $pivot->track_stock;
         $quantity = $trackStock ? max(0, (int) $pivot->quantity) : null;
+        $systemPaused = ($pivot->system_paused_at ?? null) !== null;
+        $available = (bool) $pivot->available && ! $systemPaused;
 
         return [
-            'available' => (bool) $pivot->available,
-            'sellable' => (bool) $pivot->available && (! $trackStock || $quantity > 0),
-            'paused' => ($pivot->paused_at ?? null) !== null,
+            'available' => $available,
+            'sellable' => $available && (! $trackStock || $quantity > 0),
+            'paused' => ($pivot->paused_at ?? null) !== null || $systemPaused,
             'supply_blocked' => ($pivot->supply_blocked_at ?? null) !== null,
             'track_stock' => $trackStock,
             'quantity' => $quantity,
@@ -362,6 +364,7 @@ class ApiCatalog
                 $join->on('bp.product_id', '=', 'products.id')->where('bp.branch_id', $branch->id);
             })
             ->where('bp.available', true)
+            ->whereNull('bp.system_paused_at')
             ->where(fn ($q) => $q->where('bp.track_stock', false)->orWhere('bp.quantity', '>', 0));
     }
 

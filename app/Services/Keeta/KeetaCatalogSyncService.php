@@ -117,12 +117,14 @@ class KeetaCatalogSyncService
             return;
         }
 
-        $status = $this->withinCompany($integration, fn () => $this->builder->availabilityFor($integration, $productIds));
+        Cache::lock("keeta:item-status:{$integration->id}", 120)->block(5, function () use ($integration, $productIds) {
+            $status = $this->withinCompany($integration, fn () => $this->builder->availabilityFor($integration, $productIds));
 
-        foreach ([true, false] as $available) {
-            $ids = array_keys(array_filter($status, fn (bool $value) => $value === $available));
-            $this->setItemsStatus($integration, $ids, $available);
-        }
+            foreach ([true, false] as $available) {
+                $ids = array_keys(array_filter($status, fn (bool $value) => $value === $available));
+                $this->setItemsStatus($integration, $ids, $available);
+            }
+        });
     }
 
     public function forget(KeetaIntegration $integration): void

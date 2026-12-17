@@ -3,6 +3,11 @@
     x-init="$watch(() => $wire.deletingId, val => val ? $flux.modal('confirm-delete-product').show() : $flux.modal('confirm-delete-product').close())">
     <x-admin.page-header title="Produtos" description="Itens do cardápio, com preço e disponibilidade.">
         <x-slot:actions>
+            @if (auth()->user()?->canPauseProducts(app('current.company')))
+                <flux:button :href="route('admin.products.pauses')" wire:navigate variant="outline" icon="pause-circle">
+                    Pausar produtos
+                </flux:button>
+            @endif
             @if($canUpdate && $canReorder)
                 <flux:button :variant="$reorderMode ? 'primary' : 'outline'" wire:click="toggleReorderMode">
                     {{ $reorderMode ? 'Concluir reordenação' : 'Reordenar' }}

@@ -292,6 +292,7 @@ class KeetaCatalogBuilder
     private function availability(int $branchId, array $productIds): array
     {
         return DB::table('branch_product')->where('branch_id', $branchId)->whereIn('product_id', $productIds)
+            ->whereNull('keeta_paused_at')
             ->get(['product_id', 'available', 'track_stock', 'quantity'])
             ->mapWithKeys(fn ($row) => [$row->product_id => (bool) $row->available && (! $row->track_stock || (int) $row->quantity > 0)])
             ->all();

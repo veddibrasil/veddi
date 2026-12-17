@@ -211,6 +211,8 @@
                 </span>
             @endif
 
+            @include('livewire.admin.pdv._pause-products-link')
+
             @if ($canOpenTabs)
                 <flux:button
                     href="{{ route('admin.pdv.tabs') }}"

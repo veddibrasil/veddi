@@ -144,7 +144,7 @@
                         <div class="space-y-1.5">
                             @foreach ($category->products as $product)
                                 @php
-                                    $sbOutOfStock = $product->track_stock && ($product->quantity <= 0 || !$product->available);
+                                    $sbOutOfStock = !$product->available || ($product->track_stock && $product->quantity <= 0);
                                     // Soma qty de todas as entradas do cart que pertencem a este produto
                                     $sbCartQty = 0;
                                     foreach ($cart as $__key => $__item) {

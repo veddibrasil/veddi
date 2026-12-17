@@ -232,7 +232,7 @@ Route::middleware(['auth', 'verified', 'company.active'])
             Route::get('/orders/{order}/receipt/{station?}', \App\Http\Controllers\Admin\Orders\ReceiptPdfController::class)->name('orders.receipt');
             Route::get('/orders/{order}/fiscal-note/print', \App\Http\Controllers\Admin\Orders\FiscalNoteReceiptController::class)->name('orders.fiscal-receipt');
             Route::get('/orders/{order}', \App\Livewire\Admin\Orders\Show::class)->name('orders.show');
-            // Caixa, cozinha e bar pausam item da própria filial (permissão products.pause no mount).
+            // O componente aplica products.pause e o escopo de filial por papel.
             Route::get('/products/pauses', \App\Livewire\Admin\Products\Pauses::class)->name('products.pauses');
         });
 

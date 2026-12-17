@@ -83,14 +83,27 @@ class IfoodCatalogSyncService
             return;
         }
         $integration = IfoodIntegration::where('company_id', $branch->company_id)->where('branch_id', $branch->id)->where('status', 'active')->first();
-        $id = DB::table('branch_product')->where('branch_id', $branch->id)->where('product_id', $product->id)->value('ifood_item_id');
-        if (! $integration || ! $id) {
+        if (! $integration) {
             return;
         }
-        $available = DB::table('branch_product')->where('branch_id', $branch->id)->where('product_id', $product->id)->value('available');
-        Cache::lock("ifood:catalog:{$integration->id}", 300)->block(5, function () use ($integration, $id, $available, $product) {
+
+        Cache::lock("ifood:catalog:{$integration->id}", 300)->block(5, function () use ($integration, $branch, $product) {
+            $item = DB::table('branch_product')
+                ->join('products', 'products.id', '=', 'branch_product.product_id')
+                ->where('branch_product.branch_id', $branch->id)
+                ->where('products.id', $product->id)
+                ->where('products.company_id', $integration->company_id)
+                ->whereNull('products.deleted_at')
+                ->whereNotNull('branch_product.ifood_item_id')
+                ->first(['branch_product.ifood_item_id', 'branch_product.available', 'branch_product.ifood_paused_at', 'products.active', 'products.available_in_ifood']);
+
+            if (! $item?->ifood_item_id) {
+                return;
+            }
+
             $this->gateway->updateItemStatuses($integration, [[
-                'id' => $id, 'status' => $available && $product->active && $product->available_in_ifood ? 'AVAILABLE' : 'UNAVAILABLE',
+                'id' => $item->ifood_item_id,
+                'status' => $item->available && $item->ifood_paused_at === null && $item->active && $item->available_in_ifood ? 'AVAILABLE' : 'UNAVAILABLE',
             ]]);
         });
     }
@@ -268,6 +281,7 @@ class IfoodCatalogSyncService
         $available = DB::table('branch_product')
             ->where('branch_id', $branch->id)
             ->where('product_id', $product->id)
+            ->whereNull('ifood_paused_at')
             ->value('available');
 
         $status = ((bool) $available) && $product->active && $product->available_in_ifood ? 'AVAILABLE' : 'UNAVAILABLE';

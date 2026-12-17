@@ -134,6 +134,8 @@
                 </span>
             @endif
 
+            @include('livewire.admin.pdv._pause-products-link')
+
             @unless ($isWaiter)
                 <flux:button
                     href="{{ route('admin.pdv.checkout') }}"

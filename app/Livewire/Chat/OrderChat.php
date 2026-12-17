@@ -701,7 +701,8 @@ class OrderChat extends Component
                     })
                         ->where('products.active', true)
                         ->where('products.available_in_delivery', true)
-                        ->select('products.*', 'bp.available', 'bp.track_stock', 'bp.quantity')
+                        ->select('products.*', 'bp.track_stock', 'bp.quantity')
+                        ->selectRaw('(bp.available AND bp.system_paused_at IS NULL) AS available')
                         ->orderBy('products.sort_order')
                         ->with([
                             'optionGroups.options' => fn ($q) => $q->where('active', true),

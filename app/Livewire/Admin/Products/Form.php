@@ -4,7 +4,6 @@ namespace App\Livewire\Admin\Products;
 
 use App\Jobs\DisableIfoodItemJob;
 use App\Jobs\SetFood99ItemStatusJob;
-use App\Jobs\SetKeetaItemStatusJob;
 use App\Jobs\SyncFood99CatalogJob;
 use App\Jobs\SyncIfoodCatalogJob;
 use App\Jobs\SyncKeetaCatalogJob;
@@ -86,8 +85,6 @@ class Form extends Component
     public bool $available_in_99food = true;
 
     public bool $available_in_keeta = true;
-
-    public bool $keeta_paused = false;
 
     /** Totem exige foto e nome curto bons: nasce desligado, a liberação é manual. */
     public bool $available_in_totem = false;
@@ -173,7 +170,6 @@ class Form extends Component
             'available_in_ifood' => ['boolean'],
             'available_in_99food' => ['boolean'],
             'available_in_keeta' => ['boolean'],
-            'keeta_paused' => ['boolean'],
             'available_in_totem' => ['boolean'],
             'suggest_in_totem' => ['boolean'],
             'keeta_schedule_enabled' => ['boolean'],
@@ -398,7 +394,6 @@ class Form extends Component
             $this->available_in_ifood = (bool) ($product->available_in_ifood ?? true);
             $this->available_in_99food = (bool) ($product->available_in_99food ?? true);
             $this->available_in_keeta = (bool) ($product->available_in_keeta ?? true);
-            $this->keeta_paused = (bool) $product->keeta_paused;
             $this->available_in_totem = (bool) $product->available_in_totem;
             $this->suggest_in_totem = (bool) $product->suggest_in_totem;
             if ($product->keeta_availability) {
@@ -1010,7 +1005,6 @@ class Form extends Component
             'available_in_ifood' => $validated['available_in_ifood'],
             'available_in_99food' => $validated['available_in_99food'],
             'available_in_keeta' => $validated['available_in_keeta'],
-            'keeta_paused' => $validated['available_in_keeta'] && $validated['keeta_paused'],
             'available_in_totem' => $this->totemEnabled ? $validated['available_in_totem'] : false,
             'suggest_in_totem' => $this->totemEnabled ? $validated['suggest_in_totem'] : false,
             'keeta_availability' => $validated['keeta_schedule_enabled'] ? [
@@ -1038,8 +1032,6 @@ class Form extends Component
         }
 
         $isSuperAdmin = auth()->user()->isSuperAdmin();
-        // O update abaixo é por query (sem observer): a pausa na Keeta é avisada daqui, depois das filiais.
-        $keetaPauseChanged = (bool) $data['keeta_paused'] !== ($this->isEditing && (bool) $this->product->keeta_paused);
         // Idem 99Food: pausar (Ativo) ou tirar do canal precisa chegar na hora, não só no próximo upload.
         $food99StatusChanged = $this->isEditing
             && ((bool) $data['active'] !== (bool) $this->product->active
@@ -1222,9 +1214,6 @@ class Form extends Component
 
         // Complementos e vínculos de filial são gravados depois do evento saved do produto.
         // Inclui filiais removidas e produtos que usam grupos compartilhados.
-        if ($keetaPauseChanged) {
-            SetKeetaItemStatusJob::forProduct((int) $companyId, $product->id);
-        }
         SyncKeetaCatalogJob::debounceForCompany((int) $companyId);
 
         // O formulário grava relações depois do produto; publicar apenas o estado final.

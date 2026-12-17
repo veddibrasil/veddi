@@ -90,7 +90,7 @@ class PostLoginDestination
             return ! str_starts_with($routeName, 'admin.');
         }
 
-        // Pausar produtos é só de caixa, cozinha e bar: o grupo de rotas é mais largo que a tela.
+        // O grupo de rotas é mais amplo que os papéis autorizados a pausar produtos.
         if ($routeName === 'admin.products.pauses') {
             return $user->canPauseProducts($company);
         }

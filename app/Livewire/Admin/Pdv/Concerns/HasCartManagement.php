@@ -22,6 +22,7 @@ trait HasCartManagement
             ->whereHas('branches', fn ($q) => $q
                 ->where('branches.id', $this->selectedBranchId)
                 ->where('branch_product.available', true)
+                ->whereNull('branch_product.system_paused_at')
             )
             ->where('active', true)
             ->where('available_in_pdv', true)
@@ -70,6 +71,7 @@ trait HasCartManagement
             ->whereHas('branches', fn ($q) => $q
                 ->where('branches.id', $this->selectedBranchId)
                 ->where('branch_product.available', true)
+                ->whereNull('branch_product.system_paused_at')
             )
             ->where('active', true)
             ->where('available_in_pdv', true)

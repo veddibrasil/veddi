@@ -98,10 +98,18 @@ class Food99GatewayService implements Food99GatewayContract
 
     public function updateItemStatus(Food99Integration $integration, array $appItemIds, int $status): void
     {
-        $this->call($integration, 'POST', '/v3/item/item/updateItemStatus', [
+        $result = $this->call($integration, 'POST', '/v3/item/item/updateItemStatus', [
             'app_item_ids' => array_values(array_map('strval', $appItemIds)),
             'status' => $status,
         ], 'item.updateItemStatus');
+
+        $failed = array_intersect($appItemIds, $result['failed'] ?? []);
+        if ($failed !== []) {
+            throw new Food99ApiException(
+                '99Food: atualização de status recusada para os itens '.implode(', ', $failed),
+                operation: 'item.updateItemStatus',
+            );
+        }
     }
 
     public function updateModifierGroup(Food99Integration $integration, array $group): void

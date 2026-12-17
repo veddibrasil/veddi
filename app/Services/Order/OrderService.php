@@ -702,7 +702,7 @@ class OrderService implements OrderServiceInterface
             ->whereIn('id', $productIds)
             ->whereHas('branches', fn ($q) => $q
                 ->where('branches.id', $branchId)
-                ->when(! $fromMarketplace, fn ($q) => $q->where('branch_product.available', true))
+                ->when(! $fromMarketplace, fn ($q) => $q->where('branch_product.available', true)->whereNull('branch_product.system_paused_at'))
             )
             ->when(! $fromMarketplace, fn ($q) => $q->where('active', true)->where($channelColumn, true))
             ->with('optionGroups')

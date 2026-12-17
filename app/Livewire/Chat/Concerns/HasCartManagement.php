@@ -309,7 +309,7 @@ trait HasCartManagement
             ->where('product_id', $product->id)
             ->first();
 
-        $orderable = $product->active && $product->available_in_delivery && $pivot && $pivot->available;
+        $orderable = $product->active && $product->available_in_delivery && $pivot && $pivot->available && $pivot->system_paused_at === null;
 
         if ($orderable && $pivot->track_stock) {
             $inCart = 0;

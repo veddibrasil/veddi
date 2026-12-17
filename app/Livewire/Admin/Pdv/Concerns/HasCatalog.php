@@ -70,6 +70,7 @@ trait HasCatalog
                     ->whereHas('branches', fn ($bq) => $bq
                         ->where('branches.id', $branchId)
                         ->where('branch_product.available', true)
+                        ->whereNull('branch_product.system_paused_at')
                     )
                 )
                 ->orderBy('sort_order')
@@ -95,6 +96,7 @@ trait HasCatalog
                 ->whereHas('branches', fn ($q) => $q
                     ->where('branches.id', $branchId)
                     ->where('branch_product.available', true)
+                    ->whereNull('branch_product.system_paused_at')
                 )
                 ->where('products.active', true)
                 ->where('products.available_in_pdv', true)
