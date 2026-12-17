@@ -1667,7 +1667,6 @@
 
                             @if ($unifiedTabCheckout)
                                 @include('livewire.admin.pdv._tab-payment-history')
-                                @error('tab_payment') <p role="alert" class="text-sm text-red-700 dark:text-red-300">{{ $message }}</p> @enderror
                             @endif
 
                             <div class="text-xs text-neutral-500 dark:text-neutral-400">
@@ -1685,9 +1684,6 @@
                                 />
                             </div>
 
-                            @error('order')
-                                <p role="alert" class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
-                            @enderror
                         </div>
 
                         <div class="flex max-h-[50vh] flex-col overflow-hidden max-xl:shrink-0 border-t border-neutral-100 bg-zinc-50 dark:border-zinc-800 dark:bg-[#0f1926]/70 xl:max-h-none xl:w-[22rem] xl:shrink-0 xl:border-l xl:border-t-0">
@@ -1786,6 +1782,14 @@
                                         @include('livewire.admin.pdv._fiscal-checkout')
                                     @endif
                                 @endif
+
+                                {{-- Erro junto do botão: no fim da coluna da esquerda ficava fora da tela e o clique parecia não fazer nada. --}}
+                                @if ($unifiedTabCheckout)
+                                    @error('tab_payment') <p role="alert" class="text-sm text-red-700 dark:text-red-300">{{ $message }}</p> @enderror
+                                @endif
+                                @error('order')
+                                    <p role="alert" class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                                @enderror
 
                                 <div class="grid grid-cols-2 gap-2">
                                     <flux:button wire:click="backToCatalog" variant="ghost" size="base">

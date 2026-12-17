@@ -19,6 +19,9 @@ class TabPaymentService
 {
     private const MANUAL_METHODS = ['cash', 'pix_manual', 'card_machine'];
 
+    /** Status em que a comanda aberta ainda recebe pagamento: o pendente e as etapas de produção. */
+    public const RECEIVABLE_TAB_STATUSES = ['pending', 'preparing', 'ready', 'out_for_delivery', 'delivered'];
+
     public function enabledFor(Order $order): bool
     {
         if (! config('pdv.tab_payments.enabled', false)) {
@@ -228,7 +231,9 @@ class TabPaymentService
         if (! $this->enabledFor($locked) && ! ($allowExisting && $locked->hasTabPayments())) {
             throw new PdvPaymentException('Pagamento parcial de comanda não está habilitado para esta empresa.');
         }
-        if (! $locked->is_open_tab || $locked->status !== 'pending') {
+        // Cozinha/bar avançam a comanda (preparando, pronto, entregue à mesa) sem fechá-la:
+        // ela continua recebível até ser paga ou cancelada.
+        if (! $locked->is_open_tab || ! in_array($locked->status, self::RECEIVABLE_TAB_STATUSES, true)) {
             throw new PdvPaymentException('A comanda precisa estar aberta.');
         }
         if (! $session->isOpen() || (int) $session->company_id !== (int) $locked->company_id
