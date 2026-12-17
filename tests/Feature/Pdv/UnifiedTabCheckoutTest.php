@@ -183,3 +183,44 @@ test('produto pago parcialmente na maquininha sobrevive a reabertura e saldo fec
         ->and(Payment::count())->toBe(2);
     Http::assertSentCount(2);
 })->with([['pix', 'credit', 'pix'], ['credit_card', 'credit', 'credito'], ['credit_card', 'debit', 'debito']]);
+
+test('comanda que a cozinha marcou como pronta continua recebendo e fecha', function (string $status) {
+    $ctx = itemReceiptContext(quantity: 2);
+    $ctx['order']->forceFill(['status' => $status])->save();
+
+    $ctx['component']->call('proceedToCloseTab', $ctx['order']->id)
+        ->set('tabPaymentMode', 'items')->set('tabItemSelections', itemReceiptSelection($ctx['item']->id))
+        ->call('confirmTabCheckout')->assertHasNoErrors()
+        ->set('tabItemSelections', itemReceiptSelection($ctx['item']->id))
+        ->call('confirmTabCheckout', true)->assertHasNoErrors()->assertSet('step', 'catalog');
+
+    $order = $ctx['order']->fresh();
+    expect($order->is_open_tab)->toBeFalse()
+        ->and($order->status)->toBe('paid')
+        ->and(Payment::where('order_id', $order->id)->count())->toBe(2);
+})->with(['preparing', 'ready', 'delivered']);
+
+test('comanda vazia marcada como pronta conclui sem pagamento', function () {
+    $ctx = itemReceiptContext(quantity: 1);
+    $ctx['component']->call('removeTabItem', $ctx['item']->id)->assertHasNoErrors();
+    $ctx['order']->forceFill(['status' => 'ready'])->save();
+
+    $ctx['component']->call('proceedToCloseTab', $ctx['order']->id)
+        ->assertSee('Concluir comanda')
+        ->call('reviewTabPaymentClose')->assertHasNoErrors()->assertSet('step', 'catalog');
+
+    expect($ctx['order']->fresh()->is_open_tab)->toBeFalse()
+        ->and($ctx['order']->fresh()->status)->toBe('paid')
+        ->and(Payment::count())->toBe(0);
+});
+
+test('comanda cancelada nao recebe pagamento mesmo marcada como aberta', function () {
+    $ctx = itemReceiptContext(quantity: 1);
+    $ctx['order']->forceFill(['status' => 'cancelled'])->save();
+
+    $ctx['component']->call('proceedToCloseTab', $ctx['order']->id)
+        ->call('reviewTabPaymentClose');
+
+    expect($ctx['order']->fresh()->is_open_tab)->toBeTrue()
+        ->and(Payment::count())->toBe(0);
+});
