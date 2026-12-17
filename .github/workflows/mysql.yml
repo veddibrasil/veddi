@@ -34,7 +34,8 @@ jobs:
       - name: Install PHP dependencies
         run: composer install --no-interaction --prefer-dist
       - name: Install MySQL client
-        run: sudo apt-get update && sudo apt-get install -y mysql-client
+        # O runner já traz o cliente; instalar de novo atualiza o mysql-server pré-instalado e quebra no dpkg.
+        run: (command -v mysql && command -v mysqldump) >/dev/null || (sudo apt-get update && sudo apt-get install -y mysql-client)
       - name: Run isolated concurrency and restore drill
         env:
           TEST_MYSQL_HOST: 127.0.0.1

@@ -203,7 +203,8 @@ test('company_admin acessa gerenciamento de usuários', function () {
 // ─── Super Admin ──────────────────────────────────────────────────────────────
 
 test('super admin acessa rotas somente de company_admin sem ter papel na empresa', function () {
-    makeCompany(); // empresa ativa para o middleware
+    // Empresa ativa para o middleware. Sem APP_DEBUG o IdentifyCompany não cai na primeira empresa, então vinculamos aqui.
+    app()->instance('current.company', makeCompany()->fresh());
 
     $superAdmin = User::factory()->create(['is_super_admin' => true]);
 

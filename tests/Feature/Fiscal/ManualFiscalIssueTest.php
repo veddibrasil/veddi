@@ -94,6 +94,8 @@ test('rodar o job de emissão duas vezes para o mesmo pedido (corrida real) só 
     // Sem Bus::fake(): executa o job de verdade duas vezes, simulando dois disparos
     // concorrentes (evento de pagamento duplicado, retry) chegando quase juntos.
     // Retirada: NFC-e sem documento (a de entrega a domicílio exige CPF e endereço).
+    // Sem token o serviço nem tenta emitir; o CI não tem FOCUS_NFE_TOKEN no .env.example.
+    config(['fiscal.focus_nfe.token' => 'token-de-teste']);
     ['order' => $order, 'company' => $company] = manualIssueTestContext(orderType: 'pickup');
     $company->update(['owner_cpf_cnpj' => '12345678000100']);
 

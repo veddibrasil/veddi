@@ -128,6 +128,8 @@ class Company extends Model
     ];
 
     protected $attributes = [
+        // Mesmo default do banco: sem isso a empresa recém-criada fica sem status até recarregar.
+        'status' => 'ACTIVE',
         'pix_fee_absorbed_by_company' => true,
         'card_fee_absorbed_by_company' => true,
     ];

@@ -70,7 +70,8 @@ dataset('telas do menu', [
     ['admin.categories.index', 'Categorias'],
     ['admin.products.index', 'Produtos'],
     ['admin.coupons.index', 'Cupons'],
-    ['admin.stock.index', 'Estoque'],
+    // No menu a tela é o item "Itens" do grupo "Estoque"; o título da tela e da aba seguem "Estoque".
+    ['admin.stock.index', 'Estoque', 'Itens'],
     ['admin.stock.cost-reports', 'Relatórios de custo'],
     ['admin.fiscal.control', 'Controle de notas'],
     ['admin.fiscal.notes', 'Notas Fiscais'],
@@ -87,12 +88,12 @@ dataset('telas do menu', [
     ['admin.settings.whatsapp', 'WhatsApp'],
 ]);
 
-test('menu, título da tela e título da aba usam o mesmo nome', function (string $route, string $name) {
+test('menu, título da tela e título da aba usam o mesmo nome', function (string $route, string $name, ?string $menuName = null) {
     [, $admin] = menuWorld();
 
     $xpath = menuXpath($this->actingAs($admin)->get(route($route))->assertOk()->getContent());
 
-    expect(menuTexts($xpath, '//*[@data-flux-sidebar]//a[@href="'.route($route).'"]'))->toContain($name);
+    expect(menuTexts($xpath, '//*[@data-flux-sidebar]//a[@href="'.route($route).'"]'))->toContain($menuName ?? $name);
     expect(menuTexts($xpath, '//h1'))->toBe([$name]);
     expect(menuTexts($xpath, '//head/title')[0])->toStartWith($name.' - ');
 })->with('telas do menu');

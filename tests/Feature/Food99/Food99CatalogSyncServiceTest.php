@@ -94,6 +94,8 @@ it('deixa fora o produto com pendência e marca indisponível o sem estoque', fu
 });
 
 it('envia o cardápio e aplica o resultado da task recebido no callback', function () {
+    // A URL da foto vem do disco s3; sem isto o resultado muda conforme o .env (o CI não tem AWS_URL).
+    config(['filesystems.disks.s3.url' => 'https://veddi.s3.amazonaws.com']);
     $ctx = food99Context();
     $outro = Product::withoutGlobalScopes()->create([
         'company_id' => $ctx['company']->id, 'product_category_id' => $ctx['category']->id, 'name' => 'Kibe', 'price' => 6, 'active' => true, 'available_in_99food' => true, 'image_path' => 'produtos/kibe.webp',

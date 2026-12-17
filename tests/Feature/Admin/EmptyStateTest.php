@@ -44,7 +44,8 @@ test('produtos sem resultado no filtro oferecem limpar os filtros', function () 
         ->set('search', 'inexistente')
         ->assertSee('Nenhum produto encontrado')
         ->assertSee('Limpar filtros')
-        ->assertDontSee('Cadastrar produto');
+        // O guia "Como montar meu cardápio" mantém seu próprio botão; aqui vale só o convite do estado vazio.
+        ->assertDontSee('O cardápio começa por aqui');
 });
 
 test('quem não pode criar produto não vê o botão', function () {
