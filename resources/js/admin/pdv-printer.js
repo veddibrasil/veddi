@@ -154,21 +154,50 @@ async function resolveUsbPrinter(name) {
 }
 
 // QZ Tray fechado/nao instalado (ex.: celular do garcom): nao tenta de novo a cada
-// consulta da fila, so depois de um tempo.
+// consulta da fila, so depois de um tempo. A tela de impressoras ("Este computador")
+// passa force para checar na hora, sem esperar.
+const QZ_RETRY_MS = 20000;
 let qzUnavailableUntil = 0;
+let qzLastError = null;
 
-export async function qzReady() {
-    if (Date.now() < qzUnavailableUntil) {
+/** Motivo da ultima falha ao falar com o QZ Tray (texto para o operador), ou null. */
+export function qzFailureReason() {
+    const message = String(qzLastError?.message ?? qzLastError ?? '');
+
+    if (message === '') {
+        return null;
+    }
+
+    if (/sess[aã]o expirada/i.test(message)) {
+        return 'Sessão expirada: atualize a página.';
+    }
+
+    if (/certificado|assinar|signature|certificate/i.test(message)) {
+        return 'O QZ Tray recusou o certificado do sistema. Instale o certificado (override.crt) na estação e abra o QZ Tray de novo.';
+    }
+
+    if (/cancel|denied|negad/i.test(message)) {
+        return 'O QZ Tray pediu permissão e ela foi negada. Reabra a tela e clique em Allow/Permitir.';
+    }
+
+    return 'Não consegui falar com o QZ Tray. Confira se ele está aberto (ícone na bandeja) e atualizado.';
+}
+
+export async function qzReady({ force = false } = {}) {
+    if (!force && Date.now() < qzUnavailableUntil) {
         return false;
     }
 
     try {
         await connectQz();
+        qzUnavailableUntil = 0;
+        qzLastError = null;
 
         return true;
     } catch (err) {
-        qzUnavailableUntil = Date.now() + 60000;
-        console.info('[print-agent] QZ Tray indisponivel neste computador; nova tentativa em 60s', err?.message ?? err);
+        qzUnavailableUntil = Date.now() + QZ_RETRY_MS;
+        qzLastError = err;
+        console.info('[print-agent] QZ Tray indisponivel neste computador; nova tentativa em ' + QZ_RETRY_MS / 1000 + 's', err?.message ?? err);
 
         return false;
     }

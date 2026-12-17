@@ -116,9 +116,14 @@
                 </p>
 
                 <p class="text-sm" x-show="status === 'checking'">Procurando o QZ Tray neste computador...</p>
-                <p class="text-sm text-red-600 dark:text-red-400" x-show="status === 'offline'" style="display: none;">
-                    QZ Tray não encontrado neste computador. Este computador não imprime cupom automático.
-                </p>
+                <div class="space-y-2" x-show="status === 'offline'" style="display: none;">
+                    <p class="text-sm text-red-600 dark:text-red-400">
+                        QZ Tray não encontrado neste computador. Este computador não imprime cupom automático.
+                        <span class="block" x-show="reason" x-text="reason"></span>
+                    </p>
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400">Tentando de novo a cada poucos segundos.</p>
+                    <flux:button size="sm" variant="outline" type="button" x-on:click="check()" x-bind:disabled="busy">Verificar de novo</flux:button>
+                </div>
 
                 <div class="space-y-2" x-show="status === 'ready'" style="display: none;">
                     <template x-for="printer in printers" :key="printer.station">
