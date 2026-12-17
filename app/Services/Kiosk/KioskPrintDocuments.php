@@ -9,7 +9,7 @@ use App\Models\Kiosk;
 use App\Models\Order;
 use App\Models\PaymentTerminal;
 use App\Services\Fiscal\FiscalAutoIssuePolicy;
-use App\Support\Printing\ThermalWriter;
+use App\Support\Printing\ThermalReceiptPaper;
 use Mike42\Escpos\PrintConnectors\MemoryPrintConnector;
 use Mike42\Escpos\Printer;
 
@@ -91,7 +91,7 @@ class KioskPrintDocuments
     private function columns(?BranchPrinter $printer): int
     {
         return $printer
-            ? ThermalWriter::columnsFor((int) $printer->paper_width)
+            ? $printer->receiptColumns()
             : max(24, (int) config('kiosk.print.device_columns', 48));
     }
 
@@ -172,7 +172,7 @@ class KioskPrintDocuments
                 'qrCode' => $note->qrCodeDataUri(),
                 'paperWidth' => $paperWidth,
             ])->render();
-            $printableWidth = $paperWidth <= 58 ? '54mm' : '72mm';
+            $printableWidth = ThermalReceiptPaper::printableWidthMm($paperWidth, $columns).'mm';
 
             return [
                 'escpos' => base64_encode($this->escpos->buildFiscalNoteReceipt($note, $order, $order->company, $columns)),
@@ -183,7 +183,7 @@ class KioskPrintDocuments
 
         $code = $order->pickup_code ? PickupCodeGenerator::format((int) $order->pickup_code) : '---';
 
-        return $this->render($this->text->build($order, $columns, KioskTicketText::CODE_MARKER), $code, $paperWidth)
+        return $this->render($this->text->build($order, $columns, KioskTicketText::CODE_MARKER), $code, $paperWidth, $columns)
             + ['printer' => $this->target($printer)];
     }
 
@@ -200,11 +200,11 @@ class KioskPrintDocuments
             KioskTicketText::CODE_MARKER,
             str_repeat('1234567890', intdiv($columns, 10)),
             'Se a linha acima quebrou, ajuste as colunas.',
-        ])."\n", '000', $paperWidth) + ['printer' => $this->target($printer)];
+        ])."\n", '000', $paperWidth, $columns) + ['printer' => $this->target($printer)];
     }
 
     /** @return array{escpos: string, html: string} */
-    private function render(string $text, ?string $code = null, int $paperWidth = 80): array
+    private function render(string $text, ?string $code = null, int $paperWidth = 80, ?int $columns = null): array
     {
         $parts = $code === null ? [$text] : explode(KioskTicketText::CODE_MARKER."\n", $text, 2);
 
@@ -233,7 +233,7 @@ class KioskPrintDocuments
         $bytes = $connector->getData();
         $printer->close();
 
-        $printableWidth = $paperWidth <= 58 ? '54mm' : '72mm';
+        $printableWidth = ThermalReceiptPaper::printableWidthMm($paperWidth, $columns).'mm';
         $fontSize = $paperWidth <= 58 ? '8px' : '9px';
         $codeSize = $paperWidth <= 58 ? '52px' : '64px';
 

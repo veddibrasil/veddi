@@ -30,7 +30,7 @@ class CashClosingReportController extends Controller
         $pdf = ThermalReceiptPaper::pdf('livewire.admin.pdv.cash-closing-receipt', [
             'report' => $report,
             'company' => $company,
-        ], $paperWidth);
+        ], $paperWidth, $cashSession->branch->receiptColumns('geral'));
 
         return $pdf->stream('fechamento-caixa-'.$cashSession->id.'.pdf');
     }

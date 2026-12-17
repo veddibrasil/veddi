@@ -16,9 +16,19 @@ class ThermalWriter
         private readonly int $columns,
     ) {}
 
-    public static function columnsFor(int $paperWidthMm): int
+    /**
+     * Colunas da linha: o ajuste do modelo da impressora (BranchPrinter::$columns) quando é um valor
+     * plausível para a bobina, senão o padrão da largura (config/printing.php).
+     */
+    public static function columnsFor(int $paperWidthMm, ?int $override = null): int
     {
-        return (int) (config('printing.columns.'.$paperWidthMm) ?: ($paperWidthMm <= 58 ? 32 : 48));
+        $default = (int) (config('printing.columns.'.$paperWidthMm) ?: ($paperWidthMm <= 58 ? 32 : 48));
+
+        if ($override !== null && $override >= 24 && $override <= ($paperWidthMm <= 58 ? 40 : 56)) {
+            return $override;
+        }
+
+        return $default;
     }
 
     public function columns(): int
@@ -103,6 +113,38 @@ class ThermalWriter
         ];
 
         $this->emit($rows, true, false, 1, 2);
+    }
+
+    /**
+     * Texto que não pode ser partido por palavra (endereço de site, chave): centralizado, e só quebrado
+     * em pedaços do tamanho da linha se for maior que a bobina, em vez de deixar a impressora decidir.
+     */
+    public function unbroken(string $text, bool $center = true): void
+    {
+        $text = trim(Str::ascii($text));
+        $rows = $text === '' ? [] : str_split($text, $this->columns);
+
+        $this->emit($rows, false, $center, 1, 1);
+    }
+
+    /** Pontos (dots) por linha: Font A ocupa 12 pontos por coluna (58 mm = 384, 80 mm = 576). */
+    public function dots(): int
+    {
+        return $this->columns * 12;
+    }
+
+    /** Maior módulo de QR Code (3 a 6) que cabe na bobina com margem, para os dados e a correção L. */
+    public function qrModuleSize(string $data): int
+    {
+        $version = QrCodeFit::version(strlen($data));
+
+        for ($module = 6; $module > 2; $module--) {
+            if ((17 + 4 * $version + 8) * $module <= $this->dots()) {
+                return $module;
+            }
+        }
+
+        return 2;
     }
 
     public function divider(string $character = '-'): void

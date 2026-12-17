@@ -67,3 +67,26 @@ As telas abertas recebem o JS novo ao recarregar a página.
 - Em Filiais > Impressoras, o card "Últimas impressões automáticas" mostra o status de cada via, onde ela saiu e o erro. Vias que falharam ou não foram impressas têm o botão "Imprimir de novo".
 - Em computador com impressora USB, o nome cadastrado precisa ser igual ao nome no Windows. Em Apucarana, renomeie as impressoras para nomes que não sejam prefixo um do outro, como "Cozinha" e "Balcao".
 - Para um computador não imprimir uma estação, desmarque "Imprimir neste computador" no card "Este computador".
+
+## Largura do cupom por impressora
+
+O cupom nunca é montado "para 80 mm" em geral: cada impressora dita a largura do que sai nela.
+
+- **Colunas por linha.** O padrão vem do papel (`config/printing.php`: 58 mm = 32, 80 mm = 48). Modelos que imprimem menos (alguns de 80 mm saem com 42) têm o ajuste "Colunas por linha" em Filiais > Impressoras (`branch_printers.columns`, opções em `BranchPrinter::COLUMN_OPTIONS`). `BranchPrinter::receiptColumns()` e `Branch::receiptColumns($estacao)` devolvem o valor final; o cupom térmico, o PDF e o cupom do totem usam o mesmo.
+- **Área imprimível.** A cabeça térmica imprime 8 pontos por mm e uma coluna da fonte padrão ocupa 12 pontos, ou seja, **1,5 mm por coluna** (32 col = 48 mm no papel de 58; 48 col = 72 mm no de 80). O que passa disso, perto das bordas do papel, o driver corta. Por isso os cupons em PDF/HTML (`ThermalReceiptPaper::printableWidthMm`) ficam centralizados nessa largura e as bordas do papel ficam em branco.
+- **QR Code da NFC-e.** O módulo é escolhido pelo tamanho da URL e pela largura da bobina (`ThermalWriter::qrModuleSize`, `QrCodeFit`): URL longa em 58 mm com módulo 6 passava dos 384 pontos e não lia.
+- **Texto que não pode ser partido** (endereço de consulta da NFC-e) é centralizado e só quebrado em pedaços da largura da linha quando não cabe (`ThermalWriter::unbroken`).
+
+### Calibrar uma impressora nova
+
+1. Filiais > Impressoras: cadastre e salve a impressora.
+2. Clique em "Imprimir teste" (precisa do QZ Tray neste computador). Sai a régua `1234567890...` e os colchetes `[----]` das duas bordas.
+3. Se a régua quebrar em duas linhas ou perder a ponta, reduza as colunas; se sobrar bastante espaço à direita, aumente. Salve e imprima o teste de novo.
+
+### Auditoria automática
+
+`tests/Feature/Printer/ThermalWidthAuditTest.php` decodifica os bytes ESC/POS (`tests/Support/EscPosDecoder.php`) como a bobina os imprimiria, com a largura efetiva de cada linha (caracteres x multiplicador de tamanho), e falha se qualquer linha de qualquer cupom (cada estação, NFC-e, fechamento, página de teste) passar das colunas da impressora, em 58 mm/32, 80 mm/48, 80 mm/42 e 58 mm/30, com nomes enormes, palavras sem espaço, acentos, opções, observações e valores grandes. Também confere que o QR cabe nos pontos da bobina e que os PDFs ficam dentro da área imprimível. Cupom novo entra nessa lista.
+
+Limite do que dá para provar sem papel: a decodificação é simulada. A faixa preta (modo reverso) e a altura dupla variam por modelo, e só a régua impressa mostra as colunas reais do aparelho.
+
+Deploy: `php artisan migrate` (migration `2026_12_27_000001_add_columns_to_branch_printers_table`) e `npm run build`.

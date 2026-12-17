@@ -37,6 +37,9 @@ class PrinterSettings extends Component
 
     public string $paperWidth = '80';
 
+    /** Colunas por linha deste modelo; vazio = padrão da largura do papel. */
+    public string $columns = '';
+
     public bool $autoPrint = false;
 
     public bool $printFiscalNote = false;
@@ -57,6 +60,7 @@ class PrinterSettings extends Component
             'port' => ['required_if:connectionType,network', 'nullable', 'integer', 'between:1,65535'],
             'printerName' => ['required_if:connectionType,usb', 'nullable', 'string', 'max:150'],
             'paperWidth' => ['required', 'in:58,80'],
+            'columns' => ['nullable', 'in:'.implode(',', BranchPrinter::COLUMN_OPTIONS)],
             'autoPrint' => ['boolean'],
             'printFiscalNote' => ['boolean'],
             'active' => ['boolean'],
@@ -130,6 +134,7 @@ class PrinterSettings extends Component
         $this->port = (string) $printer->port;
         $this->printerName = $printer->printer_name ?? '';
         $this->paperWidth = (string) $printer->paper_width;
+        $this->columns = (string) ($printer->columns ?? '');
         $this->autoPrint = $printer->auto_print;
         $this->printFiscalNote = $printer->print_fiscal_note;
         $this->active = $printer->active;
@@ -146,6 +151,7 @@ class PrinterSettings extends Component
         $this->port = '9100';
         $this->printerName = '';
         $this->paperWidth = '80';
+        $this->columns = '';
         $this->autoPrint = false;
         $this->printFiscalNote = false;
         $this->active = true;
@@ -191,6 +197,7 @@ class PrinterSettings extends Component
                 'port' => $isUsb ? 9100 : (int) $this->port,
                 'printer_name' => $isUsb ? $this->printerName : null,
                 'paper_width' => (int) $this->paperWidth,
+                'columns' => $this->columns !== '' ? (int) $this->columns : null,
                 'auto_print' => $this->autoPrint,
                 'print_fiscal_note' => $this->printFiscalNote,
                 'active' => $this->active,

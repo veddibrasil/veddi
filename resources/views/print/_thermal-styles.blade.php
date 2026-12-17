@@ -1,6 +1,9 @@
 @php
     $paperWidth = (int) ($paperWidth ?? 80);
     $isNarrow = $paperWidth <= 58;
+    // Largura que a cabeça térmica imprime (ThermalReceiptPaper::printableWidthMm): o conteúdo fica
+    // centralizado nela e as bordas do papel ficam em branco, em vez de o driver cortar a ponta das linhas.
+    $printableMm = isset($printableMm) ? (float) $printableMm : null;
 @endphp
 <style>
     @page { margin: 0; }
@@ -11,7 +14,13 @@
         line-height: 1.3;
         color: #000;
         background: #fff;
+        @if ($printableMm)
+        width: {{ $printableMm }}mm;
+        margin: 0 auto;
+        padding: {{ $isNarrow ? '7px 0' : '9px 0' }};
+        @else
         padding: {{ $isNarrow ? '7px 5px' : '9px 8px' }};
+        @endif
         overflow-wrap: break-word;
         word-wrap: break-word;
     }

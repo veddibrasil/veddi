@@ -40,4 +40,11 @@ interface PrinterServiceInterface
      * OrderClosingReportService::build().
      */
     public function buildClosingReceipt(array $report, ?Company $company = null, ?int $columns = null): string;
+
+    /**
+     * Monta os bytes ESC/POS da página de teste de largura: régua de colunas, bordas, linha de valor,
+     * tamanhos dobrados e QR Code, na largura configurada da impressora. O operador confere no papel
+     * se nenhuma linha quebra ou perde a ponta e ajusta as colunas do modelo.
+     */
+    public function buildTestPage(BranchPrinter $printer): string;
 }

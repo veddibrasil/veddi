@@ -21,6 +21,18 @@ class ThermalReceiptPaper
     private const MM_TO_PT = 72 / 25.4;
 
     /**
+     * Largura (mm) que a cabeça térmica realmente imprime: 8 pontos por mm e 12 pontos por coluna, ou
+     * seja 1,5 mm por coluna (32 col = 48 mm no papel de 58; 48 col = 72 mm no de 80). O que passa disso,
+     * nas bordas do papel, o driver corta ("queima") — por isso o conteúdo do cupom nunca ocupa o papel inteiro.
+     */
+    public static function printableWidthMm(int $paperWidthMm, ?int $columns = null): float
+    {
+        $columns ??= ThermalWriter::columnsFor($paperWidthMm);
+
+        return min($columns * 1.5, max(1, $paperWidthMm - 4));
+    }
+
+    /**
      * Página de largura fixa e altura máxima. Só use direto se não puder medir o conteúdo —
      * o normal é {@see self::pdf()}, que ajusta a altura ao cupom.
      */
@@ -37,10 +49,10 @@ class ThermalReceiptPaper
      *
      * @param  array<string, mixed>  $data
      */
-    public static function pdf(string $view, array $data, int $widthMm): DomPdfWrapper
+    public static function pdf(string $view, array $data, int $widthMm, ?int $columns = null): DomPdfWrapper
     {
         $widthMm = $widthMm > 0 ? $widthMm : 80;
-        $html = view($view, ['paperWidth' => $widthMm] + $data)->render();
+        $html = view($view, ['paperWidth' => $widthMm, 'printableMm' => self::printableWidthMm($widthMm, $columns)] + $data)->render();
 
         $height = self::measureContentHeightPt($html, $widthMm);
 

@@ -1,4 +1,4 @@
-import { listInstalledPrinters, qzFailureReason, qzReady } from './pdv-printer.js';
+import { listInstalledPrinters, qzFailureReason, qzReady, sendToPrinter } from './pdv-printer.js';
 import { describePrinter, getLocalStations, toggleLocalStation } from './print-agent.js';
 
 // Painel "Este computador" da tela de impressoras: mostra o que ESTE computador
@@ -77,6 +77,42 @@ const register = () => {
     }));
 };
 
+// Botão "Imprimir teste" de cada impressora: busca a página de teste de largura (régua de colunas)
+// no servidor e a envia pelo QZ Tray deste computador.
+const registerTestPrint = () => {
+    window.Alpine.data('printerTestPrint', ({ url }) => ({
+        state: 'idle',
+        message: '',
+
+        async print() {
+            this.state = 'busy';
+            this.message = '';
+
+            try {
+                if (!(await qzReady({ force: true }))) {
+                    throw new Error(qzFailureReason() ?? 'QZ Tray indisponível neste computador.');
+                }
+
+                const res = await fetch(url, { headers: { Accept: 'application/json' } });
+
+                if (!res.ok) {
+                    throw new Error(`Não foi possível montar a página de teste (${res.status}).`);
+                }
+
+                const { printer, payload } = await res.json();
+                await sendToPrinter(printer, payload);
+
+                this.state = 'done';
+                this.message = 'Teste enviado. Confira a régua no papel.';
+            } catch (err) {
+                this.state = 'error';
+                this.message = String(err?.message ?? err);
+            }
+        },
+    }));
+};
+
 if (typeof document !== 'undefined') {
     document.addEventListener('alpine:init', register, { once: true });
+    document.addEventListener('alpine:init', registerTestPrint, { once: true });
 }

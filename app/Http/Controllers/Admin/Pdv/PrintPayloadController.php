@@ -10,7 +10,6 @@ use App\Models\Order;
 use App\Models\Scopes\CompanyScope;
 use App\Services\Order\OrderClosingReportService;
 use App\Services\Printing\PrintQueue;
-use App\Support\Printing\ThermalWriter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -58,6 +57,27 @@ class PrintPayloadController extends Controller
     }
 
     /**
+     * Página de teste de largura de uma impressora (tela Filiais > Impressoras): o navegador envia
+     * os bytes pelo QZ Tray e a pessoa confere no papel se a régua cabe em uma linha.
+     */
+    public function test(BranchPrinter $printer)
+    {
+        $user = auth()->user();
+
+        if (! $user->isSuperAdmin()) {
+            $company = app()->bound('current.company') ? app('current.company') : null;
+
+            abort_unless($company && (int) $printer->company_id === (int) $company->id, 404);
+            abort_unless($user->hasPermission('branches.update', $company) && $user->canAccessBranch($company, $printer->branch_id), 403);
+        }
+
+        return response()->json([
+            'printer' => $this->printerPayload($printer),
+            'payload' => base64_encode(app(PrinterServiceInterface::class)->buildTestPage($printer)),
+        ]);
+    }
+
+    /**
      * Fechamento do dia agrega pedidos da empresa inteira (todas as filiais),
      * então só há impressora inequívoca pra mandar sozinho quando a empresa
      * tem exatamente uma filial ativa — com mais de uma, cai no 404 e o
@@ -92,7 +112,7 @@ class PrintPayloadController extends Controller
         $date = $request->date ? Carbon::parse($request->date) : now();
         $report = $service->build($date, true, $company->id);
 
-        $payload = app(PrinterServiceInterface::class)->buildClosingReceipt($report, $company, ThermalWriter::columnsFor($printer->paper_width));
+        $payload = app(PrinterServiceInterface::class)->buildClosingReceipt($report, $company, $printer->receiptColumns());
 
         return response()->json([
             'printer' => $this->printerPayload($printer),
@@ -123,7 +143,7 @@ class PrintPayloadController extends Controller
 
         $company = app()->bound('current.company') ? app('current.company') : null;
 
-        $payload = app(PrinterServiceInterface::class)->buildFiscalNoteReceipt($note, $order, $company, ThermalWriter::columnsFor($printer->paper_width));
+        $payload = app(PrinterServiceInterface::class)->buildFiscalNoteReceipt($note, $order, $company, $printer->receiptColumns());
 
         return response()->json([
             'printer' => $this->printerPayload($printer),

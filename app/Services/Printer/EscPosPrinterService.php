@@ -45,12 +45,57 @@ class EscPosPrinterService implements PrinterServiceInterface
         return true;
     }
 
+    public function buildTestPage(BranchPrinter $printer): string
+    {
+        $connector = new MemoryPrintConnector;
+        $escpos = new Printer($connector);
+        $columns = $printer->receiptColumns();
+        $paper = new ThermalWriter($escpos, $columns);
+
+        $paper->banner('TESTE DE LARGURA');
+        $paper->line(($printer->name ?: ucfirst($printer->station)).' - papel '.(int) $printer->paper_width.'mm', center: true);
+        $paper->line("Colunas configuradas: {$columns}", bold: true, center: true);
+        $paper->divider('=');
+
+        // Régua: a última linha precisa terminar no mesmo número, inteira e sem quebrar.
+        $ruler = substr(str_repeat('1234567890', (int) ceil($columns / 10)), 0, $columns);
+        $paper->line('Regua de colunas:');
+        $paper->line(substr(str_repeat('         |', (int) ceil($columns / 10)), 0, $columns));
+        $paper->line($ruler);
+        $paper->line('Bordas (os dois colchetes devem aparecer):');
+        $paper->line('['.str_repeat('-', max(0, $columns - 2)).']');
+        $paper->divider('=');
+
+        $paper->line('Item e valor na mesma linha:');
+        $paper->row('2x Coxinha de frango com catupiry', 'R$ 12.345,67');
+        $paper->row('Subtotal', 'R$ 1.234,56');
+        $paper->total('TOTAL', 'R$ 12.345,67');
+        $paper->large('#123', 3);
+        $paper->divider();
+
+        $paper->line('Como ler: se a regua quebrar em duas linhas ou o ultimo numero sumir, reduza as colunas desta impressora; se sobrar espaco a direita, aumente.', center: true);
+
+        $qr = 'https://veddi.com.br/teste-de-impressao';
+        $escpos->setJustification(Printer::JUSTIFY_CENTER);
+        $escpos->feed();
+        $escpos->qrCode($qr, Printer::QR_ECLEVEL_L, $paper->qrModuleSize($qr));
+        $escpos->setJustification(Printer::JUSTIFY_LEFT);
+
+        $escpos->feed(2);
+        $escpos->cut();
+
+        $data = $connector->getData();
+        $escpos->close();
+
+        return $data;
+    }
+
     public function buildOrderReceipt(Order $order, string $station, ?Company $company = null, ?Collection $itemsOverride = null, ?bool $newItemsOnly = null): string
     {
         $newItemsOnly ??= $itemsOverride !== null;
         $connector = new MemoryPrintConnector;
         $printer = new Printer($connector);
-        $paper = new ThermalWriter($printer, ThermalWriter::columnsFor($order->branch->receiptPaperWidth($station)));
+        $paper = new ThermalWriter($printer, $order->branch->receiptColumns($station));
 
         $isGeneralReceipt = $station === 'geral';
         // Cozinha/bar não levam cabeçalho da loja: a primeira coisa do papel é o tipo e o número do pedido.
@@ -79,7 +124,9 @@ class EscPosPrinterService implements PrinterServiceInterface
         }
 
         if ($order->scheduled_at && ! $marketplace) {
-            $paper->line('*** AGENDADO: '.$order->scheduled_at->setTimezone(config('app.timezone'))->format('d/m/Y H:i').' ***', bold: true, center: true, tall: true);
+            $scheduled = 'AGENDADO: '.$order->scheduled_at->setTimezone(config('app.timezone'))->format('d/m/Y H:i');
+            // Os asteriscos só entram quando cabem: em 32 colunas "***" sobrava sozinho na linha de baixo.
+            $paper->line(strlen($scheduled) + 8 <= $paper->columns() ? "*** {$scheduled} ***" : $scheduled, bold: true, center: true, tall: true);
         }
 
         if (! $isGeneralReceipt) {
@@ -196,7 +243,7 @@ class EscPosPrinterService implements PrinterServiceInterface
     {
         $connector = new MemoryPrintConnector;
         $printer = new Printer($connector);
-        $paper = new ThermalWriter($printer, $columns ?? ThermalWriter::columnsFor($order->branch->receiptPaperWidth('geral')));
+        $paper = new ThermalWriter($printer, $columns ?? $order->branch->receiptColumns('geral'));
         $issuer = $note->issuerDetails();
         $raw = $note->raw_response;
 
@@ -273,14 +320,16 @@ class EscPosPrinterService implements PrinterServiceInterface
             foreach (array_chunk(str_split($accessKey, 4), intdiv($paper->columns() + 1, 5)) as $groups) {
                 $paper->line(implode(' ', $groups), center: true);
             }
+            $qrData = (string) ($raw['qrcode_url'] ?? $accessKey);
             $printer->setJustification(Printer::JUSTIFY_CENTER);
             $printer->feed();
-            $printer->qrCode($raw['qrcode_url'] ?? $accessKey, Printer::QR_ECLEVEL_L, 6);
+            // Módulo do QR pela bobina: URL longa em 58 mm com módulo 6 passa dos 384 pontos e não lê.
+            $printer->qrCode($qrData, Printer::QR_ECLEVEL_L, $paper->qrModuleSize($qrData));
             $printer->feed();
-            // Endereço sem quebra por palavra: partido no meio ele fica ilegível para quem digita.
+            // Endereço sem quebra por palavra (partido no meio ele fica ilegível para quem digita):
+            // só vira duas linhas, em pedaços da largura da bobina, quando não cabe numa.
             $paper->line('Consulte pela Chave de Acesso em', center: true);
-            $printer->setJustification(Printer::JUSTIFY_CENTER);
-            $printer->text(($raw['url_consulta_nf'] ?? 'www.nfce.fazenda.gov.br')."\n");
+            $paper->unbroken((string) ($raw['url_consulta_nf'] ?? 'www.nfce.fazenda.gov.br'));
             $printer->setJustification(Printer::JUSTIFY_LEFT);
         }
 

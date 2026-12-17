@@ -48,6 +48,7 @@ class ReceiptPdfController extends Controller
         $company = app()->bound('current.company') ? app('current.company') : null;
 
         $paperWidth = $order->branch->receiptPaperWidth($station ?? 'geral');
+        $columns = $order->branch->receiptColumns($station ?? 'geral');
 
         if ($station !== null) {
             // Cupom entrega não filtra por categoria: o entregador precisa ver todos os itens do pedido.
@@ -58,12 +59,12 @@ class ReceiptPdfController extends Controller
             // Mesmo rodapé de entrega/retirada do cupom térmico.
             $handoffFooter = EscPosPrinterService::handoffFooterLines($order, $station);
 
-            $pdf = ThermalReceiptPaper::pdf('livewire.admin.orders.receipt-station', compact('order', 'company', 'station', 'items', 'handoffFooter'), $paperWidth);
+            $pdf = ThermalReceiptPaper::pdf('livewire.admin.orders.receipt-station', compact('order', 'company', 'station', 'items', 'handoffFooter'), $paperWidth, $columns);
 
             return $pdf->stream('cupom-'.$station.'-'.$order->order_number.'.pdf');
         }
 
-        $pdf = ThermalReceiptPaper::pdf('livewire.admin.orders.receipt', compact('order', 'company'), $paperWidth);
+        $pdf = ThermalReceiptPaper::pdf('livewire.admin.orders.receipt', compact('order', 'company'), $paperWidth, $columns);
 
         return $pdf->stream('cupom-'.$order->order_number.'.pdf');
     }

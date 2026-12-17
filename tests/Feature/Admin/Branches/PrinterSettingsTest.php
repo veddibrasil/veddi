@@ -313,3 +313,74 @@ test('testConnection é bloqueado para impressora USB (nada pra testar do servid
         ->call('testConnection')
         ->assertStatus(422);
 });
+
+test('salva as colunas por linha do modelo da impressora e rejeita valor fora da lista', function () {
+    $company = makePrinterTestCompany();
+    $branch = makePrinterTestBranch($company);
+    app()->instance('current.company', $company);
+
+    $admin = User::factory()->create();
+    $admin->companies()->attach($company->id, ['role' => 'company_admin']);
+
+    Livewire::actingAs($admin)
+        ->test(PrinterSettings::class, ['branch' => $branch])
+        ->set('ipAddress', '192.168.0.50')
+        ->set('paperWidth', '80')
+        ->set('columns', '42')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $printer = BranchPrinter::where('branch_id', $branch->id)->first();
+    expect($printer->columns)->toBe(42)->and($printer->receiptColumns())->toBe(42);
+
+    Livewire::actingAs($admin)
+        ->test(PrinterSettings::class, ['branch' => $branch])
+        ->call('edit', $printer->id)
+        ->assertSet('columns', '42')
+        ->set('columns', '7')
+        ->call('save')
+        ->assertHasErrors(['columns']);
+
+    // Automático volta ao padrão da bobina.
+    Livewire::actingAs($admin)
+        ->test(PrinterSettings::class, ['branch' => $branch])
+        ->call('edit', $printer->id)
+        ->set('columns', '')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($printer->fresh()->columns)->toBeNull()->and($printer->fresh()->receiptColumns())->toBe(48);
+});
+
+test('página de teste de largura: só quem edita a filial pede e a régua cabe nas colunas', function () {
+    $company = makePrinterTestCompany();
+    $branch = makePrinterTestBranch($company);
+    app()->instance('current.company', $company);
+
+    $printer = BranchPrinter::create([
+        'company_id' => $company->id, 'branch_id' => $branch->id, 'name' => 'Balcao', 'station' => 'geral',
+        'connection_type' => 'usb', 'printer_name' => 'Elgin i7', 'paper_width' => 80, 'columns' => 42, 'active' => true,
+    ]);
+
+    $admin = User::factory()->create();
+    $admin->companies()->attach($company->id, ['role' => 'company_admin']);
+
+    $response = $this->actingAs($admin)->getJson(route('admin.pdv.print.test', $printer))->assertOk();
+    $bytes = base64_decode($response->json('payload'));
+
+    expect($response->json('printer.name'))->toBe('Elgin i7')
+        ->and($bytes)->toContain('TESTE DE LARGURA')->toContain('Colunas configuradas: 42')
+        ->toContain(substr(str_repeat('1234567890', 5), 0, 42)."\n")
+        ->and(\Tests\Support\EscPosDecoder::overflow($bytes, 42))->toBe([]);
+
+    // Quem só opera caixa não abre a página de teste; outra empresa recebe 404.
+    $cashier = User::factory()->create();
+    $cashier->companies()->attach($company->id, ['role' => 'caixa', 'branch_id' => $branch->id]);
+    $this->actingAs($cashier)->getJson(route('admin.pdv.print.test', $printer))->assertForbidden();
+
+    $other = makePrinterTestCompany();
+    $otherAdmin = User::factory()->create();
+    $otherAdmin->companies()->attach($other->id, ['role' => 'company_admin']);
+    app()->instance('current.company', $other);
+    $this->actingAs($otherAdmin)->getJson(route('admin.pdv.print.test', $printer))->assertNotFound();
+});

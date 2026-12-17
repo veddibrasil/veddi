@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Printing\ThermalWriter;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,6 +12,9 @@ class BranchPrinter extends Model
     public const STATIONS = ['geral', 'cozinha', 'bar', 'entrega'];
 
     public const CONNECTION_TYPES = ['network', 'usb'];
+
+    /** Colunas por linha aceitas no ajuste da impressora (Font A); o padrão vem da largura da bobina. */
+    public const COLUMN_OPTIONS = [30, 32, 36, 40, 42, 44, 48];
 
     protected $fillable = [
         'company_id',
@@ -22,6 +26,7 @@ class BranchPrinter extends Model
         'port',
         'printer_name',
         'paper_width',
+        'columns',
         'auto_print',
         'print_fiscal_note',
         'active',
@@ -30,6 +35,7 @@ class BranchPrinter extends Model
     protected $casts = [
         'port' => 'integer',
         'paper_width' => 'integer',
+        'columns' => 'integer',
         'auto_print' => 'boolean',
         'print_fiscal_note' => 'boolean',
         'active' => 'boolean',
@@ -54,6 +60,12 @@ class BranchPrinter extends Model
         $value = $value === null ? null : trim($value);
 
         return $value === '' ? null : $value;
+    }
+
+    /** Caracteres por linha deste cupom: o ajuste do modelo ou, sem ele, o padrão da bobina. */
+    public function receiptColumns(): int
+    {
+        return ThermalWriter::columnsFor((int) $this->paper_width, $this->columns);
     }
 
     public function branch(): BelongsTo

@@ -218,7 +218,7 @@ test('relatório de pedidos em PDF renderiza padronizado sem font-weight 600 e c
         ->not->toContain('font-weight: 600');
 });
 
-test('KioskPrintDocuments adapta largura HTML do navegador para bobina de 58 mm', function () {
+test('KioskPrintDocuments adapta largura HTML do navegador à área imprimível da bobina de 58 mm', function () {
     $company = Company::create([
         'name' => 'Totem 58mm',
         'slug' => 'totem-58mm-'.uniqid(),
@@ -254,7 +254,8 @@ test('KioskPrintDocuments adapta largura HTML do navegador para bobina de 58 mm'
 
     expect($doc['html'])
         ->toContain('size:58mm auto')
-        ->toContain('width:54mm');
+        // 58 mm de papel imprimem 48 mm (32 colunas x 1,5 mm); passar disso o driver corta nas bordas.
+        ->toContain('width:48mm');
 });
 
 test('EscPosPrinterService::buildClosingReceipt inclui aguardando pagamento e cabe em 32 colunas', function () {

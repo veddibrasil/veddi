@@ -84,13 +84,19 @@
                                 @else
                                     {{ $printer->ip_address }}:{{ $printer->port }}
                                 @endif
-                                · {{ $printer->paper_width }}mm
+                                · {{ $printer->paper_width }}mm · {{ $printer->receiptColumns() }} colunas
                                 @if ($printer->auto_print) · cupom automático @endif
                                 @if ($printer->print_fiscal_note) · nota fiscal automática @endif
                             </div>
                         </div>
                         @if ($canSave)
-                            <div class="flex items-center gap-2">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <div wire:ignore x-data="printerTestPrint({ url: @js(route('admin.pdv.print.test', $printer)) })" class="flex items-center gap-2">
+                                    <span class="text-xs" :class="state === 'error' ? 'text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400'" x-text="message" x-show="message" style="display: none;"></span>
+                                    <flux:button type="button" variant="outline" size="sm" x-on:click="print()" x-bind:disabled="state === 'busy'">
+                                        <span x-text="state === 'busy' ? 'Enviando...' : 'Imprimir teste'">Imprimir teste</span>
+                                    </flux:button>
+                                </div>
                                 <flux:button wire:click="edit({{ $printer->id }})" variant="outline" size="sm">Editar</flux:button>
                                 <flux:button wire:click="delete({{ $printer->id }})"
                                     wire:confirm="Esta impressora será removida das configurações da filial."
@@ -250,6 +256,20 @@
                     <option value="80">80mm</option>
                 </flux:select>
                 @error('paperWidth') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Colunas por linha</label>
+                <flux:select aria-label="Colunas por linha" wire:model="columns">
+                    <option value="">Automático ({{ \App\Support\Printing\ThermalWriter::columnsFor((int) $paperWidth) }} colunas)</option>
+                    @foreach (\App\Models\BranchPrinter::COLUMN_OPTIONS as $option)
+                        <option value="{{ $option }}">{{ $option }} colunas</option>
+                    @endforeach
+                </flux:select>
+                @error('columns') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
+                <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
+                    Cada modelo imprime um tanto de caracteres por linha (alguns de 80mm imprimem 42, e não 48).
+                    Salve e use "Imprimir teste": se a régua quebrar ou perder a ponta, diminua; se sobrar espaço, aumente.
+                </p>
             </div>
             <div class="flex items-end sm:pb-2.5">
                 <flux:checkbox wire:model="active" label="Impressora ativa" />

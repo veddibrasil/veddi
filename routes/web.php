@@ -351,6 +351,7 @@ Route::middleware(['auth', 'verified', 'company.active'])
         Route::get('/pdv/conciliacao-maquininha', \App\Livewire\Admin\Pdv\CardChargeReconciliation::class)->name('pdv.card-reconcile');
         Route::get('/pdv/cash-sessions/{cashSession}/print', \App\Http\Controllers\Admin\Pdv\CashClosingReportController::class)->name('pdv.cash-session.print');
         Route::get('/pdv/print/receipt/{order}/{station?}', [\App\Http\Controllers\Admin\Pdv\PrintPayloadController::class, 'receipt'])->name('pdv.print.receipt');
+        Route::get('/pdv/print/test/{printer}', [\App\Http\Controllers\Admin\Pdv\PrintPayloadController::class, 'test'])->name('pdv.print.test');
         Route::get('/pdv/print/closing', [\App\Http\Controllers\Admin\Pdv\PrintPayloadController::class, 'closing'])->name('pdv.print.closing');
         Route::get('/pdv/print/fiscal-note/{order}', [\App\Http\Controllers\Admin\Pdv\PrintPayloadController::class, 'fiscalNote'])->name('pdv.print.fiscal-note');
         Route::get('/pdv/fiscal-note-status/{order}', [\App\Http\Controllers\Admin\Pdv\PrintPayloadController::class, 'fiscalNoteStatus'])->name('pdv.fiscal-note-status');

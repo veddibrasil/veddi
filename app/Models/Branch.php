@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToCompany;
 use App\Support\BranchPaymentMethods;
 use App\Support\Modules\ModuleAccess;
+use App\Support\Printing\ThermalWriter;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -352,11 +353,23 @@ class Branch extends Model
      */
     public function receiptPaperWidth(string $station): int
     {
-        $printer = $this->printerForStation($station)
+        return (int) ($this->receiptPrinter($station)?->paper_width ?: 80);
+    }
+
+    /** Colunas por linha do cupom da estação: ajuste do modelo da impressora ou padrão da bobina. */
+    public function receiptColumns(string $station): int
+    {
+        $printer = $this->receiptPrinter($station);
+
+        return $printer ? $printer->receiptColumns() : ThermalWriter::columnsFor(80);
+    }
+
+    /** Impressora que dita a bobina do cupom: a da estação, a geral ou qualquer da filial. */
+    private function receiptPrinter(string $station): ?BranchPrinter
+    {
+        return $this->printerForStation($station)
             ?? $this->printerForStation('geral')
             ?? $this->printers->sortByDesc('active')->first();
-
-        return (int) ($printer?->paper_width ?: 80);
     }
 
     public function restaurantTables(): HasMany
