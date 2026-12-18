@@ -24,13 +24,16 @@
 @endphp
 <div class="space-y-4" wire:poll.30s>
     <x-admin.page-header :title="'Minha fila · '.$stationLabel" description="Pedidos para preparar agora, do mais urgente ao mais novo.">
-        @if (auth()->user()?->canPauseProducts(app('current.company')))
-            <x-slot:actions>
+        <x-slot:actions>
+            @unless ($isSuperAdmin)
+                <x-admin.printer-panel />
+            @endunless
+            @if (auth()->user()?->canPauseProducts(app('current.company')))
                 <flux:button :href="route('admin.products.pauses')" wire:navigate variant="outline" icon="pause-circle">
                     Pausar produtos
                 </flux:button>
-            </x-slot:actions>
-        @endif
+            @endif
+        </x-slot:actions>
     </x-admin.page-header>
 
     <flux:input aria-label="Buscar pedido" wire:model.live.debounce.400ms="search" icon="magnifying-glass" clearable placeholder="Buscar nº do pedido, iFood/99/Keeta, cliente ou telefone" />

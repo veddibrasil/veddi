@@ -247,6 +247,8 @@ test('salva impressora USB com nome, sem exigir IP/porta', function () {
     Livewire::actingAs($admin)
         ->test(PrinterSettings::class, ['branch' => $branch])
         ->set('connectionType', 'usb')
+        ->assertSee('Baixe o QZ Tray')
+        ->assertSee('Buscar impressoras neste computador')
         ->set('printerName', 'EPSON TM-T20')
         ->call('save')
         ->assertHasNoErrors();

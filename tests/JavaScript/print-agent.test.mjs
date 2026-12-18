@@ -7,6 +7,7 @@ import {
     getLocalStations,
     parseAgentConfig,
     resolveAgentId,
+    saveStationChanges,
     setLocalStations,
     toggleLocalStation,
 } from '../../resources/js/admin/print-agent.js';
@@ -293,3 +294,67 @@ test('painel "Este computador" diz onde cada impressora imprime', () => {
     assert.equal(network.here, true);
     assert.equal(network.enabled, false);
 });
+
+test('QZ inicia depois do navegador e a via pendente sai uma vez', async () => {
+    const { api, state, calls } = fakeServer([{ id: 40, branch: 6, station: 'geral', printer: NETWORK }]);
+    const pc = fakeComputer([], { qz: false });
+    const agent = createPrintAgent({ readConfig: screen(), api, printer: pc.printer, storage: memoryStorage(), agentId: 'pc-restart' });
+
+    await agent.tick();
+    assert.equal(agent.pollSeconds(), 5);
+    assert.equal(state.get(40).status, 'pending');
+    pc.printer.ready = async () => true;
+    await agent.tick();
+    await agent.tick();
+    assert.equal(agent.pollSeconds(), 15);
+    assert.equal(pc.printed.length, 1);
+    assert.deepEqual(calls.fail, []);
+});
+
+test('perda da resposta após envio repete só a confirmação', async () => {
+    const { api, calls } = fakeServer([{ id: 41, branch: 6, station: 'geral', printer: NETWORK }]);
+    const pc = fakeComputer([]);
+    const complete = api.complete;
+    let attempts = 0;
+    api.complete = async (...args) => {
+        if (++attempts === 1) throw new Error('offline');
+        return complete(...args);
+    };
+    const agent = createPrintAgent({ readConfig: screen(), api, printer: pc.printer, storage: memoryStorage(), agentId: 'pc-restart' });
+
+    await agent.tick();
+    await agent.tick();
+    assert.equal(attempts, 2);
+    assert.equal(pc.printed.length, 1);
+    assert.deepEqual(calls.fail, []);
+});
+
+test('salvar a cozinha não habilita o bar nem altera outra filial', () => {
+    const storage = memoryStorage();
+    const stations = ['geral', 'cozinha', 'bar', 'entrega'];
+    setLocalStations(storage, 6, ['geral']);
+    saveStationChanges(storage, 6, stations, { cozinha: true });
+    assert.deepEqual(getLocalStations(storage, 6), ['geral', 'cozinha']);
+    saveStationChanges(storage, 7, stations, { cozinha: false });
+    assert.deepEqual(getLocalStations(storage, 7), ['geral', 'bar', 'entrega']);
+    assert.deepEqual(getLocalStations(storage, 6), ['geral', 'cozinha']);
+});
+
+for (const change of ['estação desmarcada', 'troca de filial', 'saída da tela']) {
+    test('revalida antes de reservar outra via após ' + change, async () => {
+        const { api, state } = fakeServer([51, 52].map(id => ({ id, branch: 6, station: 'geral', printer: NETWORK })));
+        const storage = memoryStorage();
+        const pc = fakeComputer([]);
+        let cfg = screen()();
+        const print = pc.printer.print;
+        pc.printer.print = async (...args) => {
+            await print(...args);
+            if (change === 'estação desmarcada') setLocalStations(storage, 6, []);
+            if (change === 'troca de filial') cfg = { ...cfg, branches: [7] };
+            if (change === 'saída da tela') cfg = null;
+        };
+        const agent = createPrintAgent({ readConfig: () => cfg, api, printer: pc.printer, storage, agentId: 'pc-changed' });
+        assert.equal(await agent.tick(), 1);
+        assert.equal(state.get(52).status, 'pending');
+    });
+}

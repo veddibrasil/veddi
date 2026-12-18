@@ -5,6 +5,7 @@ namespace App\Livewire\Admin\Orders;
 use App\Enums\OrderChannel;
 use App\Events\OrderStatusUpdated;
 use App\Exceptions\IfoodApiException;
+use App\Livewire\Admin\Concerns\HasPrinterPanel;
 use App\Livewire\Admin\Orders\Concerns\HandlesFood99Orders;
 use App\Livewire\Admin\Orders\Concerns\HandlesKeetaOrders;
 use App\Models\Company;
@@ -29,7 +30,7 @@ use Throwable;
 
 class Index extends Component
 {
-    use HandlesFood99Orders, HandlesKeetaOrders, WithPagination;
+    use HandlesFood99Orders, HandlesKeetaOrders, HasPrinterPanel, WithPagination;
 
     #[Url(as: 'status', except: '')]
     public string $statusFilter = '';
@@ -206,6 +207,31 @@ class Index extends Component
             : \App\Models\Branch::withoutGlobalScopes()->where('company_id', $this->companyId)->where('active', true)->pluck('id')->all();
 
         return ['company' => (int) $this->companyId, 'branches' => array_map('intval', $branches), 'stations' => [$this->userStation]];
+    }
+
+    // O gestor pode configurar o computador sem tornar a lista geral de pedidos um agente.
+    protected function printerPanelConfig(): ?array
+    {
+        if ($this->userStation || ! $this->companyId || ! app()->bound('current.company')) {
+            return $this->printAgentConfig;
+        }
+
+        $company = app('current.company');
+        $user = auth()->user();
+        if (! $user->hasPermission('branches.update', $company)) {
+            return null;
+        }
+
+        $branches = $company->branches()->where('active', true);
+        if ($branchId = $user->lockedBranchId($company)) {
+            $branches->whereKey($branchId);
+        }
+
+        return [
+            'company' => (int) $this->companyId,
+            'branches' => $branches->pluck('id')->all(),
+            'stations' => \App\Models\BranchPrinter::STATIONS,
+        ];
     }
 
     public function updatingSearch(): void

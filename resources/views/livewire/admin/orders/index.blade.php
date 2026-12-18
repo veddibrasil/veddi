@@ -40,6 +40,7 @@
         <x-slot:badge>
             <span class="text-xs font-medium px-2 py-1 rounded-full bg-neutral-100 text-neutral-500 dark:bg-zinc-700 dark:text-neutral-400">{{ $orders->total() }}</span>
         </x-slot:badge>
+        <x-slot:actions><x-admin.printer-panel /></x-slot:actions>
     </x-admin.page-header>
 
     <flux:input aria-label="Buscar pedido" wire:model.live.debounce.400ms="search" placeholder="Buscar por número ou cliente..." />
@@ -152,15 +153,18 @@
     @include('livewire.admin.orders.partials.station-queue')
 @else
     <x-admin.page-header title="Pedidos" description="Acompanhe, aceite e avance os pedidos de todos os canais.">
-        @if ($canManageClosing)
-            <x-slot:actions>
+        <x-slot:actions>
+            @unless ($isSuperAdmin)
+                <x-admin.printer-panel />
+            @endunless
+            @if ($canManageClosing)
                 <x-admin.button icon="document-text" target="_blank"
                     :href="route('admin.orders.closing.pdf', $isSuperAdmin && $companyFilter ? ['company_id' => $companyFilter] : [])"
                     x-on:click.prevent="printClosing('{{ $isSuperAdmin && $companyFilter ? '?company_id='.$companyFilter : '' }}', $el.href)">
                     Fechamento do dia (PDF)
                 </x-admin.button>
-            </x-slot:actions>
-        @endif
+            @endif
+        </x-slot:actions>
     </x-admin.page-header>
 
     <x-admin.sales-suggestions context="orders" />

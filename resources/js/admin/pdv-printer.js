@@ -31,6 +31,31 @@ function isBase64Signature(text) {
     return typeof text === 'string' && text.length > 0 && ! text.includes('<');
 }
 
+// Só para operações anteriores ao envio. Um timeout após o envio não prova
+// que o papel não saiu e não deve disparar uma segunda impressão.
+function withQzTimeout(operation, ms) {
+    const connection = qzConnection;
+    let timer;
+    const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+            reject(new Error('QZ Tray não respondeu a tempo.'));
+            if (connection && connection === qzConnection) {
+                resetConnection();
+            }
+        }, ms);
+    });
+
+    return Promise.race([operation, timeout]).finally(() => clearTimeout(timer));
+}
+
+function resetConnection() {
+    qzConnection = null;
+    installedPrinters = null;
+    if (qz.websocket.isActive()) {
+        qz.websocket.disconnect().catch(() => {});
+    }
+}
+
 function connectQz() {
     console.log('[auto-print] connectQz: iniciando (qzConnection em cache?', !!qzConnection, '| websocket ativo?', qz.websocket.isActive(), ')');
 
@@ -55,18 +80,11 @@ function connectQz() {
     // impressao disparada em paralelo (varias estacoes) resolve na hora sem
     // esperar o handshake terminar, e connection.sendData ainda nao existe
     // nesse ponto (so e definido apos o "open" completar).
-    if (qzConnection) {
-        console.log('[auto-print] connectQz: reusando conexao em andamento/estabelecida');
-
-        return qzConnection;
+    if (qzConnection?.pending || (qzConnection && qz.websocket.isActive())) {
+        return qzConnection.ready;
     }
 
-    if (qz.websocket.isActive()) {
-        console.log('[auto-print] connectQz: websocket ja ativo, sem reconectar');
-
-        return Promise.resolve();
-    }
-
+    installedPrinters = null;
     console.log('[auto-print] connectQz: sem conexao ativa, abrindo websocket com QZ Tray...');
 
     qz.security.setCertificatePromise((resolve, reject) => {
@@ -84,7 +102,7 @@ function connectQz() {
                 console.error('[auto-print] connectQz: falha ao buscar certificado', err);
                 reject(err);
             });
-    });
+    }, { rejectOnFailure: true });
 
     qz.security.setSignatureAlgorithm('SHA512');
     qz.security.setSignaturePromise((toSign) => (resolve, reject) => {
@@ -111,24 +129,28 @@ function connectQz() {
             });
     });
 
-    qzConnection = qz.websocket.connect()
-        .then((res) => {
-            console.log('[auto-print] connectQz: websocket conectado com sucesso');
-
-            return res;
+    const connection = { pending: true };
+    qzConnection = connection;
+    connection.ready = withQzTimeout(Promise.resolve().then(() => qz.websocket.connect()), 20000)
+        .then(() => {
+            if (connection !== qzConnection || !qz.websocket.isActive()) {
+                throw new Error('QZ Tray desconectado durante a conexão.');
+            }
+            connection.pending = false;
         })
         .catch((err) => {
-            console.error('[auto-print] connectQz: falha ao conectar no websocket do QZ Tray (QZ Tray fechado/nao instalado?)', err);
-            qzConnection = null;
+            if (connection === qzConnection) {
+                resetConnection();
+            }
             throw err;
         });
 
-    return qzConnection;
+    return connection.ready;
 }
 
 export function listInstalledPrinters(refresh = false) {
     if (refresh || !installedPrinters) {
-        installedPrinters = qz.printers.find()
+        installedPrinters = withQzTimeout(qz.printers.find(), 10000)
             .then((found) => [].concat(found ?? []))
             .catch((err) => {
                 installedPrinters = null;
@@ -156,7 +178,7 @@ async function resolveUsbPrinter(name) {
 // QZ Tray fechado/nao instalado (ex.: celular do garcom): nao tenta de novo a cada
 // consulta da fila, so depois de um tempo. A tela de impressoras ("Este computador")
 // passa force para checar na hora, sem esperar.
-const QZ_RETRY_MS = 20000;
+const QZ_RETRY_MS = 5000;
 let qzUnavailableUntil = 0;
 let qzLastError = null;
 
@@ -189,7 +211,17 @@ export async function qzReady({ force = false } = {}) {
     }
 
     try {
+        const reused = qzConnection?.pending === false ? qzConnection : null;
         await connectQz();
+        // Após suspensão do PC, o socket pode parecer aberto sem responder.
+        if (reused && reused === qzConnection) {
+            try {
+                await withQzTimeout(qz.api.getVersion(), 5000);
+            } catch (err) {
+                if (reused === qzConnection) resetConnection();
+                throw err;
+            }
+        }
         qzUnavailableUntil = 0;
         qzLastError = null;
 
@@ -245,14 +277,18 @@ export async function sendToPrinter(printer, base64Payload) {
     }
 
     console.log('[auto-print] sendToPrinter: abrindo socket de rede', printer.ip, printer.port);
-    await qz.socket.open(printer.ip, printer.port);
+    await withQzTimeout(qz.socket.open(printer.ip, printer.port), 10000);
 
     try {
         console.log('[auto-print] sendToPrinter: enviando dados pro socket', printer.ip, printer.port);
         await qz.socket.sendData(printer.ip, printer.port, { data: base64Payload, type: 'BASE64' });
         console.log('[auto-print] sendToPrinter: dados enviados com sucesso', printer.ip, printer.port);
     } finally {
-        await qz.socket.close(printer.ip, printer.port);
+        try {
+            await withQzTimeout(qz.socket.close(printer.ip, printer.port), 5000);
+        } catch (err) {
+            console.warn('[auto-print] falha ao fechar socket após envio', err);
+        }
     }
 }
 

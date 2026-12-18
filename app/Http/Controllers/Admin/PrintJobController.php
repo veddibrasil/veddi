@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\BranchPrinter;
 use App\Models\PrintJob;
 use App\Services\Printing\PrintQueue;
+use App\Support\Printing\PrintAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -22,7 +23,7 @@ class PrintJobController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $this->authorizeAccess();
+        $allowed = $this->authorizeAccess();
 
         $data = $request->validate([
             'branch' => ['required', 'integer'],
@@ -36,7 +37,7 @@ class PrintJobController extends Controller
         abort_unless($company->branches()->whereKey($branchId)->exists(), 404);
         $this->authorizeBranch($branchId);
 
-        $jobs = $this->queue->pendingFor($company->id, $branchId, array_values($data['stations'] ?? BranchPrinter::STATIONS));
+        $jobs = $this->queue->pendingFor($company->id, $branchId, array_values(array_intersect($allowed, $data['stations'] ?? $allowed)));
 
         $printers = BranchPrinter::withoutGlobalScopes()
             ->where('company_id', $company->id)
@@ -130,7 +131,7 @@ class PrintJobController extends Controller
 
     private function authorizeJob(PrintJob $printJob): void
     {
-        $this->authorizeAccess();
+        abort_unless(in_array($printJob->station, $this->authorizeAccess(), true), 403);
         $this->authorizeBranch($printJob->branch_id);
     }
 
@@ -143,18 +144,12 @@ class PrintJobController extends Controller
         }
     }
 
-    private function authorizeAccess(): void
+    private function authorizeAccess(): array
     {
-        $user = auth()->user();
-
         abort_unless(app()->bound('current.company'), 403);
+        $allowed = PrintAccess::stations(auth()->user(), app('current.company'));
+        abort_unless($allowed, 403);
 
-        if ($user->isSuperAdmin()) {
-            return;
-        }
-
-        $company = app('current.company');
-
-        abort_unless($user->hasPermission('orders.view', $company) || $user->hasPermission('pdv.operate', $company), 403);
+        return $allowed;
     }
 }

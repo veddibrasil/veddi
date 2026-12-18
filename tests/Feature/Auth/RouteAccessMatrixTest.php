@@ -113,7 +113,7 @@ dataset('papeis e telas permitidas', function () {
         ]],
         'entrega' => ['entrega', [
             ...$orders, 'admin.orders.fiscal-receipt', 'admin.pdv.qz-certificate',
-            'admin.pdv.print.receipt', 'admin.pdv.print.fiscal-note', 'admin.print-jobs.index',
+            'admin.pdv.print.receipt', 'admin.pdv.print.fiscal-note',
         ]],
         'garcom' => ['garcom', ['admin.pdv', 'admin.pdv.tabs', 'admin.pdv.qz-certificate']],
         // Contador: financeiro em leitura e notas fiscais; nada de pedidos, clientes, cardápio ou PDV.

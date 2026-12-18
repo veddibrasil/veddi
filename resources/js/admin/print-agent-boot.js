@@ -14,6 +14,7 @@ function csrfToken() {
 async function request(url, { method = 'GET', body } = {}) {
     const res = await fetch(url, {
         method,
+        signal: AbortSignal.timeout(20000),
         headers: {
             Accept: 'application/json',
             'Content-Type': 'application/json',
@@ -46,7 +47,10 @@ const api = {
         return res.ok ? res.json() : null;
     },
     async complete(id, agent) {
-        await request(`/admin/print-jobs/${id}/complete`, { method: 'POST', body: { agent } });
+        const res = await request(`/admin/print-jobs/${id}/complete`, { method: 'POST', body: { agent } });
+        if (!res.ok || res.redirected) {
+            throw Object.assign(new Error('Via enviada ao QZ, mas sem confirmação da fila.'), { status: res.status });
+        }
     },
     async fail(id, agent, error, countAttempt) {
         await request(`/admin/print-jobs/${id}/fail`, { method: 'POST', body: { agent, error: error.slice(0, 1000), count_attempt: countAttempt } });
@@ -65,14 +69,22 @@ export function startPrintAgent() {
         return;
     }
 
+    let storage, agentId;
+    try {
+        storage = window.localStorage;
+        agentId = resolveAgentId(storage, randomId);
+    } catch (err) {
+        console.warn('[print-agent] armazenamento local bloqueado. Impressão automática suspensa.', err);
+        return;
+    }
     started = true;
 
     const agent = createPrintAgent({
         readConfig,
         api,
         printer: { ready: qzReady, canPrint: canPrintHere, print: sendToPrinter },
-        storage: window.localStorage,
-        agentId: resolveAgentId(window.localStorage, randomId),
+        storage,
+        agentId,
         isNotHere: isPrinterNotInstalled,
         onError: (job, err) => {
             console.error('[print-agent] falha ao imprimir via', job.id, job.station, err);
@@ -93,7 +105,6 @@ export function startPrintAgent() {
             return;
         }
 
-        subscribed.add(cfg.company);
         window.Echo.private(`orders.${cfg.company}`).listen('.PrintJobQueued', (event) => {
             const current = readConfig();
 
@@ -102,11 +113,16 @@ export function startPrintAgent() {
                 schedule(Math.floor(Math.random() * 400));
             }
         });
+        subscribed.add(cfg.company);
     };
 
     async function run() {
         const cfg = readConfig();
-        subscribe(cfg);
+        try {
+            subscribe(cfg);
+        } catch (err) {
+            console.warn('[print-agent] falha ao assinar canal', err);
+        }
 
         try {
             if (cfg) {
@@ -121,7 +137,16 @@ export function startPrintAgent() {
 
     // Tela nova (wire:navigate) ou filial trocada no PDV: consulta na hora.
     document.addEventListener('livewire:navigated', () => schedule(300));
+    window.addEventListener('print-stations-changed', () => schedule(0));
+    window.addEventListener('online', () => schedule(300));
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) schedule(300);
+    });
     schedule(1000);
 }
 
-document.addEventListener('DOMContentLoaded', startPrintAgent, { once: true });
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', startPrintAgent, { once: true });
+} else {
+    startPrintAgent();
+}

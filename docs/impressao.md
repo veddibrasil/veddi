@@ -41,7 +41,7 @@ Continuam como antes:
 
 ## Acesso
 
-As rotas `admin.print-jobs.*` exigem `orders.view` ou `pdv.operate` e acesso à filial. O garçom não usa a fila: o celular dele não tem QZ Tray, e quem imprime é a tela do caixa ou da cozinha. Uma via de outra empresa responde 404 pelo escopo de empresa.
+As rotas `admin.print-jobs.*` exigem `orders.view` ou `pdv.operate` e acesso à filial para usuários da empresa. Cozinha e bar só podem listar, reservar, confirmar ou devolver vias da própria estação. Entrega e garçom não acessam a fila. Uma via de outra empresa responde 404 pelo escopo de empresa.
 
 ## Configuração
 
@@ -90,3 +90,40 @@ O cupom nunca é montado "para 80 mm" em geral: cada impressora dita a largura d
 Limite do que dá para provar sem papel: a decodificação é simulada. A faixa preta (modo reverso) e a altura dupla variam por modelo, e só a régua impressa mostra as colunas reais do aparelho.
 
 Deploy: `php artisan migrate` (migration `2026_12_27_000001_add_columns_to_branch_printers_table`) e `npm run build`.
+
+## Diagnóstico após reiniciar o PC ou o QZ Tray
+
+O navegador executa o agente. Após reiniciar o PC, abra o QZ Tray, entre na Veddi e mantenha aberta uma tela que atende à estação. Confira a filial e o perfil do navegador. A seleção de estações em **Este computador** fica no armazenamento local desse navegador por filial. Uma página de configuração aberta sozinha não consome a fila.
+
+Com vias pendentes e QZ indisponível, o agente agenda a próxima consulta em até 5 s após a rodada. A abertura da conexão tem limite de 20 s. Antes de reservar uma via, o agente verifica se a conexão reutilizada responde em até 5 s. A descoberta USB tem limite de 10 s. Esses tempos não garantem impressão em 5 s. O navegador pode suspender abas em segundo plano.
+
+Se o QZ aceitar a via e falhar a confirmação por rede ou erro 5xx, o agente repete a confirmação uma vez. Se ambas falharem, confira o papel e o estado da fila antes de reimprimir. O servidor pode liberar a via após o prazo da reserva. A aceitação pelo QZ não confirma saída física.
+
+### Validação em uma estação de teste
+
+1. Use filial de teste e uma via identificável por cenário. Registre horário, estação, ID da via, estado da fila e número de cópias.
+2. Reinicie o PC. Abra a tela operacional antes do QZ e gere uma via. Confira que fica pendente. Inicie o QZ e valide uma única cópia sem recarregar a página.
+3. Repita com o QZ iniciado antes da tela. Feche e reabra o QZ entre dois pedidos. Verifique os dois IDs no papel.
+4. Suspenda e retome o PC. Teste com duas abas da mesma filial. Confirme uma cópia por via e nenhuma em outra filial.
+5. Repita para USB e rede. No USB, remova a impressora de teste e mantenha outra de nome parecido. A via deve aguardar a impressora exata.
+6. Para investigar falhas, compare os registros do console com os prefixos `[print-agent]` e `[auto-print]`, o histórico da fila e o spooler do sistema operacional.
+
+## Configuração rápida por perfil
+
+O guia do QZ Tray fica no painel **Impressão** e na configuração da filial. Todos os perfis com acesso ao painel podem consultar as instruções e conferir as impressoras locais. No cadastro USB, use **Buscar impressoras neste computador** e selecione o nome encontrado pelo QZ Tray ou digite o nome manualmente. A edição da filial mantém as permissões existentes.
+
+Abra **Impressão** no cabeçalho do PDV, de Mesas / Comandas ou de Pedidos. O painel verifica o QZ Tray e mostra o horário da consulta. Se o QZ ainda estiver iniciando, deixe o painel aberto para repetir a verificação ou clique em **Verificar novamente**. Uma conexão com o QZ não confirma a disponibilidade física de uma impressora de rede.
+
+1. Confira a filial, a estação, o nome, a largura do papel e o número de colunas. Para USB, o nome precisa coincidir com o instalado no sistema.
+2. Marque **Imprimir neste navegador** nas estações que este computador deve atender. Clique em **Salvar**. A escolha vale para todos os perfis desse navegador, por filial. Fechar ou pressionar Esc descarta as alterações. Uma via já reservada termina o envio.
+3. Com permissão de edição da filial, use **Imprimir teste** para conferir a régua no papel. **Configurar impressoras da filial** abre em outra aba o cadastro de destinos e os ajustes de impressão automática. A escolha local não ativa uma impressora desativada na filial.
+4. Mantenha aberta uma tela que consome a fila. Depois de mudar o cadastro em outra aba, reabra o painel para atualizar a lista.
+
+| Perfil e tela | Acesso no painel | Consome vias |
+| --- | --- | --- |
+| Caixa no PDV e nas comandas | Estações da filial selecionada | Sim |
+| Cozinha e bar em Minha fila | Própria estação | Sim |
+| Gestor com `branches.update` em Pedidos | Filiais permitidas, atalhos de configuração e teste | Não |
+| Entrega, garçom e demais usuários da lista geral sem edição da filial | Diagnóstico | Não |
+
+A referência para conferir a impressora e validar a largura com uma via de teste foi o [treinamento do Gestor de Pedidos do iFood, página 16](https://s3.amazonaws.com/nws.ifood.com.br/nws/01-03-2019EmailBoasVindas/Treinamento%20Gestor%20de%20Pedidos.pdf#page=16). A recuperação da conexão e os limites de acesso seguem a fila da Veddi.

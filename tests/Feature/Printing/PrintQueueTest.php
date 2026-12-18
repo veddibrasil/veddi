@@ -389,3 +389,56 @@ test('reenviar via de outra filial não funciona', function () {
 
     expect(PrintJob::withoutGlobalScopes()->count())->toBe(1);
 });
+
+test('painel e fila limitam cozinha e bar à estação autorizada mesmo com requisição direta', function (string $role) {
+    $w = printQueueWorld();
+    $general = printQueuePrinter($w, 'geral');
+    $own = printQueuePrinter($w, $role, ['name' => 'Produção', 'columns' => 42]);
+    $jobs = app(PrintQueue::class)->queuePaidOrder(printQueueOrder($w, products: ['kitchen', 'drink']))->keyBy('station');
+    $this->actingAs(printQueueRoleUser($w['company'], $role, $w['branch']->id));
+
+    $page = Livewire::test(\App\Livewire\Admin\Orders\Index::class)->assertSee('Impressão neste computador');
+    $branches = $page->instance()->printerPanel();
+    expect($branches)->toHaveCount(1)
+        ->and($branches[0]['settingsUrl'])->toBeNull()
+        ->and($branches[0]['printers'])->toHaveCount(1)
+        ->and($branches[0]['printers'][0])->toMatchArray(['station' => $role, 'testUrl' => null, 'columns' => 42]);
+
+    $this->getJson(route('admin.print-jobs.index', ['branch' => $w['branch']->id]))
+        ->assertOk()->assertJsonCount(1, 'jobs')->assertJsonPath('jobs.0.station', $role);
+    $this->getJson(route('admin.print-jobs.index', ['branch' => $w['branch']->id, 'stations' => ['geral']]))
+        ->assertOk()->assertJsonCount(0, 'jobs');
+    foreach (['claim', 'fail', 'complete'] as $action) {
+        $this->postJson(route('admin.print-jobs.'.$action, $jobs['geral']), ['agent' => 'agente-cozinha'])->assertForbidden();
+    }
+    foreach ([$general, $own] as $printer) {
+        $this->getJson(route('admin.pdv.print.test', $printer))->assertForbidden();
+    }
+    $this->postJson(route('admin.print-jobs.claim', $jobs[$role]), ['agent' => 'agente-cozinha'])->assertOk();
+})->with(['cozinha', 'bar']);
+
+test('entrega pode abrir o diagnóstico sem receber impressoras ou reservar vias', function () {
+    $w = printQueueWorld();
+    printQueuePrinter($w, 'geral');
+    $job = app(PrintQueue::class)->queuePaidOrder(printQueueOrder($w))->sole();
+    $this->actingAs(printQueueRoleUser($w['company'], 'entrega', $w['branch']->id));
+    Livewire::test(\App\Livewire\Admin\Orders\Index::class)
+        ->assertSee('Impressão neste computador')
+        ->assertSee('Como configurar o QZ Tray e a impressora')
+        ->assertSee('Baixar certificado da Veddi')
+        ->call('printerPanel')->assertReturned([]);
+    $this->postJson(route('admin.print-jobs.claim', $job), ['agent' => 'agente-entrega'])->assertForbidden();
+});
+
+test('gestor configura na lista de pedidos sem assumir vias e vê apenas impressoras ativas da empresa', function () {
+    $w = printQueueWorld();
+    $printer = printQueuePrinter($w, 'geral');
+    printQueuePrinter($w, 'bar', ['active' => false]);
+    $this->actingAs(printQueueRoleUser($w['company'], 'company_admin'));
+    $page = Livewire::test(\App\Livewire\Admin\Orders\Index::class)->assertDontSeeHtml('data-print-agent=');
+    $branches = $page->instance()->printerPanel();
+    expect($branches)->toHaveCount(1)
+        ->and($branches[0]['settingsUrl'])->toBe(route('admin.branches.printer', $w['branch']))
+        ->and($branches[0]['printers'])->toHaveCount(1)
+        ->and($branches[0]['printers'][0]['testUrl'])->toBe(route('admin.pdv.print.test', $printer));
+});

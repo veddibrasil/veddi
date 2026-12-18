@@ -2,9 +2,10 @@
 
 namespace App\Livewire\Admin\Pdv\Concerns;
 
-use App\Models\BranchPrinter;
+use App\Livewire\Admin\Concerns\HasPrinterPanel;
 use App\Models\Order;
 use App\Services\Printing\PrintQueue;
+use App\Support\Printing\PrintAccess;
 use Livewire\Attributes\Computed;
 
 /**
@@ -16,6 +17,8 @@ use Livewire\Attributes\Computed;
  */
 trait HasAutoPrint
 {
+    use HasPrinterPanel;
+
     /**
      * Filial e estações que esta tela pode imprimir da fila (lido por print-agent.js no
      * atributo data-print-agent). Sem acesso à impressão (ex.: garçom), a tela não imprime.
@@ -32,11 +35,12 @@ trait HasAutoPrint
             return null;
         }
 
-        if (! $user->isSuperAdmin() && ! $user->hasPermission('orders.view', $company) && ! $user->hasPermission('pdv.operate', $company)) {
+        $stations = PrintAccess::stations($user, $company);
+        if (! $stations) {
             return null;
         }
 
-        return ['company' => (int) $company->id, 'branches' => [(int) $this->selectedBranchId], 'stations' => BranchPrinter::STATIONS];
+        return ['company' => (int) $company->id, 'branches' => [(int) $this->selectedBranchId], 'stations' => $stations];
     }
 
     /**

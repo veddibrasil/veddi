@@ -85,11 +85,18 @@ export function describePrinter(printer, installed, localStations) {
     };
 }
 
-export function toggleLocalStation(storage, branchId, allStations, station, on) {
-    const current = getLocalStations(storage, branchId) ?? allStations;
-    const next = on ? [...new Set([...current, station])] : current.filter((s) => s !== station);
+// Só altera as estações editadas. Perfis diferentes podem usar o mesmo navegador.
+export function saveStationChanges(storage, branchId, allStations, changes) {
+    const next = new Set(getLocalStations(storage, branchId) ?? allStations);
+    for (const [station, enabled] of Object.entries(changes)) {
+        if (enabled) next.add(station);
+        else next.delete(station);
+    }
+    setLocalStations(storage, branchId, allStations.every((s) => next.has(s)) ? null : [...next]);
+}
 
-    setLocalStations(storage, branchId, allStations.every((s) => next.includes(s)) ? null : next);
+export function toggleLocalStation(storage, branchId, allStations, station, on) {
+    saveStationChanges(storage, branchId, allStations, { [station]: on });
 }
 
 /** Lê e valida o data-print-agent da tela; null quando a tela não imprime. */
@@ -117,6 +124,7 @@ export function createPrintAgent({ readConfig, api, printer, storage, agentId, i
     let running = false;
     let rerun = false;
     let pollSeconds = 15;
+    let waitingForPrinter = false;
     let forbiddenConfig = null;
 
     async function processBranch(branch, cfg) {
@@ -134,7 +142,12 @@ export function createPrintAgent({ readConfig, api, printer, storage, agentId, i
 
         const jobs = (list?.jobs ?? []).filter((job) => stations.includes(job.station));
 
-        if (jobs.length === 0 || !(await printer.ready())) {
+        if (jobs.length === 0) {
+            return 0;
+        }
+
+        if (!(await printer.ready())) {
+            waitingForPrinter = true;
             return 0;
         }
 
@@ -147,6 +160,15 @@ export function createPrintAgent({ readConfig, api, printer, storage, agentId, i
                 continue;
             }
 
+            // A tela ou as preferências podem mudar durante a consulta ou entre duas vias.
+            const current = readConfig();
+            if (!current || current.company !== cfg.company || !current.branches.includes(branch)) {
+                break;
+            }
+            if (!allowedStations(current.stations, getLocalStations(storage, branch)).includes(job.station)) {
+                continue;
+            }
+
             const claimed = await api.claim(job.id, agentId);
 
             if (!claimed) {
@@ -156,8 +178,6 @@ export function createPrintAgent({ readConfig, api, printer, storage, agentId, i
 
             try {
                 await printer.print(claimed.printer, claimed.payload);
-                await api.complete(job.id, agentId);
-                printed++;
             } catch (err) {
                 const notHere = isNotHere(err);
                 await api.fail(job.id, agentId, String(err?.message ?? err ?? 'Falha ao imprimir'), !notHere).catch(() => {});
@@ -165,6 +185,19 @@ export function createPrintAgent({ readConfig, api, printer, storage, agentId, i
                 if (!notHere) {
                     onError(job, err);
                 }
+                continue;
+            }
+
+            // O QZ já aceitou a via. Repetir somente a confirmação ao servidor.
+            printed++;
+            try {
+                await api.complete(job.id, agentId);
+            } catch (err) {
+                if (err?.status && err.status < 500) {
+                    onError(job, err);
+                    continue;
+                }
+                await api.complete(job.id, agentId).catch((retryError) => onError(job, retryError));
             }
         }
 
@@ -172,6 +205,7 @@ export function createPrintAgent({ readConfig, api, printer, storage, agentId, i
     }
 
     async function runOnce() {
+        waitingForPrinter = false;
         const cfg = readConfig();
 
         if (!cfg) {
@@ -229,6 +263,6 @@ export function createPrintAgent({ readConfig, api, printer, storage, agentId, i
 
     return {
         tick,
-        pollSeconds: () => pollSeconds,
+        pollSeconds: () => waitingForPrinter ? Math.min(5, pollSeconds) : pollSeconds,
     };
 }
