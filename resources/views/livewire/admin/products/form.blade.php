@@ -165,6 +165,7 @@
                         </flux:modal>
                     </div>
                     <div>
+                        <flux:input wire:model="prep_time_minutes" type="number" min="1" max="1440" label="Preparo (min)" placeholder="Padrão da filial" />
                         <flux:input wire:model="sort_order" type="number" min="0" label="Ordem de exibição" />
                         <p class="text-xs text-neutral-500 mt-1 dark:text-neutral-400">Menor número aparece primeiro no cardápio.</p>
                     </div>
@@ -261,7 +262,7 @@
                     </div>
                     <div class="flex gap-2 shrink-0 pt-0.5">
                         <button type="button" wire:click="selectAllBranches"
-                            class="tap text-xs text-amber-600 hover:underline dark:text-amber-400">
+                            class="tap text-xs text-brand-600 hover:underline dark:text-brand-400">
                             Selecionar todas
                         </button>
                         <span class="text-neutral-500 dark:text-neutral-400">|</span>
@@ -275,7 +276,7 @@
                     @foreach ($branches as $branch)
                         <label class="flex items-center gap-2 text-sm cursor-pointer dark:text-neutral-200 p-2 rounded-lg hover:bg-neutral-50 dark:hover:bg-zinc-700">
                             <flux:checkbox wire:model="selectedBranches" value="{{ $branch->id }}" aria-label="{{ $branch->name }}"
-                                class="rounded border-neutral-300 text-amber-500 focus:ring-amber-400 dark:border-zinc-600 dark:bg-zinc-700" />
+                                class="rounded border-neutral-300 text-brand-500 focus:ring-brand-400 dark:border-zinc-600 dark:bg-zinc-700" />
                             {{ $branch->name }}
                         </label>
                     @endforeach
@@ -318,7 +319,7 @@
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             @foreach ($availableGroups as $ag)
                                 <button type="button" wire:click="attachExistingGroup({{ $ag->id }})"
-                                    class="text-left px-3 py-2 rounded-lg border border-neutral-200 bg-white hover:border-amber-400 hover:bg-amber-50 dark:bg-zinc-700 dark:border-zinc-600 dark:hover:border-amber-500 transition-colors">
+                                    class="text-left px-3 py-2 rounded-lg border border-neutral-200 bg-white hover:border-brand-400 hover:bg-brand-50 dark:bg-zinc-700 dark:border-zinc-600 dark:hover:border-brand-500 transition-colors">
                                     <p class="text-sm font-medium text-neutral-700 dark:text-neutral-200">{{ $ag->name }}</p>
                                     <p class="text-xs text-neutral-500 dark:text-neutral-400">
                                         {{ $ag->options_count ?? $ag->options->count() }} opções · qtd {{ $ag->total_qty }}
@@ -363,7 +364,7 @@
                                         $wire.clearGroupImage('{{ $group['key'] }}');
                                     }
                                 }" class="shrink-0">
-                                <div class="relative w-14 h-14 rounded-lg border-2 border-dashed border-neutral-300 dark:border-zinc-600 hover:border-amber-400 dark:hover:border-amber-500 cursor-pointer overflow-hidden transition-colors flex items-center justify-center bg-neutral-50 dark:bg-zinc-700/50"
+                                <div class="relative w-14 h-14 rounded-lg border-2 border-dashed border-neutral-300 dark:border-zinc-600 hover:border-brand-400 dark:hover:border-brand-500 cursor-pointer overflow-hidden transition-colors flex items-center justify-center bg-neutral-50 dark:bg-zinc-700/50"
                                      @click="$refs.ginput.click()">
                                     <input x-ref="ginput" type="file" accept="image/*"
                                            wire:model="groupImages.{{ $group['key'] }}"
@@ -556,11 +557,11 @@
                                 <div class="flex-1 bg-gray-200 rounded-full h-2 dark:bg-zinc-600 overflow-hidden">
                                     <div class="h-2 rounded-full transition-all duration-200"
                                         :style="`width: ${total > 0 ? Math.min(100, used / total * 100) : 0}%`"
-                                        :class="used > total ? 'bg-red-500' : used === total ? 'bg-green-500' : 'bg-amber-400'">
+                                        :class="used > total ? 'bg-red-500' : used === total ? 'bg-green-500' : 'bg-brand-400'">
                                     </div>
                                 </div>
                                 <span class="text-xs font-medium whitespace-nowrap"
-                                    :class="used > total ? 'text-red-600 dark:text-red-400' : used === total ? 'text-green-600 dark:text-green-400' : 'text-amber-600 dark:text-amber-400'">
+                                    :class="used > total ? 'text-red-600 dark:text-red-400' : used === total ? 'text-green-600 dark:text-green-400' : 'text-brand-600 dark:text-brand-400'">
                                     <span x-text="used"></span>/<span x-text="total"></span>
                                     <span x-show="used > total"> — excede em <span x-text="used - total"></span></span>
                                     <span x-show="used < total"> — faltam <span x-text="total - used"></span></span>
@@ -618,7 +619,7 @@
                                                     $wire.clearOptionImage('{{ $group['key'] }}', '{{ $option['key'] }}');
                                                 }
                                             }" class="shrink-0 relative group/optimg">
-                                            <div class="relative w-10 h-10 rounded-lg border border-dashed border-neutral-300 dark:border-zinc-500 hover:border-amber-400 dark:hover:border-amber-500 cursor-pointer overflow-hidden bg-neutral-50 dark:bg-zinc-700/50 flex items-center justify-center transition-colors"
+                                            <div class="relative w-10 h-10 rounded-lg border border-dashed border-neutral-300 dark:border-zinc-500 hover:border-brand-400 dark:hover:border-brand-500 cursor-pointer overflow-hidden bg-neutral-50 dark:bg-zinc-700/50 flex items-center justify-center transition-colors"
                                                  @click="$refs.oinput.click()">
                                                 <input x-ref="oinput" type="file" accept="image/*"
                                                        wire:model="optionImages.{{ $optImgKey }}"
@@ -663,7 +664,7 @@
                                                 class="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium transition-colors
                                                     {{ $paused
                                                         ? 'bg-amber-100 text-amber-700 hover:bg-amber-200 dark:bg-amber-900/40 dark:text-amber-400 dark:hover:bg-amber-800/60'
-                                                        : 'text-neutral-500 hover:text-amber-600 hover:bg-amber-50 dark:text-neutral-400 dark:hover:text-amber-400 dark:hover:bg-amber-950/30' }}">
+                                                        : 'text-neutral-500 hover:text-brand-600 hover:bg-brand-50 dark:text-neutral-400 dark:hover:text-brand-400 dark:hover:bg-brand-950/30' }}">
                                                 @if ($paused)
                                                     <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                                                         <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347c-.75.412-1.667-.13-1.667-.986V5.653Z" />
@@ -755,7 +756,7 @@
                             @endforeach
 
                             <button type="button" wire:click="addOption({{ $gi }})"
-                                class="inline-flex min-h-8 items-center text-xs text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300 font-medium">
+                                class="inline-flex min-h-8 items-center text-xs text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300 font-medium">
                                 Adicionar opção
                             </button>
                         </div>
@@ -823,7 +824,7 @@
         $fiscalExceptions = $fiscalBranches->filter(fn ($b) => $branchFiscalProfiles[$b->id]['enabled'] ?? false);
     @endphp
     @if($this->showsFiscalData)
-    <details id="dados-fiscais" class="bg-white border rounded-xl p-4 dark:bg-zinc-800 dark:border-zinc-700" @if($returnTo) open @endif>
+    <details id="dados-fiscais" class="bg-white border rounded-xl p-4 dark:bg-zinc-800 dark:border-zinc-700" @if($returnTo) open @endif wire:ignore.self>
         <summary class="cursor-pointer font-semibold">Dados fiscais do produto</summary>
         @if($returnTo)
             <p class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-900/30 dark:text-amber-200">Corrigindo pendência de nota fiscal. Ao salvar, você volta para a tela anterior; a nota não é emitida automaticamente.</p>
@@ -843,6 +844,17 @@
                 </div>
             @endforeach
         </div>
+        @if($canSave)
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-900/40">
+                <span class="text-neutral-600 dark:text-neutral-300">
+                    {{ $fiscalIbscbsHint ?? 'IBS/CBS (NT 2025.002): obrigatório para Simples e MEI a partir de 04/01/2027.' }}
+                </span>
+                <flux:button type="button" size="sm" variant="ghost" wire:click="fillIbscbsFromNcm">Preencher IBS/CBS pelo NCM</flux:button>
+            </div>
+            @if (app()->bound('current.company') && \App\Support\CompanyFeature::enabled('tax_suggestions', app('current.company')->id))
+                <div class="mt-3">@include('livewire.admin.fiscal.suggestions', ['batch' => false])</div>
+            @endif
+        @endif
         <div class="mt-3">
             <flux:textarea wire:model="fiscalTaxes" label="Campos tributários adicionais (JSON Focus NFe)" rows="3" />
         </div>
@@ -882,6 +894,11 @@
                                 </div>
                             @endforeach
                         </div>
+                        @if($canSave)
+                            <div class="flex justify-end">
+                                <flux:button type="button" size="sm" variant="ghost" wire:click="fillIbscbsFromNcm({{ $fiscalBranch->id }})">Preencher IBS/CBS pelo NCM</flux:button>
+                            </div>
+                        @endif
                         <flux:textarea wire:model="branchFiscalProfiles.{{ $fiscalBranch->id }}.taxes" label="Campos tributários adicionais desta filial (JSON Focus NFe)" rows="3" />
                         @error('branchFiscalProfiles.'.$fiscalBranch->id.'.taxes') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
                     @else
@@ -906,7 +923,7 @@
         </x-admin.button>
         @endif
         <a data-setup-hide href="{{ $returnTo ?: route('admin.products.index') }}"
-            class="inline-flex items-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-500 dark:border-zinc-600 dark:bg-zinc-700 dark:text-neutral-100 dark:hover:bg-zinc-600">
+            class="inline-flex items-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 dark:border-zinc-600 dark:bg-zinc-700 dark:text-neutral-100 dark:hover:bg-zinc-600">
             {{ $canSave ? ($returnTo ? 'Voltar sem salvar' : 'Cancelar') : 'Voltar' }}
         </a>
         </div>

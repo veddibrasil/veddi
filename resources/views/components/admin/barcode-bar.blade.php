@@ -19,7 +19,7 @@
             inputmode="text"
             aria-label="Código de barras"
             placeholder="{{ $placeholder }}"
-            class="w-full min-h-11 pl-9 pr-3 py-2 text-sm border border-neutral-200 rounded-lg bg-white text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-amber-400 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-100"
+            class="w-full min-h-11 pl-9 pr-3 py-2 text-sm border border-neutral-200 rounded-lg bg-white text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-brand-400 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-100"
         />
         <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-neutral-500 dark:text-neutral-400" aria-hidden="true">
             <flux:icon name="qr-code" class="size-4" />
@@ -30,7 +30,7 @@
         <button
             type="button"
             x-on:click="openCamera()"
-            class="inline-flex items-center justify-center gap-1.5 min-h-11 min-w-11 px-3 rounded-lg text-sm font-medium bg-amber-500 text-white hover:bg-amber-600 transition-colors"
+            class="inline-flex items-center justify-center gap-1.5 min-h-11 min-w-11 px-3 rounded-lg text-sm font-medium bg-brand-500 text-white hover:bg-brand-600 transition-colors"
             aria-label="Ler código pela câmera"
         >
             <flux:icon name="camera" class="size-4" />

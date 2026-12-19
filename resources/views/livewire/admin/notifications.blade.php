@@ -51,7 +51,7 @@
                     class="flex items-center gap-2.5 min-w-0 flex-1"
                 >
                     <div class="w-7 h-7 rounded-full {{ $isUpdate ? 'bg-amber-100 dark:bg-amber-900/40' : 'bg-green-100 dark:bg-green-900/40' }} flex items-center justify-center shrink-0">
-                        <svg class="w-3.5 h-3.5 {{ $isUpdate ? 'text-amber-600 dark:text-amber-400' : 'text-green-600 dark:text-green-400' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="w-3.5 h-3.5 {{ $isUpdate ? 'text-brand-600 dark:text-brand-400' : 'text-green-600 dark:text-green-400' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 11H4L5 9z"/>
                         </svg>
                     </div>

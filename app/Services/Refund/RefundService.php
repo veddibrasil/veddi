@@ -6,12 +6,12 @@ use App\Contracts\PaymentRefundGatewayInterface;
 use App\Contracts\RefundServiceInterface;
 use App\Contracts\WalletServiceInterface;
 use App\Events\OrderStatusUpdated;
+use App\Exceptions\PdvPaymentException;
 use App\Jobs\ProcessRefund;
 use App\Models\CompanyTransaction;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentRefund;
-use App\Exceptions\PdvPaymentException;
 use App\Services\Finance\BalanceService;
 use App\Services\Order\OrderService;
 use App\Services\Order\StockService;
@@ -33,6 +33,7 @@ class RefundService implements RefundServiceInterface
         if ($payment->origin === 'pdv_table' && ($payment->status !== 'allocated' || (int) round($amount * 100) !== (int) round((float) $payment->amount * 100))) {
             throw new PdvPaymentException('A cobrança conjunta só pode ser estornada integralmente após a distribuição.');
         }
+
         return DB::transaction(function () use ($order, $payment, $amount, $requesterType, $requesterId, $reason) {
             // Idempotência: não cria se já existe refund "requested" ou "in_progress" para o mesmo pagamento+valor
             $existing = PaymentRefund::where('payment_id', $payment->id)
@@ -84,6 +85,7 @@ class RefundService implements RefundServiceInterface
         array $details = [],
     ): PaymentRefund {
         $this->assertNotTableAllocation($payment);
+
         return DB::transaction(function () use ($order, $payment, $requesterType, $requesterId, $reason, $details) {
             $amount = (float) $payment->amount;
 

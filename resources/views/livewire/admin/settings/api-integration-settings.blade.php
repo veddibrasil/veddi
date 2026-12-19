@@ -27,6 +27,7 @@
                     size="sm"
                     :variant="$selectedBranchId === $branch->id ? 'primary' : 'ghost'"
                     wire:click="selectBranch({{ $branch->id }})"
+                    class="max-w-full !h-auto min-h-8 whitespace-normal text-left max-sm:min-h-11"
                 >
                     {{ $branch->name }}
                 </flux:button>
@@ -42,7 +43,7 @@
                 <h2 class="font-semibold text-neutral-800 dark:text-neutral-100">Chave de acesso</h2>
                 <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
                     Chave da filial <strong>{{ $this->branches->firstWhere('id', $selectedBranchId)?->name }}</strong>.
-                    Envie no header <code class="font-mono">Authorization: Bearer …</code> de cada chamada.
+                    Envie no header <code class="font-mono break-words">Authorization: Bearer …</code> de cada chamada.
                     A filial já é identificada pela chave — não é preciso informar <code class="font-mono">branch_id</code>.
                 </p>
             </div>

@@ -58,6 +58,12 @@ class Order extends Model
         'supply_rules_applied_at',
         'supply_kept_on_cancel',
         'production_sent_at',
+        'preparing_started_at',
+        'ready_at',
+        'dispatched_at',
+        'delivered_at',
+        'estimated_ready_at',
+        'estimated_delivery_at',
         'bill_requested_at',
     ];
 
@@ -82,6 +88,12 @@ class Order extends Model
         'kiosk_released_at' => 'datetime',
         'supply_rules_applied_at' => 'datetime',
         'production_sent_at' => 'datetime',
+        'preparing_started_at' => 'datetime',
+        'ready_at' => 'datetime',
+        'dispatched_at' => 'datetime',
+        'delivered_at' => 'datetime',
+        'estimated_ready_at' => 'datetime',
+        'estimated_delivery_at' => 'datetime',
         'bill_requested_at' => 'datetime',
         'supply_kept_on_cancel' => 'boolean',
     ];
@@ -109,6 +121,8 @@ class Order extends Model
         });
 
         static::saving(function (Order $order) {
+            \App\Services\Order\PrepTimeEstimator::applyStatusTimestamps($order);
+
             if ($order->pendingDeliveryAddressData === []) {
                 return;
             }

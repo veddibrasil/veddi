@@ -21,7 +21,7 @@
         {{-- Controle de notas e exportação exigem fiscal.view; quem só emite cairia em 403. --}}
         @if($canView)
             Para emitir notas de pedidos sem nota ou com erro, use o
-            <a href="{{ route('admin.fiscal.control') }}" class="text-amber-700 underline dark:text-amber-400" wire:navigate>Controle de notas</a>.
+            <a href="{{ route('admin.fiscal.control') }}" class="text-brand-700 underline dark:text-brand-400" wire:navigate>Controle de notas</a>.
         @endif
     </p>
     {{-- Filters --}}
@@ -131,7 +131,7 @@
                                     'class' => 'inline-flex min-h-8 max-sm:min-h-11 items-center rounded-md px-2 text-xs font-medium text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/20',
                                 ])
                                 @if($canIssue && $note->order_id && in_array($note->status, ['error', 'rejected']))
-                                    <button type="button" wire:click="openReissueModal({{ $note->id }})" class="inline-flex min-h-8 max-sm:min-h-11 items-center rounded-md px-2 text-xs font-medium text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/20">Reemitir</button>
+                                    <button type="button" wire:click="openReissueModal({{ $note->id }})" class="inline-flex min-h-8 max-sm:min-h-11 items-center rounded-md px-2 text-xs font-medium text-brand-700 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-900/20">Reemitir</button>
                                 @endif
                                 @if($canIssue || $note->danfe_url || $note->xml_url || $note->error_message)
                                     <x-admin.row-menu label="Mais ações da nota">
@@ -251,7 +251,7 @@
             <summary class="cursor-pointer">Histórico de eventos fiscais</summary>
             @foreach($fiscalEvents as $event)
                 <p class="text-xs mt-2">#{{ $event->id }} · {{ ['correction' => 'Carta de correção', 'invalidation' => 'Inutilização', 'cancellation' => 'Cancelamento'][$event->type] ?? $event->type }} · {{ $event->status }} · {{ $event->created_at->format('d/m/Y H:i') }}</p>
-                @if($canIssue && $event->status === 'pending')<button wire:click="consultEvent({{ $event->id }})" class="text-xs text-amber-700">Consultar evento</button>@endif
+                @if($canIssue && $event->status === 'pending')<button wire:click="consultEvent({{ $event->id }})" class="text-xs text-brand-700">Consultar evento</button>@endif
                 <p class="text-xs text-neutral-500">{{ $event->data['response']['mensagem_sefaz'] ?? $event->data['response']['mensagem'] ?? $event->data['error'] ?? '' }}</p>
             @endforeach
         </details>

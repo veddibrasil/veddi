@@ -13,6 +13,7 @@ class ReservedSlug implements ValidationRule
      */
     private const RESERVED = [
         // Rotas públicas
+        'gestor','entregador','avaliar',
         'cadastro',
         'dev',
         'webhooks',
@@ -20,6 +21,7 @@ class ReservedSlug implements ValidationRule
         'payment',
         'totem',
         'painel-senhas',
+        'm', // pedido pelo QR da mesa (/m/{token})
         // GET de um segmento registrados antes de /{company} (ver routes/web.php): o slug igual
         // abriria a rota fixa no lugar do chat da empresa.
         'health',

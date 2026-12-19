@@ -29,7 +29,7 @@
                         <span class="shrink-0 text-neutral-500 dark:text-neutral-400">{{ $money($row['revenue']) }} · {{ $number($share * 100, 1) }}%</span>
                     </span>
                     <span class="block h-1.5 rounded-full bg-neutral-100 dark:bg-zinc-700 mt-1 overflow-hidden">
-                        <span class="block h-full rounded-full bg-amber-400 group-hover:bg-amber-500 transition-colors duration-150" style="width: {{ min(100, round($share * 100, 1)) }}%"></span>
+                        <span class="block h-full rounded-full bg-brand-400 group-hover:bg-brand-500 transition-colors duration-150" style="width: {{ min(100, round($share * 100, 1)) }}%"></span>
                     </span>
                 </x-admin.report-tooltip>
             @empty

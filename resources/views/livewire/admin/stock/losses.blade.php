@@ -63,12 +63,12 @@
                 <div class="inline-flex rounded-lg border border-neutral-200 dark:border-zinc-700 p-0.5 bg-neutral-50 dark:bg-zinc-900">
                     <button type="button" wire:click="$set('form_target_type', 'supply')"
                         aria-pressed="{{ $form_target_type === 'supply' ? 'true' : 'false' }}"
-                        class="min-h-8 px-3 rounded-md text-xs font-medium {{ $form_target_type === 'supply' ? 'bg-amber-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
+                        class="min-h-8 px-3 rounded-md text-xs font-medium {{ $form_target_type === 'supply' ? 'bg-brand-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
                         Insumo
                     </button>
                     <button type="button" wire:click="$set('form_target_type', 'resale')"
                         aria-pressed="{{ $form_target_type === 'resale' ? 'true' : 'false' }}"
-                        class="min-h-8 px-3 rounded-md text-xs font-medium {{ $form_target_type === 'resale' ? 'bg-amber-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
+                        class="min-h-8 px-3 rounded-md text-xs font-medium {{ $form_target_type === 'resale' ? 'bg-brand-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
                         Produto de revenda
                     </button>
                 </div>
@@ -103,7 +103,7 @@
                                 <button
                                     type="button"
                                     wire:click="openQuickItemModal"
-                                    class="inline-flex min-h-8 items-center text-xs font-medium text-amber-600 hover:text-amber-700 hover:underline dark:text-amber-400"
+                                    class="inline-flex min-h-8 items-center text-xs font-medium text-brand-600 hover:text-brand-700 hover:underline dark:text-brand-400"
                                 >
                                     Novo insumo
                                 </button>
@@ -132,8 +132,8 @@
                                 wire:click="$set('form_reason', '{{ addslashes($chip) }}')"
                                 aria-pressed="{{ $form_reason === $chip ? 'true' : 'false' }}"
                                 class="px-2.5 py-1 rounded-full text-xs font-medium border transition-colors {{ $form_reason === $chip
-                                    ? 'bg-amber-500 border-amber-500 text-white'
-                                    : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:bg-amber-50 hover:border-amber-300 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-200' }}"
+                                    ? 'bg-brand-500 border-brand-500 text-white'
+                                    : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:bg-brand-50 hover:border-brand-300 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-200' }}"
                             >
                                 {{ $chip }}
                             </button>

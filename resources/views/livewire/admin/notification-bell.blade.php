@@ -20,7 +20,8 @@
             x-ref="bell"
             type="button"
             x-on:click="open = !open; updatePos()"
-            class="relative flex items-center justify-center w-9 h-9 rounded-lg text-white hover:bg-white/20 dark:text-purple-200 dark:hover:bg-zinc-700 transition-colors"
+            class="relative flex items-center justify-center w-9 h-9 rounded-lg text-zinc-500 hover:bg-zinc-800/5 hover:text-zinc-800 dark:text-zinc-300 dark:hover:bg-white/15 dark:hover:text-white transition-colors"
+            aria-label="Notificações"
             title="Notificações"
         >
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -108,7 +109,7 @@
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
                                 </svg>
                             @elseif($isSales)
-                                <svg class="w-4 h-4 text-amber-600 dark:text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="w-4 h-4 text-brand-600 dark:text-brand-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3v18h18M7 15l4-4 3 3 5-6"/>
                                 </svg>
                             @elseif($notif->type === 'order')

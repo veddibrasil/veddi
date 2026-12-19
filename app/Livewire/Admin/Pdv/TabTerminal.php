@@ -33,6 +33,7 @@ use Livewire\Component;
 /** Mesa/comanda. Venda direta/balcão fica em {@see Terminal}. */
 class TabTerminal extends Component
 {
+    use \App\Livewire\Concerns\AppliesChannelPricing;
     use HasBranchContext;
     use HasCashSession;
     use HasCatalog;
@@ -780,5 +781,11 @@ class TabTerminal extends Component
 
         return view('livewire.admin.pdv.tab-terminal')
             ->layout('layouts.app.pdv', ['title' => 'Mesas e comandas']);
+    }
+
+    /** Canal do preço (M-Card-2): ver App\Livewire\Concerns\AppliesChannelPricing. */
+    protected function priceChannel(): string
+    {
+        return 'pdv';
     }
 }

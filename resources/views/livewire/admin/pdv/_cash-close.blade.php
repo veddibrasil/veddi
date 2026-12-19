@@ -5,7 +5,7 @@
     <div class="w-full max-w-sm space-y-5">
         <div class="text-center">
             <div class="mx-auto size-16 rounded-full bg-amber-100 flex items-center justify-center dark:bg-amber-900/40 mb-4">
-                <flux:icon.lock-closed class="size-8 text-amber-600 dark:text-amber-400" />
+                <flux:icon.lock-closed class="size-8 text-brand-600 dark:text-brand-400" />
             </div>
             <h2 class="text-xl font-bold text-neutral-800 dark:text-neutral-100">Fechar caixa</h2>
             @if ($session?->terminal_name)

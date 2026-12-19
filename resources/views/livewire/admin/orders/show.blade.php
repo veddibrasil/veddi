@@ -25,7 +25,7 @@
             @if ($userStation === 'cozinha' || ! $userStation)
                 <a href="{{ route('admin.orders.receipt', ['order' => $order->id, 'station' => 'cozinha']) }}" target="_blank"
                    @click.prevent="printStation({{ $order->id }}, 'cozinha', $el.href)"
-                   class="inline-flex items-center gap-1.5 text-sm font-medium bg-orange-100 text-orange-700 hover:bg-orange-200 dark:bg-orange-900/30 dark:text-orange-400 dark:hover:bg-orange-900/50 px-3 py-2 rounded-lg transition-colors">
+                   class="inline-flex items-center gap-1.5 text-sm font-medium bg-brand-100 text-brand-700 hover:bg-brand-200 dark:bg-brand-900/30 dark:text-brand-400 dark:hover:bg-brand-900/50 px-3 py-2 rounded-lg transition-colors">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
                     </svg>
@@ -196,7 +196,7 @@
                             @endif
                             @if ($canUpdate && $order->isEditable() && !$editingAddress)
                                 <button type="button" wire:click="startEditAddress"
-                                        class="tap text-xs font-medium text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300 transition-colors">
+                                        class="tap text-xs font-medium text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300 transition-colors">
                                     Editar endereço
                                 </button>
                             @endif
@@ -271,7 +271,7 @@
                                 </button>
                                 <button wire:click="saveAddress"
                                         wire:loading.attr="disabled"
-                                        class="px-4 py-2 text-sm font-medium bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white rounded-lg transition-colors">
+                                        class="px-4 py-2 text-sm font-medium bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white rounded-lg transition-colors">
                                     <span wire:loading.remove wire:target="saveAddress">Salvar endereço</span>
                                     <span wire:loading wire:target="saveAddress">Salvando...</span>
                                 </button>
@@ -316,7 +316,7 @@
                             @endif
                             @if ($addrFull && $showMotoboyLink)
                                 <a href="{{ $motoboyWhatsappUrl }}" target="_blank"
-                                   class="sm:flex-1 flex items-center justify-center gap-1.5 text-xs font-medium bg-orange-50 text-orange-700 hover:bg-orange-100 dark:bg-orange-900/30 dark:text-orange-400 dark:hover:bg-orange-900/50 px-3 py-3 rounded-lg transition-colors">
+                                   class="sm:flex-1 flex items-center justify-center gap-1.5 text-xs font-medium bg-brand-50 text-brand-700 hover:bg-brand-100 dark:bg-brand-900/30 dark:text-brand-400 dark:hover:bg-brand-900/50 px-3 py-3 rounded-lg transition-colors">
                                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413z"/></svg>
                                     Motoboy
                                 </a>
@@ -364,7 +364,7 @@
                     <div class="flex items-center gap-3">
                         @if ($canUpdate && $order->isEditable() && !$editingItems && !$userStation)
                             <button wire:click="startEditItems"
-                                    class="tap text-xs font-medium text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300 transition-colors">
+                                    class="tap text-xs font-medium text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300 transition-colors">
                                 Editar itens
                             </button>
                         @endif
@@ -408,7 +408,7 @@
                                             <p class="text-xs font-medium text-neutral-500 mt-0.5 dark:text-neutral-400">{{ $group['group_name'] ?? 'Opções' }}:</p>
                                             @foreach (($group['selections'] ?? []) as $sel)
                                                 <p class="text-xs text-neutral-500 leading-tight dark:text-neutral-400">
-                                                    {{ $sel['qty'] ?? 0 }}× {{ $sel['name'] ?? '-' }}@if ((float) ($sel['additional_price'] ?? 0) > 0) <span class="text-amber-600 dark:text-amber-400">(+R$ {{ number_format((float) ($sel['additional_price'] ?? 0), 2, ',', '.') }})</span>@endif
+                                                    {{ $sel['qty'] ?? 0 }}× {{ $sel['name'] ?? '-' }}@if ((float) ($sel['additional_price'] ?? 0) > 0) <span class="text-brand-600 dark:text-brand-400">(+R$ {{ number_format((float) ($sel['additional_price'] ?? 0), 2, ',', '.') }})</span>@endif
                                                 </p>
                                             @endforeach
                                         @endforeach
@@ -506,7 +506,7 @@
                             @endif
                             <div class="flex items-center justify-between pt-1 border-t dark:border-zinc-600">
                                 <p class="font-bold text-neutral-700 dark:text-neutral-200">Total</p>
-                                <p class="font-bold text-lg text-amber-600 dark:text-amber-400">R$ {{ number_format($editTotal, 2, ',', '.') }}</p>
+                                <p class="font-bold text-lg text-brand-600 dark:text-brand-400">R$ {{ number_format($editTotal, 2, ',', '.') }}</p>
                             </div>
                         </div>
 
@@ -517,7 +517,7 @@
                             </button>
                             <button wire:click="saveItems"
                                     wire:loading.attr="disabled"
-                                    class="px-4 py-2 text-sm font-medium bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white rounded-lg transition-colors">
+                                    class="px-4 py-2 text-sm font-medium bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white rounded-lg transition-colors">
                                 <span wire:loading.remove wire:target="saveItems">Salvar itens</span>
                                 <span wire:loading wire:target="saveItems">Salvando...</span>
                             </button>
@@ -535,7 +535,7 @@
                                             <p class="text-xs font-medium text-neutral-500 mt-0.5 dark:text-neutral-400">{{ $group['group_name'] ?? 'Opções' }}:</p>
                                             @foreach (($group['selections'] ?? []) as $sel)
                                                 <p class="text-xs text-neutral-500 leading-tight dark:text-neutral-400">
-                                                    {{ $sel['qty'] ?? 0 }}× {{ $sel['name'] ?? '-' }}@if ((float) ($sel['additional_price'] ?? 0) > 0) <span class="text-amber-600 dark:text-amber-400">(+R$ {{ number_format((float) ($sel['additional_price'] ?? 0), 2, ',', '.') }})</span>@endif
+                                                    {{ $sel['qty'] ?? 0 }}× {{ $sel['name'] ?? '-' }}@if ((float) ($sel['additional_price'] ?? 0) > 0) <span class="text-brand-600 dark:text-brand-400">(+R$ {{ number_format((float) ($sel['additional_price'] ?? 0), 2, ',', '.') }})</span>@endif
                                                 </p>
                                             @endforeach
                                         @endforeach
@@ -593,7 +593,7 @@
                             @endif
                             <div class="flex items-center justify-between pt-1 border-t dark:border-zinc-600">
                                 <p class="font-bold text-neutral-700 dark:text-neutral-200">Total</p>
-                                <p class="font-bold text-lg text-amber-600 dark:text-amber-400">R$ {{ number_format($order->total, 2, ',', '.') }}</p>
+                                <p class="font-bold text-lg text-brand-600 dark:text-brand-400">R$ {{ number_format($order->total, 2, ',', '.') }}</p>
                             </div>
                             {{-- Keeta: o cliente paga taxas à Keeta além do pedido; ficam fora do total da loja, mas a conta fecha aqui. --}}
                             @if (($keetaTotals = $order->keetaDetails()) && $keetaTotals->marketplaceFeeTotal() > 0)
@@ -741,7 +741,7 @@
                                                                         <p class="text-xs text-neutral-500 dark:text-neutral-400">+R$ {{ number_format((float) ($opt['additional_price'] ?? 0), 2, ',', '.') }}</p>
                                                                     @endif
                                                                     @if ($paused)
-                                                                        <p class="text-[11px] text-amber-600 dark:text-amber-400">Em pausa</p>
+                                                                        <p class="text-[11px] text-brand-600 dark:text-brand-400">Em pausa</p>
                                                                     @endif
                                                                 </div>
                                                                 <div class="flex items-center gap-2 shrink-0">
@@ -775,7 +775,7 @@
                             </button>
                             <button wire:click="applySwapItem"
                                     @if (! $samePrice) disabled @endif
-                                    class="px-4 py-2 text-sm font-medium bg-amber-500 hover:bg-amber-600 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-colors">
+                                    class="px-4 py-2 text-sm font-medium bg-brand-500 hover:bg-brand-600 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-colors">
                                 Aplicar troca
                             </button>
                         </div>
@@ -1388,7 +1388,7 @@
                               wire:model="manualRefundJustification"
                               rows="3"
                               placeholder="Descreva como o reembolso foi realizado offline..."
-                              class="mt-1 w-full text-sm border rounded-lg px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-100 dark:placeholder-neutral-400"></textarea>
+                              class="mt-1 w-full text-sm border rounded-lg px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-100 dark:placeholder-neutral-400"></textarea>
                     @error('manualRefundJustification')
                         <p role="alert" class="text-xs text-red-600 dark:text-red-400 mt-1">{{ $message }}</p>
                     @enderror

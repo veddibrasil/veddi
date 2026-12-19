@@ -18,8 +18,8 @@
                         href="{{ route($route) }}"
                         wire:navigate
                         @if (request()->routeIs($route)) aria-current="page" @endif
-                        class="-mb-px inline-flex items-center whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-amber-500 {{ request()->routeIs($route)
-                            ? 'border-amber-500 text-amber-700 dark:text-amber-300'
+                        class="-mb-px inline-flex items-center whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 {{ request()->routeIs($route)
+                            ? 'border-brand-500 text-brand-700 dark:text-brand-300'
                             : 'border-transparent text-neutral-600 hover:border-neutral-300 hover:text-neutral-900 dark:text-neutral-400 dark:hover:border-zinc-500 dark:hover:text-neutral-100' }}"
                     >
                         {{ $label }}

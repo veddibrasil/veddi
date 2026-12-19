@@ -10,10 +10,10 @@
     $stationEmoji = $userStation === 'cozinha' ? '🍳' : '🍹';
     $searching = trim($search) !== '';
     $tabs = [
-        '' => ['label' => 'Agora', 'count' => $stationCounts['delivery'] + $stationCounts['counter'], 'active' => 'bg-amber-500 text-white'],
+        '' => ['label' => 'Agora', 'count' => $stationCounts['delivery'] + $stationCounts['counter'], 'active' => 'bg-brand-500 text-white'],
         'delivery' => ['label' => '🛵 Entregas', 'count' => $stationCounts['delivery'], 'active' => 'bg-violet-600 text-white'],
         'counter' => ['label' => '🍽️ Balcão e mesas', 'count' => $stationCounts['counter'], 'active' => 'bg-neutral-700 text-white dark:bg-zinc-200 dark:text-zinc-900'],
-        'scheduled' => ['label' => '⏰ Agendados', 'count' => $stationCounts['scheduled'], 'active' => 'bg-amber-600 text-white'],
+        'scheduled' => ['label' => '⏰ Agendados', 'count' => $stationCounts['scheduled'], 'active' => 'bg-brand-600 text-white'],
         'ready' => ['label' => '✅ Prontos', 'count' => $stationCounts['ready'], 'active' => 'bg-emerald-700 text-white'],
     ];
     $sectionTitle = match ($stationTab) {

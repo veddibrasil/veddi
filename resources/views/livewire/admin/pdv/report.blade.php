@@ -45,7 +45,7 @@
             </div>
             <div class="bg-white border rounded-xl p-4 dark:bg-zinc-800 dark:border-zinc-700">
                 <p class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Descontos</p>
-                <p class="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1">
+                <p class="text-2xl font-bold text-brand-600 dark:text-brand-400 mt-1">
                     R$ {{ number_format($totalDiscounts, 2, ',', '.') }}
                 </p>
             </div>
@@ -182,7 +182,7 @@
                                             @if ($diffSeverity === 'ok')
                                                 <span class="text-green-600 dark:text-green-400">OK</span>
                                             @elseif ($diffSeverity === 'warn')
-                                                <span class="text-amber-600 dark:text-amber-400">
+                                                <span class="text-brand-600 dark:text-brand-400">
                                                     {{ $diff >= 0 ? '+' : '' }}R$ {{ number_format(abs($diff), 2, ',', '.') }}
                                                 </span>
                                             @else

@@ -84,6 +84,9 @@ class AppServiceProvider extends ServiceProvider
 
         // Memo de módulos por filial: um por request/job.
         $this->app->scoped(\App\Support\Modules\ModuleAccess::class);
+        // Preço por canal (M-Card-2): contexto e memória das regras valem por request/job.
+        $this->app->scoped(\App\Support\Catalog\PriceContext::class);
+        $this->app->scoped(\App\Services\Catalog\ProductPriceResolver::class);
 
         $this->app->bind(\App\Contracts\ChatCodeSender::class, function () {
             return match (config('chat_security.code_channel')) {
@@ -134,6 +137,24 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \App\Models\Payment::saved(function (\App\Models\Payment $payment) {
+            if (! $payment->order_id) {
+                return;
+            }
+            if ($payment->status === 'paid' && $payment->isDirty('status')) {
+                \Illuminate\Support\Facades\DB::afterCommit(fn () => rescue(fn () => app(\App\Services\Chat\ChatFunnelTracker::class)->paid($payment->order_id)));
+            }
+            if ($payment->status === 'pending' && $payment->pix_copy_paste && $payment->isDirty('pix_copy_paste')) {
+                \Illuminate\Support\Facades\DB::afterCommit(function () use ($payment) {
+                    rescue(function () use ($payment) {
+                        $order = $payment->order;
+                        if ($order && app(\App\Services\Messaging\WhatsAppService::class)->shouldNotify($order, 'awaiting_payment')) {
+                            \App\Jobs\SendWhatsAppOrderNotificationJob::dispatch($order->id, 'awaiting_payment');
+                        }
+                    });
+                });
+            }
+        });
         // A paginação não pula para o topo da tela: focus-flow.js leva ao começo da lista.
         \Illuminate\Support\Facades\View::composer('livewire::tailwind', function (\Illuminate\View\View $view): void {
             if (! array_key_exists('scrollTo', $view->getData())) {

@@ -83,7 +83,7 @@ function snManager(Company $company, Branch $branch): User
 
 // ─── Sidebar e menu do usuário ──────────────────────────────────────────────
 
-test('sidebar separa Financeiro (assinatura e carteira) de Configurações', function () {
+test('sidebar separa Financeiro (assinatura e carteira) de Loja', function () {
     $company = snCompany();
     snBranch($company);
 
@@ -93,8 +93,8 @@ test('sidebar separa Financeiro (assinatura e carteira) de Configurações', fun
         ->getContent();
 
     expect($html)->toContain('>Financeiro<')->toContain('>Assinatura<')->toContain('>Carteira<');
-    expect(strpos($html, '>Financeiro<'))->toBeLessThan(strpos($html, '>Configurações<'));
-    expect(strpos($html, '>Assinatura<'))->toBeLessThan(strpos($html, '>Configurações<'));
+    expect(strpos($html, '>Financeiro<'))->toBeLessThan(strpos($html, '>Loja<'));
+    expect(strpos($html, '>Assinatura<'))->toBeLessThan(strpos($html, '>Loja<'));
     expect($html)->not->toContain('Yapay');
 });
 
@@ -197,8 +197,8 @@ test('item fiscal da sidebar não se chama Configurações', function () {
     $html = $this->actingAs($admin)->get(route('admin.settings'))->getContent();
 
     expect($html)->toContain('>Dados fiscais<')->toContain('>Notas Fiscais<');
-    // "Configurações" sobra só como título do grupo da empresa (1x na sidebar).
-    expect(substr_count($html, '>Configurações<'))->toBe(1);
+    // O grupo da empresa agora se chama Loja.
+    expect($html)->toContain('>Loja<')->not->toContain('>Configurações<');
 });
 
 // ─── Links entre as telas ───────────────────────────────────────────────────

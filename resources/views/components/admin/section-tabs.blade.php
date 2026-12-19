@@ -29,13 +29,13 @@
                 aria-controls="tabpanel-{{ $key }}"
                 aria-selected="{{ $isCurrent ? 'true' : 'false' }}"
                 wire:click="$set('{{ $model }}', '{{ $key }}')"
-                class="inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-amber-500 {{ $isCurrent
-                    ? 'border-amber-500 text-amber-700 dark:text-amber-400'
+                class="inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 {{ $isCurrent
+                    ? 'border-brand-500 text-brand-700 dark:text-brand-300'
                     : 'border-transparent text-neutral-600 hover:border-neutral-300 hover:text-neutral-900 dark:text-neutral-400 dark:hover:border-zinc-500 dark:hover:text-neutral-100' }}"
             >
                 {{ $tabLabel }}
                 @if ($badge)
-                    <span class="rounded-full bg-amber-100 px-1.5 text-xs font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">{{ $badge }}</span>
+                    <span class="rounded-full bg-brand-100 px-1.5 text-xs font-semibold text-brand-800 dark:bg-brand-900/40 dark:text-brand-300">{{ $badge }}</span>
                 @endif
             </button>
         @endforeach

@@ -10,6 +10,7 @@ use App\Models\FinanceMarketplaceSettlement;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\Company\UserPermissionService;
+use App\Services\Finance\ChannelProfitabilityService;
 use App\Services\Finance\FinanceLedger;
 use App\Services\Finance\Marketplace\MarketplaceSettlementCsvParser;
 use App\Services\Finance\Marketplace\MarketplaceSettlementService;
@@ -109,6 +110,9 @@ it('recebível já baixado recebe um lançamento de ajuste com o motivo', functi
         f7Row('r1', 'IF-1', 1500),  // a mais
         f7Row('r2', 'IF-2', 1000),  // a menos
     ]);
+
+    $report = app(ChannelProfitabilityService::class)->build($w['company'], now(), now());
+    expect($report['totals']['fees_cents'])->toBe(2500);
 
     $adjustments = FinanceEntry::withoutGlobalScopes()->where('company_id', $w['company']->id)->where('source_type', 'marketplace_adjustment')->orderBy('id')->get();
 

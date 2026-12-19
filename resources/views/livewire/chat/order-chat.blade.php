@@ -826,16 +826,7 @@
                     <p id="chat-phone-hint" class="text-xs text-gray-500 mt-1">Usamos só para falar com você sobre este pedido.</p>
                     @error('phone') <p role="alert" class="text-red-600 text-sm mt-1 flex items-center gap-1"><span aria-hidden="true">⚠</span> {{ $message }}</p> @enderror
                 </div>
-                {{-- Opt-in de notificações por WhatsApp desligado até a integração ser validada em produção.
-                @if ($this->whatsappAvailable)
-                    <label class="flex items-start gap-2.5 cursor-pointer">
-                        <input wire:model="whatsappOptIn" type="checkbox" class="mt-0.5 w-4 h-4 rounded border-gray-300 shrink-0" />
-                        <span class="text-xs text-gray-600 leading-snug">
-                            Quero receber atualizações do meu pedido pelo WhatsApp
-                            <span class="block text-gray-400">Você pode parar a qualquer momento respondendo PARAR.</span>
-                        </span>
-                    </label>
-                @endif --}}
+                @include('livewire.chat._whatsapp-opt-in')
                 <div class="flex gap-2">
                     <button wire:click="backToOrderType" class="mc-btn-secondary flex-shrink-0">← Voltar</button>
                     <button wire:click="submitPhone" class="mc-btn-primary flex-1" wire:loading.attr="disabled" wire:target="submitPhone">
@@ -1096,6 +1087,15 @@
 
         {{-- ── MENU_BROWSE ── --}}
         @elseif ($step === 'MENU_BROWSE')
+            @if ($previous = $this->repeatableOrder)
+                <div class="rounded-xl border p-3 text-sm">
+                    Último pedido #{{ $previous->order_number }} · R$ {{ number_format($previous->total, 2, ',', '.') }}
+                    <button class="block font-semibold underline" wire:click="repeatOrder" wire:loading.attr="disabled">Repetir pedido</button>
+                </div>
+            @endif
+            @foreach ($repeatWarnings as $warning)
+                <p role="status" class="text-sm">{{ $warning }}</p>
+            @endforeach
             <div class="mc-browse-actions flex gap-2">
                 <button
                     x-on:click="productSidebarOpen = true"
@@ -1134,6 +1134,8 @@
                     <x-chat.cart-item :item="$item" :cart-key="$cartKey" :editable="true" :image="$cartImages[(int) ($item['product_id'] ?? $cartKey)] ?? null" />
                 @endforeach
             </div>
+
+            @include('livewire.chat.partials.cart-upsell')
 
             <div class="flex items-center justify-between py-2 px-1 border-t border-gray-100 mb-2">
                 <span class="text-sm font-bold text-gray-600">Total do pedido</span>
@@ -1698,6 +1700,7 @@
         @elseif ($step === 'CHECKOUT_CONFIRM')
             <div wire:key="step-confirm" class="space-y-3">
                 <p class="text-sm font-semibold text-gray-700 text-center">Confira e confirme seu pedido</p>
+                @include('livewire.chat._whatsapp-opt-in')
 
                 @if($currentCompany?->canUseFiscalNotes() && $customerId)
                     @include('livewire.partials.fiscal-recipient')

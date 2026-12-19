@@ -28,8 +28,8 @@ function uiViews(): array
     foreach ($files as $file) {
         $path = str_replace('\\', '/', substr($file->getPathname(), strlen($root)));
 
-        // Comprovantes e PDFs são impressão; chat e totem têm identidade própria.
-        if (! str_ends_with($path, '.blade.php') || preg_match('#receipt|-pdf|^livewire/(chat|kiosk|onboarding)/#', $path)) {
+        // Comprovantes e PDFs são impressão; chat, totem e pedido pela mesa (QR) têm identidade própria.
+        if (! str_ends_with($path, '.blade.php') || preg_match('#receipt|-pdf|^livewire/(chat|kiosk|onboarding|table)/#', $path)) {
             continue;
         }
 
@@ -51,7 +51,15 @@ test('o título da tela vem do x-admin.page-header, não de um h1 solto', functi
     $found = uiCount(fn (string $html) => preg_match_all('/<h1\b/', $html));
 
     // Telas de operação em tela cheia (PDV) têm cabeçalho próprio de propósito.
-    unset($found['livewire/admin/pdv/terminal.blade.php'], $found['livewire/admin/pdv/tab-terminal.blade.php'], $found['livewire/admin/pdv/selector.blade.php']);
+    unset(
+        $found['livewire/admin/orders/kds.blade.php'],
+        $found['livewire/driver.blade.php'],
+        $found['livewire/manager.blade.php'],
+        $found['livewire/admin/pdv/terminal.blade.php'],
+        $found['livewire/admin/pdv/tab-terminal.blade.php'],
+        $found['livewire/admin/pdv/selector.blade.php'],
+        $found['livewire/admin/pdv/_terminal-header.blade.php'],
+    );
 
     expect($found)->toBe([]);
 });
@@ -95,6 +103,21 @@ test('botão que apaga ou desconecta registro pede confirmação', function () {
 
     // Aviso do sino é pessoal e descartável: sem confirmação de propósito.
     unset($found['livewire/admin/notification-bell.blade.php']);
+
+    expect($found)->toBe([]);
+});
+
+test('botão do painel usa brand, não amber nem orange (amber é reservado para avisos)', function () {
+    $found = uiCount(function (string $html) {
+        preg_match_all('/<(?:flux:button|button)\b(?:"[^"]*"|\'[^\']*\'|[^>"\'])*>/s', $html, $tags);
+
+        return count(array_filter(
+            $tags[0],
+            fn (string $tag) => preg_match('/\b!?bg-(?:amber|orange)-\d+/', $tag)
+                // Botão de pausa de opção em falta usa âmbar só quando está pausado (estado de aviso).
+                && ! str_contains($tag, 'Reativar (disponível novamente)'),
+        ));
+    });
 
     expect($found)->toBe([]);
 });

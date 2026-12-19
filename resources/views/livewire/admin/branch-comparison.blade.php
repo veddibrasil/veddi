@@ -43,7 +43,7 @@
                         <td data-label="Filial" class="px-4 py-3">
                             @if ($canOpenReport)
                                 <a href="{{ route('admin.orders.report', ['branchFilter' => $row['branch_id'], ...$reportDates]) }}"
-                                   class="font-semibold text-neutral-800 hover:text-[#7A00A3] hover:underline dark:text-neutral-100 dark:hover:text-purple-300">
+                                   class="tap inline-flex items-center font-semibold text-neutral-800 hover:text-[#7A00A3] hover:underline dark:text-neutral-100 dark:hover:text-purple-300">
                                     {{ $row['name'] }}
                                 </a>
                             @else

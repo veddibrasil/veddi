@@ -18,7 +18,7 @@
                 <button type="button" wire:click="goToStep({{ $number }})"
                     @class([
                         'w-full rounded-lg border px-3 py-2 text-left text-sm transition',
-                        'border-amber-500 bg-amber-50 text-neutral-900 dark:bg-amber-900/20 dark:text-neutral-100' => $step === $number,
+                        'border-brand-500 bg-brand-50 text-neutral-900 dark:bg-brand-900/20 dark:text-neutral-100' => $step === $number,
                         'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-300 dark:border-zinc-700 dark:bg-zinc-800 dark:text-neutral-300' => $step !== $number,
                     ])
                     @if($step === $number) aria-current="step" @endif>

@@ -61,6 +61,7 @@ function menuTexts(DOMXPath $xpath, string $query): array
 }
 
 dataset('telas do menu', [
+    ['admin.reports.chat-funnel', 'Funil do chat'],
     ['admin.dashboard', 'Dashboard'],
     ['admin.orders.index', 'Pedidos'],
     ['admin.orders.report', 'Relatório de pedidos'],
@@ -134,12 +135,12 @@ test('aba do estoque e tela que ela abre têm o mesmo nome', function (string $r
     ['admin.stock.cost-reports', 'Relatórios de custo'],
 ]);
 
-test('relatórios ficam no grupo Pedidos do menu', function () {
+test('relatórios ficam no grupo Hoje do menu', function () {
     [, $admin] = menuWorld();
 
     $xpath = menuXpath($this->actingAs($admin)->get(route('admin.dashboard'))->getContent());
 
-    foreach (['admin.orders.index', 'admin.orders.report', 'admin.reports.sold-items'] as $route) {
+    foreach (['admin.orders.index', 'admin.orders.report', 'admin.reports.sold-items', 'admin.reports.chat-funnel'] as $route) {
         $link = $xpath->query('//*[@data-flux-sidebar]//a[@href="'.route($route).'"]')->item(0);
         $group = $xpath->query('ancestor::*[@data-flux-sidebar-group][1]', $link)->item(0);
 

@@ -25,7 +25,7 @@
                         @endif
                     </p>
                 </div>
-                <a href="{{ route('admin.billing') }}" class="w-fit text-sm font-semibold underline">Ver assinatura</a>
+                <a href="{{ route('admin.billing') }}" class="inline-flex min-h-8 w-fit items-center text-sm font-semibold underline max-sm:min-h-11">Ver assinatura</a>
             </div>
 
             @if ($this->awaitingActivation)

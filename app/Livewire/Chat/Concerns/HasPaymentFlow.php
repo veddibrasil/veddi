@@ -604,6 +604,70 @@ trait HasPaymentFlow
         return $order && app(\App\Services\Chat\ChatAccess::class)->canAccessOrder($order, $manage) ? $order : null;
     }
 
+    /**
+     * Entrega própria em rota (N3): código de confirmação para o cliente dar ao entregador e o ponto
+     * do entregador quando ele compartilhou a localização no último minuto. Null fora do módulo.
+     */
+    public function getDeliveryProgressProperty(): ?array
+    {
+        if (! \App\Support\CompanyFeature::enabled('delivery', $this->companyId)) {
+            return null;
+        }
+
+        $order = $this->findOwnOrder();
+        if ($order?->status !== 'out_for_delivery' || ! $order->branch?->hasModule('delivery')) {
+            return null;
+        }
+
+        // Rota pública: sem tenant no request, empresa sempre explícita.
+        $stop = \App\Models\DeliveryRunStop::withoutGlobalScopes()
+            ->where('company_id', $order->company_id)
+            ->where('order_id', $order->id)
+            ->whereIn('status', \App\Models\DeliveryRunStop::OPEN_STATUSES)
+            ->latest('id')
+            ->first();
+        if (! $stop) {
+            return null;
+        }
+
+        $run = \App\Models\DeliveryRun::withoutGlobalScopes()
+            ->where('company_id', $order->company_id)
+            ->where('branch_id', $order->branch_id)
+            ->whereIn('status', \App\Models\DeliveryRun::OPEN_STATUSES)
+            ->find($stop->delivery_run_id);
+        if (! $run) {
+            return null;
+        }
+
+        $driver = $run->status === 'in_progress'
+            ? \App\Models\DeliveryDriver::withoutGlobalScopes()
+                ->where('company_id', $order->company_id)
+                ->where('branch_id', $order->branch_id)
+                ->where('last_location_at', '>=', now()->subMinute())
+                ->find($run->driver_id)
+            : null;
+
+        return [
+            'code' => $order->isMarketplaceOrder() ? null : $stop->confirmation_code,
+            'arrived' => $stop->arrived_at,
+            'point' => $driver ? $driver->last_lat.','.$driver->last_lng : null,
+        ];
+    }
+
+    /** Link assinado da avaliação (N5) quando o pedido foi entregue e a filial pede avaliação. */
+    public function getReviewLinkProperty(): ?string
+    {
+        if (! \App\Support\CompanyFeature::enabled('reviews', $this->companyId)) {
+            return null;
+        }
+
+        $order = $this->findOwnOrder();
+
+        return $order?->status === 'delivered' && $order->branch?->reviews_enabled
+            ? \App\Livewire\Chat\Review::link($order)
+            : null;
+    }
+
     /** Dados da tela de acompanhamento; null quando o acesso ao pedido não existe ou foi revogado. */
     public function getTrackingDetailsProperty(): ?array
     {
@@ -1113,6 +1177,8 @@ trait HasPaymentFlow
         }
 
         $this->checkoutKey = \Illuminate\Support\Str::random(64);
+        $this->funnelHash = bin2hex(random_bytes(32));
+        $this->repeatWarnings = [];
         $this->orderId = null;
         $this->paymentOnDelivery = false;
         $this->paymentId = null;

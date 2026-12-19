@@ -84,6 +84,13 @@ class WhatsAppService
             return null;
         }
 
+        if ($event === 'awaiting_payment' && (! $this->isNotifiableOrder($order)
+            || $order->status !== 'awaiting_payment' || $order->payment_on_delivery
+            || strtolower((string) $order->payment_method) !== 'pix'
+            || $order->payment?->status !== 'pending' || ! $order->payment->expires_at?->isFuture())) {
+            return null;
+        }
+
         $params = [];
         foreach ($definition['variables'] as $variable) {
             $value = $this->templateVariable($order, $variable);
@@ -256,6 +263,8 @@ class WhatsAppService
     private function templateVariable(Order $order, string $variable): string
     {
         return match ($variable) {
+            'pix_code' => trim((string) $order->payment?->pix_copy_paste),
+            'pix_expiry' => (string) $order->payment?->expires_at?->timezone(config('app.timezone'))->format('d/m/Y à\s H:i'),
             'customer_name' => trim((string) $order->customer?->name) ?: 'Cliente',
             'order_number' => (string) $order->order_number,
             'total' => 'R$ '.number_format((float) $order->total, 2, ',', '.'),

@@ -267,7 +267,7 @@ test('createTemplate cobre todos os templates do config com exemplos do tamanho 
 
     $sent = whatsappMetaRequests('POST message_templates');
 
-    expect($sent)->toHaveCount(10);
+    expect($sent)->toHaveCount(11);
 
     foreach ($sent as $request) {
         $component = $request->data()['components'][0];

@@ -127,12 +127,13 @@ class Food99CatalogSyncService implements Food99EventHandler
                     $warnings[$product->id] = $warning;
                 }
 
+                $prices = app(\App\Services\Catalog\ProductPriceResolver::class)->marketplacePrices($product, $integration->branch_id ? (int) $integration->branch_id : null, '99food');
                 $items[$this->itemId($product->id)] = array_filter([
                     'app_item_id' => $this->itemId($product->id),
                     'item_name' => $product->name,
                     'short_desc' => $this->description($product->description),
-                    'price' => $this->cents((float) $product->price),
-                    'activity_price' => $product->effective_price < (float) $product->price ? $this->cents($product->effective_price) : null,
+                    'price' => $this->cents($prices['list']),
+                    'activity_price' => $prices['sale'] < $prices['list'] ? $this->cents($prices['sale']) : null,
                     'head_img' => $head,
                     'status' => ($availability[$product->id] ?? false) ? 1 : 2,
                     'is_sold_separately' => true,

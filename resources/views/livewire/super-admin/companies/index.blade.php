@@ -53,7 +53,7 @@
                 @forelse($companies as $company)
                     <tr class="hover:bg-neutral-50 transition dark:hover:bg-zinc-700/50">
                         <td data-label="Empresa" class="px-4 py-3 font-medium text-neutral-800 dark:text-neutral-100">
-                            <a href="{{ route('superadmin.companies.show', $company) }}" class="tap flex items-center gap-2 hover:text-amber-600 dark:hover:text-amber-400">
+                            <a href="{{ route('superadmin.companies.show', $company) }}" class="tap flex items-center gap-2 hover:text-brand-600 dark:hover:text-brand-400">
                                 @if($company->logo_path)
                                     <img src="{{ $company->logo_url }}" alt="" class="w-7 h-7 rounded-full object-cover">
                                 @else
@@ -105,7 +105,7 @@
                             <a href="{{ route('superadmin.companies.show', $company) }}"
                                 class="tap text-neutral-500 hover:text-neutral-700 text-xs font-medium mr-3 dark:text-neutral-400 dark:hover:text-neutral-200">Detalhes e oportunidades</a>
                             <a href="{{ route('superadmin.companies.edit', $company) }}"
-                                class="tap text-amber-600 hover:text-amber-800 text-xs font-medium mr-3 dark:text-amber-400 dark:hover:text-amber-300">Editar</a>
+                                class="tap text-brand-600 hover:text-brand-800 text-xs font-medium mr-3 dark:text-brand-400 dark:hover:text-brand-300">Editar</a>
                             <button wire:click="confirmDelete({{ $company->id }})"
                                 class="tap text-red-600 hover:text-red-700 text-xs dark:text-red-400 dark:hover:text-red-300">Excluir</button>
                         </td>

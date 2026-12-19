@@ -153,6 +153,7 @@
                         <option value="1">1 - Simples Nacional</option>
                         <option value="2">2 - Simples Nacional — Excesso de Sublimite</option>
                         <option value="3">3 - Regime Normal</option>
+                        <option value="4">4 - Simples Nacional — MEI</option>
                     </flux:select>
                     <p class="text-xs text-neutral-500 mt-1">Confirme com a contabilidade: define como o imposto sai na nota.</p>
                 </div>

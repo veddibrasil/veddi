@@ -399,6 +399,12 @@ class FocusNfeService implements FiscalNoteProviderInterface
             if (! empty($item['cest'])) {
                 $items[$i]['cest'] = $item['cest'];
             }
+            if (config('fiscal.ibscbs.enabled', true) && ! empty($item['ibs_cbs_cst'])) {
+                $items[$i][(string) config('fiscal.ibscbs.cst_key', 'ibs_cbs_situacao_tributaria')] = (string) $item['ibs_cbs_cst'];
+                if (! empty($item['ibs_cbs_class_trib'])) {
+                    $items[$i][(string) config('fiscal.ibscbs.class_trib_key', 'ibs_cbs_classificacao_tributaria')] = (string) $item['ibs_cbs_class_trib'];
+                }
+            }
             $items[$i] = array_replace($items[$i], $item['taxes'] ?? []);
         }
 

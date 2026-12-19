@@ -22,7 +22,7 @@
                 @foreach(['emails' => 'Só e-mails', 'table' => 'Nome e empresa'] as $value => $label)
                     <label class="relative block min-w-0 cursor-pointer">
                         <input type="radio" name="paste-format" wire:model.live="pasteFormat" value="{{ $value }}" @checked($pasteFormat === $value) class="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0" />
-                        <span class="flex min-h-11 items-center justify-center rounded-lg border border-transparent px-2 py-2 text-center text-sm font-medium text-neutral-500 transition-colors duration-150 peer-checked:border-neutral-200 peer-checked:bg-white peer-checked:text-neutral-900 peer-checked:shadow-sm peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-amber-600 motion-reduce:transition-none dark:text-neutral-400 dark:peer-checked:border-zinc-600 dark:peer-checked:bg-zinc-700 dark:peer-checked:text-white">{{ $label }}</span>
+                        <span class="flex min-h-11 items-center justify-center rounded-lg border border-transparent px-2 py-2 text-center text-sm font-medium text-neutral-500 transition-colors duration-150 peer-checked:border-neutral-200 peer-checked:bg-white peer-checked:text-neutral-900 peer-checked:shadow-sm peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-600 motion-reduce:transition-none dark:text-neutral-400 dark:peer-checked:border-zinc-600 dark:peer-checked:bg-zinc-700 dark:peer-checked:text-white">{{ $label }}</span>
                     </label>
                 @endforeach
             </div>

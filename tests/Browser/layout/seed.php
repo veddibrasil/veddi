@@ -102,6 +102,19 @@ $ins('stock_entries', ['company_id' => $full->id, 'branch_id' => $branches[0], '
 foreach (range(1, 6) as $n) {
     $ins('restaurant_tables', ['company_id' => $full->id, 'branch_id' => $branches[0], 'number' => (string) $n, 'active' => 1]);
 }
+// Pedido pela mesa: token fixo para a auditoria abrir /m/{token}.
+if (\Illuminate\Support\Facades\Schema::hasColumn('restaurant_tables', 'qr_token')) {
+    DB::table('restaurant_tables')->where('branch_id', $branches[0])->where('number', '1')->update(['qr_token' => str_repeat('a1B2', 10)]);
+    DB::table('branches')->where('id', $branches[0])->update(['table_qr_enabled' => 1]);
+}
+// Módulos por filial (branch_modules) e pagos novos (Financeiro, Entregas): sem isso PDV, Mesas,
+// Entregas e Financeiro respondem 403 e as telas novas nunca entram na auditoria visual.
+DB::table('companies')->where('id', $full->id)->update(['finance_module_enabled' => 1, 'delivery_module_enabled' => 1]);
+foreach ($branches as $b) {
+    foreach (['pdv', 'waiter', 'fiscal', 'kiosk', 'stock', 'finance', 'delivery'] as $module) {
+        $ins('branch_modules', ['company_id' => $full->id, 'branch_id' => $b, 'module' => $module, 'complimentary' => 0, 'enabled_at' => $now]);
+    }
+}
 $ins('fiscal_notes', ['company_id' => $full->id, 'order_id' => $orderIds[7], 'branch_id' => $branches[1], 'status' => 'authorized', 'model' => '65', 'number' => '101', 'series' => '1']);
 $ins('fiscal_notes', ['company_id' => $full->id, 'order_id' => $orderIds[9], 'branch_id' => $branches[1], 'status' => 'error', 'model' => '65']);
 $ins('company_wallet_entries', ['company_id' => $full->id, 'order_id' => $orderIds[7], 'type' => 'credit', 'amount' => 51.8, 'description' => 'Pedido MC0008']);

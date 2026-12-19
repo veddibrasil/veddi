@@ -50,6 +50,7 @@ class FinanceNavigation
         if ($can('finance.reports')) {
             $tabs['dre'] = ['label' => 'DRE', 'route' => 'admin.finance.dre', 'icon' => 'chart-bar'];
             $tabs['cash-flow'] = ['label' => 'Fluxo de caixa', 'route' => 'admin.finance.cash-flow', 'icon' => 'presentation-chart-line'];
+            $tabs['channel-results'] = ['label' => 'Por canal', 'route' => 'admin.finance.channel-results', 'icon' => 'squares-2x2'];
 
             if ($companyWide) {
                 $tabs['taxes'] = ['label' => 'Impostos', 'route' => 'admin.finance.taxes', 'icon' => 'receipt-percent'];

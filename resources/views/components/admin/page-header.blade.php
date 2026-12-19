@@ -12,7 +12,7 @@
                 wire:navigate
                 aria-label="{{ $backLabel }}"
                 title="{{ $backLabel }}"
-                class="inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-500 dark:text-neutral-400 dark:hover:bg-zinc-700 dark:hover:text-neutral-200"
+                class="inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 dark:text-neutral-400 dark:hover:bg-zinc-700 dark:hover:text-neutral-200"
             >
                 <span aria-hidden="true">←</span>
             </a>

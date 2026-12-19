@@ -9,7 +9,7 @@ class WhatsAppSetting extends Model
 {
     /**
      * Evento de notificação → coluna do toggle. 'refunded' compartilha o toggle de
-     * cancelamento; 'awaiting_payment' ainda não tem template (pendência).
+     * cancelamento. O aviso de Pix pendente usa o toggle 'awaiting_payment'.
      */
     public const EVENT_FIELDS = [
         'new_order' => 'notify_on_new_order',

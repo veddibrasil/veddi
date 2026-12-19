@@ -28,7 +28,7 @@
                 @forelse($templates as $template)
                     <tr wire:key="template-{{ $template->id }}" class="hover:bg-neutral-50 transition dark:hover:bg-zinc-700/50">
                         <td data-label="Template" class="px-4 py-3">
-                            <a href="{{ route('superadmin.marketing.templates.edit', $template) }}" wire:navigate class="font-medium text-neutral-800 hover:text-amber-600 dark:text-neutral-100 dark:hover:text-amber-400">{{ $template->name }}</a>
+                            <a href="{{ route('superadmin.marketing.templates.edit', $template) }}" wire:navigate class="font-medium text-neutral-800 hover:text-brand-600 dark:text-neutral-100 dark:hover:text-brand-400">{{ $template->name }}</a>
                             @if($template->subject_default)
                                 <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $template->subject_default }}</p>
                             @endif

@@ -83,6 +83,11 @@ class PermissionSeeder extends Seeder
             ['name' => 'finance.reports',   'group' => 'finance', 'label' => 'Ver DRE, fluxo de caixa e relatórios financeiros'],
             ['name' => 'finance.export',    'group' => 'finance', 'label' => 'Exportar pacote do contador'],
             ['name' => 'finance.settings',  'group' => 'finance', 'label' => 'Configurar financeiro, impostos e fechamento de mês'],
+
+            // CRM (Onda 2, N1)
+            ['name' => 'crm.view',      'group' => 'crm', 'label' => 'Ver clientes e segmentos do CRM'],
+            ['name' => 'crm.manage',    'group' => 'crm', 'label' => 'Editar dados e consentimentos dos clientes no CRM'],
+            ['name' => 'crm.campaigns', 'group' => 'crm', 'label' => 'Criar e enviar campanhas do CRM'],
         ];
 
         foreach ($permissions as $data) {
@@ -104,6 +109,7 @@ class PermissionSeeder extends Seeder
             'fiscal.view', 'fiscal.issue', 'fiscal.settings',
             'supplies.view', 'supplies.manage', 'supplies.receive', 'supplies.count', 'supplies.loss', 'suppliers.manage',
             'finance.view', 'finance.manage', 'finance.settle', 'finance.reconcile', 'finance.reports', 'finance.export', 'finance.settings',
+            'crm.view', 'crm.manage', 'crm.campaigns',
         ];
 
         $branchManagerPermissions = [

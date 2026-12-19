@@ -1,4 +1,5 @@
-const { chromium } = require(process.env.HOME + '/.claude/skills/playwright/node_modules/playwright');
+// Playwright do skill do Claude, se houver; senão o do próprio projeto.
+const { chromium } = (() => { try { return require(process.env.HOME + '/.claude/skills/playwright/node_modules/playwright'); } catch { return require('playwright'); } })();
 const fs = require('fs');
 // Auditoria de layout (docs/plano-padronizacao-ui.md). Sai com código 1 se houver violação. Ver README.md.
 const BASE = process.env.BASE || 'http://127.0.0.1:8765';
@@ -11,14 +12,14 @@ const SHOTS = `${SC}/shots${DARK ? '-dark' : ''}`;
 fs.mkdirSync(SHOTS, { recursive: true });
 const ROLES = ['gerente', 'caixa', 'cozinha', 'bar', 'entrega', 'garcom'];
 
-const admin = ['dashboard','orders','orders/report','orders/1','orders/8','kiosks/caixa','categories','products','products/create','products/1/edit','products/1/recipe','fiscal/tributacao','stock/products','stock','stock/suppliers','stock/coverage','stock/entries','stock/comprar','stock/relatorios','stock/counts','stock/losses','stock/movements','stock/settings','fiscal/controle','fiscal/notas','fiscal/configuracoes','settings','primeiros-passos','settings/whatsapp','kiosks','branches','branches/create','branches/1/edit','branches/1/delivery','branches/1/payments','branches/1/printer','branches/1/service-charges','branches/1/tables','branches/1/pauses','branches/1/maquininhas','settings/ifood','settings/99food','settings/keeta','integrations','reports/sold-items','roles','users','users/5/permissions','coupons','billing','wallet','pdv','pdv/impressao','pdv/comandas','pdv/report','pdv/conciliacao-maquininha','sem-acesso'].map((p) => '/admin/' + p).concat(['/settings/profile','/settings/password','/settings/appearance','/settings/two-factor']);
+const admin = ['dashboard','orders','orders/report','orders/1','orders/8','kiosks/caixa','categories','products','products/bulk-edit','products/create','products/1/edit','products/1/recipe','fiscal/tributacao','stock/products','stock','stock/suppliers','stock/coverage','stock/entries','stock/comprar','stock/relatorios','stock/counts','stock/losses','stock/movements','stock/settings','fiscal/controle','fiscal/notas','fiscal/configuracoes','settings','primeiros-passos','settings/whatsapp','kiosks','branches','branches/create','branches/1/edit','branches/1/delivery','branches/1/payments','branches/1/printer','branches/1/service-charges','branches/1/tables','branches/1/pauses','branches/1/maquininhas','settings/ifood','settings/99food','settings/keeta','integrations','reports/sold-items','roles','users','users/5/permissions','coupons','billing','wallet','pdv','pdv/impressao','pdv/comandas','pdv/report','pdv/conciliacao-maquininha','orders/kds','products/channel-prices','products/pauses','reports/chat-funnel','reports/menu-engineering','reviews','crm/clientes','crm/campanhas','crm/campanhas/nova','delivery/dispatch','finance/channel-results','settings/maquininhas','settings/api','sem-acesso'].map((p) => '/admin/' + p).concat(['/settings/profile','/settings/password','/settings/appearance','/settings/two-factor']);
 
 const sup = ['dashboard','companies','companies/create','companies/1','companies/1/edit','users','users/2/permissions','permissions','whatsapp','integracoes','marketing/campaigns','marketing/campaigns/create','marketing/templates','marketing/templates/create','marketing/segments','marketing/contacts','marketing/automations','marketing/automations/create','marketing/suppressions'].map((p) => '/superadmin/' + p);
 
-const publicPages = ['/admin/login','/admin/forgot-password','/cadastro','/docs','/termos-de-uso','/politica-de-privacidade','/veddi-burger','/totem/parear','/payment/complete'];
+const publicPages = ['/admin/login','/admin/forgot-password','/cadastro','/docs','/termos-de-uso','/politica-de-privacidade','/veddi-burger','/totem/parear','/payment/complete','/m/' + 'a1B2'.repeat(10)];
 
 // Telas de operação em tela cheia: cabeçalho próprio.
-const FULLSCREEN = /^\/admin\/(pdv\/(impressao|comandas)|sem-acesso)|two-factor/;
+const FULLSCREEN = /^\/admin\/(pdv\/(impressao|comandas)|orders\/kds|sem-acesso)|two-factor/;
 
 const rules = (r) => {
   const bad = [];
@@ -85,9 +86,9 @@ const probe = () => {
   const noLabel = controls.filter((e) => !name(e) && !e.closest('label') && !e.closest('ui-field, [data-flux-field]')?.querySelector('label,[data-flux-label]')).map((e) => `${e.tagName.toLowerCase()}[${e.type || ''}] ph="${e.placeholder || ''}" model=${[...e.attributes].find((a) => a.name.startsWith('wire:model'))?.value || ''}`);
   const heights = {}; controls.filter((e) => !['checkbox', 'radio', 'file', 'color', 'range'].includes(e.type) && e.tagName !== 'TEXTAREA').forEach((e) => { const h = Math.round(e.getBoundingClientRect().height); heights[h] = (heights[h] || 0) + 1; });
   const described = controls.filter((e) => e.closest('ui-field, [data-flux-field]')?.querySelector('[data-flux-description]') || e.getAttribute('aria-describedby')).length;
-  const btns = q('button, a[data-flux-button], a[class*="bg-amber"], a[class*="rounded"][class*="px-"]', main);
+  const btns = q('button, a[data-flux-button], a[class*="bg-brand"], a[class*="bg-amber"], a[class*="rounded"][class*="px-"]', main);
   const primary = {};
-  btns.forEach((b) => { const bg = px(b, 'backgroundColor'); if (/rgb\(12[0-9], 0, 16|rgb\(92, 0, 121|rgb\(155, 16, 200/.test(bg) || /bg-amber-[45]00/.test(b.className)) { const k = `h${Math.round(b.getBoundingClientRect().height)} r${px(b, 'borderRadius')} ${px(b, 'fontSize')}/${px(b, 'fontWeight')}`; (primary[k] = primary[k] || []).push(txt(b)); } });
+  btns.forEach((b) => { const bg = px(b, 'backgroundColor'); if (/rgb\(12[0-9], 0, 16|rgb\(92, 0, 121|rgb\(155, 16, 200/.test(bg) || /bg-(?:brand|amber)-[45]00/.test(b.className)) { const k = `h${Math.round(b.getBoundingClientRect().height)} r${px(b, 'borderRadius')} ${px(b, 'fontSize')}/${px(b, 'fontWeight')}`; (primary[k] = primary[k] || []).push(txt(b)); } });
   const foreign = {};
   btns.forEach((b) => { const m = String(b.className).match(/(?<![-:])!?bg-(blue|indigo|purple|violet|sky|emerald|green|red|yellow)-[567]00/); if (m) (foreign[m[0]] = foreign[m[0]] || []).push(txt(b)); });
   const noName = q('button, a[href]', main).filter((b) => !txt(b) && !name(b) && !b.querySelector('img[alt]:not([alt=""])')).map((b) => b.outerHTML.slice(0, 110));
@@ -103,7 +104,8 @@ const probe = () => {
 (async () => {
   const only = process.argv[2];
   const vps = (process.argv[3] || 'desk,tab,mob').split(',');
-  const browser = await chromium.launch({ headless: true });
+  // CHANNEL=chrome usa o Chrome instalado quando o navegador do Playwright não foi baixado.
+  const browser = await chromium.launch({ headless: true, ...(process.env.CHANNEL ? { channel: process.env.CHANNEL } : {}) });
   const out = [];
   for (const [suite, cfg] of Object.entries(SUITES)) {
     if (only ? only !== suite && only !== cfg.group : cfg.group) continue;

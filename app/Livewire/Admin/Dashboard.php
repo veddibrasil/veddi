@@ -10,6 +10,9 @@ use Livewire\Component;
 
 class Dashboard extends Component
 {
+    #[\Livewire\Attributes\Url]
+    public string $branchFilter = '';
+
     public float $availableBalance = 0.0;
 
     public int $companyId = 0;
@@ -65,11 +68,22 @@ class Dashboard extends Component
         $pendingOrders = 0;
         $totalOrders = 0;
 
+        $shift = null;
+        $units = collect();
+        $alerts = [];
+        $branchId = null;
         if ($canViewOrders) {
             $branchId = $company && $user?->isBranchScoped($company)
                 ? $user->branchIdForCompany($company)
                 : null;
 
+            if ($company) {
+                $units = Branch::where('company_id', $company->id)->where('active', true)
+                    ->when($branchId, fn ($q) => $q->whereKey($branchId))->get();
+                if (! $branchId && $units->contains('id', (int) $this->branchFilter)) {
+                    $branchId = (int) $this->branchFilter;
+                }
+            }
             $cacheKey = match (true) {
                 $branchId !== null => "dashboard:branch:{$branchId}",
                 $company !== null => "dashboard:company:{$company->id}",
@@ -100,6 +114,16 @@ class Dashboard extends Component
             );
         }
 
+        if ($company && $canViewOrders) {
+            $service = app(\App\Services\Admin\OperationalAlertsService::class);
+            $shift = Cache::remember($cacheKey.':shift:'.today()->toDateString(), 60, fn () => $service->shift($company, $branchId, $todayOrders));
+            $alerts = $service->alerts($company, $user, $branchId, $shift);
+ if(\App\Support\CompanyFeature::enabled('reviews',$company->id) && $can('orders.view')){
+ $negative=\App\Models\OrderReview::where('company_id',$company->id)->when($branchId,fn($q)=>$q->where('branch_id',$branchId))->where('rating','<=',2)->whereNull('replied_at')->count();
+ if($negative)$alerts[]=["$negative avaliações negativas sem resposta",'admin.reviews.index'];
+ }
+        }
+
         // Comparativo de filiais: só com 2+ filiais ativas e para quem enxerga a rede inteira.
         $canCompareBranches = $canViewOrders
             && BranchComparison::canView($user, $company)
@@ -121,6 +145,7 @@ class Dashboard extends Component
                 ? $user->branchIdForCompany($company)
                 : null;
 
+            $lockedBranchId ??= $branchId;
             $stockCacheKey = $lockedBranchId
                 ? "dashboard:stock:branch:{$lockedBranchId}"
                 : "dashboard:stock:company:{$company->id}";
@@ -135,6 +160,7 @@ class Dashboard extends Component
 
                 $negative = (clone $base)->where('branch_stock_item.quantity', '<', 0)->count();
                 $low = (clone $base)
+                    ->where('branch_stock_item.quantity', '>=', 0)
                     ->where('branch_stock_item.min_quantity', '>', 0)
                     ->whereColumn('branch_stock_item.quantity', '<=', 'branch_stock_item.min_quantity')
                     ->count();
@@ -144,10 +170,16 @@ class Dashboard extends Component
         }
 
         $canViewStockShopping = $canViewStock && ($isSuperAdmin || $user?->hasPermission('supplies.view', $company));
+        if ($canViewStockShopping && $stockAlerts['negative'] > 0) {
+            $alerts[] = [$stockAlerts['negative'].' itens com estoque negativo', 'admin.stock.shopping'];
+        }
+        if ($canViewStockShopping && $stockAlerts['low'] > 0) {
+            $alerts[] = [$stockAlerts['low'].' itens no mínimo ou abaixo dele', 'admin.stock.shopping'];
+        }
         $canViewStockCounts = $canViewStock && ($isSuperAdmin || $user?->hasPermission('supplies.view', $company) || $user?->hasPermission('supplies.count', $company));
 
         return view('livewire.admin.dashboard', compact(
-            'todayOrders', 'todayRevenue', 'pendingOrders', 'totalOrders', 'isCaixa',
+            'branchId', 'units', 'shift', 'alerts', 'todayOrders', 'todayRevenue', 'pendingOrders', 'totalOrders', 'isCaixa',
             'canViewOrders', 'canViewBranches', 'canViewProducts', 'canSettings',
             'trialDaysLeft', 'canCompareBranches',
             'canViewStock', 'canViewStockShopping', 'canViewStockCounts', 'canViewCostReports', 'stockAlerts'

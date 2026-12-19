@@ -214,7 +214,7 @@ test('no fallback os templates da plataforma contam como aprovados via config', 
     ['company' => $company] = whatsappOrderContext(withConnection: false);
 
     expect(whatsappService()->hasApprovedTemplate($company, 'preparing'))->toBeTrue()
-        ->and(whatsappService()->hasApprovedTemplate($company, 'awaiting_payment'))->toBeFalse();
+        ->and(whatsappService()->hasApprovedTemplate($company, 'awaiting_payment'))->toBeTrue();
 });
 
 // ── config/whatsapp_templates.php ─────────────────────────────────────────────
@@ -227,7 +227,7 @@ test('templates seguem as regras da Meta e o contrato do config', function () {
         ->and(config('whatsapp_templates.category'))->toBe('UTILITY')
         ->and(array_keys($templates))->toEqualCanonicalizing([
             'new_order', 'paid', 'scheduled', 'preparing', 'ready_pickup', 'ready_delivery',
-            'out_for_delivery', 'delivered', 'cancelled', 'refunded',
+            'out_for_delivery', 'delivered', 'cancelled', 'refunded', 'awaiting_payment',
         ]);
 
     $names = [];

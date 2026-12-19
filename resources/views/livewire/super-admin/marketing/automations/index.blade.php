@@ -30,7 +30,7 @@
                 @forelse($automations as $automation)
                     <tr wire:key="automation-{{ $automation->id }}">
                         <td data-label="Automação" class="px-4 py-3">
-                            <a href="{{ route('superadmin.marketing.automations.edit', $automation) }}" wire:navigate class="font-medium text-neutral-800 hover:text-amber-600 dark:text-neutral-100 dark:hover:text-amber-400">{{ $automation->name }}</a>
+                            <a href="{{ route('superadmin.marketing.automations.edit', $automation) }}" wire:navigate class="font-medium text-neutral-800 hover:text-brand-600 dark:text-neutral-100 dark:hover:text-brand-400">{{ $automation->name }}</a>
                         </td>
                         <td data-label="Gatilho" class="px-4 py-3 text-neutral-600 dark:text-neutral-300">
                             {{ $automation->trigger->label() }}

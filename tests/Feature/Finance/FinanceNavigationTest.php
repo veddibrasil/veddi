@@ -31,7 +31,7 @@ it('admin vê todas as abas do financeiro, começando pelo painel', function () 
 
     expect(array_keys(FinanceNavigation::tabs($user, $company)))->toBe([
         'dashboard', 'payables', 'receivables', 'sales-receivables', 'accounts', 'reconciliation', 'marketplace-settlements',
-        'dre', 'cash-flow', 'taxes', 'accountant', 'settings',
+        'dre', 'cash-flow', 'channel-results', 'taxes', 'accountant', 'settings',
     ])->and(FinanceNavigation::primaryRoute($user, $company))->toBe('admin.finance.dashboard');
 });
 
@@ -40,7 +40,7 @@ it('contador só vê as abas de leitura e do pacote', function () {
 
     $tabs = array_keys(FinanceNavigation::tabs($user, $company));
 
-    expect($tabs)->toContain('dashboard', 'dre', 'cash-flow', 'accountant')
+    expect($tabs)->toContain('dashboard', 'dre', 'cash-flow', 'channel-results', 'accountant')
         ->and($tabs)->not->toContain('settings');
 });
 

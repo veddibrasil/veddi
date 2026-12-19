@@ -26,6 +26,7 @@ use Livewire\WithPagination;
 /** Venda direta / balcão. Fluxo de mesa/comanda fica em {@see TabTerminal}. */
 class Terminal extends Component
 {
+    use \App\Livewire\Concerns\AppliesChannelPricing;
     use HasBranchContext;
     use HasCartManagement;
     use HasCashSession;
@@ -369,5 +370,11 @@ class Terminal extends Component
 
         return view('livewire.admin.pdv.terminal')
             ->layout('layouts.app.pdv', ['title' => 'PDV']);
+    }
+
+    /** Canal do preço (M-Card-2): ver App\Livewire\Concerns\AppliesChannelPricing. */
+    protected function priceChannel(): string
+    {
+        return 'pdv';
     }
 }

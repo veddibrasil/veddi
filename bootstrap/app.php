@@ -27,7 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 \Illuminate\Http\Request::HEADER_X_FORWARDED_PROTO,
         );
         // email/u/*: descadastro One-Click (RFC 8058) vem do cliente de e-mail, sem token; o link é assinado.
-        $csrfExcept = ['webhooks/*', 'email/u/*'];
+        $csrfExcept = ['webhooks/*', 'email/u/*', 'email/cu/*'];
         if (filter_var(env('APP_DEBUG', false), FILTER_VALIDATE_BOOLEAN)) {
             $csrfExcept[] = 'dev/simulate/*';
         }

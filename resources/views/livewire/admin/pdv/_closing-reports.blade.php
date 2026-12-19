@@ -192,7 +192,7 @@
                         @php $itemDiff = round($closedItem->closing_amount - $closedItem->expected_amount, 2); @endphp
                         <button
                             wire:click="viewClosedSession({{ $closedItem->id }})"
-                            class="w-full text-left bg-white border rounded-xl px-4 py-3 dark:bg-zinc-800 dark:border-zinc-700 hover:border-amber-400 dark:hover:border-amber-500 transition-colors"
+                            class="w-full text-left bg-white border rounded-xl px-4 py-3 dark:bg-zinc-800 dark:border-zinc-700 hover:border-brand-400 dark:hover:border-brand-500 transition-colors"
                         >
                             <div class="flex items-center justify-between gap-3">
                                 <div>

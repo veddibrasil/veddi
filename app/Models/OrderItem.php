@@ -9,13 +9,14 @@ class OrderItem extends Model
 {
     protected $fillable = [
         'order_id', 'product_id', 'product_name', 'unit_price', 'quantity', 'subtotal', 'options', 'notes',
-        'kitchen_sent_quantity', 'bar_sent_quantity',
+        'kitchen_sent_quantity', 'bar_sent_quantity', 'added_via_upsell',
     ];
 
     protected $casts = [
         'unit_price' => 'decimal:2',
         'subtotal' => 'decimal:2',
         'options' => 'array',
+        'added_via_upsell' => 'boolean',
     ];
 
     public function order(): BelongsTo

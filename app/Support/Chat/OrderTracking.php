@@ -11,7 +11,7 @@ use App\Models\Order;
 final class OrderTracking
 {
     /**
-     * @return array{number: string, tone: string, icon: string, headline: string, message: string, final: bool,
+     * @return array{number: string, tone: string, icon: string, headline: string, message: string, eta: ?string, final: bool,
      *     steps: array<int, array{label: string, state: string}>, placed_at: ?string, scheduled_for: ?string,
      *     pickup: bool, items: array<int, array<string, mixed>>, subtotal: float, delivery_fee: float,
      *     discount: float, total: float, payment: string, store: array{name: string, address: string, phone: ?string}}
@@ -34,6 +34,7 @@ final class OrderTracking
             'icon' => $icon,
             'headline' => $headline,
             'message' => $message,
+            'eta' => $tone === 'progress' ? \App\Services\Order\PrepTimeEstimator::etaWindowLabel($order) : null,
             'final' => in_array($order->status, ['delivered', 'cancelled', 'refunded'], true),
             'steps' => $current === null ? [] : array_map(fn (string $label, int $index) => [
                 'label' => $label,

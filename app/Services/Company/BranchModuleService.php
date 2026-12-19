@@ -24,6 +24,7 @@ class BranchModuleService
 
     public function enable(Branch $branch, string $module, bool $complimentary = false): void
     {
+        abort_if($module==='delivery'&& !\App\Support\CompanyFeature::enabled('delivery',$branch->company_id),403);
         $this->assertModule($module);
 
         if ($module === 'waiter' && ! $this->access->has($branch, 'pdv')) {

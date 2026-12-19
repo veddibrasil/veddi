@@ -66,7 +66,7 @@
                 @forelse($campaigns as $campaign)
                     <tr wire:key="campaign-{{ $campaign->id }}" class="hover:bg-neutral-50 transition dark:hover:bg-zinc-700/50">
                         <td data-label="Campanha" class="px-4 py-3">
-                            <a href="{{ $campaign->status->isEditable() ? route('superadmin.marketing.campaigns.edit', $campaign) : route('superadmin.marketing.campaigns.show', $campaign) }}" wire:navigate class="font-medium text-neutral-800 hover:text-amber-600 dark:text-neutral-100 dark:hover:text-amber-400">
+                            <a href="{{ $campaign->status->isEditable() ? route('superadmin.marketing.campaigns.edit', $campaign) : route('superadmin.marketing.campaigns.show', $campaign) }}" wire:navigate class="font-medium text-neutral-800 hover:text-brand-600 dark:text-neutral-100 dark:hover:text-brand-400">
                                 {{ $campaign->name }}
                             </a>
                             <p class="text-xs text-neutral-500 dark:text-neutral-400 truncate max-w-xs">{{ $campaign->subject ?: 'Sem assunto' }}</p>

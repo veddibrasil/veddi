@@ -36,13 +36,13 @@ class KeetaCatalogBuilder
         $availability = $this->availability($integration->branch_id, $products->modelKeys());
         $issues = [];
 
-        $byCategory = $products->filter(function (Product $product) use (&$issues) {
+        $byCategory = $products->filter(function (Product $product) use (&$issues, $integration) {
             if (! $product->category) {
                 $issues[$product->id] = 'Produto sem categoria. Escolha uma categoria no cadastro.';
 
                 return false;
             }
-            if ((float) $product->effective_price <= 0) {
+            if (app(\App\Services\Catalog\ProductPriceResolver::class)->marketplacePrices($product, (int) $integration->branch_id, 'keeta')['sale'] <= 0) {
                 $issues[$product->id] = 'Produto sem preço: a Keeta exige preço de entrega.';
 
                 return false;
@@ -100,12 +100,14 @@ class KeetaCatalogBuilder
                     $product->image_path ? $product->image_url : null,
                 );
 
+                // Preço do canal Keeta (M-Card-2); sem regra, preço base e promoção do produto.
+                $prices = app(\App\Services\Catalog\ProductPriceResolver::class)->marketplacePrices($product, (int) $integration->branch_id, 'keeta');
                 $itemOffers[] = array_filter([
                     'id' => 'veddi-po'.$product->id,
                     'itemId' => 'veddi-p'.$product->id,
                     'index' => $index,
                     'status' => $available ? 'AVAILABLE' : 'UNAVAILABLE',
-                    'price' => $this->price((float) $product->effective_price, (float) $product->price),
+                    'price' => $this->price($prices['sale'], $prices['list']),
                     'optionGroupsId' => $groupIds === [] ? null : $groupIds,
                     'availabilityId' => $availabilityId ? [$availabilityId] : null,
                 ], fn ($value) => $value !== null);

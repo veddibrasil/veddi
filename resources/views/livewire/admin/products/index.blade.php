@@ -13,6 +13,16 @@
                     {{ $reorderMode ? 'Concluir reordenação' : 'Reordenar' }}
                 </flux:button>
             @endif
+            @if($canUpdate)
+                <flux:button :href="route('admin.products.bulk-edit')" wire:navigate variant="outline" icon="table-cells">
+                    Edição em massa
+                </flux:button>
+                @if(\App\Services\Catalog\ProductPriceResolver::enabledForCompany(app('current.company')))
+                    <flux:button :href="route('admin.products.channel-prices')" wire:navigate variant="outline" icon="currency-dollar">
+                        Preços por canal
+                    </flux:button>
+                @endif
+            @endif
             @if($canCreate)
                 <x-admin.button icon="plus" :href="route('admin.products.create')">Novo produto</x-admin.button>
             @endif
@@ -76,7 +86,7 @@
                                     <p class="font-semibold text-sm text-neutral-800 dark:text-neutral-100 break-words">{{ $product->name }}</p>
                                 </div>
                                 <div class="flex items-center gap-2 shrink-0 ml-auto">
-                                    <p class="font-bold text-sm text-amber-600 dark:text-amber-400">R$ {{ number_format($product->price, 2, ',', '.') }}</p>
+                                    <p class="font-bold text-sm text-brand-600 dark:text-brand-400">R$ {{ number_format($product->price, 2, ',', '.') }}</p>
                                     @if ($canUpdate)
                                         <div class="flex items-center gap-0.5">
                                             @include('livewire.admin.products.partials.move-buttons', ['method' => 'moveProduct', 'id' => $product->id, 'label' => $product->name, 'first' => $loop->first, 'last' => $loop->last])
@@ -144,7 +154,7 @@
                     <div class="flex-1 min-w-0">
                         <p class="font-semibold text-sm text-neutral-800 dark:text-neutral-100">{{ $product->name }}</p>
                         @if($isSuperAdmin && $product->company)
-                            <p class="text-xs font-medium text-amber-600 dark:text-amber-400">{{ $product->company->name }}</p>
+                            <p class="text-xs font-medium text-brand-600 dark:text-brand-400">{{ $product->company->name }}</p>
                         @endif
                         <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $product->category->name ?? '—' }}</p>
                     </div>
@@ -155,11 +165,11 @@
                             <p class="text-[11px] text-neutral-500 dark:text-neutral-400 line-through">
                                 R$ {{ number_format($product->price, 2, ',', '.') }}
                             </p>
-                            <p class="font-bold text-sm text-amber-600 dark:text-amber-400">
+                            <p class="font-bold text-sm text-brand-600 dark:text-brand-400">
                                 R$ {{ number_format($product->effective_price, 2, ',', '.') }}
                             </p>
                         @else
-                            <p class="font-bold text-sm text-amber-600 dark:text-amber-400">R$ {{ number_format($product->price, 2, ',', '.') }}</p>
+                            <p class="font-bold text-sm text-brand-600 dark:text-brand-400">R$ {{ number_format($product->price, 2, ',', '.') }}</p>
                         @endif
                     </div>
                     <div class="sm:w-16 text-center shrink-0">

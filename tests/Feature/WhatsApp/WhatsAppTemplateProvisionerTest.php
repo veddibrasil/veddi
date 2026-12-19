@@ -58,15 +58,15 @@ test('cria todos os templates que faltam na WABA e grava o status devolvido pela
 
     $result = provisioner()->provision($connection);
 
-    expect($result)->toMatchArray(['created' => 10, 'synced' => 0, 'failed' => [], 'status' => 'templates_pending'])
-        ->and($connection->templates()->count())->toBe(10)
-        ->and($connection->templates()->where('status', 'PENDING')->count())->toBe(10)
+    expect($result)->toMatchArray(['created' => 11, 'synced' => 0, 'failed' => [], 'status' => 'templates_pending'])
+        ->and($connection->templates()->count())->toBe(11)
+        ->and($connection->templates()->where('status', 'PENDING')->count())->toBe(11)
         ->and($connection->fresh()->status)->toBe('templates_pending')
         ->and($connection->fresh()->connected_at)->toBeNull();
 
     $sent = whatsappMetaRequests('POST message_templates');
 
-    expect($sent)->toHaveCount(10);
+    expect($sent)->toHaveCount(11);
 
     $byName = $sent->keyBy(fn (Request $request) => $request->data()['name']);
 
@@ -104,9 +104,9 @@ test('só cria os que faltam e sincroniza o status dos que já existem', functio
 
     $result = provisioner()->provision($connection);
 
-    expect($result['created'])->toBe(7)
+    expect($result['created'])->toBe(8)
         ->and($result['synced'])->toBe(3)
-        ->and($connection->templates()->count())->toBe(10);
+        ->and($connection->templates()->count())->toBe(11);
 
     $names = whatsappMetaRequests('POST message_templates')->map(fn (Request $request) => $request->data()['name']);
 
@@ -143,7 +143,7 @@ test('template do mesmo nome em outro idioma não conta como existente', functio
 
     $result = provisioner()->provision($connection);
 
-    expect($result['created'])->toBe(10)
+    expect($result['created'])->toBe(11)
         ->and($connection->templates()->where('name', 'pedido_recebido')->first()->language)->toBe('pt_BR');
 });
 
@@ -176,7 +176,7 @@ test('aprovação gravada pelo webhook durante a criação não é sobrescrita p
 
     $result = provisioner()->provision($connection);
 
-    expect($connection->templates()->where('status', WhatsAppTemplate::STATUS_APPROVED)->count())->toBe(10)
+    expect($connection->templates()->where('status', WhatsAppTemplate::STATUS_APPROVED)->count())->toBe(11)
         ->and($result['status'])->toBe('active');
 });
 
@@ -189,7 +189,7 @@ test('template criado com categoria diferente de UTILITY é registrado para o su
     $warnings = collect($logs->getRecords())
         ->filter(fn ($record) => $record['message'] === 'Provisionamento: template criado com categoria diferente da enviada');
 
-    expect($warnings)->toHaveCount(10)
+    expect($warnings)->toHaveCount(11)
         ->and($warnings->first()['context']['category'])->toBe('MARKETING');
 });
 
@@ -199,7 +199,7 @@ test('todos os templates já aprovados na WABA deixam a conexão active sem cria
 
     $result = provisioner()->provision($connection);
 
-    expect($result)->toMatchArray(['created' => 0, 'synced' => 10, 'status' => 'active'])
+    expect($result)->toMatchArray(['created' => 0, 'synced' => 11, 'status' => 'active'])
         ->and($connection->fresh()->status)->toBe('active')
         ->and($connection->fresh()->last_error)->toBeNull()
         ->and(whatsappMetaRequests('POST message_templates'))->toHaveCount(0);
@@ -229,11 +229,11 @@ test('provisionar duas vezes não duplica templates nem recria os existentes', f
     $second = provisioner()->provision($connection);
     $third = provisioner()->provision($connection);
 
-    expect($first['created'])->toBe(10)
-        ->and($second)->toMatchArray(['created' => 0, 'synced' => 10])
-        ->and($third)->toMatchArray(['created' => 0, 'synced' => 10])
-        ->and($connection->templates()->count())->toBe(10)
-        ->and(whatsappMetaRequests('POST message_templates'))->toHaveCount(10);
+    expect($first['created'])->toBe(11)
+        ->and($second)->toMatchArray(['created' => 0, 'synced' => 11])
+        ->and($third)->toMatchArray(['created' => 0, 'synced' => 11])
+        ->and($connection->templates()->count())->toBe(11)
+        ->and(whatsappMetaRequests('POST message_templates'))->toHaveCount(11);
 });
 
 test('reprovisionar atualiza o status quando a Meta aprovou os templates entretanto', function () {
@@ -247,8 +247,8 @@ test('reprovisionar atualiza o status quando a Meta aprovou os templates entreta
     $result = provisioner()->provision($connection);
 
     expect($result['status'])->toBe('active')
-        ->and($connection->templates()->where('status', 'APPROVED')->count())->toBe(10)
-        ->and($connection->templates()->count())->toBe(10);
+        ->and($connection->templates()->where('status', 'APPROVED')->count())->toBe(11)
+        ->and($connection->templates()->count())->toBe(11);
 });
 
 test('conexão já ativa nunca é rebaixada por um template pausado', function () {
@@ -284,9 +284,9 @@ test('um template recusado na criação não impede os demais e fica registrado'
 
     $result = provisioner()->provision($connection);
 
-    expect($result['created'])->toBe(9)
+    expect($result['created'])->toBe(10)
         ->and(array_keys($result['failed']))->toBe(['pedido_reembolsado'])
-        ->and($connection->templates()->count())->toBe(9)
+        ->and($connection->templates()->count())->toBe(10)
         ->and($connection->fresh()->status)->toBe('templates_pending')
         ->and($connection->fresh()->last_error)->toContain('pedido_reembolsado');
 });
@@ -302,7 +302,7 @@ test('depois de corrigido, o mesmo provisionamento cria só o que faltou e limpa
     provisioner()->provision($connection);
     expect($connection->fresh()->last_error)->not->toBeNull();
 
-    // A WABA já tem os 9 criados (e aprovados); o 10º será criado agora e também aprovado.
+    // A WABA já tem os 10 criados (e aprovados); o 10º será criado agora e também aprovado.
     whatsappFakeMeta([
         'GET message_templates' => remoteTemplates(onlyNames: array_map(
             fn ($definition) => $definition['name'],
@@ -313,8 +313,8 @@ test('depois de corrigido, o mesmo provisionamento cria só o que faltou e limpa
 
     $result = provisioner()->provision($connection);
 
-    expect($result)->toMatchArray(['created' => 1, 'synced' => 9, 'failed' => []])
-        ->and($connection->templates()->count())->toBe(10)
+    expect($result)->toMatchArray(['created' => 1, 'synced' => 10, 'failed' => []])
+        ->and($connection->templates()->count())->toBe(11)
         ->and($connection->fresh()->last_error)->toBeNull()
         ->and($connection->fresh()->status)->toBe('active');
 });
@@ -356,9 +356,9 @@ test('falha temporária no meio da criação mantém o que foi criado e o retry 
 
     $result = provisioner()->provision($connection);
 
-    expect($result)->toMatchArray(['created' => 7, 'synced' => 3])
-        ->and($connection->templates()->count())->toBe(10)
-        ->and($created)->toHaveCount(10);
+    expect($result)->toMatchArray(['created' => 8, 'synced' => 3])
+        ->and($connection->templates()->count())->toBe(11)
+        ->and($created)->toHaveCount(11);
 });
 
 test('token recusado durante o provisionamento coloca a conexão em erro', function () {
@@ -392,7 +392,7 @@ test('isolamento: provisionar a conexão A não cria templates na B', function (
 
     provisioner()->provision($a);
 
-    expect($a->templates()->count())->toBe(10)
+    expect($a->templates()->count())->toBe(11)
         ->and($b->templates()->count())->toBe(0)
         ->and($b->fresh()->status)->toBe('templates_pending');
 });
@@ -414,7 +414,7 @@ test('o job provisiona conexões provisioning, templates_pending e active', func
 
     (new ProvisionWhatsAppTemplates($connection->id))->handle(provisioner());
 
-    expect($connection->templates()->count())->toBe(10);
+    expect($connection->templates()->count())->toBe(11);
 })->with(['provisioning', 'templates_pending', 'active']);
 
 test('o job ignora conexão desconectada, com erro, pendente ou inexistente', function (string $status) {

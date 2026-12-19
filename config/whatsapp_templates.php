@@ -96,7 +96,12 @@ return [
             'example' => ['1042'],
         ],
 
-        // awaiting_payment (código PIX por WhatsApp) fica fora desta entrega — pendência.
+        'awaiting_payment' => [
+            'name' => 'pedido_aguardando_pagamento',
+            'body' => 'Olá, {{1}}! O pedido #{{2}} aguarda o pagamento de {{3}}. Pix copia e cola: {{4}}. Pague até {{5}} para confirmar o pedido.',
+            'variables' => ['customer_name', 'order_number', 'total', 'pix_code', 'pix_expiry'],
+            'example' => ['Maria', '1042', 'R$ 45,90', '000201EXEMPLO', '19/12 às 18:30'],
+        ],
     ],
 
 ];

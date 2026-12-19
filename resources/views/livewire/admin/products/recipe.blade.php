@@ -77,7 +77,7 @@
                     <button
                         type="button"
                         wire:click="openQuickItemModal"
-                        class="inline-flex min-h-8 items-center text-xs font-medium text-amber-600 hover:text-amber-700 hover:underline dark:text-amber-400"
+                        class="inline-flex min-h-8 items-center text-xs font-medium text-brand-600 hover:text-brand-700 hover:underline dark:text-brand-400"
                     >
                         Novo insumo
                     </button>
@@ -179,7 +179,7 @@
                         <button
                             type="button"
                             wire:click="openQuickItemModal"
-                            class="inline-flex min-h-8 items-center text-xs font-medium text-amber-600 hover:text-amber-700 hover:underline dark:text-amber-400"
+                            class="inline-flex min-h-8 items-center text-xs font-medium text-brand-600 hover:text-brand-700 hover:underline dark:text-brand-400"
                         >
                             Novo insumo
                         </button>
@@ -280,7 +280,7 @@
             <div class="max-h-64 overflow-y-auto border rounded-xl divide-y dark:border-zinc-700 dark:divide-zinc-700">
                 @forelse ($batchProducts as $bp)
                     <label class="flex items-center gap-2.5 px-3 py-2 text-sm text-neutral-800 dark:text-neutral-100 hover:bg-neutral-50 dark:hover:bg-zinc-700/40 cursor-pointer">
-                        <input type="checkbox" wire:model.live="batchTargetProductIds" value="{{ $bp->id }}" class="rounded border-neutral-300 text-amber-600 focus:ring-amber-500" />
+                        <input type="checkbox" wire:model.live="batchTargetProductIds" value="{{ $bp->id }}" class="rounded border-neutral-300 text-brand-600 focus:ring-brand-500" />
                         <span>{{ $bp->name }}</span>
                     </label>
                 @empty

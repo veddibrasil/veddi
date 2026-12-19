@@ -31,7 +31,7 @@
                     :label="'Detalhes das vendas em '.$label"
                     :rows="['Faturamento dos itens' => $money($bucket['revenue']), 'Unidades vendidas' => $number($bucket['items']), 'Pedidos' => $number($bucket['orders']), 'Ticket médio dos itens' => $money($bucket['orders'] > 0 ? $bucket['revenue'] / $bucket['orders'] : 0), 'Participação no período' => $number($bucket['revenue'] / $kpis['revenue'] * 100, 1).'%']"
                     :note="$bucket['orders'] > 0 ? 'Valores dos filtros selecionados. Frete, descontos e taxas do pedido não entram no faturamento dos itens.' : 'Nenhum pedido com itens vendidos neste intervalo.'">
-                    <span class="block w-full rounded-t {{ $weekend ? 'bg-amber-400 dark:bg-amber-500' : 'bg-amber-300 dark:bg-amber-600/80' }} group-hover:bg-amber-500 group-focus-visible:bg-amber-500 transition-colors duration-150"
+                    <span class="block w-full rounded-t {{ $weekend ? 'bg-brand-400 dark:bg-brand-500' : 'bg-brand-300 dark:bg-brand-600/80' }} group-hover:bg-brand-500 group-focus-visible:bg-brand-500 transition-colors duration-150"
                          style="height: {{ $height }}%"></span>
                 </x-admin.report-tooltip>
             @endforeach

@@ -24,6 +24,8 @@ class FiscalTemplate extends Model
         'cest' => 'CEST',
         'pis_situation' => 'CST PIS',
         'cofins_situation' => 'CST COFINS',
+        'ibs_cbs_cst' => 'CST IBS/CBS',
+        'ibs_cbs_class_trib' => 'cClassTrib IBS/CBS',
     ];
 
     protected $fillable = [

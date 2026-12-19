@@ -250,7 +250,7 @@
         <div class="space-y-3">
             @foreach([
                 ['model' => 'notifyOnNewOrder',        'title' => 'Pedido recebido',             'desc' => 'Ao confirmar o pedido no chat'],
-                ['model' => 'notifyOnAwaitingPayment', 'title' => 'Aguardando pagamento',        'desc' => 'Envio do código PIX por WhatsApp', 'soon' => true],
+                ['model' => 'notifyOnAwaitingPayment', 'title' => 'Aguardando pagamento',        'desc' => 'Envio do código PIX por WhatsApp', 'soon' => false],
                 ['model' => 'notifyOnPaid',            'title' => 'Pagamento confirmado',        'desc' => 'Ao confirmar o recebimento do pagamento online'],
                 ['model' => 'notifyOnScheduled',       'title' => 'Pedido agendado',             'desc' => 'Ao confirmar um pedido agendado'],
                 ['model' => 'notifyOnPreparing',       'title' => 'Em preparo',                  'desc' => 'Ao marcar o pedido como "Preparando"'],

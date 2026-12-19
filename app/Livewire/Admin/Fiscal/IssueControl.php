@@ -9,6 +9,7 @@ use App\Models\CompanyNotification;
 use App\Models\Order;
 use App\Services\Fiscal\FiscalEmissionPolicy;
 use App\Services\Fiscal\FiscalNoteService;
+use App\Services\Fiscal\FiscalRejectionSummaryService;
 use Illuminate\Bus\Batch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -335,6 +336,62 @@ class IssueControl extends Component
         session()->forget(['fiscal.issue_batch_id', 'fiscal.issue_batch_orders']);
     }
 
+    /** Seleciona na tabela todos os pedidos de um grupo de rejeições (para reemitir em lote). */
+    public function selectRejectionGroup(string $groupKey): void
+    {
+        $group = collect($this->rejectionGroups())->firstWhere('key', $groupKey);
+        if (! $group) {
+            return;
+        }
+
+        $this->situationFilter = 'failed';
+        $this->selected = array_map('strval', array_slice($group['order_ids'], 0, self::MAX_BATCH));
+    }
+
+    /** Reconcilia na Focus NFe notas de um grupo (ex.: duplicidade 539) antes de qualquer reemissão. */
+    public function reconcileRejectionGroup(string $groupKey, FiscalNoteService $fiscalService): void
+    {
+        $this->authorizeIssue();
+        $group = collect($this->rejectionGroups())->firstWhere('key', $groupKey);
+        if (! $group || $group['note_ids'] === []) {
+            return;
+        }
+
+        $companyId = app('current.company')->id;
+        $notes = \App\Models\FiscalNote::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->when($this->lockedBranchId, fn ($q) => $q->where('branch_id', $this->lockedBranchId))
+            ->whereIn('id', $group['note_ids'])
+            ->get();
+
+        $authorized = 0;
+        foreach ($notes as $note) {
+            try {
+                $updated = $fiscalService->reconcile($note);
+                if ($updated->status === 'authorized') {
+                    $authorized++;
+                }
+            } catch (\Throwable) {
+                // Reconciliação individual segue para as demais notas do grupo.
+            }
+        }
+
+        session()->flash('status', "Sincronização concluída em {$notes->count()} nota(s): {$authorized} já autorizada(s) na SEFAZ.");
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function rejectionGroups(): array
+    {
+        $branchId = $this->lockedBranchId ?: (filled($this->branchFilter) ? (int) $this->branchFilter : null);
+
+        return app(FiscalRejectionSummaryService::class)->summarize(
+            app('current.company')->id,
+            $branchId,
+            30,
+            '/admin/fiscal/controle?situationFilter=failed',
+        );
+    }
+
     public function render()
     {
         $orders = $this->filteredQuery()
@@ -370,6 +427,7 @@ class IssueControl extends Component
             'issueOneOrder' => $issueOneOrder,
             'issueOneModel' => $issueOneOrder ? ($this->issueOneConfirmedModel ?? $this->predictedModel($issueOneOrder, $policy)) : null,
             'issueOneChannel' => $issueOneOrder ? $this->channelLabel($issueOneOrder) : null,
+            'rejectionGroups' => $this->rejectionGroups(),
         ])->layout('layouts.app', ['title' => 'Controle de notas']);
     }
 

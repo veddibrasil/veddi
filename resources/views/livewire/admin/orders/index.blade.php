@@ -1,4 +1,25 @@
 <div class="space-y-4" x-data="stationPrintListener()" @if ($this->printAgentConfig) data-print-agent='@json($this->printAgentConfig)' @endif>
+@php
+    $waveThreeLinks = [];
+    if (\App\Support\CompanyFeature::enabled('kds', $companyId) && $canUpdate && $userStation !== 'entrega') {
+        foreach ($userStation ? [$userStation] : ['cozinha', 'bar'] as $station) {
+            $waveThreeLinks[] = ['label' => 'TV · '.ucfirst($station), 'href' => route('admin.orders.kds', $station), 'icon' => 'tv'];
+        }
+    }
+    if (\App\Support\CompanyFeature::enabled('delivery', $companyId) && $canUpdate && auth()->user()->canAccessDashboard(app('current.company')) && auth()->user()->canReachModule(app('current.company'), 'delivery')) {
+        $waveThreeLinks[] = ['label' => 'Despacho', 'href' => route('admin.delivery.dispatch'), 'icon' => 'truck'];
+    }
+    if (\App\Support\CompanyFeature::enabled('reviews', $companyId) && auth()->user()->canAccessDashboard(app('current.company'))) {
+        $waveThreeLinks[] = ['label' => 'Avaliações', 'href' => route('admin.reviews.index'), 'icon' => 'star'];
+    }
+@endphp
+@if ($waveThreeLinks)
+    <nav class="flex flex-wrap gap-2" aria-label="Telas de operação">
+        @foreach ($waveThreeLinks as $link)
+            <flux:button size="sm" variant="ghost" :icon="$link['icon']" :href="$link['href']">{{ $link['label'] }}</flux:button>
+        @endforeach
+    </nav>
+@endif
 @error('orderAcceptance')
     <p role="alert" class="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-300">{{ $message }}</p>
 @enderror
@@ -47,7 +68,7 @@
 
     <div class="flex gap-2">
         <button wire:click="$set('statusFilter', '')"
-                class="flex-1 py-2.5 rounded-lg text-sm font-medium transition-colors {{ $statusFilter === '' ? 'bg-amber-500 text-white' : 'bg-neutral-100 text-neutral-600 dark:bg-zinc-700 dark:text-neutral-300' }}">
+                class="flex-1 py-2.5 rounded-lg text-sm font-medium transition-colors {{ $statusFilter === '' ? 'bg-brand-500 text-white' : 'bg-neutral-100 text-neutral-600 dark:bg-zinc-700 dark:text-neutral-300' }}">
             Todos
         </button>
         <button wire:click="$set('statusFilter', 'out_for_delivery')"
@@ -248,13 +269,13 @@
         {{-- View mode toggle --}}
         <div class="flex rounded-lg border border-neutral-200 dark:border-zinc-700 overflow-hidden shrink-0">
             <button wire:click="setViewMode('list')" title="Visualização em lista" aria-label="Visualização em lista"
-                class="inline-flex size-10 items-center justify-center max-sm:size-11 transition-colors {{ $viewMode === 'list' ? 'bg-amber-500 text-white' : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-zinc-700' }}">
+                class="inline-flex size-10 items-center justify-center max-sm:size-11 transition-colors {{ $viewMode === 'list' ? 'bg-brand-500 text-white' : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-zinc-700' }}">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
                 </svg>
             </button>
             <button wire:click="setViewMode('kanban')" title="Visualização em board" aria-label="Visualização em board"
-                class="inline-flex size-10 items-center justify-center max-sm:size-11 transition-colors {{ $viewMode === 'kanban' ? 'bg-amber-500 text-white' : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-zinc-700' }}">
+                class="inline-flex size-10 items-center justify-center max-sm:size-11 transition-colors {{ $viewMode === 'kanban' ? 'bg-brand-500 text-white' : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-zinc-700' }}">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2" />
                 </svg>
@@ -289,7 +310,7 @@
                                 @endif
                             </p>
                             @if(auth()->user()->isSuperAdmin() && $order->company)
-                                <p class="text-xs font-medium text-amber-600 dark:text-amber-400">{{ $order->company->name }}</p>
+                                <p class="text-xs font-medium text-brand-600 dark:text-brand-400">{{ $order->company->name }}</p>
                             @endif
                             <p class="text-sm text-neutral-600 dark:text-neutral-400">{{ $order->customer->name ?? '—' }}</p>
                             <p class="text-xs text-neutral-500 dark:text-neutral-400">
@@ -303,7 +324,7 @@
                                 ])>{{ $order->origin_label }}</span>
                             </p>
                             @if ($order->scheduled_at)
-                                <p class="text-xs text-amber-600 dark:text-amber-400 font-medium">🕐 Agendado: {{ $order->scheduled_at->setTimezone(config('app.timezone'))->format('d/m H:i') }}</p>
+                                <p class="text-xs text-brand-600 dark:text-brand-400 font-medium">🕐 Agendado: {{ $order->scheduled_at->setTimezone(config('app.timezone'))->format('d/m H:i') }}</p>
                             @endif
                         </div>
                         <div class="flex items-center gap-3 shrink-0 sm:gap-4">
@@ -342,18 +363,38 @@
 
     @php
         $kanbanMeta = [
-            $this::AWAITING_COLUMN => ['label' => 'Aguardando aceite', 'bg' => 'bg-red-50 dark:bg-red-900/20',     'text' => 'text-red-700 dark:text-red-400',           'dot' => 'bg-red-500'],
+            $this::AWAITING_COLUMN => ['label' => 'Aceitar', 'bg' => 'bg-red-50 dark:bg-red-900/20',     'text' => 'text-red-700 dark:text-red-400',           'dot' => 'bg-red-500'],
             'scheduled'       => ['label' => 'Agendado',           'bg' => 'bg-amber-50 dark:bg-amber-900/20', 'text' => 'text-amber-700 dark:text-amber-400',       'dot' => 'bg-amber-500'],
             'pending'         => ['label' => 'Pendente',            'bg' => 'bg-neutral-100 dark:bg-zinc-700',   'text' => 'text-neutral-600 dark:text-neutral-300',  'dot' => 'bg-neutral-400'],
             'awaiting_payment'=> ['label' => 'Ag. Pagamento',       'bg' => 'bg-yellow-50 dark:bg-yellow-900/20','text' => 'text-yellow-700 dark:text-yellow-400',     'dot' => 'bg-yellow-400'],
             'paid'            => ['label' => 'Pago',                'bg' => 'bg-green-50 dark:bg-green-900/20',  'text' => 'text-green-700 dark:text-green-400',       'dot' => 'bg-green-500'],
-            'preparing'       => ['label' => 'Preparando',          'bg' => 'bg-blue-50 dark:bg-blue-900/20',    'text' => 'text-blue-700 dark:text-blue-400',         'dot' => 'bg-blue-500'],
+            'preparing'       => ['label' => 'Em preparo',          'bg' => 'bg-blue-50 dark:bg-blue-900/20',    'text' => 'text-blue-700 dark:text-blue-400',         'dot' => 'bg-blue-500'],
             'ready'           => ['label' => 'Pronto',              'bg' => 'bg-indigo-50 dark:bg-indigo-900/20','text' => 'text-indigo-700 dark:text-indigo-400',     'dot' => 'bg-indigo-500'],
-            'out_for_delivery'=> ['label' => 'A caminho',           'bg' => 'bg-purple-50 dark:bg-purple-900/20','text' => 'text-purple-700 dark:text-purple-400',     'dot' => 'bg-purple-500'],
+            'out_for_delivery'=> ['label' => 'Em rota',             'bg' => 'bg-purple-50 dark:bg-purple-900/20','text' => 'text-purple-700 dark:text-purple-400',     'dot' => 'bg-purple-500'],
             'delivered'       => ['label' => 'Entregue',            'bg' => 'bg-emerald-50 dark:bg-emerald-900/20','text' => 'text-emerald-700 dark:text-emerald-400',  'dot' => 'bg-emerald-500'],
             'cancelled'       => ['label' => 'Cancelado',           'bg' => 'bg-red-50 dark:bg-red-900/20',      'text' => 'text-red-700 dark:text-red-400',           'dot' => 'bg-red-500'],
         ];
+        $firstActiveKanbanCol = collect($kanbanColumns)->search(fn ($col) => ($col['total'] ?? 0) > 0) ?: $kanbanColumns->keys()->first();
     @endphp
+    <div x-data="{ mobileCol: @js($firstActiveKanbanCol) }" class="space-y-3">
+        {{-- Abas por coluna no celular (uma coluna por vez) --}}
+        <div class="flex gap-1.5 overflow-x-auto pb-1 md:hidden" role="tablist" aria-label="Etapas dos pedidos">
+            @foreach($kanbanColumns as $status => $col)
+                @php $meta = $kanbanMeta[$status] ?? ['label' => $status, 'dot' => 'bg-neutral-400']; @endphp
+                <button
+                    type="button"
+                    role="tab"
+                    @click="mobileCol = '{{ $status }}'"
+                    :aria-selected="(mobileCol === '{{ $status }}').toString()"
+                    :class="mobileCol === '{{ $status }}' ? 'bg-brand-500 text-white border-brand-500' : 'bg-white text-neutral-700 border-neutral-200 dark:bg-zinc-800 dark:text-neutral-200 dark:border-zinc-700'"
+                    class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors"
+                >
+                    <span>{{ $meta['label'] }}</span>
+                    <span class="rounded-full bg-black/10 px-1.5 py-0.5 text-[11px] num">{{ $col['total'] }}</span>
+                </button>
+            @endforeach
+        </div>
+
     <div
         x-data="ordersKanban('{{ $this->getId() }}', @js($canUpdate))"
         class="flex gap-3 overflow-x-auto pb-4"
@@ -367,14 +408,17 @@
                 'text' => 'text-neutral-600 dark:text-neutral-300',
                 'dot' => 'bg-neutral-400',
             ];
+            $collapsed = $col['total'] === 0 && count($col['orders']) === 0;
         @endphp
-        @php($collapsed = $col['total'] === 0 && count($col['orders']) === 0)
-        <div wire:key="kanban-col-{{ $status }}" title="{{ $meta['label'] }}" @class(['flex-none flex flex-col', 'w-64' => ! $collapsed, 'w-12' => $collapsed])>
+        <div wire:key="kanban-col-{{ $status }}"
+             title="{{ $meta['label'] }}"
+             :class="mobileCol === '{{ $status }}' ? 'flex max-md:w-full' : 'hidden md:flex'"
+             @class(['flex-none flex-col', 'md:w-72' => ! $collapsed, 'md:w-12' => $collapsed])>
             {{-- Column header --}}
-            <div @class(['flex items-center gap-2 mb-3 px-1', 'flex-col' => $collapsed])>
+            <div @class(['flex items-center gap-2 mb-3 px-1', 'md:flex-col' => $collapsed])>
                 <span class="w-2 h-2 rounded-full {{ $meta['dot'] }} shrink-0"></span>
-                <span @class(['text-sm font-semibold text-neutral-700 dark:text-neutral-200', 'order-last [writing-mode:vertical-rl] whitespace-nowrap' => $collapsed])>{{ $meta['label'] }}</span>
-                <span @class(['ml-auto' => ! $collapsed]) class="text-xs font-medium px-1.5 py-0.5 rounded-full {{ $meta['bg'] }} {{ $meta['text'] }}">
+                <span @class(['text-sm font-semibold text-neutral-700 dark:text-neutral-200', 'md:order-last md:[writing-mode:vertical-rl] md:whitespace-nowrap' => $collapsed])>{{ $meta['label'] }}</span>
+                <span @class(['text-xs font-medium px-1.5 py-0.5 rounded-full num', $meta['bg'], $meta['text'], 'ml-auto' => ! $collapsed])>
                     {{ $col['total'] }}
                 </span>
             </div>
@@ -385,6 +429,22 @@
                 @class(['rounded-xl space-y-2 transition-colors', $meta['bg'], 'p-2 min-h-24' => ! $collapsed, 'flex-1 min-h-48' => $collapsed])
             >
                 @forelse($col['orders'] as $order)
+                @php
+                    $showTimer = in_array($order->status, ['preparing', 'ready', 'out_for_delivery'], true) && ! $order->awaitingAcceptance();
+                    $progress = $showTimer ? \App\Services\Order\PrepTimeEstimator::progress($order) : null;
+                    $nextAction = null;
+                    if ($canUpdate && ! $order->awaitingAcceptance() && ! $order->needsPdvPaymentConfirmation() && ! $order->isClosed()) {
+                        $nextAction = match ($order->status) {
+                            'paid' => ['status' => 'preparing', 'label' => 'Iniciar preparo'],
+                            'preparing' => ['status' => 'ready', 'label' => 'Marcar pronto'],
+                            'ready' => $order->isDeliveryOrder()
+                                ? ['status' => 'out_for_delivery', 'label' => 'Saiu para entrega']
+                                : ['status' => 'delivered', 'label' => 'Marcar entregue'],
+                            'out_for_delivery' => ['status' => 'delivered', 'label' => 'Marcar entregue'],
+                            default => null,
+                        };
+                    }
+                @endphp
                 <div
                     wire:key="kanban-card-{{ $order->id }}"
                     data-order-id="{{ $order->id }}"
@@ -393,7 +453,7 @@
                 >
                     <div class="flex items-start justify-between gap-2 mb-1">
                         <a href="{{ route('admin.orders.show', $order) }}"
-                           class="font-mono text-xs font-semibold text-neutral-800 dark:text-neutral-100 hover:underline">
+                           class="tap inline-flex items-center font-mono text-xs font-semibold text-neutral-800 dark:text-neutral-100 hover:underline num">
                             {{ $order->displayNumber() }}
                         </a>
                         <a href="{{ route('admin.orders.receipt', $userStation ? ['order' => $order->id, 'station' => $userStation] : $order) }}" target="_blank"
@@ -407,36 +467,47 @@
                     </div>
                     <p class="text-sm text-neutral-700 dark:text-neutral-300 truncate">{{ $order->customer->name ?? '—' }}</p>
                     <span @class([
-                        'inline-block text-xs px-1.5 py-0.5 rounded',
+                        'inline-block text-xs px-1.5 py-0.5 rounded font-medium',
                         'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400' => $order->channel === 'ifood',
                         'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400' => $order->channel === '99food',
-                                    'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300' => $order->channel === 'keeta',
-                        'bg-neutral-100 text-neutral-500 dark:bg-zinc-700 dark:text-neutral-400' => ! $order->isMarketplaceOrder(),
+                        'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300' => $order->channel === 'keeta',
+                        'bg-neutral-100 text-neutral-600 dark:bg-zinc-700 dark:text-neutral-300' => ! $order->isMarketplaceOrder(),
                     ])>{{ ($marketplace = $order->marketplaceDetails()) ? $marketplace->channelLabel().' · '.$marketplace->orderTypeLabel() : $order->origin_label }}</span>
+
+                    <p class="mt-2 line-clamp-2 text-xs">{{ $order->items->map(fn($i)=>$i->quantity.'× '.$i->product_name)->join(' · ') }}</p>
+                    @include('livewire.admin.orders.partials.progress')
+
                     @if ($order->awaitingAcceptance())
                         <div class="mt-2">
                             @include('livewire.admin.orders.partials.order-acceptance', ['canAccept' => $canUpdate, 'canReject' => $canUpdate])
                         </div>
                     @endif
                     <div class="flex items-center justify-between mt-2">
-                        <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $order->created_at->format('d/m H:i') }}</p>
-                        <p class="text-sm font-bold text-neutral-800 dark:text-neutral-100">R$ {{ number_format($order->total, 2, ',', '.') }}</p>
+                        <p class="text-xs text-neutral-500 dark:text-neutral-400 num">{{ $order->created_at->format('d/m H:i') }}</p>
+                        <p class="text-sm font-bold text-neutral-800 dark:text-neutral-100 num">R$ {{ number_format($order->total, 2, ',', '.') }}</p>
                     </div>
                     @if(auth()->user()->isSuperAdmin() && $order->company)
-                        <p class="text-xs font-medium text-amber-600 dark:text-amber-400 mt-1 truncate">{{ $order->company->name }}</p>
+                        <p class="text-xs font-medium text-brand-600 dark:text-brand-400 mt-1 truncate">{{ $order->company->name }}</p>
                     @endif
                     @if ($order->scheduled_at)
-                        <p class="text-xs text-amber-600 dark:text-amber-400 font-medium mt-1">🕐 {{ $order->scheduled_at->setTimezone(config('app.timezone'))->format('d/m H:i') }}</p>
+                        <p class="text-xs text-brand-600 dark:text-brand-400 font-medium mt-1 num">{{ $order->scheduled_at->setTimezone(config('app.timezone'))->format('d/m H:i') }}</p>
                     @endif
                     @if ($canUpdate && $order->needsPdvPaymentConfirmation())
                         <button wire:click.stop="openConfirmPaymentModal({{ $order->id }})"
-                                class="w-full mt-2 py-1 text-xs font-medium rounded-lg bg-green-100 text-green-700 hover:bg-green-200 dark:bg-green-900/30 dark:text-green-400 dark:hover:bg-green-900/50 transition-colors">
+                                class="w-full mt-2 min-h-9 py-1.5 text-xs font-semibold rounded-lg bg-green-100 text-green-700 hover:bg-green-200 dark:bg-green-900/30 dark:text-green-400 dark:hover:bg-green-900/50 transition-colors">
                             Confirmar pagamento
+                        </button>
+                    @elseif ($nextAction)
+                        <button type="button"
+                                wire:click.stop="updateOrderStatus({{ $order->id }}, '{{ $nextAction['status'] }}')"
+                                wire:loading.attr="disabled"
+                                class="w-full mt-2 min-h-9 py-1.5 text-xs font-semibold rounded-lg bg-brand-500 text-white hover:bg-brand-600 transition-colors disabled:opacity-50">
+                            {{ $nextAction['label'] }}
                         </button>
                     @endif
                 </div>
                 @empty
-                <div @class(['flex items-center justify-center h-16 text-xs text-neutral-400 dark:text-neutral-500', 'sr-only' => $collapsed])>
+                <div @class(['flex items-center justify-center h-16 text-xs text-neutral-400 dark:text-neutral-500', 'md:sr-only' => $collapsed])>
                     Nenhum pedido
                 </div>
                 @endforelse
@@ -455,6 +526,7 @@
             </div>
         </div>
         @endforeach
+    </div>
     </div>
     @endif
 @endif

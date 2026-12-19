@@ -46,7 +46,7 @@
                 @forelse($connections as $connection)
                     <tr wire:key="{{ $connection['key'] }}" class="hover:bg-neutral-50 transition dark:hover:bg-zinc-700/50">
                         <td data-label="Empresa" class="px-4 py-3 font-medium text-neutral-800 dark:text-neutral-100">
-                            <a href="{{ route('superadmin.companies.show', $connection['company_id']) }}" class="hover:text-amber-600 dark:hover:text-amber-400">{{ $connection['company'] }}</a>
+                            <a href="{{ route('superadmin.companies.show', $connection['company_id']) }}" class="hover:text-brand-600 dark:hover:text-brand-400">{{ $connection['company'] }}</a>
                         </td>
                         <td data-label="Filial" class="px-4 py-3 text-neutral-700 dark:text-neutral-300">{{ $connection['branch'] }}</td>
                         <td data-label="Canal" class="px-4 py-3 text-neutral-700 dark:text-neutral-300">{{ $connection['channel_label'] }}</td>

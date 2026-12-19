@@ -34,7 +34,7 @@
                 Para criar mais filiais, mude para o plano VEDDI, sem limite de filiais.
             @endif
             @if (app()->bound('current.company') && auth()->user()?->isCompanyAdmin(app('current.company')))
-                <a href="{{ route('admin.billing') }}" wire:navigate class="font-semibold underline">Ver planos</a>
+                <a href="{{ route('admin.billing') }}" wire:navigate class="font-semibold underline max-sm:inline-block max-sm:py-3">Ver planos</a>
             @else
                 Peça ao administrador da empresa.
             @endif
@@ -68,6 +68,13 @@
                         placeholder="(44) 99999-9999"
                     />
                 </div>
+                <flux:input wire:model="default_prep_time_minutes" type="number" min="5" max="1440" label="Preparo padrão (min)" />
+@if(app()->bound('current.company') && \App\Support\CompanyFeature::enabled('reviews',app('current.company')->id))
+<flux:checkbox wire:model="reviews_enabled" label="Receber avaliações após a entrega"/>
+<flux:input type="url" wire:model="google_review_url" label="Link de avaliação no Google"/>
+@endif
+                <flux:input wire:model="sla_warning_pct" type="number" min="1" max="100" label="Alertar ao atingir (% do prazo)" />
+                <flux:input wire:model="default_delivery_time_minutes" type="number" min="5" max="1440" label="Trajeto após a saída (min)" />
             </div>
 
             <div>
@@ -216,7 +223,7 @@
             x-on:click="open = ! open"
             x-bind:aria-expanded="open.toString()"
             aria-controls="scheduling-slots-panel"
-            class="flex w-full items-center justify-between gap-3 rounded-xl p-6 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-500"
+            class="flex w-full items-center justify-between gap-3 rounded-xl p-6 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500"
         >
             <span>
                 <span class="block font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Horários de agendamento</span>
@@ -241,7 +248,7 @@
             @if ($canCompanySettings)
                 <p class="text-xs text-neutral-600 dark:text-neutral-400">
                     {{ $schedulingEnabled ? 'Para desativar o agendamento ou mudar a antecedência mínima, veja' : 'Para usar o agendamento, ative-o em' }}
-                    <a href="{{ route('admin.settings') }}#agendamento" class="font-medium text-amber-700 underline underline-offset-2 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-300">Configurações › Empresa › Agendamento de pedidos</a>.
+                    <a href="{{ route('admin.settings') }}#agendamento" class="font-medium text-brand-700 underline underline-offset-2 hover:text-brand-800 dark:text-brand-400 dark:hover:text-brand-300">Configurações › Empresa › Agendamento de pedidos</a>.
                 </p>
             @endif
 

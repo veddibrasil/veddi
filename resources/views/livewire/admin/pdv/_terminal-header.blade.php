@@ -5,7 +5,7 @@
 <div class="@container shrink-0 border-b border-neutral-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
     <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-3 py-2 @lg:px-4 @min-[64rem]:grid-cols-[minmax(0,1fr)_auto_auto] @min-[64rem]:py-3">
         <div class="flex min-w-0 items-center gap-2.5">
-            <div class="hidden size-9 shrink-0 items-center justify-center rounded-lg bg-amber-500 text-white shadow-sm @lg:flex dark:bg-amber-400">
+            <div class="hidden size-9 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white shadow-sm @lg:flex dark:bg-brand-400">
                 @if ($tabsMode)
                     <flux:icon.table-cells class="size-5" />
                 @else
@@ -26,7 +26,7 @@
                     <div class="flex items-center gap-2">
                         <select wire:model.live="selectedBranchId" aria-label="Filial" @disabled($lockBranch)
                                 title="{{ $lockBranch ? 'Finalize ou limpe o carrinho para trocar de filial' : 'Trocar de filial' }}"
-                                class="max-w-full cursor-pointer truncate rounded border-0 bg-transparent py-0 pl-0 pr-6 text-xs font-medium text-neutral-600 disabled:cursor-not-allowed dark:text-neutral-300 dark:[color-scheme:dark]">
+                                class="max-w-full cursor-pointer truncate rounded border-0 bg-transparent py-0 pl-0 pr-6 text-xs max-sm:min-h-11 max-sm:text-sm font-medium text-neutral-600 disabled:cursor-not-allowed dark:text-neutral-300 dark:[color-scheme:dark]">
                             @foreach ($this->branches as $branch)
                                 <option value="{{ $branch->id }}">{{ $branch->name }}</option>
                             @endforeach

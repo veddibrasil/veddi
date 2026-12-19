@@ -150,7 +150,7 @@
 
     <div class="flex flex-wrap items-center gap-x-2 border-t border-neutral-100 px-4 py-2 text-xs text-neutral-500 dark:border-zinc-700 dark:text-neutral-400" x-data="{ copied: false }">
         <span class="break-all">Pedido no sistema {{ $order->order_number }} · ID iFood {{ $order->external_order_id }}</span>
-        <button type="button" class="rounded px-1 font-medium text-neutral-600 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-500 dark:text-neutral-300"
+        <button type="button" class="rounded px-1 font-medium text-neutral-600 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 dark:text-neutral-300"
                 x-on:click="navigator.clipboard.writeText(@js($order->external_order_id)); copied = true; setTimeout(() => copied = false, 2000)"
                 x-text="copied ? 'Copiado' : 'Copiar ID iFood'">Copiar ID iFood</button>
     </div>

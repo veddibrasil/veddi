@@ -3,6 +3,7 @@
 @import './docs.css';
 
 @source '../views';
+@source not '../../tests/Browser';
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../vendor/livewire/flux-pro/stubs/**/*.blade.php';
 @source '../../vendor/livewire/flux/stubs/**/*.blade.php';
@@ -29,39 +30,42 @@
     --color-accent-content: #7A00A3;
     --color-accent-foreground: #ffffff;
 
-    /* ─── Remapeia amber → Roxo Veddi (substitui todas as classes amber-* do admin) */
-    --color-amber-50:  #f9f0fd;
-    --color-amber-100: #f0d9fb;
-    --color-amber-200: #dca8f5;
-    --color-amber-300: #c06eec;
-    --color-amber-400: #9B10C8;
-    --color-amber-500: #7A00A3;
-    --color-amber-600: #5c0079;
-    --color-amber-700: #430059;
-    --color-amber-800: #2e003d;
-    --color-amber-900: #1e0028;
-    --color-amber-950: #0f0014;
+    /* ─── Identidade Veddi (brand) e tokens semânticos ────────────────────── */
+    /* Escalas amber/orange voltam ao âmbar/laranja real do Tailwind para avisos. */
+    --color-brand-50:  #f9f0fd;
+    --color-brand-100: #f0d9fb;
+    --color-brand-200: #dca8f5;
+    --color-brand-300: #c06eec;
+    --color-brand-400: #9B10C8;
+    --color-brand-500: #7A00A3;
+    --color-brand-600: #5c0079;
+    --color-brand-700: #430059;
+    --color-brand-800: #2e003d;
+    --color-brand-900: #1e0028;
+    --color-brand-950: #0f0014;
 
-    /* ─── Remapeia orange → Roxo Veddi médio (classes orange-* no admin) */
-    --color-orange-50:  #f9f0fd;
-    --color-orange-100: #f0d9fb;
-    --color-orange-200: #dca8f5;
-    --color-orange-300: #c06eec;
-    --color-orange-400: #9B10C8;
-    --color-orange-500: #7A00A3;
-    --color-orange-600: #5c0079;
-    --color-orange-700: #430059;
-    --color-orange-800: #2e003d;
-    --color-orange-900: #1e0028;
-    --color-orange-950: #0f0014;
+    --color-brand:   #7A00A3;
+    --color-ink:     #1C1A22;
+    --color-surface: #FAF9FB;
+    --color-ok:      #1F8A4C;
+    --color-warn:    #C27C0E;
+    --color-danger:  #C2362B;
+    --color-info:    #1D5FA7;
 }
 
 @layer theme {
-    /* Dark mode: usa roxo mais claro como accent */
+    /* Dark mode: usa roxo mais claro e tokens semânticos com contraste WCAG AA */
     .dark {
         --color-accent: #9B10C8;
-        --color-accent-content: #9B10C8;
+        --color-accent-content: var(--color-brand-300);
         --color-accent-foreground: #ffffff;
+        --color-brand:   #B84CE0;
+        --color-ink:     #F4F2F8;
+        --color-surface: #0D1825;
+        --color-ok:      #34B76A;
+        --color-warn:    #E5A02B;
+        --color-danger:  #F05A4F;
+        --color-info:    #60A5FA;
     }
 }
 
@@ -126,9 +130,10 @@ select:focus[data-flux-control] {
 
 .veddi-sidebar [data-flux-sidebar-group] > button {
     color: rgba(255, 255, 255, 0.88);
-    min-height: 2.75rem;
+    /* 36 px: alvo de toque acima dos 32 px do padrão e menu mais curto (cabe sem rolar em 720 px). */
+    min-height: 2.25rem;
     height: auto;
-    padding-block: 0.5rem;
+    padding-block: 0.375rem;
 }
 
 .veddi-sidebar [data-flux-sidebar-group] > button:hover {
@@ -145,6 +150,11 @@ select:focus[data-flux-control] {
     overflow-wrap: anywhere;
     line-height: 1.25;
     text-align: start;
+    /* Nome de filial comprido: no máximo duas linhas. */
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
 }
 
 /* Headings dos grupos */
@@ -227,6 +237,19 @@ select:focus[data-flux-control] {
 flux-header, [data-flux-header] {
     background-color: #7A00A3 !important;
     border-bottom-color: #5c0079 !important;
+}
+
+/* Barra do topo do painel (x-admin.topbar): clara, separada do conteúdo por uma linha. */
+[data-flux-header].veddi-topbar {
+    min-height: 3.5rem;
+    background-color: rgb(255 255 255 / 0.92) !important;
+    border-bottom: 1px solid #e8e4f0 !important;
+    backdrop-filter: blur(8px);
+    z-index: 15;
+}
+.dark [data-flux-header].veddi-topbar {
+    background-color: rgb(13 24 37 / 0.92) !important;
+    border-bottom-color: rgb(255 255 255 / 0.08) !important;
 }
 
 /* ─── Veddi — Dark mode sidebar ──────────────────────────────────────────── */
@@ -363,13 +386,19 @@ select[data-flux-select-native] {
     border-color: rgba(255, 255, 255, 0.1) !important;
 }
 
-/* Dark: Preços e links de ação (contraste WCAG AA >= 7:1 sobre #131f30) */
-.dark p.text-amber-600, .dark span.text-amber-600, .dark .text-amber-400 {
+/* Algarismos tabulares para números operacionais (valores, tempos, senhas) */
+.num {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+}
+
+/* Dark: Preços e links de marca (contraste WCAG AA >= 7:1 sobre #131f30) */
+.dark p.text-brand-600, .dark span.text-brand-600, .dark .text-brand-400 {
     color: #d896f7 !important;
 }
 
 /* Dark: Links de ação */
-.dark a.text-amber-600 {
+.dark a.text-brand-600 {
     color: #d896f7 !important;
 }
 
@@ -379,29 +408,18 @@ select[data-flux-select-native] {
 }
 
 /* Links de ação inline */
-.text-amber-600 a, a.text-amber-600 {
-    color: #7A00A3 !important;
+.text-brand-600 a, a.text-brand-600 {
+    color: var(--color-brand-500);
 }
 
 /* Preços */
-p.text-amber-600, span.text-amber-600 {
-    color: #5c0079 !important;
-}
-
-/* Botões de ação primária */
-a.bg-amber-500, button.bg-amber-500,
-a.bg-amber-600, button.bg-amber-600 {
-    background-color: #7A00A3 !important;
-    color: #ffffff !important;
-}
-a.bg-amber-500:hover, button.bg-amber-500:hover,
-a.bg-amber-600:hover, button.bg-amber-600:hover {
-    background-color: #5c0079 !important;
+p.text-brand-600, span.text-brand-600 {
+    color: var(--color-brand-600);
 }
 
 /* Focus rings */
-.focus\:ring-amber-400:focus {
-    --tw-ring-color: #7A00A3 !important;
+.focus\:ring-brand-400:focus {
+    --tw-ring-color: var(--color-brand-500);
 }
 
 /* Hover nos cards de atalho do dashboard */
@@ -993,6 +1011,14 @@ body.pdv-fullscreen [data-flux-header] { display: none !important; }
         width: auto;
     }
 
+    /* Variante em chips: linha com muitos campos curtos (edição em massa) vira grade de 3 colunas;
+       a célula que precisar de mais espaço leva `max-sm:col-span-2` ou `max-sm:col-span-full`. */
+    .table-stack--chips tbody tr {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.25rem 0.5rem;
+    }
+
     .table-stack td > .mx-auto {
         margin-inline: 0;
     }
@@ -1232,14 +1258,10 @@ body.pdv-fullscreen [data-flux-header] { display: none !important; }
 .mc-intro { display: none; }
 
 @media (min-width: 1024px) {
-    /* o painel admin remapeia cinza/âmbar/laranja para o roxo Veddi; o chat é da loja */
+    /* o chat é da loja: mantém cinza neutro padrão fora do painel admin */
     .mc-desk {
         --color-gray-200: #e5e7eb;
-        --color-amber-50: #fffbeb; --color-amber-100: #fef3c7; --color-amber-200: #fde68a;
-        --color-amber-500: #b45309; --color-amber-600: #b45309; --color-amber-700: #92400e;
-        --color-orange-50: #fff7ed; --color-orange-200: #fed7aa; --color-orange-700: #c2410c;
     }
-    .mc-desk p.text-amber-600, .mc-desk span.text-amber-600 { color: #92400e !important; }
     .mc-desk.mc-desk { border-top: 4px solid var(--mc-red); }
 
     .mc-desk input[type="search"]:focus { --tw-ring-color: color-mix(in srgb, var(--mc-red) 35%, white); }
@@ -1381,15 +1403,9 @@ body.pdv-fullscreen [data-flux-header] { display: none !important; }
     --color-red-500: #d90009;
 }
 
-/* No escuro o roxo e o cinza do claro ficam abaixo de 4,5:1 sobre os cartões. */
-@layer theme {
-    .dark {
-        --color-accent-content: var(--color-amber-300);
-    }
-}
-
-.dark :is(.text-amber-600, .text-amber-700, .dark\:text-amber-400, .dark\:text-orange-400) {
-    color: var(--color-amber-300);
+/* No escuro o roxo da marca e o cinza do claro ficam abaixo de 4,5:1 sobre os cartões. */
+.dark :is(.text-brand-600, .text-brand-700, .dark\:text-brand-400) {
+    color: var(--color-brand-300);
 }
 
 .dark :is(.text-neutral-500:not([class*="dark:text-"]), .dark\:text-neutral-500) {

@@ -21,7 +21,7 @@
             href="{{ config('payments.vindi_portal_url') }}"
             target="_blank"
             rel="noopener noreferrer"
-            class="mt-4 w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-amber-500 text-white text-sm font-semibold rounded-lg hover:bg-amber-600 transition"
+            class="mt-4 w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-brand-500 text-white text-sm font-semibold rounded-lg hover:bg-brand-600 transition"
         >
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
@@ -34,7 +34,7 @@
     {{--
     <div class="bg-white border rounded-xl shadow-sm p-6 dark:bg-zinc-800 dark:border-zinc-700">
         <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Total a Receber</h2>
-        <p class="text-3xl font-bold text-amber-600 dark:text-amber-400 mt-3">
+        <p class="text-3xl font-bold text-brand-600 dark:text-brand-400 mt-3">
             R$ {{ number_format($pendingBalance, 2, ',', '.') }}
         </p>
         <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">Em carência, liberado em breve</p>

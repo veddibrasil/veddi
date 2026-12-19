@@ -87,7 +87,7 @@
         @endif
         <div class="flex justify-between border-t pt-2 font-bold dark:border-zinc-600">
             <span>Esperado no caixa agora</span>
-            <span class="text-amber-600 dark:text-amber-400">R$ {{ number_format($liveReport['expected'], 2, ',', '.') }}</span>
+            <span class="text-brand-600 dark:text-brand-400">R$ {{ number_format($liveReport['expected'], 2, ',', '.') }}</span>
         </div>
     </div>
 

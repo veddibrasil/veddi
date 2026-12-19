@@ -88,7 +88,7 @@
                         <span class="text-sm font-medium text-amber-800 dark:text-amber-300">Forçar ativação imediata (sem aguardar pagamento)</span>
                     </label>
                     @if($bypassPayment)
-                    <p class="text-xs text-amber-600 dark:text-amber-500 pl-6">
+                    <p class="text-xs text-brand-600 dark:text-amber-500 pl-6">
                         Nenhuma assinatura Asaas será criada. A empresa será ativada diretamente no plano {{ \App\Enums\Plan::tryFrom($plan)?->label() ?? $plan }}.
                     </p>
                     @endif
@@ -360,7 +360,7 @@
     @endif
 
     <div class="flex gap-3 pb-8">
-        <flux:button wire:click="save" class="bg-amber-500! text-white! hover:bg-amber-600!">
+        <flux:button wire:click="save" class="bg-brand-500! text-white! hover:bg-brand-600!">
             {{ $isEditing ? 'Salvar alterações' : 'Criar empresa' }}
         </flux:button>
         <a href="{{ route('superadmin.companies.index') }}"

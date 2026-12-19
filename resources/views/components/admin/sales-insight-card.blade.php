@@ -20,15 +20,15 @@
     <div class="mt-3 flex flex-wrap gap-2">
         @foreach ($insight->actions as $action)
             <a href="{{ route($action['route'], $action['params']) }}" wire:navigate
-               class="inline-flex min-h-11 items-center justify-center rounded-lg border border-amber-300 px-3 py-2 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 dark:border-amber-700 dark:text-amber-300 dark:hover:bg-amber-900/30">
+               class="inline-flex min-h-11 items-center justify-center rounded-lg border border-brand-300 px-3 py-2 text-xs font-medium text-brand-800 transition-colors hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:border-brand-700 dark:text-brand-300 dark:hover:bg-brand-900/30">
                 {{ $action['label'] }}
             </a>
         @endforeach
         @if ($showDetail && $insight->productKey)
             @if ($inlineDetail)
-                <button type="button" wire:click="openDetail('{{ $insight->productKey }}')" class="inline-flex min-h-11 items-center rounded-lg px-3 py-2 text-xs font-medium text-neutral-600 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 dark:text-neutral-300 dark:hover:bg-zinc-700">Ver vendas do produto</button>
+                <button type="button" wire:click="openDetail('{{ $insight->productKey }}')" class="inline-flex min-h-11 items-center rounded-lg px-3 py-2 text-xs font-medium text-neutral-600 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:text-neutral-300 dark:hover:bg-zinc-700">Ver vendas do produto</button>
             @else
-                <a href="{{ route('admin.reports.sold-items', array_merge($reportParams, ['produto' => $insight->productKey])) }}" wire:navigate class="inline-flex min-h-11 items-center rounded-lg px-3 py-2 text-xs font-medium text-neutral-600 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 dark:text-neutral-300 dark:hover:bg-zinc-700">Ver vendas do produto</a>
+                <a href="{{ route('admin.reports.sold-items', array_merge($reportParams, ['produto' => $insight->productKey])) }}" wire:navigate class="inline-flex min-h-11 items-center rounded-lg px-3 py-2 text-xs font-medium text-neutral-600 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:text-neutral-300 dark:hover:bg-zinc-700">Ver vendas do produto</a>
             @endif
         @endif
     </div>

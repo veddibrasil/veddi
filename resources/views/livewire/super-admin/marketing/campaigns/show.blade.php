@@ -33,7 +33,7 @@
     @include('livewire.super-admin.marketing.partials.notice')
 
     @if($campaign->last_error)
-        <div class="bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-4 py-3 text-sm dark:bg-amber-900/20 dark:border-amber-800 dark:text-amber-300" role="alert">
+        <div class="bg-brand-50 border border-brand-200 text-brand-800 rounded-lg px-4 py-3 text-sm dark:bg-brand-900/20 dark:border-brand-800 dark:text-brand-300" role="alert">
             {{ $campaign->last_error }}
         </div>
     @endif
@@ -47,7 +47,7 @@
                 <span class="tabular-nums text-neutral-500 dark:text-neutral-400" data-test="progress">{{ $progress }}%</span>
             </div>
             <div class="h-2 w-full rounded-full bg-neutral-100 dark:bg-zinc-700" role="progressbar" aria-valuenow="{{ $progress }}" aria-valuemin="0" aria-valuemax="100">
-                <div class="h-2 rounded-full bg-amber-500 transition-all" style="width: {{ $progress }}%"></div>
+                <div class="h-2 rounded-full bg-brand-500 transition-all" style="width: {{ $progress }}%"></div>
             </div>
             <p class="text-xs text-neutral-500 dark:text-neutral-400">Atualiza sozinho durante o envio.</p>
         </div>

@@ -39,4 +39,14 @@ return [
         'breaker_threshold' => (int) env('FISCAL_AUTO_ISSUE_BREAKER', 3),
     ],
 
+    // Reforma Tributária — IBS/CBS na NF-e e NFC-e (NT 2025.002; obrigatório para Simples Nacional
+    // e MEI a partir de 04/01/2027). Chaves Focus NFe ficam em config para ajuste sem migração.
+    'ibscbs' => [
+        'enabled' => (bool) env('FISCAL_IBSCBS_ENABLED', true),
+        'enforce_required' => (bool) env('FISCAL_IBSCBS_ENFORCE_REQUIRED', false),
+        'fallback_by_ncm' => (bool) env('FISCAL_IBSCBS_FALLBACK_BY_NCM', true),
+        'cst_key' => env('FISCAL_IBSCBS_CST_KEY', 'ibs_cbs_situacao_tributaria'),
+        'class_trib_key' => env('FISCAL_IBSCBS_CLASS_TRIB_KEY', 'ibs_cbs_classificacao_tributaria'),
+    ],
+
 ];

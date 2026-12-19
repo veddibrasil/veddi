@@ -32,10 +32,10 @@ test('com --company cria os templates, sincroniza o status e mostra o resumo', f
     $connection = syncConnection('provisioning');
 
     $this->artisan('whatsapp:sync-templates', ['--company' => (string) $connection->company_id])
-        ->expectsOutputToContain("Conexão #{$connection->id} (empresa {$connection->company_id}): 10 criado(s), 0 sincronizado(s), status templates_pending")
+        ->expectsOutputToContain("Conexão #{$connection->id} (empresa {$connection->company_id}): 11 criado(s), 0 sincronizado(s), status templates_pending")
         ->assertSuccessful();
 
-    expect($connection->templates()->count())->toBe(10);
+    expect($connection->templates()->count())->toBe(11);
 });
 
 test('sincroniza o status dos templates aprovados e ativa a conexão', function () {
@@ -43,12 +43,12 @@ test('sincroniza o status dos templates aprovados e ativa a conexão', function 
     $connection = syncConnection();
 
     $this->artisan('whatsapp:sync-templates', ['--company' => $connection->company->slug])
-        ->expectsOutputToContain('0 criado(s), 10 sincronizado(s), status active')
+        ->expectsOutputToContain('0 criado(s), 11 sincronizado(s), status active')
         ->assertSuccessful();
 
     expect($connection->fresh()->status)->toBe('active')
         ->and($connection->fresh()->connected_at)->not->toBeNull()
-        ->and($connection->templates()->where('status', 'APPROVED')->count())->toBe(10);
+        ->and($connection->templates()->where('status', 'APPROVED')->count())->toBe(11);
 });
 
 test('rodar de novo não duplica nada', function () {
@@ -58,7 +58,7 @@ test('rodar de novo não duplica nada', function () {
     $this->artisan('whatsapp:sync-templates', ['--company' => (string) $connection->company_id])->assertSuccessful();
     $this->artisan('whatsapp:sync-templates', ['--company' => (string) $connection->company_id])->assertSuccessful();
 
-    expect($connection->templates()->count())->toBe(10)
+    expect($connection->templates()->count())->toBe(11)
         ->and(whatsappMetaRequests('POST message_templates'))->toHaveCount(0);
 });
 
@@ -101,9 +101,9 @@ test('sem --company sincroniza só conexões provisioning, templates_pending e a
 
     $this->artisan('whatsapp:sync-templates')->assertSuccessful();
 
-    expect($provisioning->templates()->count())->toBe(10)
-        ->and($pending->templates()->count())->toBe(10)
-        ->and($active->templates()->count())->toBe(10)
+    expect($provisioning->templates()->count())->toBe(11)
+        ->and($pending->templates()->count())->toBe(11)
+        ->and($active->templates()->count())->toBe(11)
         ->and($disconnected->templates()->count())->toBe(0)
         ->and($error->templates()->count())->toBe(0)
         ->and($semToken->templates()->count())->toBe(0);
@@ -118,8 +118,8 @@ test('--pending sincroniza só conexões em provisioning e templates_pending', f
 
     $this->artisan('whatsapp:sync-templates --pending')->assertSuccessful();
 
-    expect($provisioning->templates()->count())->toBe(10)
-        ->and($pending->templates()->count())->toBe(10)
+    expect($provisioning->templates()->count())->toBe(11)
+        ->and($pending->templates()->count())->toBe(11)
         ->and($active->templates()->count())->toBe(0);
 });
 
@@ -163,7 +163,7 @@ test('--company com conexão em erro ainda sincroniza (decisão explícita do su
 
     $this->artisan('whatsapp:sync-templates', ['--company' => (string) $connection->company_id])->assertSuccessful();
 
-    expect($connection->templates()->count())->toBe(10);
+    expect($connection->templates()->count())->toBe(11);
 });
 
 test('--company não toca nas conexões de outras empresas', function () {
@@ -173,7 +173,7 @@ test('--company não toca nas conexões de outras empresas', function () {
 
     $this->artisan('whatsapp:sync-templates', ['--company' => (string) $alvo->company_id])->assertSuccessful();
 
-    expect($alvo->templates()->count())->toBe(10)
+    expect($alvo->templates()->count())->toBe(11)
         ->and($outra->templates()->count())->toBe(0);
 });
 
@@ -239,7 +239,7 @@ test('falha temporária em uma conexão não impede as outras', function () {
         ->assertFailed();
 
     expect($ruim->templates()->count())->toBe(0)
-        ->and($boa->templates()->count())->toBe(10);
+        ->and($boa->templates()->count())->toBe(11);
 });
 
 test('token recusado deixa a conexão em erro e mostra isso no resumo', function () {
@@ -263,12 +263,12 @@ test('--platform cria na WABA da plataforma só os templates que faltam, sem gra
     ]);
 
     $this->artisan('whatsapp:sync-templates', ['--platform' => true])
-        ->expectsOutputToContain('Plataforma: 9 template(s) criado(s).')
+        ->expectsOutputToContain('Plataforma: 10 template(s) criado(s).')
         ->expectsOutputToContain('pedido_em_preparo: APPROVED')
         ->assertSuccessful();
 
     expect(WhatsAppConnection::withoutGlobalScopes()->count())->toBe(0)
-        ->and(collect(whatsappMetaCalls())->filter(fn ($call) => $call === 'POST message_templates'))->toHaveCount(9);
+        ->and(collect(whatsappMetaCalls())->filter(fn ($call) => $call === 'POST message_templates'))->toHaveCount(10);
 
     Http::assertSent(fn (Request $request) => str_contains($request->url(), '/9000000000001/message_templates')
         && $request->hasHeader('Authorization', 'Bearer tok-plataforma'));

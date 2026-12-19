@@ -9,7 +9,7 @@
     <button x-ref="trigger" type="button" aria-label="{{ $label ?? 'Detalhes de '.$heading }}" aria-describedby="{{ $tooltipId }}" aria-controls="{{ $tooltipId }}" :aria-expanded="open.toString()" popovertarget="{{ $tooltipId }}"
         @pointerdown="pointerActivation = true" @pointercancel="pointerActivation = false" @click="queueMicrotask(() => pointerActivation = false)"
         @focus="if (!pointerActivation) show()"
-        class="group w-full cursor-help text-left outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-800 {{ $triggerClass }}">
+        class="group w-full cursor-help text-left outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-800 {{ $triggerClass }}">
         {{ $slot }}
     </button>
     <div x-ref="panel" id="{{ $tooltipId }}" popover="auto" role="tooltip" @beforetoggle="if ($event.newState === 'open') $el.style.visibility = 'hidden'" @toggle="open = $event.newState === 'open'; if (open) position()"

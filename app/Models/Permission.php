@@ -14,6 +14,7 @@ class Permission extends Model
         'categories' => 'Categorias',
         'company' => 'Empresa',
         'coupons' => 'Cupons',
+        'crm' => 'Clientes (CRM)',
         'fiscal' => 'Fiscal',
         'orders' => 'Pedidos',
         'pdv' => 'PDV',

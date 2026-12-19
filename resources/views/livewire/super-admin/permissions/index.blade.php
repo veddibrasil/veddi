@@ -46,7 +46,7 @@
                                         wire:loading.attr="disabled"
                                         class="w-6 h-6 max-sm:size-11 rounded flex items-center justify-center mx-auto transition-colors
                                             {{ $hasPermission
-                                                ? 'bg-amber-500 text-white hover:bg-amber-600'
+                                                ? 'bg-brand-500 text-white hover:bg-brand-600'
                                                 : 'bg-neutral-200 text-neutral-400 hover:bg-neutral-300 dark:bg-zinc-600 dark:hover:bg-zinc-500' }}"
                                     >
                                         @if($hasPermission)

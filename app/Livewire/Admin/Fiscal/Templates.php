@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Services\Fiscal\FiscalTemplateService;
 use App\Support\Fiscal\FiscalCorrectionLinks;
+use App\Support\Fiscal\IbscbsNcmDefaults;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -43,6 +44,8 @@ class Templates extends Component
     public string $taxes = '';
 
     public string $notes = '';
+
+    public ?string $ibscbsHint = null;
 
     // ── Aplicação ──────────────────────────────────────────────────────────
     public string $applyTemplateId = '';
@@ -109,6 +112,71 @@ class Templates extends Component
         }
     }
 
+    /** Sugestões de tributação em lote (M-Fiscal-2) aguardando confirmação, por produto. */
+    #[\Livewire\Attributes\Locked]
+    public array $taxPreview = [];
+
+    /** Sugere a tributação de até 20 produtos sem NCM; nada grava até confirmar. */
+    public function suggestTax(\App\Services\Fiscal\TaxSuggestionService $service): void
+    {
+        $company = $this->authorizeTaxSuggestion();
+        $this->taxPreview = [];
+
+        $config = $company->fiscalConfigs()->orderBy('id')->first();
+        if (! $config) {
+            $this->addError('tax', 'Configure a tributação da filial em Fiscal → Configuração.');
+
+            return;
+        }
+
+        $products = $this->productsQuery()
+            ->with('category')
+            ->where(fn ($q) => $q->whereNull('fiscal_data->ncm')->orWhere('fiscal_data->ncm', ''))
+            ->limit(20)
+            ->get();
+
+        foreach ($products as $product) {
+            if ($result = $service->suggest($product->name, $product->barcode, $product->category?->name, $config)) {
+                $this->taxPreview[$product->id] = ['name' => $product->name, 'current' => $product->fiscal_data ?? []] + (array) $result;
+            }
+        }
+
+        if (! $this->taxPreview) {
+            $this->addError('tax', 'Sem correspondência fiscal para sugerir.');
+        }
+    }
+
+    /** Grava as sugestões; produto alterado por outra pessoa no meio do caminho fica de fora. */
+    public function confirmTax(): void
+    {
+        $company = $this->authorizeTaxSuggestion();
+        $saved = 0;
+
+        foreach ($this->taxPreview as $id => $preview) {
+            $product = \App\Models\Product::where('company_id', $company->id)->findOrFail($id);
+
+            if (($product->fiscal_data ?? []) == $preview['current']) {
+                $product->update(['fiscal_data' => array_replace($preview['current'], $preview['fields'])]);
+                $saved++;
+            }
+        }
+
+        $skipped = count($this->taxPreview) - $saved;
+        $this->taxPreview = [];
+        session()->flash('status', $saved.' produto(s) atualizado(s).'.($skipped ? " $skipped mudaram enquanto você revisava e ficaram de fora." : ''));
+    }
+
+    private function authorizeTaxSuggestion(): \App\Models\Company
+    {
+        $company = app('current.company');
+        abort_unless(\App\Support\CompanyFeature::enabled('tax_suggestions', $company->id), 403);
+        $this->authorizeManage();
+        // Em lote mexe no cadastro geral: só quem vê todas as filiais.
+        abort_if($this->lockedBranchId, 403);
+
+        return $company;
+    }
+
     /** "Aplicar" na lista de modelos: escolhe o modelo na seção de aplicação. */
     public function useTemplate(int $id): void
     {
@@ -172,6 +240,16 @@ class Templates extends Component
         $this->showForm = true;
     }
 
+    /** Preenche CST e cClassTrib IBS/CBS sugeridos a partir do NCM atual (sem salvar). */
+    public function fillIbscbsFromNcm(): void
+    {
+        $this->authorizeTemplates();
+        $resolved = IbscbsNcmDefaults::resolve($this->fields['ncm'] ?? null);
+        $this->fields['ibs_cbs_cst'] = $resolved['ibs_cbs_cst'];
+        $this->fields['ibs_cbs_class_trib'] = $resolved['ibs_cbs_class_trib'];
+        $this->ibscbsHint = "Preenchido pelo NCM: {$resolved['label']} ({$resolved['legal_basis']}). Confira com a contabilidade antes de salvar.";
+    }
+
     public function saveTemplate(FiscalTemplateService $service): void
     {
         $this->authorizeTemplates();
@@ -179,7 +257,7 @@ class Templates extends Component
         $this->state = mb_strtoupper(trim($this->state));
         $this->validate([
             'name' => ['required', 'string', 'max:80', \Illuminate\Validation\Rule::unique('fiscal_templates', 'name')->where('company_id', $companyId)->ignore($this->editingId)],
-            'crt' => ['nullable', 'in:1,2,3'],
+            'crt' => ['nullable', 'in:1,2,3,4'],
             'state' => ['nullable', 'in:AC,AL,AP,AM,BA,CE,DF,ES,GO,MA,MT,MS,MG,PA,PB,PR,PE,PI,RJ,RN,RS,RO,RR,SC,SP,SE,TO'],
             'operation' => ['nullable', 'string', 'max:80'],
             'validFrom' => ['nullable', 'date'],
@@ -396,5 +474,6 @@ class Templates extends Component
         $this->fields = [];
         $this->taxes = '';
         $this->notes = '';
+        $this->ibscbsHint = null;
     }
 }

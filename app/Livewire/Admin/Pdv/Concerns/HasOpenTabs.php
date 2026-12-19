@@ -13,11 +13,9 @@ use App\Models\RestaurantTable;
 use App\Services\Kiosk\KioskPaidHandler;
 use App\Services\Order\OrderService;
 use App\Services\Payment\PaymentOrchestrator;
-use App\Services\Printing\PrintQueue;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 
@@ -404,95 +402,16 @@ trait HasOpenTabs
             return;
         }
 
-        $order->load('items.product.category');
+        $sent = app(\App\Services\Pdv\TabProductionService::class)->send($order, $reprintAll);
 
-        if ($order->items->isEmpty()) {
+        if ($sent['result'] === \App\Services\Pdv\TabProductionService::RESULT_EMPTY) {
             return;
         }
 
-        $alreadySentBefore = $order->production_sent_at !== null;
-        $pendingByStation = ['cozinha' => [], 'bar' => []];
-
-        foreach ($order->items as $item) {
-            foreach (['cozinha', 'bar'] as $station) {
-                $pendingQty = $item->pendingQuantityForStation($station);
-                if ($pendingQty > 0) {
-                    $pendingByStation[$station][] = [
-                        'item_id' => $item->id,
-                        'qty' => $pendingQty,
-                    ];
-                }
-            }
-        }
-
-        $hasAnyPending = $pendingByStation['cozinha'] !== [] || $pendingByStation['bar'] !== [];
-
-        if (! $reprintAll && ! $hasAnyPending) {
+        if ($sent['result'] === \App\Services\Pdv\TabProductionService::RESULT_NOTHING_PENDING) {
             $this->dispatch('pdv-toast', message: "Todos os itens de {$order->table_label} já foram enviados pra produção.");
 
             return;
-        }
-
-        // Registra envio à produção (timestamp geral + contadores por item/estação) atomicamente.
-        DB::transaction(function () use ($order) {
-            if ($order->production_sent_at === null) {
-                $order->update(['production_sent_at' => now()]);
-            }
-
-            foreach ($order->items as $item) {
-                $updates = [];
-
-                if ($item->matchesStation('cozinha') && (int) $item->kitchen_sent_quantity < $item->quantity) {
-                    $updates['kitchen_sent_quantity'] = $item->quantity;
-                }
-                if ($item->matchesStation('bar') && (int) $item->bar_sent_quantity < $item->quantity) {
-                    $updates['bar_sent_quantity'] = $item->quantity;
-                }
-
-                if ($updates !== []) {
-                    $item->update($updates);
-                }
-            }
-        });
-
-        $activePrinters = $order->branch->printers()
-            ->where('active', true)
-            ->whereIn('station', ['cozinha', 'bar'])
-            ->get(['station'])
-            ->pluck('station');
-
-        $stations = $activePrinters
-            ->filter(fn (string $station) => $reprintAll
-                ? $order->hasItemsForStation($station)
-                : ($pendingByStation[$station] !== [])
-            )
-            ->values();
-
-        // Fila de impressão em vez de broadcast pras telas: quem clica pode ser o garçom no
-        // celular, sem QZ Tray, e com várias telas abertas cada uma imprimia a sua via. A via
-        // fica na fila da filial e só a tela com a impressora da estação neste computador pega.
-        // A via guarda os itens e quantidades deste envio: se sair atrasada, depois de outro
-        // envio, não repete o que entrou depois. "Reimprimir tudo" leva a comanda inteira.
-        if ($stations->isNotEmpty()) {
-            $jobs = app(PrintQueue::class)->queueTab(
-                $order,
-                $stations->mapWithKeys(fn (string $station) => [$station => $reprintAll ? null : $pendingByStation[$station]])->all(),
-                incremental: ! $reprintAll && $alreadySentBefore,
-            );
-
-            Log::channel('orders')->info('[print-queue] Finalizar Pedido: vias de produção na fila', [
-                'order_id' => $order->id,
-                'branch_id' => $order->branch_id,
-                'stations' => $stations->all(),
-                'print_job_ids' => $jobs->pluck('id')->all(),
-                'incremental' => ! $reprintAll && $alreadySentBefore,
-                'reprint' => $reprintAll,
-            ]);
-        } else {
-            Log::channel('orders')->info('[print-queue] Finalizar Pedido: nenhuma impressora ativa de cozinha/bar com item, nada na fila', [
-                'order_id' => $order->id,
-                'branch_id' => $order->branch_id,
-            ]);
         }
 
         $toastMessage = $reprintAll
@@ -504,7 +423,7 @@ trait HasOpenTabs
         $this->audit('tab_order_finalized', [
             'order_id' => $order->id,
             'reason' => $order->table_label,
-            'metadata' => ['incremental' => ! $reprintAll && $alreadySentBefore, 'reprint' => $reprintAll],
+            'metadata' => ['incremental' => $sent['incremental'], 'reprint' => $reprintAll],
         ]);
 
         unset($this->openTabs, $this->activeTabItems);

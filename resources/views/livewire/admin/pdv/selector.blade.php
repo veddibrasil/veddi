@@ -8,7 +8,7 @@
         <a
             href="{{ route('admin.pdv.checkout') }}"
             wire:navigate
-            class="group flex flex-col items-center gap-3 rounded-2xl border-2 border-neutral-200 bg-white p-8 text-center shadow-sm transition-all hover:border-amber-400 hover:shadow-lg dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-amber-500"
+            class="group flex flex-col items-center gap-3 rounded-2xl border-2 border-neutral-200 bg-white p-8 text-center shadow-sm transition-all hover:border-brand-400 hover:shadow-lg dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-brand-500"
         >
             <div class="flex size-16 items-center justify-center rounded-full bg-amber-100 dark:bg-amber-900/40">
                 <flux:icon.computer-desktop class="size-8 text-amber-500 dark:text-amber-400" />
@@ -22,7 +22,7 @@
         <a
             href="{{ route('admin.pdv.tabs') }}"
             wire:navigate
-            class="group relative flex flex-col items-center gap-3 rounded-2xl border-2 border-neutral-200 bg-white p-8 text-center shadow-sm transition-all hover:border-amber-400 hover:shadow-lg dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-amber-500"
+            class="group relative flex flex-col items-center gap-3 rounded-2xl border-2 border-neutral-200 bg-white p-8 text-center shadow-sm transition-all hover:border-brand-400 hover:shadow-lg dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-brand-500"
         >
             @if ($this->kioskWaiting > 0)
                 <span data-testid="kiosk-waiting" class="absolute -top-2 -right-2 rounded-full bg-emerald-700 px-2.5 py-1 text-xs font-bold text-white shadow">

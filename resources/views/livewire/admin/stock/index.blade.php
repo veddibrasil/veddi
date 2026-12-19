@@ -115,7 +115,7 @@
                                 <p class="font-semibold text-sm text-neutral-800 dark:text-neutral-100">{{ $item->product_name }}</p>
                                 <p class="text-xs text-neutral-600 dark:text-neutral-400">{{ $item->category_name }}</p>
                                 @if (! $branchFilter)
-                                    <p class="text-xs text-amber-600 dark:text-amber-400">{{ $branches->firstWhere('id', $item->branch_id)?->name ?? 'Filial #'.$item->branch_id }}</p>
+                                    <p class="text-xs text-brand-600 dark:text-brand-400">{{ $branches->firstWhere('id', $item->branch_id)?->name ?? 'Filial #'.$item->branch_id }}</p>
                                 @endif
                             </td>
                             <td data-label="Rastrear" class="px-4 py-3 text-center">
@@ -127,14 +127,14 @@
                                         aria-checked="{{ $item->track_stock ? 'true' : 'false' }}"
                                         aria-label="Rastrear estoque de {{ $item->product_name }}"
                                         wire:loading.attr="disabled"
-                                        class="inline-flex min-h-10 min-w-11 sm:min-h-7 sm:min-w-9 items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                                        class="inline-flex min-h-10 min-w-11 sm:min-h-7 sm:min-w-9 items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                                     >
-                                        <span class="relative inline-flex h-5 w-9 items-center rounded-full transition-colors {{ $item->track_stock ? 'bg-amber-500' : 'bg-neutral-300 dark:bg-zinc-600' }}">
+                                        <span class="relative inline-flex h-5 w-9 items-center rounded-full transition-colors {{ $item->track_stock ? 'bg-brand-500' : 'bg-neutral-300 dark:bg-zinc-600' }}">
                                             <span class="inline-block h-3.5 w-3.5 rounded-full bg-white shadow transform transition-transform {{ $item->track_stock ? 'translate-x-4.5' : 'translate-x-0.5' }}"></span>
                                         </span>
                                     </button>
                                 @else
-                                    <span class="text-xs {{ $item->track_stock ? 'text-amber-600 dark:text-amber-400' : 'text-neutral-600 dark:text-neutral-400' }}">
+                                    <span class="text-xs {{ $item->track_stock ? 'text-brand-600 dark:text-brand-400' : 'text-neutral-600 dark:text-neutral-400' }}">
                                         {{ $item->track_stock ? 'Sim' : 'Não' }}
                                     </span>
                                 @endif
@@ -331,7 +331,7 @@
                                     </td>
                                     <td data-label="Origem / Obs." class="px-3 py-2 text-xs text-neutral-600 dark:text-neutral-400">
                                         @if ($hm->order_id)
-                                            <a href="{{ route('admin.orders.show', $hm->order_id) }}" wire:navigate class="text-amber-600 dark:text-amber-400 hover:underline font-medium">
+                                            <a href="{{ route('admin.orders.show', $hm->order_id) }}" wire:navigate class="text-brand-600 dark:text-brand-400 hover:underline font-medium">
                                                 Pedido #{{ $hm->order_id }}
                                             </a>
                                         @elseif ($hm->notes)

@@ -92,7 +92,7 @@
                                 <span class="block text-xs" :class="printer.here ? 'text-green-700 dark:text-green-400' : 'text-neutral-500 dark:text-neutral-400'" x-text="printer.hint"></span>
                             </span>
                             <span class="flex items-center gap-2 text-sm text-neutral-700 dark:text-neutral-300">
-                                <input type="checkbox" class="rounded border-neutral-300 text-amber-600 focus:ring-amber-500"
+                                <input type="checkbox" class="rounded border-neutral-300 text-brand-600 focus:ring-brand-500"
                                     :disabled="!printer.here" :checked="printer.here && printer.enabled"
                                     @change="toggle(printer.station, $event.target.checked)">
                                 Imprimir neste computador
@@ -290,7 +290,7 @@
 
     <div data-setup-hide class="pb-8">
         <a href="{{ route('admin.branches.index') }}"
-            class="inline-flex items-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-500 dark:border-zinc-600 dark:bg-zinc-700 dark:text-neutral-100 dark:hover:bg-zinc-600">
+            class="inline-flex items-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 dark:border-zinc-600 dark:bg-zinc-700 dark:text-neutral-100 dark:hover:bg-zinc-600">
             Voltar à lista
         </a>
     </div>

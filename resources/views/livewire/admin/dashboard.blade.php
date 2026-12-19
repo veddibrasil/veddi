@@ -2,6 +2,10 @@
 
     <x-admin.page-header title="Dashboard" description="Vendas, pedidos e pendências da loja num só lugar." />
 
+    @if($shift)
+        @include('livewire.admin._today')
+    @endif
+
     {{-- ══════════════ CHECKLIST DE CONFIGURAÇÃO INICIAL ══════════════ --}}
     {{-- Passos levam a Configurações, Filiais, Categorias e Produtos: só para quem abre Configurações (administrador). --}}
     @if($canSettings)
@@ -70,7 +74,7 @@
             <div>
                 <p class="text-xs text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Plano atual</p>
                 <p class="text-xl font-bold mt-1
-                    {{ ($currentCompany->isPro() || $currentCompany->isVeddi()) ? 'text-amber-600 dark:text-amber-400' :
+                    {{ ($currentCompany->isPro() || $currentCompany->isVeddi()) ? 'text-brand-600 dark:text-brand-400' :
                        ($currentCompany->isEssencial() ? 'text-purple-700 dark:text-purple-400' :
                        'text-neutral-600 dark:text-neutral-300') }}">
                     {{ $currentCompany->plan->label() }}
@@ -104,10 +108,11 @@
     @endif --}}
 
     @if($canViewOrders)
+        @unless($shift)
         <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
             <div class="bg-white border rounded-xl p-4 shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
                 <p class="text-xs text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Pedidos hoje</p>
-                <p class="text-3xl font-bold text-amber-600 mt-1 dark:text-amber-400">{{ $todayOrders->count() }}</p>
+                <p class="text-3xl font-bold text-brand-600 mt-1 dark:text-brand-400">{{ $todayOrders->count() }}</p>
             </div>
             @unless ($isCaixa)
                 <div class="bg-white border rounded-xl p-4 shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
@@ -125,6 +130,7 @@
             </div>
         </div>
 
+        @endunless
         @if ($canCompareBranches)
             <livewire:admin.branch-comparison />
         @endif
@@ -132,7 +138,7 @@
         <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
             <div class="px-4 py-3 border-b flex items-center justify-between dark:border-zinc-700">
                 <h2 class="font-semibold text-neutral-700 dark:text-neutral-200">Pedidos de hoje</h2>
-                <a href="{{ route('admin.orders.index') }}" class="tap text-xs text-amber-600 hover:underline dark:text-amber-400">Ver todos</a>
+                <a href="{{ route('admin.orders.index') }}" class="tap text-xs text-brand-600 hover:underline dark:text-brand-400">Ver todos</a>
             </div>
             <div class="divide-y dark:divide-zinc-700">
                 @forelse ($todayOrders->sortByDesc('created_at')->take(10) as $order)
@@ -177,7 +183,7 @@
                     @endif
                     @if(isset($currentCompany) && $currentCompany->plan)
                         <span class="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full mt-1
-                            {{ ($currentCompany->isPro() || $currentCompany->isVeddi()) ? 'bg-amber-400/30 text-amber-200' :
+                            {{ ($currentCompany->isPro() || $currentCompany->isVeddi()) ? 'bg-brand-400/30 text-brand-200' :
                                ($currentCompany->isEssencial() ? 'bg-purple-300/30 text-purple-100' :
                                'bg-white/20 text-white/80') }}">
                             <flux:icon :name="($currentCompany->isPro() || $currentCompany->isVeddi()) ? 'star' : 'cube'" class="size-3.5" aria-hidden="true" />

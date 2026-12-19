@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use App\Support\Catalog\PriceContext;
 
 /**
  * Cardápio para o sistema externo de WhatsApp (API e MCP). Mesma régua do chat público: produto
@@ -250,6 +251,12 @@ class ApiCatalog
     }
 
     public function productPayload(Product $product, ?Branch $branch, bool $withOptions, ?object $pivot = null): array
+    {
+        // Preço do canal WhatsApp (M-Card-2) na filial pedida; sem filial, regra da empresa.
+        return PriceContext::using('whatsapp', $branch?->id, fn () => $this->buildProductPayload($product, $branch, $withOptions, $pivot));
+    }
+
+    private function buildProductPayload(Product $product, ?Branch $branch, bool $withOptions, ?object $pivot): array
     {
         if ($branch && $pivot === null) {
             $pivot = $this->pivots($branch, [$product->id])[$product->id] ?? null;

@@ -19,6 +19,7 @@ use App\Services\Kiosk\KioskOrderService;
 use App\Services\Payment\Terminal\CardTerminalPaymentService;
 use App\Services\Supply\SupplyStockService;
 use App\Support\BranchPaymentMethods;
+use App\Support\Catalog\PriceContext;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -34,6 +35,39 @@ class OrderService implements OrderServiceInterface
      * @param  array<int, array{qty: int, name: string, price: float}>  $cart
      */
     public function createOrder(
+        ?int $customerId,
+        int $branchId,
+        array $cart,
+        string $notes,
+        string $paymentMethod,
+        string $orderType,
+        string $status = 'pending',
+        float $deliveryFee = 0.0,
+        ?Coupon $coupon = null,
+        ?Carbon $scheduledAt = null,
+        float $extraDiscount = 0.0,
+        float $serviceFee = 0.0,
+        float $couvertFee = 0.0,
+        string $channel = 'chat',
+        ?string $externalOrderId = null,
+        ?array $externalMetadata = null,
+        ?array $buyerData = null,
+        ?string $checkoutKey = null,
+        ?array $fiscalRecipient = null,
+        bool $paymentOnDelivery = false,
+        ?float $expectedTotal = null,
+        ?string $checkoutSessionHash = null,
+    ): Order {
+        // Preço por canal/horário (M-Card-2): o pedido grava o preço do canal em que nasce.
+        // Marketplace não é reprecificado (o valor vem da plataforma).
+        return PriceContext::using(
+            PriceContext::channelForOrder($channel, $orderType),
+            $branchId,
+            fn () => $this->createOrderInPriceContext(customerId: $customerId, branchId: $branchId, cart: $cart, notes: $notes, paymentMethod: $paymentMethod, orderType: $orderType, status: $status, deliveryFee: $deliveryFee, coupon: $coupon, scheduledAt: $scheduledAt, extraDiscount: $extraDiscount, serviceFee: $serviceFee, couvertFee: $couvertFee, channel: $channel, externalOrderId: $externalOrderId, externalMetadata: $externalMetadata, buyerData: $buyerData, checkoutKey: $checkoutKey, fiscalRecipient: $fiscalRecipient, paymentOnDelivery: $paymentOnDelivery, expectedTotal: $expectedTotal, checkoutSessionHash: $checkoutSessionHash),
+        );
+    }
+
+    private function createOrderInPriceContext(
         ?int $customerId,
         int $branchId,
         array $cart,
@@ -238,6 +272,8 @@ class OrderService implements OrderServiceInterface
                     'subtotal' => $unitPrice * (int) ($item['qty'] ?? 0),
                     'options' => $resolved['options'] !== [] ? $resolved['options'] : null,
                     'notes' => is_array($item) && filled($item['notes'] ?? null) ? mb_substr(trim((string) $item['notes']), 0, 500) : null,
+                    // M-Chat-1: só marca o que entrou pela sugestão do carrinho (métrica de aceite).
+                    'added_via_upsell' => is_array($item) && ! empty($item['via_upsell']),
                 ]);
             }
 
@@ -328,7 +364,7 @@ class OrderService implements OrderServiceInterface
         $quantity = max(1, min(99, $quantity));
         $normalizedNotes = filled($notes) ? mb_substr(trim((string) $notes), 0, 500) : null;
 
-        return DB::transaction(function () use ($order, $product, $optionSelections, $quantity, $normalizedNotes) {
+        return PriceContext::using('pdv', (int) $order->branch_id, fn () => DB::transaction(function () use ($order, $product, $optionSelections, $quantity, $normalizedNotes) {
             $order = Order::withoutGlobalScopes()->whereKey($order->id)->lockForUpdate()->firstOrFail();
             $optionPricing = app(CartOptionPricing::class);
             $resolved = $optionPricing->resolve($product, ['options' => $optionSelections]);
@@ -372,7 +408,7 @@ class OrderService implements OrderServiceInterface
             $this->recalculateOrderTotals($order, summary: $summary);
 
             return $order->fresh();
-        });
+        }));
     }
 
     /**

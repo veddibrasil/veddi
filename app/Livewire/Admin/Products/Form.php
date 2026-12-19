@@ -18,6 +18,7 @@ use App\Models\ProductOptionGroup;
 use App\Models\Scopes\CompanyScope;
 use App\Services\Order\MenuCache;
 use App\Services\Order\StockService;
+use App\Support\Fiscal\IbscbsNcmDefaults;
 use App\Support\Fiscal\ProductFiscalProfile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -101,6 +102,8 @@ class Form extends Component
 
     public int $sort_order = 0;
 
+    public ?int $prep_time_minutes = null;
+
     public $image;
 
     public array $selectedBranches = [];
@@ -137,6 +140,8 @@ class Form extends Component
 
     public array $branchFiscalProfiles = [];
 
+    public ?string $fiscalIbscbsHint = null;
+
     /** Promoção ligada por um atalho das sugestões de venda (só muda o aviso exibido). */
     public bool $promoFromSuggestion = false;
 
@@ -154,6 +159,8 @@ class Form extends Component
             'fiscalData.cest' => ['nullable', 'regex:/^[0-9]{7}$/'],
             'fiscalData.pis_situation' => ['nullable', 'regex:/^[0-9]{2}$/'],
             'fiscalData.cofins_situation' => ['nullable', 'regex:/^[0-9]{2}$/'],
+            'fiscalData.ibs_cbs_cst' => ['nullable', 'regex:/^[0-9]{3}$/'],
+            'fiscalData.ibs_cbs_class_trib' => ['nullable', 'regex:/^[0-9]{6}$/'],
             'fiscalTaxes' => ['nullable', 'json'],
             'company_id' => $this->isSuperAdmin ? ['required', 'integer', 'exists:companies,id'] : ['nullable'],
             'product_category_id' => ['required', 'integer', Rule::exists('product_categories', 'id')->where('company_id', $this->targetCompanyId())],
@@ -178,6 +185,7 @@ class Form extends Component
             'keeta_available_start' => ['exclude_unless:keeta_schedule_enabled,true', 'required', 'date_format:H:i'],
             'keeta_available_end' => ['exclude_unless:keeta_schedule_enabled,true', 'required', 'date_format:H:i', 'different:keeta_available_start'],
             'sort_order' => ['integer', 'min:0'],
+            'prep_time_minutes' => ['nullable', 'integer', 'between:1,1440'],
             'image' => ['nullable', 'image', 'max:2048', ...($this->appliesIfoodRules() ? ['mimes:jpg,jpeg,png'] : [])],
             'selectedBranches' => ['array'],
             'selectedBranches.*' => [
@@ -389,7 +397,7 @@ class Form extends Component
             $this->fiscalTaxes = empty($this->fiscalData['taxes']) ? '' : json_encode($this->fiscalData['taxes'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
             $this->isEditing = true;
             $this->company_id = $product->company_id;
-            $this->fill($product->only('product_category_id', 'name', 'active', 'available_in_pdv', 'available_in_delivery', 'sort_order'));
+            $this->fill($product->only('product_category_id', 'name', 'active', 'available_in_pdv', 'available_in_delivery', 'sort_order', 'prep_time_minutes'));
             $this->barcode = (string) ($product->barcode ?? '');
             $this->available_in_ifood = (bool) ($product->available_in_ifood ?? true);
             $this->available_in_99food = (bool) ($product->available_in_99food ?? true);
@@ -831,7 +839,7 @@ class Form extends Component
             'branchFiscalProfiles' => ['array'],
             'branchFiscalProfiles.*' => ['array:enabled,data,taxes'],
             'branchFiscalProfiles.*.enabled' => ['boolean'],
-            'branchFiscalProfiles.*.data' => ['array:ncm,cfop,interstate_cfop,icms_situation,origin,unit,cest,pis_situation,cofins_situation'],
+            'branchFiscalProfiles.*.data' => ['array:ncm,cfop,interstate_cfop,icms_situation,origin,unit,cest,pis_situation,cofins_situation,ibs_cbs_cst,ibs_cbs_class_trib'],
             'branchFiscalProfiles.*.taxes' => ['nullable', 'json'],
         ];
         foreach ([
@@ -844,6 +852,8 @@ class Form extends Component
             'cest' => ['nullable', 'regex:/^[0-9]{7}$/'],
             'pis_situation' => ['nullable', 'regex:/^[0-9]{2}$/'],
             'cofins_situation' => ['nullable', 'regex:/^[0-9]{2}$/'],
+            'ibs_cbs_cst' => ['nullable', 'regex:/^[0-9]{3}$/'],
+            'ibs_cbs_class_trib' => ['nullable', 'regex:/^[0-9]{6}$/'],
         ] as $field => $fieldRules) {
             $rules['branchFiscalProfiles.*.data.'.$field] = $fieldRules;
         }
@@ -864,6 +874,86 @@ class Form extends Component
         }
     }
 
+    /** Sugestão de tributação (M-Fiscal-2) aguardando confirmação: só o servidor preenche. */
+    #[\Livewire\Attributes\Locked]
+    public array $taxPreview = [];
+
+    /** Sugere NCM/CFOP/CST pelo GTIN, histórico de notas ou catálogo; nada muda até confirmar. */
+    public function suggestTax(\App\Services\Fiscal\TaxSuggestionService $service): void
+    {
+        $company = $this->authorizeTaxSuggestion();
+        $this->taxPreview = [];
+
+        $config = $company->fiscalConfigs()
+            ->when(auth()->user()->lockedBranchId($company), fn ($q, $id) => $q->where('branch_id', $id))
+            ->orderBy('id')
+            ->first();
+        if (! $config) {
+            $this->addError('tax', 'Configure a tributação da filial em Fiscal → Configuração.');
+
+            return;
+        }
+
+        $category = \App\Models\ProductCategory::where('company_id', $company->id)->find($this->product_category_id);
+        $result = $service->suggest($this->name, $this->barcode, $category?->name, $config);
+
+        if (! $result) {
+            $this->addError('tax', 'Sem correspondência fiscal para sugerir. Preencha com a contabilidade.');
+
+            return;
+        }
+
+        $this->taxPreview[] = ['name' => $this->name, 'current' => $this->fiscalData] + (array) $result;
+    }
+
+    /** Aplica a sugestão ao formulário (o produto só grava ao salvar). */
+    public function confirmTax(): void
+    {
+        $this->authorizeTaxSuggestion();
+
+        foreach ($this->taxPreview as $preview) {
+            $this->fiscalData = array_replace($this->fiscalData, $preview['fields']);
+        }
+
+        $this->taxPreview = [];
+    }
+
+    private function authorizeTaxSuggestion(): \App\Models\Company
+    {
+        $company = app('current.company');
+
+        abort_unless(
+            \App\Support\CompanyFeature::enabled('tax_suggestions', $company->id)
+                && $this->canSave
+                && $this->showsFiscalData
+                && (int) $this->targetCompanyId() === $company->id,
+            403,
+        );
+
+        return $company;
+    }
+
+    /** Preenche CST e cClassTrib IBS/CBS sugeridos a partir do NCM (cadastro geral ou filial). */
+    public function fillIbscbsFromNcm(?int $branchId = null): void
+    {
+        abort_unless($this->canSave, 403);
+
+        if ($branchId !== null) {
+            $ncm = $this->branchFiscalProfiles[$branchId]['data']['ncm'] ?? ($this->fiscalData['ncm'] ?? null);
+            $resolved = IbscbsNcmDefaults::resolve($ncm);
+            $this->branchFiscalProfiles[$branchId]['data']['ibs_cbs_cst'] = $resolved['ibs_cbs_cst'];
+            $this->branchFiscalProfiles[$branchId]['data']['ibs_cbs_class_trib'] = $resolved['ibs_cbs_class_trib'];
+            $this->fiscalIbscbsHint = "Filial preenchida pelo NCM: {$resolved['label']} ({$resolved['legal_basis']}). Confira com a contabilidade.";
+
+            return;
+        }
+
+        $resolved = IbscbsNcmDefaults::resolve($this->fiscalData['ncm'] ?? null);
+        $this->fiscalData['ibs_cbs_cst'] = $resolved['ibs_cbs_cst'];
+        $this->fiscalData['ibs_cbs_class_trib'] = $resolved['ibs_cbs_class_trib'];
+        $this->fiscalIbscbsHint = "Preenchido pelo NCM: {$resolved['label']} ({$resolved['legal_basis']}). Confira com a contabilidade.";
+    }
+
     private function parseFiscalTaxes(string $json, string $errorKey): ?array
     {
         $taxes = $json !== '' ? json_decode($json, true) : [];
@@ -872,10 +962,20 @@ class Form extends Component
 
             return null;
         }
+        $reserved = array_unique([
+            'icms_situacao_tributaria',
+            'icms_origem',
+            'pis_situacao_tributaria',
+            'cofins_situacao_tributaria',
+            'ibs_cbs_situacao_tributaria',
+            'ibs_cbs_classificacao_tributaria',
+            (string) config('fiscal.ibscbs.cst_key', 'ibs_cbs_situacao_tributaria'),
+            (string) config('fiscal.ibscbs.class_trib_key', 'ibs_cbs_classificacao_tributaria'),
+        ]);
         foreach ($taxes as $key => $value) {
             if (! preg_match('/^(icms_|pis_|cofins_|ipi_|ibs_|cbs_|is_)/', (string) $key) || is_array($value) || is_object($value)
-                || in_array($key, ['icms_situacao_tributaria', 'icms_origem', 'pis_situacao_tributaria', 'cofins_situacao_tributaria'], true)) {
-                $this->addError($errorKey, 'Use campos tributários adicionais válidos. CST, CSOSN e origem devem ser preenchidos nos campos próprios.');
+                || in_array($key, $reserved, true)) {
+                $this->addError($errorKey, 'Use campos tributários adicionais válidos. CST, CSOSN, IBS/CBS e origem devem ser preenchidos nos campos próprios.');
 
                 return null;
             }
@@ -1013,6 +1113,7 @@ class Form extends Component
                 'end' => $validated['keeta_available_end'],
             ] : null,
             'sort_order' => $validated['sort_order'],
+            'prep_time_minutes' => $validated['prep_time_minutes'],
             'image_path' => $imagePath,
             'fiscal_data' => $generalFiscalData,
         ];

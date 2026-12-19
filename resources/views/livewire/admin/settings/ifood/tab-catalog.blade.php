@@ -66,7 +66,7 @@
                                 <span class="font-medium text-neutral-800 dark:text-neutral-100">{{ $issue['name'] }}</span>
                                 <span class="block text-yellow-800 dark:text-yellow-300">{{ $issue['problem'] }}</span>
                             </span>
-                            <a href="{{ route('admin.products.edit', $issue['id']) }}" wire:navigate class="text-sm font-medium text-amber-700 underline-offset-2 hover:underline dark:text-amber-400">Editar produto</a>
+                            <a href="{{ route('admin.products.edit', $issue['id']) }}" wire:navigate class="text-sm font-medium text-brand-700 underline-offset-2 hover:underline dark:text-brand-400">Editar produto</a>
                         </li>
                     @endforeach
                 </ul>

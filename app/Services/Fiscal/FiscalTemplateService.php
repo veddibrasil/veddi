@@ -8,6 +8,7 @@ use App\Models\FiscalTemplate;
 use App\Models\FiscalTemplateApplication;
 use App\Models\Product;
 use App\Models\User;
+use App\Support\Fiscal\IbscbsNcmDefaults;
 use App\Support\Fiscal\ProductFiscalProfile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -110,10 +111,10 @@ class FiscalTemplateService
         }
         $suggestions = array_slice($suggestions, 0, $limit - 1);
 
-        // Padrão da NFC-e ao consumidor: CSOSN, logo só para Simples Nacional (ou regime não informado).
+        // Padrão da NFC-e ao consumidor: CSOSN, logo só para Simples Nacional/MEI (ou regime não informado).
         $fallback = FiscalNoteService::NFCE_CONSUMER_FALLBACK;
         $fallbackKey = sha1($this->canonical($fallback));
-        if (in_array($defaults['crt'], [null, 1], true) && ! isset($taken[$fallbackKey]) && ! isset($groups[$fallbackKey])) {
+        if (in_array($defaults['crt'], [null, 1, 4], true) && ! isset($taken[$fallbackKey]) && ! isset($groups[$fallbackKey])) {
             $suggestions[] = [
                 'key' => $fallbackKey,
                 'label' => 'Padrão da NFC-e ao consumidor',
@@ -130,7 +131,7 @@ class FiscalTemplateService
             $crt = $this->suggestionCrt($suggestion['data'], $defaults['crt']);
             $base = Str::limit(implode(' – ', array_filter([
                 $suggestion['label'],
-                trim(($crt ? [1 => 'Simples', 2 => 'Simples sublimite', 3 => 'Regime normal'][$crt] : '').' '.($defaults['state'] ?? '')),
+                trim(($crt ? [1 => 'Simples', 2 => 'Simples sublimite', 3 => 'Regime normal', 4 => 'MEI'][$crt] : '').' '.($defaults['state'] ?? '')),
             ])), 74, '');
             $name = $base;
             for ($i = 2; isset($names[mb_strtolower($name)]); $i++) {
@@ -176,7 +177,7 @@ class FiscalTemplateService
         $icms = (string) ($values['icms_situation'] ?? '');
 
         return match (strlen($icms)) {
-            3 => in_array($companyCrt, [null, 1], true) ? 1 : null,
+            3 => in_array($companyCrt, [null, 1, 4], true) ? ($companyCrt ?? 1) : null,
             2 => in_array($companyCrt, [2, 3], true) ? $companyCrt : null,
             default => $companyCrt,
         };
@@ -187,7 +188,7 @@ class FiscalTemplateService
     {
         $fields = array_map(fn ($value) => is_string($value) ? trim($value) : $value, array_intersect_key($fields, FiscalTemplate::FIELDS));
         $icmsRule = match ($crt) {
-            1 => 'regex:/^[0-9]{3}$/',
+            1, 4 => 'regex:/^[0-9]{3}$/',
             2, 3 => 'regex:/^[0-9]{2}$/',
             default => 'regex:/^[0-9]{2,3}$/',
         };
@@ -201,8 +202,12 @@ class FiscalTemplateService
             'cest' => ['nullable', 'regex:/^[0-9]{7}$/'],
             'pis_situation' => ['nullable', 'regex:/^[0-9]{2}$/'],
             'cofins_situation' => ['nullable', 'regex:/^[0-9]{2}$/'],
+            'ibs_cbs_cst' => ['nullable', 'regex:/^[0-9]{3}$/'],
+            'ibs_cbs_class_trib' => ['nullable', 'regex:/^[0-9]{6}$/'],
         ], [
-            'icms_situation.regex' => $crt === 1 ? 'Simples Nacional (CRT 1) usa CSOSN de 3 dígitos.' : ($crt ? 'Regime normal usa CST de 2 dígitos.' : 'Informe CST (2 dígitos) ou CSOSN (3 dígitos).'),
+            'icms_situation.regex' => in_array($crt, [1, 4], true) ? 'Simples Nacional / MEI usa CSOSN de 3 dígitos.' : ($crt ? 'Regime normal usa CST de 2 dígitos.' : 'Informe CST (2 dígitos) ou CSOSN (3 dígitos).'),
+            'ibs_cbs_cst.regex' => 'CST IBS/CBS precisa ter 3 dígitos (ex.: 000, 200).',
+            'ibs_cbs_class_trib.regex' => 'cClassTrib IBS/CBS precisa ter 6 dígitos (ex.: 000001, 200047).',
         ], FiscalTemplate::FIELDS);
         $data = array_filter($validator->validate(), fn ($value) => $value !== null && $value !== '');
         if (isset($data['origin'])) {
@@ -215,10 +220,20 @@ class FiscalTemplateService
             if (! is_array($decoded) || array_is_list($decoded) && $decoded !== []) {
                 throw ValidationException::withMessages(['taxes' => 'Campos adicionais devem ser um objeto JSON, por exemplo {"icms_aliquota": 18}.']);
             }
+            $reservedTaxes = array_unique([
+                'icms_situacao_tributaria',
+                'icms_origem',
+                'pis_situacao_tributaria',
+                'cofins_situacao_tributaria',
+                'ibs_cbs_situacao_tributaria',
+                'ibs_cbs_classificacao_tributaria',
+                (string) config('fiscal.ibscbs.cst_key', 'ibs_cbs_situacao_tributaria'),
+                (string) config('fiscal.ibscbs.class_trib_key', 'ibs_cbs_classificacao_tributaria'),
+            ]);
             foreach ($decoded as $key => $value) {
                 if (! preg_match('/^(icms_|pis_|cofins_|ipi_|ibs_|cbs_|is_)/', (string) $key) || is_array($value) || is_object($value)
-                    || in_array($key, ['icms_situacao_tributaria', 'icms_origem', 'pis_situacao_tributaria', 'cofins_situacao_tributaria'], true)) {
-                    throw ValidationException::withMessages(['taxes' => "Campo adicional inválido: {$key}. Use os campos próprios para CST/CSOSN e origem."]);
+                    || in_array($key, $reservedTaxes, true)) {
+                    throw ValidationException::withMessages(['taxes' => "Campo adicional inválido: {$key}. Use os campos próprios para CST/CSOSN, IBS/CBS e origem."]);
                 }
             }
             $taxes = $decoded;
@@ -622,6 +637,15 @@ class FiscalTemplateService
             if (in_array((string) ($data[$tax.'_situation'] ?? ''), ['01', '02'], true) && ! isset($taxes[$tax.'_aliquota_porcentual'])) {
                 $warnings[] = "CST {$label} {$data[$tax.'_situation']} exige alíquota ({$tax}_aliquota_porcentual) nos campos adicionais.";
             }
+        }
+
+        $hasIbscbsCst = filled($data['ibs_cbs_cst'] ?? null);
+        $hasIbscbsClass = filled($data['ibs_cbs_class_trib'] ?? null);
+        if ($hasIbscbsCst xor $hasIbscbsClass) {
+            $warnings[] = 'Preencha CST IBS/CBS (3 dígitos) e cClassTrib IBS/CBS (6 dígitos) juntos.';
+        } elseif (! $hasIbscbsCst && ! $hasIbscbsClass) {
+            $suggested = IbscbsNcmDefaults::resolve($data['ncm'] ?? null);
+            $warnings[] = "IBS/CBS vazio (obrigatório para Simples e MEI a partir de 04/01/2027, NT 2025.002). Sugestão pelo NCM: CST {$suggested['ibs_cbs_cst']} / cClassTrib {$suggested['ibs_cbs_class_trib']} ({$suggested['label']}).";
         }
 
         return $warnings;

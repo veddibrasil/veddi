@@ -46,6 +46,28 @@ class StockCostReport
         return compact('consumption', 'losses', 'margins', 'comparison', 'resaleCost');
     }
 
+    /**
+     * Só a margem por produto (vendas confirmadas do período, sem consumo de funcionário), chaveada
+     * por product_id: quantity, revenue, cost (nulo quando falta custo), margin, margin_percent.
+     * Usada pela engenharia de cardápio (M-Card-1) sem montar o relatório inteiro.
+     */
+    public function productMargins(int $companyId, int $branchId, CarbonInterface $from, CarbonInterface $until): Collection
+    {
+        $ledger = DB::table('stock_item_movements as movements')
+            ->where('movements.company_id', $companyId)
+            ->where('movements.branch_id', $branchId);
+
+        $orders = DB::table('orders')
+            ->where('orders.company_id', $companyId)
+            ->where('orders.branch_id', $branchId)
+            ->where('orders.created_at', '>=', $from)
+            ->where('orders.created_at', '<', $until)
+            ->whereIn('orders.status', Order::CONFIRMED_STATUSES)
+            ->whereNull('orders.staff_user_id');
+
+        return $this->margins($orders, $ledger, $companyId, $branchId, $until);
+    }
+
     private function withOrders(Builder $ledger): Builder
     {
         return $ledger->leftJoin('orders as sale_order', function (JoinClause $join) {

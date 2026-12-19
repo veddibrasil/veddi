@@ -84,7 +84,7 @@
                             <td class="px-4 py-3 text-right">
                                 @if ($canOpenRecipe)
                                     <a href="{{ route('admin.products.recipe', $row['id']) }}" wire:navigate
-                                        class="tap text-xs font-medium text-amber-600 hover:underline dark:text-amber-400">
+                                        class="tap text-xs font-medium text-brand-600 hover:underline dark:text-brand-400">
                                         Cadastrar ficha →
                                     </a>
                                 @else
@@ -187,7 +187,7 @@
                         <button
                             type="button"
                             wire:click="toggleInlineItemForm"
-                            class="text-xs font-medium text-amber-600 hover:text-amber-700 hover:underline dark:text-amber-400"
+                            class="text-xs font-medium text-brand-600 hover:text-brand-700 hover:underline dark:text-brand-400"
                         >
                             {{ $showInlineItemForm ? 'Fechar cadastro rápido' : '+ Novo insumo' }}
                         </button>

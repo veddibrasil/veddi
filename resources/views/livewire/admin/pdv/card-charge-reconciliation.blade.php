@@ -173,7 +173,7 @@
         <div class="rounded-xl border bg-white p-5 space-y-4 dark:border-zinc-700 dark:bg-zinc-800" wire:key="charge-{{ $charge->id }}">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <p class="font-mono text-sm font-semibold text-amber-600 dark:text-amber-400">{{ $charge->order->order_number }}</p>
+                    <p class="font-mono text-sm font-semibold text-brand-600 dark:text-brand-400">{{ $charge->order->order_number }}</p>
                     <p class="text-xs text-neutral-500 dark:text-neutral-400">
                         {{ $charge->terminal?->name ?? 'Maquininha' }}
                         · {{ match ($charge->card_type) { 'debit' => 'débito', 'pix' => 'Pix', default => 'crédito' } }}{{ $charge->card_type === 'credit' && (int) $charge->installments > 1 ? ' '.$charge->installments.'x' : '' }}

@@ -32,7 +32,7 @@
                     @if ($item['ok'])
                         <flux:icon name="check-circle" class="size-5 text-green-600 shrink-0" />
                     @else
-                        <flux:icon name="exclamation-circle" class="size-5 {{ $item['blocking'] ? 'text-red-600' : 'text-amber-600' }} shrink-0" />
+                        <flux:icon name="exclamation-circle" class="size-5 {{ $item['blocking'] ? 'text-red-600' : 'text-brand-600' }} shrink-0" />
                     @endif
                     <span>
                         {{ $item['label'] }}

@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Fiscal\IbscbsNcmDefaults;
 use App\Support\Fiscal\ProductFiscalProfile;
 
 const PFP_GENERAL = ['ncm' => '19059090', 'cfop' => '5102', 'icms_situation' => '400', 'origin' => '0', 'unit' => 'UN', 'pis_situation' => '07', 'cofins_situation' => '07', 'taxes' => []];
@@ -60,4 +61,42 @@ test('compactar não mexe em exceção de outro regime', function () {
     $branch = ['icms_situation' => '00', 'ncm' => '19059090', 'pis_situation' => '07', 'taxes' => ['icms_aliquota' => 18]];
 
     expect(ProductFiscalProfile::compact(PFP_GENERAL, $branch))->toBe(['ncm' => '19059090', 'icms_situation' => '00', 'pis_situation' => '07', 'taxes' => ['icms_aliquota' => 18]]);
+});
+
+test('IBS/CBS herda do cadastro geral, compacta iguais e isola alíquotas quando filial troca CST IBS/CBS', function () {
+    $general = [
+        ...PFP_GENERAL,
+        'ibs_cbs_cst' => '200',
+        'ibs_cbs_class_trib' => '200047',
+        'taxes' => ['ibs_uf_aliquota' => 0.1, 'cbs_aliquota' => 0.9, 'ipi_codigo_enquadramento' => '999'],
+    ];
+
+    $inherited = ProductFiscalProfile::resolve($general, ['cfop' => '5405']);
+    expect($inherited['data'])->toMatchArray(['ibs_cbs_cst' => '200', 'ibs_cbs_class_trib' => '200047'])
+        ->and($inherited['data']['taxes'])->toBe($general['taxes']);
+
+    $overridden = ProductFiscalProfile::resolve($general, ['ibs_cbs_cst' => '000', 'ibs_cbs_class_trib' => '000001']);
+    expect($overridden['data'])->toMatchArray(['ibs_cbs_cst' => '000', 'ibs_cbs_class_trib' => '000001'])
+        ->and($overridden['data']['taxes'])->toBe(['ipi_codigo_enquadramento' => '999']);
+
+    // Filial com CST IBS/CBS igual mas alíquotas IBS/CBS diferentes mantém CST para não herdar as alíquotas do geral.
+    expect(ProductFiscalProfile::compact($general, ['ibs_cbs_cst' => '200', 'ibs_cbs_class_trib' => '200047', 'taxes' => []]))
+        ->toBe(['ibs_cbs_cst' => '200', 'taxes' => []])
+        // Sem divergência de alíquotas, compactar devolve null (filial segue o cadastro geral).
+        ->and(ProductFiscalProfile::compact(
+            [...PFP_GENERAL, 'ibs_cbs_cst' => '200', 'ibs_cbs_class_trib' => '200047'],
+            ['ibs_cbs_cst' => '200', 'ibs_cbs_class_trib' => '200047', 'taxes' => []],
+        ))->toBeNull();
+});
+
+test('IbscbsNcmDefaults resolve classificação esperada por prefixo de NCM', function () {
+    expect(IbscbsNcmDefaults::resolve('19059090'))->toMatchArray(['ibs_cbs_cst' => '200', 'ibs_cbs_class_trib' => '200047', 'matched_prefix' => '1905'])
+        ->and(IbscbsNcmDefaults::resolve('10063021'))->toMatchArray(['ibs_cbs_cst' => '200', 'ibs_cbs_class_trib' => '200003', 'matched_prefix' => '1006'])
+        ->and(IbscbsNcmDefaults::resolve('20091900'))->toMatchArray(['ibs_cbs_cst' => '200', 'ibs_cbs_class_trib' => '200034', 'matched_prefix' => '2009'])
+        ->and(IbscbsNcmDefaults::resolve('22021000'))->toMatchArray(['ibs_cbs_cst' => '000', 'ibs_cbs_class_trib' => '000001', 'matched_prefix' => '2202'])
+        ->and(IbscbsNcmDefaults::resolve('99999999'))->toMatchArray(['ibs_cbs_cst' => '000', 'ibs_cbs_class_trib' => '000001', 'matched_prefix' => null])
+        ->and(IbscbsNcmDefaults::isValidCst('200'))->toBeTrue()
+        ->and(IbscbsNcmDefaults::isValidCst('20'))->toBeFalse()
+        ->and(IbscbsNcmDefaults::isValidClassTrib('200047'))->toBeTrue()
+        ->and(IbscbsNcmDefaults::isValidClassTrib('200'))->toBeFalse();
 });

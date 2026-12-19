@@ -209,6 +209,7 @@ class BillingSettings extends Component
         'waiter' => 'Módulo Garçom cancelado.',
         'kiosk' => 'Módulo Totem cancelado. Os totens da filial foram desativados.',
         'stock' => 'Módulo Estoque Geral cancelado. O histórico permanece salvo.',
+        'delivery'=>'Entregas canceladas. O histórico foi preservado.',
         'finance' => 'Módulo Financeiro cancelado. O histórico permanece salvo, mas o financeiro deixa de receber lançamentos.',
     ];
 
@@ -767,6 +768,7 @@ class BillingSettings extends Component
 
     private function moduleBranch(Company $company, string $module, int $branchId): Branch
     {
+        abort_if($module==='delivery'&& !\App\Support\CompanyFeature::enabled('delivery',$company->id),403);
         abort_unless(array_key_exists($module, AddonModulePricing::MODULES), 404);
 
         return Branch::withoutGlobalScopes()

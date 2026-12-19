@@ -246,7 +246,7 @@ class Config extends Component
         abort_unless($company->fiscal_notes_enabled && auth()->user()->hasPermission('fiscal.settings', $company), 403);
 
         $this->validate([
-            'crt' => ['required', 'integer', 'in:1,2,3'],
+            'crt' => ['required', 'integer', 'in:1,2,3,4'],
             'providerToken' => ['nullable', 'string', 'max:255'],
             'nfceSerie' => ['required', 'integer', 'min:1', 'max:999'],
             'nfeSerie' => ['required', 'integer', 'min:1', 'max:999'],

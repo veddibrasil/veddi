@@ -55,9 +55,9 @@ const WHATSAPP_OPT_IN_TEXT = 'Quero receber atualizações do meu pedido pelo Wh
 
 // ── Exibição do checkbox ──────────────────────────────────────────────────────
 
-const WHATSAPP_CHAT_DISABLED = 'Opt-in de WhatsApp no chat desligado até a integração ser validada em produção';
 
 test('o chat não mostra o checkbox de WhatsApp enquanto o opt-in está desligado, mesmo com a empresa ativa', function () {
+    config(['whatsapp.chat_opt_in_enabled' => false]);
     $company = whatsappChatCompany();
 
     whatsappChatAtPhoneStep($this, $company)
@@ -76,7 +76,7 @@ test('o chat mostra o checkbox de WhatsApp, desmarcado, quando a empresa notific
         ->assertSee('respondendo PARAR');
 
     expect((new OrderChat)->whatsappOptIn)->toBeFalse();
-})->skip(WHATSAPP_CHAT_DISABLED);
+});
 
 test('o chat esconde o checkbox quando a empresa não tem WhatsApp ativo', function (string $cenario) {
     $company = whatsappChatCompany(false);
@@ -110,7 +110,7 @@ test('com o fallback da plataforma ativo o chat também pede o consentimento', f
     WhatsAppSetting::create(['company_id' => $company->id, 'enabled' => true]);
 
     whatsappChatAtPhoneStep($this, $company)->assertSee(WHATSAPP_OPT_IN_TEXT);
-})->skip(WHATSAPP_CHAT_DISABLED);
+});
 
 test('a conexão de outra empresa não faz o checkbox aparecer', function () {
     whatsappChatCompany(); // outra empresa, com tudo ativo

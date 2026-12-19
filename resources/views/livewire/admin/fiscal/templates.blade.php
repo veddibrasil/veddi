@@ -7,6 +7,12 @@
         @endunless
     </x-admin.page-header>
 
+    @if (! $lockedBranchId && \App\Support\CompanyFeature::enabled('tax_suggestions', app('current.company')->id))
+        <x-admin.form-card title="Sugestão de tributação">
+            @include('livewire.admin.fiscal.suggestions', ['batch' => true])
+        </x-admin.form-card>
+    @endif
+
     @if($returnTo)
         @php
             $backLabel = str_starts_with($returnTo, '/admin/fiscal/controle') ? 'Voltar ao Controle de notas' : (str_starts_with($returnTo, '/admin/orders/') ? 'Voltar ao pedido' : 'Voltar');
@@ -118,6 +124,7 @@
                         <option value="1">1 – Simples Nacional</option>
                         <option value="2">2 – Simples, excesso de sublimite</option>
                         <option value="3">3 – Regime normal</option>
+                        <option value="4">4 – Simples Nacional (MEI)</option>
                     </flux:select>
                 </div>
                 <div class="col-span-2 min-w-0 sm:col-span-2"><flux:input wire:model="state" label="UF" maxlength="2" placeholder="Qualquer" /></div>
@@ -132,6 +139,12 @@
                         <flux:input wire:model="fields.{{ $field }}" :label="$label" />
                     </div>
                 @endforeach
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-900/40">
+                <span class="text-neutral-600 dark:text-neutral-300">
+                    {{ $ibscbsHint ?? 'NT 2025.002 (IBS/CBS): obrigatório para Simples e MEI a partir de 04/01/2027.' }}
+                </span>
+                <flux:button type="button" size="sm" variant="ghost" wire:click="fillIbscbsFromNcm">Preencher IBS/CBS pelo NCM</flux:button>
             </div>
             <details class="rounded-lg border p-3 dark:border-zinc-700">
                 <summary class="cursor-pointer text-sm font-medium">Campos adicionais (avançado)</summary>

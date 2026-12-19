@@ -56,7 +56,7 @@
             </div>
             <div class="bg-white border rounded-xl p-4 shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
                 <p class="text-xs text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Pedidos este mês</p>
-                <p class="text-2xl font-bold mt-1 text-amber-600 dark:text-amber-400">{{ $ordersThisMonth }}</p>
+                <p class="text-2xl font-bold mt-1 text-brand-600 dark:text-brand-400">{{ $ordersThisMonth }}</p>
             </div>
             <div class="bg-white border rounded-xl p-4 shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
                 <p class="text-xs text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Ticket médio</p>

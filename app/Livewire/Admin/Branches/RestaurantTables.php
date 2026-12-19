@@ -4,6 +4,8 @@ namespace App\Livewire\Admin\Branches;
 
 use App\Models\Branch;
 use App\Models\RestaurantTable;
+use App\Services\Pdv\TableQrOrderService;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -15,6 +17,14 @@ class RestaurantTables extends Component
     public bool $canSave = false;
 
     public string $newCount = '';
+
+    /** Pedido pelo QR da mesa liberado para a empresa (flag + piloto + PDV). */
+    #[Locked]
+    public bool $qrAvailable = false;
+
+    public bool $qrEnabled = false;
+
+    public string $qrApproval = TableQrOrderService::APPROVAL_FIRST;
 
     public function mount(Branch $branch): void
     {
@@ -34,6 +44,43 @@ class RestaurantTables extends Component
                 abort(403);
             }
         }
+
+        $company = app()->bound('current.company') ? app('current.company') : $branch->company;
+        $this->qrAvailable = TableQrOrderService::enabledFor($company);
+        $this->qrEnabled = (bool) $branch->table_qr_enabled;
+        $this->qrApproval = in_array($branch->table_qr_approval, TableQrOrderService::APPROVAL_MODES, true)
+            ? $branch->table_qr_approval
+            : TableQrOrderService::APPROVAL_FIRST;
+    }
+
+    public function saveQrSettings(): void
+    {
+        $this->authorizeSave();
+        abort_unless($this->qrAvailable && TableQrOrderService::enabledFor($this->branch->company), 404);
+
+        $this->validate([
+            'qrEnabled' => ['boolean'],
+            'qrApproval' => ['required', Rule::in(TableQrOrderService::APPROVAL_MODES)],
+        ], [], ['qrApproval' => 'Aprovação do garçom']);
+
+        $this->branch->update([
+            'table_qr_enabled' => $this->qrEnabled,
+            'table_qr_approval' => $this->qrApproval,
+        ]);
+
+        session()->flash('status', 'Pedido pelo QR da mesa salvo.');
+    }
+
+    /** Troca o QR da mesa: o impresso antes para de abrir (foto do QR circulando, mesa trocada). */
+    public function rotateQr(int $tableId): void
+    {
+        $this->authorizeSave();
+        abort_unless($this->qrAvailable, 404);
+
+        $table = $this->branch->restaurantTables()->findOrFail($tableId);
+        app(TableQrOrderService::class)->rotateToken($table);
+
+        session()->flash('status', "QR da mesa {$table->number} trocado. Imprima o novo cartão.");
     }
 
     public function generate(): void

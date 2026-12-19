@@ -52,7 +52,7 @@
                         type="button"
                         x-on:click="continuous = false"
                         class="min-h-11 px-3 rounded-md text-xs font-medium transition-colors"
-                        :class="!continuous ? 'bg-amber-500 text-white' : 'text-neutral-600 dark:text-neutral-300'"
+                        :class="!continuous ? 'bg-brand-500 text-white' : 'text-neutral-600 dark:text-neutral-300'"
                     >
                         Bip único
                     </button>
@@ -60,7 +60,7 @@
                         type="button"
                         x-on:click="continuous = true"
                         class="min-h-11 px-3 rounded-md text-xs font-medium transition-colors"
-                        :class="continuous ? 'bg-amber-500 text-white' : 'text-neutral-600 dark:text-neutral-300'"
+                        :class="continuous ? 'bg-brand-500 text-white' : 'text-neutral-600 dark:text-neutral-300'"
                     >
                         Contínuo
                     </button>
@@ -74,7 +74,7 @@
                             x-bind:aria-pressed="torchOn ? 'true' : 'false'"
                             aria-label="Alternar lanterna"
                             class="inline-flex items-center justify-center gap-1.5 min-h-11 min-w-11 px-3 rounded-lg text-xs font-medium border transition-colors"
-                            :class="torchOn ? 'bg-amber-100 border-amber-400 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200' : 'border-neutral-200 text-neutral-700 dark:border-zinc-700 dark:text-neutral-300'"
+                            :class="torchOn ? 'bg-brand-100 border-brand-400 text-brand-900 dark:bg-brand-900/40 dark:text-brand-200' : 'border-neutral-200 text-neutral-700 dark:border-zinc-700 dark:text-neutral-300'"
                         >
                             <flux:icon name="bolt" class="size-4" />
                             <span>Lanterna</span>

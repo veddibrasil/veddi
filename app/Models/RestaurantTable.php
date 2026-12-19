@@ -15,6 +15,9 @@ class RestaurantTable extends Model
         'active',
     ];
 
+    /** O token do QR abre o cardápio da mesa sem login: só sai pela tela de Mesas e comandas. */
+    protected $hidden = ['qr_token'];
+
     protected $casts = [
         'active' => 'boolean',
     ];
@@ -27,5 +30,10 @@ class RestaurantTable extends Model
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class);
+    }
+
+    public function qrRequests(): HasMany
+    {
+        return $this->hasMany(TableQrRequest::class);
     }
 }

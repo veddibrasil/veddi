@@ -70,7 +70,7 @@
                             <button
                                 type="button"
                                 wire:click="openQuickSupplierModal"
-                                class="inline-flex min-h-8 items-center text-xs font-medium text-amber-600 hover:text-amber-700 hover:underline dark:text-amber-400"
+                                class="inline-flex min-h-8 items-center text-xs font-medium text-brand-600 hover:text-brand-700 hover:underline dark:text-brand-400"
                             >
                                 Novo fornecedor
                             </button>
@@ -124,7 +124,7 @@
                              class="absolute right-0 mt-1 w-80 max-w-[calc(100vw-2rem)] bg-white border border-neutral-200 rounded-xl shadow-lg z-20 dark:bg-zinc-800 dark:border-zinc-700 p-2">
                             <input type="text" x-model="search" placeholder="Buscar insumo ou produto..."
                                    aria-label="Buscar insumo ou produto"
-                                   class="w-full text-sm border border-neutral-200 rounded-lg px-2.5 py-1.5 mb-2 focus:outline-none focus:ring-2 focus:ring-amber-400 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-100" />
+                                   class="w-full text-sm border border-neutral-200 rounded-lg px-2.5 py-1.5 mb-2 focus:outline-none focus:ring-2 focus:ring-brand-400 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-100" />
                             <div class="max-h-56 overflow-y-auto space-y-0.5">
                                 <template x-if="items.filter(i => i.name.toLowerCase().includes(search.toLowerCase())).length > 0">
                                     <div class="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Insumos</div>
@@ -138,14 +138,14 @@
                                     </button>
                                 </template>
                                 <template x-if="products.filter(p => p.name.toLowerCase().includes(search.toLowerCase())).length > 0">
-                                    <div class="px-2 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-amber-600 dark:text-amber-400 border-t border-neutral-100 dark:border-zinc-700 mt-1">Produtos (revenda)</div>
+                                    <div class="px-2 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-brand-600 dark:text-brand-400 border-t border-neutral-100 dark:border-zinc-700 mt-1">Produtos (revenda)</div>
                                 </template>
                                 <template x-for="prod in products.filter(p => p.name.toLowerCase().includes(search.toLowerCase()))" :key="'prod-' + prod.id">
                                     <button type="button"
                                             x-on:click="$wire.addProductLine(prod.id); open = false; search = ''"
                                             class="w-full text-left text-sm px-2.5 py-1.5 text-neutral-800 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-zinc-700 rounded-lg flex items-center justify-between gap-2">
                                         <span x-text="prod.name"></span>
-                                        <span class="text-amber-600 dark:text-amber-400 text-[11px]">Revenda</span>
+                                        <span class="text-brand-600 dark:text-brand-400 text-[11px]">Revenda</span>
                                     </button>
                                 </template>
                                 <template x-if="items.filter(i => i.name.toLowerCase().includes(search.toLowerCase())).length === 0 && products.filter(p => p.name.toLowerCase().includes(search.toLowerCase())).length === 0">
@@ -157,7 +157,7 @@
                                     <button
                                         type="button"
                                         x-on:click="$wire.openQuickItemModal(search, null); open = false; search = ''"
-                                        class="w-full text-left text-xs font-medium px-2.5 py-2 rounded-lg text-amber-700 bg-amber-50 hover:bg-amber-100 dark:bg-amber-900/30 dark:text-amber-300 dark:hover:bg-amber-900/50 transition-colors"
+                                        class="w-full text-left text-xs font-medium px-2.5 py-2 rounded-lg text-brand-700 bg-brand-50 hover:bg-brand-100 dark:bg-brand-900/30 dark:text-brand-300 dark:hover:bg-brand-900/50 transition-colors"
                                     >
                                         Criar insumo<span x-show="search.trim() !== ''" x-text="' «' + search.trim() + '»'"></span>
                                     </button>

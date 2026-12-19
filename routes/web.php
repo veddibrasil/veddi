@@ -115,6 +115,11 @@ Route::get('/email/u/{recipient}', [MarketingUnsubscribeController::class, 'show
     ->whereNumber('recipient')->middleware('throttle:marketing-links')->name('marketing.unsubscribe');
 Route::post('/email/u/{recipient}', [MarketingUnsubscribeController::class, 'store'])
     ->whereNumber('recipient')->middleware('throttle:marketing-links')->name('marketing.unsubscribe.store');
+// CRM do restaurante: descadastro do cliente final (link assinado, One-Click fora do CSRF).
+Route::get('/email/cu/{recipient}', [\App\Http\Controllers\CrmUnsubscribeController::class, 'show'])
+    ->whereNumber('recipient')->middleware('throttle:marketing-links')->name('crm.unsubscribe');
+Route::post('/email/cu/{recipient}', [\App\Http\Controllers\CrmUnsubscribeController::class, 'store'])
+    ->whereNumber('recipient')->middleware('throttle:marketing-links')->name('crm.unsubscribe.store');
 Route::get('/email/o/{recipient}', [MarketingTrackingController::class, 'open'])
     ->whereNumber('recipient')->middleware('throttle:marketing-links')->name('marketing.open');
 Route::get('/email/c/{recipient}', [MarketingTrackingController::class, 'click'])
@@ -179,9 +184,23 @@ Route::prefix('painel-senhas')->name('kiosk.board')->group(function () {
     });
 });
 
+// Pedido pelo QR Code da mesa: sem login, a mesa (e o tenant) vem só do token secreto do QR.
+// Antes de /{company}: 'm' é slug reservado (ReservedSlug).
+Route::get('/m/{token}', \App\Livewire\Table\TableOrder::class)
+    ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:120,1')->name('table.qr');
+
 // Convite do contador (financeiro): link assinado do e-mail, sem login. Leva à definição de senha.
 Route::get('/admin/convite-contador/{user}', \App\Http\Controllers\Finance\AccountantInvitationController::class)
     ->whereNumber('user')->middleware('throttle:20,1')->name('finance.accountant.invite');
+
+Route::get('/{appScope}/{asset}',\App\Http\Controllers\OperationsPwaController::class)
+ ->whereIn('appScope',['gestor','entregador'])->whereIn('asset',['manifest.webmanifest','sw.js','offline.html']);
+Route::middleware(['auth','verified','company.active'])->group(function(){
+ Route::get('/entregador',\App\Livewire\Driver::class)->name('driver.home');
+ Route::post('/entregador/location',\App\Http\Controllers\DriverLocationController::class)->middleware('throttle:6,1');
+ Route::get('/gestor',\App\Livewire\Manager::class)->name('manager.home');
+});
+Route::get('/avaliar/{token}',\App\Livewire\Chat\Review::class)->middleware(['signed','throttle:30,1'])->name('reviews.rate');
 
 Route::get('/{company}/acompanhar', \App\Livewire\Chat\OrderChat::class)->name('chat.tracking');
 Route::get('/{company}', \App\Livewire\Chat\OrderChat::class)->name('chat.company');
@@ -219,12 +238,16 @@ Route::middleware(['auth', 'verified', 'company.active'])
         // Dashboard é do painel administrativo: company_admin + branch_manager (e tipo da empresa com
         // orders.view, conferido no mount). Cozinha, caixa, bar, entrega e garçom abrem a própria tela.
         Route::middleware('company.role:company_admin,branch_manager')->group(function () {
+            Route::get('/delivery/dispatch',\App\Livewire\Admin\Delivery\Dispatch::class)->name('delivery.dispatch');
             Route::get('/dashboard', \App\Livewire\Admin\Dashboard::class)->name('dashboard');
         });
 
         // Pedidos: company_admin + branch_manager + cozinha + caixa + bar + entrega
         Route::middleware('company.role:company_admin,branch_manager,cozinha,caixa,bar,entrega')->group(function () {
+            Route::get('/reviews', \App\Livewire\Admin\Reviews\Index::class)->name('reviews.index');
+            Route::get('/orders/kds/{station?}', \App\Livewire\Admin\Orders\Index::class)->name('orders.kds');
             Route::get('/orders', \App\Livewire\Admin\Orders\Index::class)->name('orders.index');
+            Route::get('/reports/chat-funnel', \App\Livewire\Admin\Reports\ChatFunnel::class)->name('reports.chat-funnel');
             Route::get('/orders/report', \App\Livewire\Admin\Orders\Report::class)->name('orders.report');
             Route::get('/kiosks/caixa', \App\Livewire\Admin\Kiosks\CounterQueue::class)->name('kiosks.counter');
             Route::get('/orders/report/pdf', \App\Http\Controllers\Admin\Orders\ReportPdfController::class)->name('orders.report.pdf');
@@ -241,6 +264,10 @@ Route::middleware(['auth', 'verified', 'company.active'])
             Route::get('/categories', \App\Livewire\Admin\Categories\Index::class)->name('categories.index');
 
             Route::get('/products', \App\Livewire\Admin\Products\Index::class)->name('products.index');
+            Route::get('/products/bulk-edit', \App\Livewire\Admin\Products\BulkEdit::class)->name('products.bulk-edit');
+            Route::get('/products/channel-prices', \App\Livewire\Admin\Products\ChannelPrices::class)->name('products.channel-prices');
+            // Engenharia de cardápio (M-Card-1): orders.report conferido no mount.
+            Route::get('/reports/menu-engineering', \App\Livewire\Admin\Reports\MenuEngineering::class)->name('reports.menu-engineering');
             Route::get('/products/create', \App\Livewire\Admin\Products\Form::class)->name('products.create');
             Route::get('/products/{product}/edit', \App\Livewire\Admin\Products\Form::class)->name('products.edit');
             Route::get('/products/{product}/recipe', \App\Livewire\Admin\Products\Recipe::class)
@@ -287,6 +314,7 @@ Route::middleware(['auth', 'verified', 'company.active'])
                 Route::get('/marketplace-settlements', \App\Livewire\Admin\Finance\MarketplaceSettlements::class)->name('marketplace-settlements');
                 Route::get('/dre', \App\Livewire\Admin\Finance\Dre::class)->name('dre');
                 Route::get('/cash-flow', \App\Livewire\Admin\Finance\CashFlow::class)->name('cash-flow');
+                Route::get('/channel-results', \App\Livewire\Admin\Finance\ChannelResults::class)->name('channel-results');
                 Route::get('/taxes', \App\Livewire\Admin\Finance\Taxes::class)->name('taxes');
                 Route::get('/settings', \App\Livewire\Admin\Finance\Settings::class)->name('settings');
                 Route::get('/accountant', \App\Livewire\Admin\Finance\Accountant::class)->name('accountant');
@@ -320,6 +348,12 @@ Route::middleware(['auth', 'verified', 'company.active'])
             Route::get('/settings/api', \App\Livewire\Admin\Settings\ApiIntegrationSettings::class)->name('settings.api');
             Route::get('/integrations', \App\Livewire\Admin\Integrations\Index::class)->name('integrations.index');
             Route::get('/reports/sold-items', \App\Livewire\Admin\Reports\SoldItems::class)->name('reports.sold-items');
+            // CRM do restaurante (piloto: config/crm.php). Cada tela confere crm.view/crm.campaigns.
+            Route::get('/crm/clientes', \App\Livewire\Admin\Crm\Customers::class)->name('crm.customers');
+            Route::get('/crm/clientes/{customer}', \App\Livewire\Admin\Crm\CustomerProfile::class)->whereNumber('customer')->name('crm.customers.show');
+            Route::get('/crm/campanhas', \App\Livewire\Admin\Crm\Campaigns::class)->name('crm.campaigns');
+            Route::get('/crm/campanhas/nova', \App\Livewire\Admin\Crm\CampaignForm::class)->name('crm.campaigns.create');
+            Route::get('/crm/campanhas/{campaign}', \App\Livewire\Admin\Crm\CampaignForm::class)->whereNumber('campaign')->name('crm.campaigns.edit');
 
             Route::get('/roles', \App\Livewire\Admin\Roles\Index::class)->name('roles.index');
 
@@ -338,6 +372,7 @@ Route::middleware(['auth', 'verified', 'company.active'])
             Route::get('/branches/{branch}/printer', \App\Livewire\Admin\Branches\PrinterSettings::class)->name('branches.printer');
             Route::get('/branches/{branch}/service-charges', \App\Livewire\Admin\Branches\ServiceCharges::class)->name('branches.service-charges');
             Route::get('/branches/{branch}/tables', \App\Livewire\Admin\Branches\RestaurantTables::class)->name('branches.tables');
+            Route::get('/branches/{branch}/tables/qr', \App\Http\Controllers\Admin\TableQrPrintController::class)->name('branches.tables.qr');
             Route::get('/branches/{branch}/pauses', \App\Livewire\Admin\Branches\Pauses::class)->name('branches.pauses');
 
             Route::get('/coupons', \App\Livewire\Admin\Coupons\Index::class)->name('coupons.index');

@@ -67,7 +67,7 @@
                                 type="button"
                                 wire:click="$set('scanMode', 'increment')"
                                 aria-pressed="{{ $scanMode === 'increment' ? 'true' : 'false' }}"
-                                class="min-h-9 px-3 rounded-md text-xs font-medium transition-colors {{ $scanMode === 'increment' ? 'bg-amber-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}"
+                                class="min-h-9 px-3 rounded-md text-xs font-medium transition-colors {{ $scanMode === 'increment' ? 'bg-brand-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}"
                             >
                                 Somar (+1 por bip)
                             </button>
@@ -75,7 +75,7 @@
                                 type="button"
                                 wire:click="$set('scanMode', 'locate')"
                                 aria-pressed="{{ $scanMode === 'locate' ? 'true' : 'false' }}"
-                                class="min-h-9 px-3 rounded-md text-xs font-medium transition-colors {{ $scanMode === 'locate' ? 'bg-amber-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}"
+                                class="min-h-9 px-3 rounded-md text-xs font-medium transition-colors {{ $scanMode === 'locate' ? 'bg-brand-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}"
                             >
                                 Localizar e digitar
                             </button>
@@ -105,25 +105,25 @@
                         aria-valuemax="100"
                         class="w-full h-2 rounded-full bg-neutral-100 dark:bg-zinc-700 overflow-hidden"
                     >
-                        <div class="h-full bg-amber-500 transition-all duration-200" style="width: {{ $progressPct }}%"></div>
+                        <div class="h-full bg-brand-500 transition-all duration-200" style="width: {{ $progressPct }}%"></div>
                     </div>
 
                     <div class="flex flex-wrap items-center justify-between gap-2 pt-1 print:hidden">
                         <div class="inline-flex rounded-lg border border-neutral-200 dark:border-zinc-700 p-0.5 bg-neutral-50 dark:bg-zinc-900">
                             <button type="button" wire:click="$set('activeFilter', 'all')"
                                 aria-pressed="{{ $activeFilter === 'all' ? 'true' : 'false' }}"
-                                class="min-h-9 px-3 rounded-md text-xs font-medium {{ $activeFilter === 'all' ? 'bg-amber-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
+                                class="min-h-9 px-3 rounded-md text-xs font-medium {{ $activeFilter === 'all' ? 'bg-brand-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
                                 Todos ({{ $totalActiveLines }})
                             </button>
                             <button type="button" wire:click="$set('activeFilter', 'pending')"
                                 aria-pressed="{{ $activeFilter === 'pending' ? 'true' : 'false' }}"
-                                class="min-h-9 px-3 rounded-md text-xs font-medium {{ $activeFilter === 'pending' ? 'bg-amber-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
+                                class="min-h-9 px-3 rounded-md text-xs font-medium {{ $activeFilter === 'pending' ? 'bg-brand-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
                                 Pendentes ({{ $totalActiveLines - $countedActiveLines }})
                             </button>
                             @if (! $activeCount->blind)
                                 <button type="button" wire:click="$set('activeFilter', 'divergent')"
                                     aria-pressed="{{ $activeFilter === 'divergent' ? 'true' : 'false' }}"
-                                    class="min-h-9 px-3 rounded-md text-xs font-medium {{ $activeFilter === 'divergent' ? 'bg-amber-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
+                                    class="min-h-9 px-3 rounded-md text-xs font-medium {{ $activeFilter === 'divergent' ? 'bg-brand-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
                                     Com divergência
                                 </button>
                             @endif
@@ -209,7 +209,7 @@
                                             <div class="mt-1 flex justify-end print:hidden">
                                                 <button type="button"
                                                     wire:click="adjustLineBy({{ $line->id }}, {{ (float) $si->purchase_unit_factor }})"
-                                                    class="px-2 py-0.5 rounded text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-800">
+                                                    class="px-2 py-0.5 rounded text-[11px] font-medium bg-brand-50 text-brand-800 border border-brand-200 hover:bg-brand-100 dark:bg-brand-900/30 dark:text-brand-300 dark:border-brand-800">
                                                     +1 {{ $si->purchase_unit_name }} ({{ (float) $si->purchase_unit_factor }} {{ $si->unit }})
                                                 </button>
                                             </div>
@@ -401,7 +401,7 @@
                             @foreach ($locationSuggestions as $loc)
                                 <button type="button"
                                     wire:click="$set('new_scope', '{{ addslashes($loc) }}')"
-                                    class="px-2 py-0.5 rounded-full text-xs border border-neutral-200 bg-neutral-50 text-neutral-700 hover:bg-amber-50 hover:border-amber-300 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-200">
+                                    class="px-2 py-0.5 rounded-full text-xs border border-neutral-200 bg-neutral-50 text-neutral-700 hover:bg-brand-50 hover:border-brand-300 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-200">
                                     {{ $loc }}
                                 </button>
                             @endforeach

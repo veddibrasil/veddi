@@ -22,7 +22,7 @@
         <div class="bg-white border rounded-xl shadow-sm p-8 text-center dark:bg-zinc-800 dark:border-zinc-700">
             <p class="text-neutral-500 dark:text-neutral-400">O módulo de estoque de insumos não está ativo para esta empresa.</p>
             @if ($isCompanyAdmin)
-                <a href="{{ route('admin.stock.settings') }}" wire:navigate class="mt-2 inline-block text-sm font-medium text-amber-600 hover:underline dark:text-amber-400">
+                <a href="{{ route('admin.stock.settings') }}" wire:navigate class="mt-2 inline-block text-sm font-medium text-brand-600 hover:underline dark:text-brand-400">
                     Ir para Ajustes de estoque →
                 </a>
             @endif
@@ -182,7 +182,7 @@
                                     </div>
                                     <div class="hidden sm:block text-right">
                                         <p class="text-xs text-neutral-600 dark:text-neutral-400">Precisa</p>
-                                        <p class="text-sm font-medium text-amber-600 dark:text-amber-400">
+                                        <p class="text-sm font-medium text-brand-600 dark:text-brand-400">
                                             {{ \App\Support\StockUnit::format($item->needed, $item->unit) }}
                                         </p>
                                     </div>
@@ -248,7 +248,7 @@
                                 </div>
                                 <div class="hidden sm:block text-right">
                                     <p class="text-xs text-neutral-600 dark:text-neutral-400">Precisa</p>
-                                    <p class="text-sm font-medium text-amber-600 dark:text-amber-400">
+                                    <p class="text-sm font-medium text-brand-600 dark:text-brand-400">
                                         {{ number_format($item->needed, 0, ',', '.') }} un
                                     </p>
                                 </div>

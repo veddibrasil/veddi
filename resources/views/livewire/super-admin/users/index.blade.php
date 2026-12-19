@@ -60,7 +60,7 @@
                                 Acesso a todas
                             </button>
                             <button wire:click="openAssign({{ $user->id }})"
-                                class="tap text-amber-600 hover:text-amber-800 text-xs font-medium dark:text-amber-400 dark:hover:text-amber-300">
+                                class="tap text-brand-600 hover:text-brand-800 text-xs font-medium dark:text-brand-400 dark:hover:text-brand-300">
                                 Vincular empresa
                             </button>
                         </td>

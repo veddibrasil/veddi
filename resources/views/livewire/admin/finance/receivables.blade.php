@@ -65,7 +65,7 @@
                             <td data-label="Bruto" class="px-4 py-3 text-sm text-right whitespace-nowrap">{{ \App\Support\Money::format($entry->amountCents()) }}</td>
                             <td data-label="Taxa" class="px-4 py-3 text-sm text-right whitespace-nowrap">
                                 {{ \App\Support\Money::format(\App\Support\Money::toCents($entry->expected_fee)) }}
-                                @if ($noFee)<span class="block text-xs text-amber-600" title="Sem taxa cadastrada: o líquido está sem desconto">sem taxa cadastrada</span>@endif
+                                @if ($noFee)<span class="block text-xs text-brand-600" title="Sem taxa cadastrada: o líquido está sem desconto">sem taxa cadastrada</span>@endif
                             </td>
                             <td data-label="Líquido" class="px-4 py-3 text-sm text-right whitespace-nowrap font-medium">{{ \App\Support\Money::format(\App\Support\Money::toCents($entry->expected_net)) }}</td>
                             <td data-label="Situação" class="px-4 py-3 text-sm">{{ $late ? 'Vencido' : (\App\Models\FinanceEntry::STATUSES[$entry->status] ?? $entry->status) }}</td>

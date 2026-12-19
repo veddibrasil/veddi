@@ -53,7 +53,7 @@
         </div>
         @error('steps') <p class="text-red-500 text-xs">{{ $message }}</p> @enderror
         @if($templates->isEmpty())
-            <p class="text-sm text-amber-700 dark:text-amber-300">Crie um template antes: cada e-mail da sequência usa um. <a href="{{ route('superadmin.marketing.templates.create') }}" wire:navigate class="underline">Novo template</a>.</p>
+            <p class="text-sm text-brand-700 dark:text-brand-300">Crie um template antes: cada e-mail da sequência usa um. <a href="{{ route('superadmin.marketing.templates.create') }}" wire:navigate class="underline">Novo template</a>.</p>
         @endif
 
         @foreach($steps as $i => $step)

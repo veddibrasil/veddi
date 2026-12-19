@@ -134,7 +134,10 @@ class Index extends Component
         'cancelled' => 1,
     ];
 
-    public function mount(): void
+    #[Locked]
+    public bool $kds = false;
+
+    public function mount(?string $station = null): void
     {
         $user = auth()->user();
         $this->isSuperAdmin = $user->isSuperAdmin();
@@ -157,6 +160,19 @@ class Index extends Component
             if ($user->isBranchScoped($company)) {
                 $this->userBranchId = $user->branchIdForCompany($company);
             }
+        }
+
+        if (request()->routeIs('admin.orders.kds')) {
+            abort_unless(\App\Support\CompanyFeature::enabled('kds',$this->companyId),403);
+            $station ??= $this->userStation ?? 'cozinha';
+            abort_unless($this->canUpdate && in_array($station,['cozinha','bar'],true)
+                && (!$this->userStation || $station === $this->userStation),403);
+            $this->kds = true;
+            $this->userStation = $station;
+        }
+
+        if (! request()->has('viewMode')) {
+            $this->viewMode = \Illuminate\Support\Facades\Cache::get('orders:view:'.$this->companyId.':'.$user->id, 'list');
         }
 
         // Cozinha, bar e entrega usam fila de cards mobile própria (sem kanban) — força a lista.
@@ -277,6 +293,7 @@ class Index extends Component
             return;
         }
 
+        \Illuminate\Support\Facades\Cache::forever('orders:view:'.$this->companyId.':'.auth()->id(), $mode);
         $this->viewMode = $mode;
         $this->resetPage();
 
@@ -715,6 +732,12 @@ class Index extends Component
 
     public function render()
     {
+        if ($this->kds) {
+            $orders = $this->stationTodo(Order::query()->where('company_id',$this->companyId)
+                ->with(['items.product.category','branch'])->forStation($this->userStation)
+                ->when($this->userBranchId,fn($q)=>$q->where('branch_id',$this->userBranchId)))->oldest()->get();
+            return view('livewire.admin.orders.kds', compact('orders'))->layout('layouts.operations',['title'=>'Produção']);
+        }
         $closing = $this->canManageClosing ? $this->todayClosing() : [];
 
         $companies = $this->isSuperAdmin
@@ -741,6 +764,9 @@ class Index extends Component
 
             $baseQuery = $this->applyChannelFilter($baseQuery);
 
+            $baseQuery->with('items')->where(fn ($q) => $q->where('status', '!=', 'delivered')
+                ->orWhere('delivered_at', '>=', now()->subHours(2))
+                ->orWhere(fn ($q) => $q->whereNull('delivered_at')->where('updated_at', '>=', now()->subHours(2))));
             $perPage = self::KANBAN_PER_PAGE;
 
             // Pedidos aguardando aceite saem da coluna do status: no chat seriam "Pago", entre as vendas do PDV.
@@ -758,6 +784,9 @@ class Index extends Component
                     $limit = $this->kanbanPages[$status] * $perPage;
                     // payments_exists alimenta o botão "Confirmar pagamento" do card sem uma query por pedido.
                     $fetched = (clone $baseQuery)->withExists('payments')->where('status', $status)->latest()->limit($limit + 1)->get();
+                    if (in_array($status, ['preparing', 'ready'], true)) {
+                        $fetched->filter(fn (Order $order) => ! $order->estimated_ready_at)->loadMissing('items.product');
+                    }
                     $hasMore = $fetched->count() > $limit;
 
                     return [

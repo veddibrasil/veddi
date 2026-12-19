@@ -42,7 +42,25 @@ class Customer extends Model
             'fiscal_recipient' => 'array',
             'whatsapp_opt_in_at' => 'datetime',
             'whatsapp_opt_out_at' => 'datetime',
+            // CRM (gravados só pelos services do CRM, fora do fillable)
+            'email_marketing_opt_in_at' => 'datetime',
+            'email_marketing_opt_out_at' => 'datetime',
+            'birth_date' => 'date',
+            'tags' => 'array',
+            'first_order_at' => 'datetime',
+            'last_order_at' => 'datetime',
+            'orders_count_cached' => 'integer',
+            'total_spent_cents_cached' => 'integer',
+            'rfm_updated_at' => 'datetime',
         ];
+    }
+
+    /** Consentimento para e-mail marketing da empresa (LGPD): opt-in sem opt-out posterior. */
+    public function canReceiveEmailMarketing(): bool
+    {
+        return filled($this->email)
+            && $this->email_marketing_opt_in_at !== null
+            && $this->email_marketing_opt_out_at === null;
     }
 
     /**

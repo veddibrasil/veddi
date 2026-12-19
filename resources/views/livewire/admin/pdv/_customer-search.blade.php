@@ -22,7 +22,7 @@
         @foreach ($customerResults as $result)
             <button
                 wire:click="selectCustomer({{ $result['id'] }})"
-                class="w-full flex items-center justify-between px-3 py-2 text-left text-xs hover:bg-amber-50 dark:hover:bg-amber-900/20 transition-colors border-b last:border-b-0 dark:border-zinc-600"
+                class="w-full flex items-center justify-between px-3 py-2 text-left text-xs hover:bg-brand-50 dark:hover:bg-brand-900/20 transition-colors border-b last:border-b-0 dark:border-zinc-600"
             >
                 <span class="font-medium text-neutral-800 dark:text-neutral-100">{{ $result['name'] }}</span>
                 <span class="text-neutral-500 dark:text-neutral-400 shrink-0 ml-2">{{ $result['phone'] }}</span>

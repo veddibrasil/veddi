@@ -359,7 +359,7 @@ class IfoodCatalogSyncService
                 'productId' => $itemProductId,
                 'categoryId' => $categoryId,
                 'status' => $status,
-                'price' => ['value' => (float) $product->effective_price],
+                'price' => ['value' => app(\App\Services\Catalog\ProductPriceResolver::class)->marketplacePrices($product, $integration->branch_id ? (int) $integration->branch_id : null, 'ifood')['sale']],
                 'externalCode' => "veddi-p{$product->id}",
             ],
             'products' => $products,

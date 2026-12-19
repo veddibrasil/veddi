@@ -125,6 +125,13 @@ Schedule::job(new \App\Jobs\VindiReconciliationJob)
     ->withoutOverlapping()
     ->onOneServer();
 
+// M-Chat-1: pares "quem leva X também leva Y" por filial para a sugestão do carrinho do chat.
+Schedule::job(new \App\Jobs\ComputeBranchProductPairingsJob)
+    ->name('compute-branch-product-pairings')
+    ->dailyAt('03:30')
+    ->withoutOverlapping()
+    ->onOneServer();
+
 // Comentado: reconciliação depende do endpoint da Financial API do iFood — não confirmado em sandbox ainda.
 // Schedule::job(new \App\Jobs\ReconcileIfoodSettlementsJob)
 //     ->name('reconcile-ifood-settlements')
@@ -379,5 +386,44 @@ Schedule::command('finance:estimate-taxes')
     ->name('finance-estimate-taxes')
     ->dailyAt('05:00')
     ->when(fn () => (bool) config('finance.enabled'))
+    ->withoutOverlapping()
+    ->onOneServer();
+
+// CRM do restaurante (Onda 2, N1): segmentos RFM de madrugada, automações de manhã (horário
+// comercial) e atribuição de pedidos às campanhas de hora em hora.
+Schedule::command('crm:refresh-rfm')
+    ->name('crm-refresh-rfm')
+    ->dailyAt('04:30')
+    ->when(fn () => (bool) config('crm.enabled'))
+    ->withoutOverlapping()
+    ->onOneServer();
+
+Schedule::command('crm:run-automations')
+    ->name('crm-run-automations')
+    ->dailyAt('10:00')
+    ->when(fn () => (bool) config('crm.enabled'))
+    ->withoutOverlapping()
+    ->onOneServer();
+
+Schedule::command('crm:attribute-conversions')
+    ->name('crm-attribute-conversions')
+    ->hourly()
+    ->when(fn () => (bool) config('crm.enabled'))
+    ->withoutOverlapping()
+    ->onOneServer();
+
+// Onda 3 (N8): alertas do app do gestor; o push sai pelo SendManagerPushJob.
+Schedule::command('manager:alerts')
+    ->name('manager-alerts')
+    ->everyFiveMinutes()
+    ->when(fn () => (bool) config('manager.enabled'))
+    ->withoutOverlapping()
+    ->onOneServer();
+
+// Onda 3 (N4): resumo diário da Veddi IA e expurgo das conversas com mais de 90 dias (roda
+// mesmo com a IA desligada, para o expurgo valer depois de um piloto).
+Schedule::command('ai:send-daily-digest')
+    ->name('ai-daily-digest')
+    ->dailyAt('08:00')
     ->withoutOverlapping()
     ->onOneServer();

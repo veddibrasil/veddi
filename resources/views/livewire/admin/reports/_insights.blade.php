@@ -28,7 +28,7 @@
                 @foreach (['all' => ['label' => 'Todas']] + $groups as $priority => $group)
                     @php $selected = (string) $priority === $insightPriority; @endphp
                     <button type="button" wire:click="$set('insightPriority', '{{ $priority }}')" aria-pressed="{{ $selected ? 'true' : 'false' }}"
-                        class="inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 {{ $selected ? 'border-amber-500 bg-amber-50 text-amber-900 dark:border-amber-600 dark:bg-amber-900/30 dark:text-amber-200' : 'border-neutral-200 text-neutral-600 hover:bg-neutral-50 dark:border-zinc-600 dark:text-neutral-300 dark:hover:bg-zinc-700' }}">
+                        class="inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 {{ $selected ? 'border-brand-500 bg-brand-50 text-brand-900 dark:border-brand-600 dark:bg-brand-900/30 dark:text-brand-200' : 'border-neutral-200 text-neutral-600 hover:bg-neutral-50 dark:border-zinc-600 dark:text-neutral-300 dark:hover:bg-zinc-700' }}">
                         @isset($group['dot']) <span aria-hidden="true" class="h-2 w-2 rounded-full {{ $group['dot'] }}"></span> @endisset
                         {{ $group['label'] }}
                         <span>{{ $priority === 'all' ? $allInsights->count() : $allInsights->where('priority', $priority)->count() }}</span>
@@ -59,7 +59,7 @@
         @elseif ($byPriority->isEmpty())
             <div class="rounded-lg bg-neutral-50 p-4 text-sm text-neutral-600 dark:bg-zinc-900/40 dark:text-neutral-300">
                 <p>Nenhuma sugestão corresponde aos filtros selecionados.</p>
-                <button type="button" wire:click="clearInsightFilters" class="mt-2 min-h-11 rounded-lg px-3 py-2 font-medium text-amber-800 hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 dark:text-amber-300 dark:hover:bg-amber-900/30">Limpar filtros de sugestões</button>
+                <button type="button" wire:click="clearInsightFilters" class="mt-2 min-h-11 rounded-lg px-3 py-2 font-medium text-brand-800 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:text-brand-300 dark:hover:bg-brand-900/30">Limpar filtros de sugestões</button>
             </div>
         @else
             <div class="space-y-5">

@@ -25,7 +25,7 @@
                 @if($nextAction['monthlyIncrease'] !== null)
                     <p class="mt-3 text-sm font-medium text-amber-900 dark:text-amber-200">Adicional mensal potencial: R$ {{ number_format($nextAction['monthlyIncrease'], 2, ',', '.') }}</p>
                 @endif
-                <a href="#commercial-messages" class="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-amber-900 underline underline-offset-4 dark:text-amber-200">Ver mensagem sugerida</a>
+                <a href="#commercial-messages" class="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-brand-900 underline underline-offset-4 dark:text-brand-200">Ver mensagem sugerida</a>
             @else
                 <h3 class="text-lg font-semibold text-neutral-900 dark:text-neutral-100">Acompanhar relacionamento</h3>
                 <p class="mt-2 text-sm text-neutral-700 dark:text-neutral-300">A empresa está no {{ $plan?->label() }} com todos os módulos ativos. Aproveite o contato para revisar resultados e necessidades da operação.</p>
@@ -39,13 +39,13 @@
                 @if($company->email)
                     <div>
                         <p class="text-xs text-neutral-500 dark:text-neutral-400">E-mail da empresa</p>
-                        <a href="mailto:{{ $company->email }}" class="tap break-all text-amber-700 underline dark:text-amber-400">{{ $company->email }}</a>
+                        <a href="mailto:{{ $company->email }}" class="tap break-all text-brand-700 underline dark:text-brand-400">{{ $company->email }}</a>
                     </div>
                 @endif
                 @forelse($contacts as $contact)
                     <div>
                         <p class="font-medium text-neutral-800 dark:text-neutral-100">{{ $contact->name }} <span class="text-xs font-normal text-neutral-500 dark:text-neutral-400">· Administrador</span></p>
-                        <a href="mailto:{{ $contact->email }}" class="tap break-all text-amber-700 underline dark:text-amber-400">{{ $contact->email }}</a>
+                        <a href="mailto:{{ $contact->email }}" class="tap break-all text-brand-700 underline dark:text-brand-400">{{ $contact->email }}</a>
                     </div>
                 @empty
                     <p class="text-neutral-500 dark:text-neutral-400">Nenhum administrador vinculado. Confirme quem decide sobre a contratação.</p>
@@ -226,7 +226,7 @@
                         <label for="commercial-message-{{ $loop->index }}" class="block text-xs font-medium text-neutral-600 dark:text-neutral-300">Mensagem para adaptar</label>
                         <textarea id="commercial-message-{{ $loop->index }}" x-ref="message" readonly rows="5" class="w-full resize-y rounded-lg border border-neutral-200 bg-neutral-50 p-3 text-sm leading-relaxed text-neutral-700 dark:border-zinc-600 dark:bg-zinc-900 dark:text-neutral-200">{{ $opportunity['message'] }}</textarea>
                         <div class="flex flex-wrap items-center gap-3">
-                            <button type="button" x-on:click="copyError = false; try { await navigator.clipboard.writeText($refs.message.value); copied = true; setTimeout(() => copied = false, 2500) } catch (error) { copyError = true; $refs.message.focus(); $refs.message.select() }" class="inline-flex min-h-11 items-center rounded-lg bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600">
+                            <button type="button" x-on:click="copyError = false; try { await navigator.clipboard.writeText($refs.message.value); copied = true; setTimeout(() => copied = false, 2500) } catch (error) { copyError = true; $refs.message.focus(); $refs.message.select() }" class="inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
                                 <span x-text="copied ? 'Mensagem copiada' : 'Copiar mensagem'">Copiar mensagem</span>
                             </button>
                             <span x-cloak x-show="copied" role="status" class="text-xs text-emerald-700 dark:text-emerald-400">Texto copiado.</span>

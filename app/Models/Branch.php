@@ -42,7 +42,13 @@ class Branch extends Model
         'scheduling_slots',
         'payment_methods',
         'offers_delivery',
+        'default_prep_time_minutes',
+        'google_review_url','reviews_enabled',
+        'sla_warning_pct',
+        'default_delivery_time_minutes',
         'requires_delivery_config',
+        'table_qr_enabled',
+        'table_qr_approval',
     ];
 
     /**
@@ -54,7 +60,11 @@ class Branch extends Model
     protected $casts = [
         'active' => 'boolean',
         'offers_delivery' => 'boolean',
+        'default_prep_time_minutes' => 'integer',
+        'sla_warning_pct' => 'integer',
+        'default_delivery_time_minutes' => 'integer',
         'requires_delivery_config' => 'boolean',
+        'table_qr_enabled' => 'boolean',
         'available_days' => 'array',
         'business_hours' => 'array',
         'scheduling_slots' => 'array',

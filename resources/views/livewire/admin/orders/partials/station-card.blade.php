@@ -57,6 +57,9 @@
 @endphp
 <div wire:key="station-card-{{ $order->id }}" data-testid="station-card" data-kind="{{ $kind }}"
      class="flex flex-col bg-white border border-l-4 {{ $kindBorder }} rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
+    @if($order->status === 'preparing')
+        <div class="px-3">@include('livewire.admin.orders.partials.progress',['progress'=>\App\Services\Order\PrepTimeEstimator::progress($order)])</div>
+    @endif
     <div class="flex items-start justify-between gap-2 px-4 pt-3 pb-2">
         <a href="{{ route('admin.orders.show', $order) }}" wire:navigate class="min-w-0 flex-1 space-y-1.5" aria-label="Abrir pedido {{ $order->displayNumber() }}">
             <div class="flex flex-wrap items-center gap-1.5">

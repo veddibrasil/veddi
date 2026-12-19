@@ -74,7 +74,7 @@
                     @foreach ($detail['daily'] as $date => $quantity)
                         <x-admin.report-tooltip class="block h-full flex-1" trigger-class="flex h-full items-end rounded-sm" :heading="'Unidades em '.\Carbon\CarbonImmutable::parse($date)->format('d/m/Y')"
                             :rows="['Unidades vendidas' => $number($quantity), 'Participação nas unidades' => $number($item['qty'] > 0 ? $quantity / $item['qty'] * 100 : 0, 1).'%']" note="Somente este produto, nos filtros selecionados. Brindes ficam fora da contagem.">
-                            <span class="block w-full rounded-t bg-amber-400 group-hover:bg-amber-500" style="height: {{ $quantity > 0 ? max(3, round($quantity / $maxDaily * 100)) : 0 }}%"></span>
+                            <span class="block w-full rounded-t bg-brand-400 group-hover:bg-brand-500" style="height: {{ $quantity > 0 ? max(3, round($quantity / $maxDaily * 100)) : 0 }}%"></span>
                         </x-admin.report-tooltip>
                     @endforeach
                 </div>
@@ -87,7 +87,7 @@
                         @foreach ($item['hours'] as $hour => $quantity)
                             <x-admin.report-tooltip class="block h-full flex-1" trigger-class="flex h-full items-end rounded-sm" :heading="'Unidades das '.$hour.'h às '.($hour + 1).'h'"
                                 :rows="['Unidades vendidas' => $number($quantity), 'Participação nas unidades' => $number($item['qty'] > 0 ? $quantity / $item['qty'] * 100 : 0, 1).'%']" note="Horário de criação do pedido. Soma as vendas deste horário em todos os dias do período.">
-                                <span class="block w-full rounded-t bg-amber-300 group-hover:bg-amber-500 dark:bg-amber-600" style="height: {{ $quantity > 0 ? max(3, round($quantity / $maxHour * 100)) : 0 }}%"></span>
+                                <span class="block w-full rounded-t bg-brand-300 group-hover:bg-brand-500 dark:bg-brand-600" style="height: {{ $quantity > 0 ? max(3, round($quantity / $maxHour * 100)) : 0 }}%"></span>
                             </x-admin.report-tooltip>
                         @endforeach
                     </div>
@@ -101,7 +101,7 @@
                                 :rows="['Unidades no período' => $number($item['weekdays'][$weekday]), 'Ocorrências deste dia' => $number($report['meta']['weekday_occurrences'][$weekday]), 'Média por ocorrência' => $number($report['meta']['weekday_occurrences'][$weekday] > 0 ? $item['weekdays'][$weekday] / $report['meta']['weekday_occurrences'][$weekday] : 0, 1)]">
                                 <span class="w-8 text-neutral-500">{{ $label }}</span>
                                 <span class="block flex-1 h-2 rounded-full bg-neutral-100 dark:bg-zinc-700 overflow-hidden">
-                                    <span class="block h-full bg-amber-400" style="width: {{ round($item['weekdays'][$weekday] / $maxWeekday * 100) }}%"></span>
+                                    <span class="block h-full bg-brand-400" style="width: {{ round($item['weekdays'][$weekday] / $maxWeekday * 100) }}%"></span>
                                 </span>
                                 <span class="w-8 text-right tabular-nums text-neutral-500">{{ $item['weekdays'][$weekday] }}</span>
                             </x-admin.report-tooltip>

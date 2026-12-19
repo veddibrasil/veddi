@@ -150,12 +150,32 @@ class Report extends Component
     {
         $baseQuery = $this->buildQuery();
 
-        $allOrders = (clone $baseQuery)->excludingStaffConsumption()->get(['total', 'payment_method', 'status']);
+        $allOrders = (clone $baseQuery)->excludingStaffConsumption()->without(['customer', 'branch', 'company'])->get(['id', 'total', 'payment_method', 'status', 'created_at', 'chat_accepted_at', 'preparing_started_at', 'ready_at', 'dispatched_at', 'delivered_at']);
 
         // Faturamento e ticket médio só de pedidos confirmados: pendentes/aguardando pagamento
         // nunca foram pagos e cancelados não entram no divisor.
         $totalCount = $allOrders->count();
         $confirmed = $allOrders->whereIn('status', Order::CONFIRMED_STATUSES);
+        $durations = [];
+        foreach (['Aceite' => ['created_at', 'chat_accepted_at'], 'Preparo' => ['preparing_started_at', 'ready_at'], 'Entrega' => ['dispatched_at', 'delivered_at']] as $label => [$start,$end]) {
+            $measured = $confirmed->filter(fn ($o) => $o->$start && $o->$end && $o->$end >= $o->$start);
+            $durations[$label] = $measured->avg(fn ($o) => $o->$start->diffInMinutes($o->$end));
+            if ($label === 'Preparo') {
+                $times = [];
+                $measured->load('items.product.category');
+                foreach ($measured as $order) {
+                    $minutes = $order->preparing_started_at->diffInMinutes($order->ready_at);
+                    foreach ($order->items as $item) {
+                        $station = $item->product?->category?->station ?: 'Geral';
+                        $times['Estação · '.$station][$order->id] = $minutes;
+                        $times['Produto · '.$item->product_name][$order->id] = $minutes;
+                    }
+                }
+                foreach ($times as $key => $values) {
+                    $durations[$key] = array_sum($values) / count($values);
+                }
+            }
+        }
         $totalRevenue = $confirmed->sum('total');
         $averageTicket = $confirmed->count() > 0 ? $totalRevenue / $confirmed->count() : 0;
         // Agrupa pelo nome exibido: 'card' (chat) e 'credit_card' (PDV) são a mesma forma.
@@ -176,7 +196,7 @@ class Report extends Component
             : Branch::when($this->lockedBranchId, fn ($q) => $q->whereKey($this->lockedBranchId))->orderBy('name')->get(['id', 'name']);
 
         return view('livewire.admin.orders.report', compact(
-            'orders', 'branches',
+            'durations', 'orders', 'branches',
             'totalCount', 'totalRevenue', 'averageTicket', 'topPaymentLabel', 'staffCount', 'staffTotal'
         ))->layout('layouts.app', ['title' => 'Relatório de pedidos']);
     }

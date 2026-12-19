@@ -12,7 +12,7 @@
 
         {{-- O navegador só libera som depois de um toque na página: avisa antes de chegar pedido. --}}
         <button x-show="!audioReady" x-cloak x-on:click="enableAudio()" type="button" data-testid="order-alarm-sound-off"
-                class="fixed top-0.5 left-1/2 z-[60] w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full bg-yellow-300 px-3 py-0.5 text-xs font-semibold text-neutral-900 shadow hover:bg-yellow-400">
+                class="fixed top-16 left-1/2 lg:left-[calc(50%+8.5rem)] z-[60] w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full bg-yellow-300 px-3 py-0.5 text-xs font-semibold text-neutral-900 shadow hover:bg-yellow-400">
             <span class="sm:hidden">Ativar som</span>
             <span class="max-sm:hidden">Som dos pedidos desligado: toque aqui para ativar</span>
         </button>

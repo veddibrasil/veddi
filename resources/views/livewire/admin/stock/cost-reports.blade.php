@@ -176,7 +176,7 @@
             @if ($results['comparison']->isEmpty())
                 <p class="px-4 py-6 text-sm text-neutral-600 dark:text-neutral-400">
                     Comparativo indisponível. São necessárias duas contagens fechadas com o mesmo insumo no período.
-                    <a href="{{ route('admin.stock.counts') }}" wire:navigate class="text-amber-600 hover:underline dark:text-amber-400 font-medium ml-1">Ir para Contagem →</a>
+                    <a href="{{ route('admin.stock.counts') }}" wire:navigate class="text-brand-600 hover:underline dark:text-brand-400 font-medium ml-1">Ir para Contagem →</a>
                 </p>
             @else
                 <div class="overflow-x-auto">

@@ -893,8 +893,8 @@ test('ponta a ponta: start → complete → templates até templates_pending, co
 
     expect($connection->status)->toBe('templates_pending')
         ->and($connection->access_token)->toBe('EAAB-token-do-restaurante')
-        ->and($connection->templates()->count())->toBe(10)
-        ->and($connection->templates()->where('status', 'PENDING')->count())->toBe(10)
+        ->and($connection->templates()->count())->toBe(11)
+        ->and($connection->templates()->where('status', 'PENDING')->count())->toBe(11)
         ->and(whatsappMetaCalls()[0])->toBe('GET oauth/access_token');
 });
 

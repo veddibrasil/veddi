@@ -124,7 +124,7 @@
                                 <td data-label="Ref." class="px-4 py-3 text-neutral-600 dark:text-neutral-400 text-xs">
                                     @if ($mov->order_id)
                                         @if ($canViewOrders)
-                                            <a href="{{ route('admin.orders.show', $mov->order_id) }}" wire:navigate class="text-amber-600 hover:underline dark:text-amber-400 font-medium">
+                                            <a href="{{ route('admin.orders.show', $mov->order_id) }}" wire:navigate class="text-brand-600 hover:underline dark:text-brand-400 font-medium">
                                                 Pedido #{{ $mov->order_id }}
                                             </a>
                                         @else
@@ -132,7 +132,7 @@
                                         @endif
                                     @elseif ($mov->stock_entry_id)
                                         @if ($canViewEntries)
-                                            <a href="{{ route('admin.stock.entries', ['entry' => $mov->stock_entry_id]) }}" wire:navigate class="text-amber-600 hover:underline dark:text-amber-400 font-medium">
+                                            <a href="{{ route('admin.stock.entries', ['entry' => $mov->stock_entry_id]) }}" wire:navigate class="text-brand-600 hover:underline dark:text-brand-400 font-medium">
                                                 Entrada #{{ $mov->stock_entry_id }}
                                             </a>
                                         @else
@@ -140,7 +140,7 @@
                                         @endif
                                     @elseif ($mov->stock_count_id)
                                         @if ($canViewCounts)
-                                            <a href="{{ route('admin.stock.counts', ['open' => $mov->stock_count_id]) }}" wire:navigate class="text-amber-600 hover:underline dark:text-amber-400 font-medium">
+                                            <a href="{{ route('admin.stock.counts', ['open' => $mov->stock_count_id]) }}" wire:navigate class="text-brand-600 hover:underline dark:text-brand-400 font-medium">
                                                 Contagem #{{ $mov->stock_count_id }}
                                             </a>
                                         @else

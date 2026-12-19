@@ -19,7 +19,7 @@
         x-show="toastMessage"
         x-transition
         x-text="toastMessage"
-        class="fixed top-4 right-4 z-50 max-w-[calc(100vw-2rem)] sm:max-w-sm rounded-lg bg-neutral-900 text-white text-sm font-semibold px-4 py-2.5 shadow-lg dark:bg-amber-500 dark:text-white"
+        class="fixed top-4 right-4 z-50 max-w-[calc(100vw-2rem)] sm:max-w-sm rounded-lg bg-neutral-900 text-white text-sm font-semibold px-4 py-2.5 shadow-lg dark:bg-brand-500 dark:text-white"
         style="display: none;"
     ></div>
 
@@ -185,7 +185,7 @@
     {{-- ══ Barra de turno ══ --}}
     @if ($cashSessionId && !in_array($step, ['open_cash', 'close_cash']))
         @php $stats = $this->shiftStats; @endphp
-        <div class="shrink-0 px-5 py-2 bg-amber-600 text-white border-b border-amber-700 dark:bg-amber-900/40 dark:border-amber-800 flex items-center gap-3 text-xs overflow-x-auto">
+        <div class="shrink-0 px-5 py-2 bg-brand-600 text-white border-b border-brand-700 dark:bg-brand-900/40 dark:border-brand-800 flex items-center gap-3 text-xs overflow-x-auto">
             <span class="flex items-center gap-1">
                 <flux:icon.user-circle class="size-3.5" />
                 {{ $stats['operator'] }}
@@ -240,7 +240,7 @@
                         <p class="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
                             {{ $cashMovementType === 'withdrawal' ? 'Sangria' : 'Suprimento' }}
                         </p>
-                        <p class="text-xs text-amber-600/80 dark:text-amber-300/80">Movimentação manual do caixa.</p>
+                        <p class="text-xs text-brand-600/80 dark:text-brand-300/80">Movimentação manual do caixa.</p>
                     </div>
                     {{-- Abriu (clique ou Alt+= / Alt+-): já digita o valor. --}}
                     <div class="grid flex-1 gap-2 sm:grid-cols-[10rem_minmax(0,1fr)_auto]" wire:key="cash-movement-{{ $cashMovementType }}" x-init="$nextTick(() => $el.querySelector('input')?.focus())">
@@ -417,7 +417,7 @@
                         type="button"
                         wire:click="selectCategory(null)"
                         data-pdv-cat-index="0"
-                        class="shrink-0 xl:w-full xl:shrink flex items-center justify-between gap-2 text-left px-3 py-2 xl:py-2.5 rounded-lg text-sm whitespace-nowrap transition-colors {{ $activeCategoryId === null ? 'bg-amber-500 text-white font-bold shadow-sm shadow-amber-500/20 dark:bg-amber-400 dark:text-white' : 'bg-neutral-50 xl:bg-transparent text-neutral-600 hover:bg-amber-50 hover:text-amber-700 dark:bg-zinc-800 dark:xl:bg-transparent dark:text-neutral-300 dark:hover:bg-amber-900/20 dark:hover:text-amber-300' }}"
+                        class="shrink-0 xl:w-full xl:shrink flex items-center justify-between gap-2 text-left px-3 py-2 xl:py-2.5 rounded-lg text-sm whitespace-nowrap transition-colors {{ $activeCategoryId === null ? 'bg-brand-500 text-white font-bold shadow-sm shadow-brand-500/20 dark:bg-brand-400 dark:text-white' : 'bg-neutral-50 xl:bg-transparent text-neutral-600 hover:bg-brand-50 hover:text-brand-700 dark:bg-zinc-800 dark:xl:bg-transparent dark:text-neutral-300 dark:hover:bg-brand-900/20 dark:hover:text-brand-300' }}"
                     >
                         <span>Todos</span>
                         <x-pdv.kbd>Alt+0</x-pdv.kbd>
@@ -427,7 +427,7 @@
                             type="button"
                             wire:click="selectCategory({{ $category->id }})"
                             @if ($loop->iteration <= 9) data-pdv-cat-index="{{ $loop->iteration }}" @endif
-                            class="shrink-0 xl:w-full xl:shrink flex items-center justify-between gap-2 text-left px-3 py-2 xl:py-2.5 rounded-lg text-sm whitespace-nowrap transition-colors {{ $activeCategoryId === $category->id ? 'bg-amber-500 text-white font-bold shadow-sm shadow-amber-500/20 dark:bg-amber-400 dark:text-white' : 'bg-neutral-50 xl:bg-transparent text-neutral-600 hover:bg-amber-50 hover:text-amber-700 dark:bg-zinc-800 dark:xl:bg-transparent dark:text-neutral-300 dark:hover:bg-amber-900/20 dark:hover:text-amber-300' }}"
+                            class="shrink-0 xl:w-full xl:shrink flex items-center justify-between gap-2 text-left px-3 py-2 xl:py-2.5 rounded-lg text-sm whitespace-nowrap transition-colors {{ $activeCategoryId === $category->id ? 'bg-brand-500 text-white font-bold shadow-sm shadow-brand-500/20 dark:bg-brand-400 dark:text-white' : 'bg-neutral-50 xl:bg-transparent text-neutral-600 hover:bg-brand-50 hover:text-brand-700 dark:bg-zinc-800 dark:xl:bg-transparent dark:text-neutral-300 dark:hover:bg-brand-900/20 dark:hover:text-brand-300' }}"
                         >
                             <span class="truncate">{{ $category->name }}</span>
                             @if ($loop->iteration <= 9)
@@ -461,7 +461,7 @@
                         <span
                             x-show="pendingQtyPrefix > 1"
                             x-cloak
-                            class="shrink-0 inline-flex items-center rounded-lg bg-amber-500 px-2.5 py-1.5 text-xs font-black text-white dark:bg-amber-400 dark:text-white"
+                            class="shrink-0 inline-flex items-center rounded-lg bg-brand-500 px-2.5 py-1.5 text-xs font-black text-white dark:bg-brand-400 dark:text-white"
                             x-text="pendingQtyPrefix + 'x'"
                         ></span>
                     </div>
@@ -493,7 +493,7 @@
                                 <div
                                     wire:key="pdv-prod-{{ $product->id }}"
                                     {{-- Sintaxe de objeto: com string o Alpine perde o destaque antigo depois do morph do Livewire. --}}
-                                    :class="{ 'outline-2 outline-amber-600 dark:outline-amber-400': highlightedProductIndex === {{ $loop->index }} && $wire.search !== '' }"
+                                    :class="{ 'outline-2 outline-brand-600 dark:outline-brand-400': highlightedProductIndex === {{ $loop->index }} && $wire.search !== '' }"
                                     class="flex flex-col overflow-hidden rounded-xl border bg-white dark:bg-zinc-900 {{ $pdvCartQty > 0 ? 'border-amber-400 ring-1 ring-amber-400 dark:border-amber-500 dark:ring-amber-500' : 'border-neutral-200 dark:border-zinc-800' }}"
                                 >
                                     <button
@@ -525,7 +525,7 @@
                                             </div>
                                         @endif
                                         @if ($pdvCartQty > 0)
-                                            <span class="absolute top-1 right-1 min-w-[1.25rem] h-5 px-1 rounded-full bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center shadow ring-2 ring-white dark:ring-zinc-900">
+                                            <span class="absolute top-1 right-1 min-w-[1.25rem] h-5 px-1 rounded-full bg-brand-500 text-white text-[11px] font-bold flex items-center justify-center shadow ring-2 ring-white dark:ring-zinc-900">
                                                 {{ $pdvCartQty }}
                                             </span>
                                         @endif
@@ -546,13 +546,13 @@
                                             <span class="block text-xs font-medium leading-snug text-neutral-800 dark:text-neutral-100 line-clamp-2">
                                                 {{ $product->name }}
                                             </span>
-                                            <span class="block text-xs font-semibold text-amber-600 dark:text-amber-400">
+                                            <span class="block text-xs font-semibold text-brand-600 dark:text-brand-400">
                                                 R$ {{ number_format($product->effective_price, 2, ',', '.') }}
                                             </span>
                                             @if ($stockOut)
                                                 <span class="block text-[11px] font-semibold text-red-600 dark:text-red-400">Sem estoque</span>
                                             @elseif ($stockQty !== null && $stockQty <= 5)
-                                                <span class="block text-[11px] font-semibold text-amber-600 dark:text-amber-400">Restam {{ $stockQty }}</span>
+                                                <span class="block text-[11px] font-semibold text-brand-600 dark:text-brand-400">Restam {{ $stockQty }}</span>
                                             @endif
                                         </button>
                                         <div class="flex items-center justify-end gap-1 mt-1.5">
@@ -580,7 +580,7 @@
                                                 @endif
                                                 {{ $stockOut ? 'disabled' : '' }}
                                                 aria-label="Adicionar {{ $product->name }}"
-                                                class="size-6 rounded-full text-white flex items-center justify-center transition-colors {{ $stockOut ? 'bg-neutral-300 cursor-not-allowed dark:bg-zinc-600' : 'bg-amber-500 hover:bg-amber-600 active:scale-90' }}"
+                                                class="size-6 rounded-full text-white flex items-center justify-center transition-colors {{ $stockOut ? 'bg-neutral-300 cursor-not-allowed dark:bg-zinc-600' : 'bg-brand-500 hover:bg-brand-600 active:scale-90' }}"
                                             >
                                                 <span class="text-xs font-bold leading-none">+</span>
                                             </button>
@@ -610,7 +610,7 @@
                     class="absolute inset-0 z-10 bg-white dark:bg-zinc-900 flex flex-col overflow-hidden"
                     style="display:none"
                 >
-                    <div class="shrink-0 px-4 py-3 flex items-center gap-3 border-b bg-amber-500 dark:border-zinc-700">
+                    <div class="shrink-0 px-4 py-3 flex items-center gap-3 border-b bg-brand-500 dark:border-zinc-700">
                         <button aria-label="Fechar seleção de opções"
                             type="button"
                             @click="selectingProduct = null; pendingSelections = {}; pendingOptionQty = 1"
@@ -686,7 +686,7 @@
                                                         <p class="text-xs text-neutral-500 mt-0.5 leading-snug"
                                                             x-show="option.description && !option.paused"
                                                             x-html="option.description"></p>
-                                                        <p class="text-xs text-amber-600 mt-0.5"
+                                                        <p class="text-xs text-brand-600 mt-0.5"
                                                             x-show="option.additional_price > 0 && !option.paused"
                                                             x-text="'+R$ ' + option.additional_price.toFixed(2).replace('.', ',')"></p>
                                                     </div>
@@ -702,7 +702,7 @@
                                                                     type="button"
                                                                     :aria-label="'Diminuir ' + option.name"
                                                                     @click="if ((pendingSelections[group.id]?.[option.id] || 0) > 0) pendingSelections[group.id][option.id]--"
-                                                                    class="w-7 h-7 rounded-full bg-amber-100 text-amber-500 font-bold text-base flex items-center justify-center">−</button>
+                                                                    class="w-7 h-7 rounded-full bg-brand-100 text-brand-500 font-bold text-base flex items-center justify-center">−</button>
                                                                 <span class="w-7 text-center text-sm font-bold text-neutral-800 dark:text-neutral-100"
                                                                     x-text="pendingSelections[group.id]?.[option.id] || 0"></span>
                                                                 <button
@@ -711,7 +711,7 @@
                                                                     :aria-label="'Adicionar ' + option.name"
                                                                     @click="if (getGroupTotal(group.id) < group.total_qty && (!option.max_qty || (pendingSelections[group.id]?.[option.id] || 0) < option.max_qty)) { if (!pendingSelections[group.id]) pendingSelections[group.id] = {}; pendingSelections[group.id][option.id] = (pendingSelections[group.id]?.[option.id] || 0) + 1 }"
                                                                     :disabled="getGroupTotal(group.id) >= group.total_qty || (option.max_qty && (pendingSelections[group.id]?.[option.id] || 0) >= option.max_qty)"
-                                                                    :class="(getGroupTotal(group.id) >= group.total_qty || (option.max_qty && (pendingSelections[group.id]?.[option.id] || 0) >= option.max_qty)) ? 'bg-neutral-200 text-neutral-400 cursor-not-allowed' : 'bg-amber-500 text-white'"
+                                                                    :class="(getGroupTotal(group.id) >= group.total_qty || (option.max_qty && (pendingSelections[group.id]?.[option.id] || 0) >= option.max_qty)) ? 'bg-neutral-200 text-neutral-400 cursor-not-allowed' : 'bg-brand-500 text-white'"
                                                                     class="w-7 h-7 rounded-full font-bold text-base flex items-center justify-center">+</button>
                                                             </div>
                                                         </template>
@@ -732,7 +732,7 @@
                             @click="confirmOptions($wire)"
                             :disabled="!canConfirm()"
                             :class="!canConfirm() ? 'opacity-50 cursor-not-allowed' : ''"
-                            class="w-full bg-amber-500 hover:bg-amber-600 text-white font-semibold rounded-xl px-4 py-2.5 transition-colors text-sm"
+                            class="w-full bg-brand-500 hover:bg-brand-600 text-white font-semibold rounded-xl px-4 py-2.5 transition-colors text-sm"
                         >
                             Adicionar ao carrinho <x-pdv.kbd>Enter</x-pdv.kbd>
                         </button>
@@ -770,7 +770,7 @@
                                     </div>
                                 </div>
                                 @if ($this->cartCount > 0)
-                                    <span class="inline-flex size-9 items-center justify-center rounded-lg bg-amber-500 text-sm font-bold text-white shadow-sm shadow-amber-500/20 dark:bg-amber-400 dark:text-white shrink-0">
+                                    <span class="inline-flex size-9 items-center justify-center rounded-lg bg-brand-500 text-sm font-bold text-white shadow-sm shadow-brand-500/20 dark:bg-brand-400 dark:text-white shrink-0">
                                         {{ $this->cartCount }}
                                     </span>
                                 @endif
@@ -858,7 +858,7 @@
                         </div>
                         {{-- Alça de arrasto (QA): puxa pra redimensionar a lista de itens acima --}}
                         <div
-                            class="h-2.5 shrink-0 cursor-row-resize flex items-center justify-center bg-neutral-200/70 hover:bg-amber-400 dark:bg-zinc-700 dark:hover:bg-amber-500 transition-colors touch-none"
+                            class="h-2.5 shrink-0 cursor-row-resize flex items-center justify-center bg-neutral-200/70 hover:bg-brand-400 dark:bg-zinc-700 dark:hover:bg-brand-500 transition-colors touch-none"
                             @pointerdown="startResize($refs.itemsSection, $event)"
                             title="Arraste para redimensionar"
                         >
@@ -929,7 +929,7 @@
             @if ($step !== 'payment' && !empty($cart))
                 <div
                     x-show="!mobileCartOpen"
-                    class="lg:hidden fixed inset-x-3 bottom-3 z-20 flex items-center justify-between gap-3 rounded-xl bg-amber-500 px-4 py-3 text-white shadow-lg shadow-amber-500/30 dark:bg-amber-400"
+                    class="lg:hidden fixed inset-x-3 bottom-3 z-20 flex items-center justify-between gap-3 rounded-xl bg-brand-500 px-4 py-3 text-white shadow-lg shadow-brand-500/30 dark:bg-brand-400"
                 >
                     <div class="min-w-0">
                         <p class="text-xs font-semibold text-white/80">{{ $this->cartCount }} {{ $this->cartCount === 1 ? 'item' : 'itens' }}</p>

@@ -20,7 +20,7 @@
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
-    <body class="min-h-screen antialiased bg-linear-to-br from-amber-400 via-yellow-300 to-amber-50">
+    <body class="min-h-screen antialiased bg-linear-to-br from-brand-400 via-brand-200 to-brand-50">
         <div class="flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10">
             <div class="flex w-full max-w-sm flex-col gap-4">
 
@@ -33,7 +33,7 @@
                 </a>
 
                 {{-- Card de formulário --}}
-                <div class="bg-white rounded-2xl shadow-xl shadow-amber-200/60 border border-white/70 p-6">
+                <div class="bg-white rounded-2xl shadow-xl shadow-brand-200/60 border border-white/70 p-6">
                     <div class="flex flex-col gap-6">
                         {{ $slot }}
                     </div>

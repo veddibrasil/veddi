@@ -106,7 +106,7 @@
                             </td>
                             <td class="px-4 py-3 text-right">
                                 <button type="button" wire:click="openDetail('{{ $row['key'] }}')"
-                                        class="tap text-xs font-medium text-amber-600 hover:underline dark:text-amber-400">
+                                        class="tap text-xs font-medium text-brand-600 hover:underline dark:text-brand-400">
                                     Detalhes
                                 </button>
                             </td>

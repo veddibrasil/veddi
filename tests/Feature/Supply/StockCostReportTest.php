@@ -143,6 +143,13 @@ it('calcula margem bruta com fotografia de insumo e estima o CMV de revenda pelo
     ])->and($report['margins'][$product->id])->toMatchArray(['cost' => 6.5, 'margin' => 23.5])
         ->and($report['margins'][$missing->id]['margin'])->toBeNull()
         ->and($report['resaleCost'])->toBe(6.5);
+
+    // Engenharia de cardápio lê só a margem: mesmo resultado do relatório completo.
+    $marginsOnly = app(StockCostReport::class)->productMargins(
+        $world['company']->id, $world['branch']->id,
+        CarbonImmutable::parse('2026-12-01'), CarbonImmutable::parse('2027-01-01'),
+    );
+    expect($marginsOnly->all())->toEqual($report['margins']->all());
 });
 
 it('compara CMV de insumos só entre duas contagens fechadas válidas na mesma filial', function () {

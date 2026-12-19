@@ -123,6 +123,7 @@ class Company extends Model
         'email',
         'stock_module_enabled',
         'stock_module_enabled_at',
+        'delivery_module_enabled',
         'finance_module_enabled',
         'finance_settings',
     ];
@@ -146,6 +147,7 @@ class Company extends Model
         'kiosk_module_enabled' => 'boolean',
         'stock_module_enabled' => 'boolean',
         'stock_module_enabled_at' => 'datetime',
+        'delivery_module_enabled'=>'boolean',
         'finance_module_enabled' => 'boolean',
         'finance_settings' => 'array',
         'kiosk_max_units' => 'integer',

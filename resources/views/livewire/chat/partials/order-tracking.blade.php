@@ -22,6 +22,11 @@
             <span class="mc-track-icon" aria-hidden="true">{{ $tracking['icon'] }}</span>
             <h1 class="mc-track-title" role="status">{{ $tracking['headline'] }}</h1>
             <p class="text-sm text-gray-600">{{ $tracking['message'] }}</p>
+            @if ($tracking['eta'] ?? null)
+                <p class="mt-2 text-sm font-semibold text-gray-900">
+                    {{ $tracking['pickup'] ? 'Retirada prevista' : 'Entrega prevista' }} {{ $tracking['eta'] }}
+                </p>
+            @endif
             @if ($tracking['tone'] === 'cancelled')
                 @php $outcome = $this->orderOutcome; @endphp
                 @if ($outcome['reason'] || $outcome['refund'])
@@ -50,6 +55,23 @@
                 <p class="mt-3 text-xs text-gray-600">Esta tela atualiza sozinha.</p>
             @endunless
         </section>
+
+        @if ($progress = $this->deliveryProgress)
+            <section class="mc-track-card" aria-labelledby="track-delivery" data-test="delivery-progress">
+                <h2 id="track-delivery" class="mc-track-heading">{{ $progress['arrived'] ? 'O entregador chegou' : 'Entregador a caminho' }}</h2>
+                @if ($progress['code'])
+                    <p class="mt-1 text-sm text-gray-600">Código da entrega: <strong class="text-lg tracking-widest text-gray-900">{{ $progress['code'] }}</strong></p>
+                    <p class="text-xs text-gray-600">Informe ao entregador para confirmar que o pedido chegou a você.</p>
+                @endif
+                @if ($progress['point'])
+                    <a class="mc-track-button mc-track-button-outline mt-3" rel="noreferrer" target="_blank" href="https://maps.google.com/?q={{ $progress['point'] }}">Ver o entregador no mapa</a>
+                @endif
+            </section>
+        @endif
+
+        @if ($this->reviewLink)
+            <livewire:chat.review :token="$this->reviewLink" :key="'rate-'.$this->orderId" />
+        @endif
 
         <div class="mc-track-columns">
             <section class="mc-track-card" aria-labelledby="track-items">

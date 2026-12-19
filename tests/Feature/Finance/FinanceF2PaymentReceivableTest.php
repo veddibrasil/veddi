@@ -319,3 +319,21 @@ it('finance:backfill lança pagamentos antigos uma vez só e o dry-run não grav
         ->and(f2Daily($w['company']))->toHaveCount(1)
         ->and(f2Daily($w['company'])->first()->amountCents())->toBe(11000);
 });
+
+it('concilia faturamento dos canais com a DRE antes e depois da baixa', function () {
+    $world = f2World();
+    $company = $world['company'];
+    $branch = $world['branch']->id;
+    f2Pay(f2Order($world));
+    $service = app(\App\Services\Finance\ChannelProfitabilityService::class);
+    expect($service->build($company, today(), today(), $branch, 'cash')['rows'])->toBeEmpty();
+    $entry = f2Daily($company)->sole();
+    app(FinanceLedger::class)->settle($entry, $entry->account, 11000, now(), ['fee' => 200]);
+    foreach (['cash', 'accrual'] as $basis) {
+        $report = $service->build($company, today(), today(), $branch, $basis);
+        $dre = app(\App\Services\Finance\FinanceReportService::class)->dre($company, \Illuminate\Support\Carbon::today(), \Illuminate\Support\Carbon::today(), $basis, $branch);
+        expect($report['totals']['gross_cents'])->toBe(11000)
+            ->toBe(collect($dre['sections'])->firstWhere('key', 'gross_revenue')['total'])
+            ->and($report['totals']['fees_cents'])->toBe(200);
+    }
+});

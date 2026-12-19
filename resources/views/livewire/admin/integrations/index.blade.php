@@ -4,7 +4,7 @@
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         @foreach($integrations as $integration)
             <a href="{{ $integration['route'] }}" wire:navigate
-                class="flex flex-col gap-3 p-5 rounded-xl border border-gray-100 bg-white hover:border-amber-300 transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-500 dark:bg-zinc-800 dark:border-zinc-700 dark:hover:border-amber-700/60">
+                class="flex flex-col gap-3 p-5 rounded-xl border border-gray-100 bg-white hover:border-brand-300 transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 dark:bg-zinc-800 dark:border-zinc-700 dark:hover:border-brand-700/60">
                 <div class="flex items-center justify-between">
                     <div class="w-10 h-10 rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 flex items-center justify-center shrink-0">
                         <flux:icon :name="$integration['icon']" class="size-5" />

@@ -48,7 +48,7 @@
         x-text="toastMessage"
         role="status"
         aria-live="polite"
-        class="fixed top-4 right-4 z-50 max-w-[calc(100vw-2rem)] sm:max-w-sm rounded-lg bg-neutral-900 text-white text-sm font-semibold px-4 py-2.5 shadow-lg dark:bg-amber-500 dark:text-white"
+        class="fixed top-4 right-4 z-50 max-w-[calc(100vw-2rem)] sm:max-w-sm rounded-lg bg-neutral-900 text-white text-sm font-semibold px-4 py-2.5 shadow-lg dark:bg-brand-500 dark:text-white"
         style="display: none;"
     ></div>
 
@@ -107,7 +107,7 @@
             type="button"
             wire:click="deselectOpenTab"
             title="Voltar para as mesas/comandas"
-            class="lg:hidden fixed bottom-20 left-3 z-20 flex items-center justify-center size-11 rounded-full bg-white text-amber-700 shadow-lg border border-amber-300 hover:bg-amber-50 dark:bg-[#131f30] dark:text-amber-300 dark:border-amber-400/70 dark:hover:bg-zinc-800 transition-colors"
+            class="lg:hidden fixed bottom-20 left-3 z-20 flex items-center justify-center size-11 rounded-full bg-white text-brand-700 shadow-lg border border-brand-300 hover:bg-brand-50 dark:bg-[#131f30] dark:text-brand-300 dark:border-brand-400/70 dark:hover:bg-zinc-800 transition-colors"
         >
             <flux:icon.arrow-left class="size-5" />
         </button>
@@ -122,6 +122,9 @@
             @php $summary = $this->salonSummary; @endphp
             <div class="flex-1 overflow-y-auto p-1 sm:p-2" @if ($step !== 'payment') wire:poll.10s.visible @endif>
                 <div class="w-full space-y-4">
+
+                    {{-- Pedidos do QR da mesa aguardando o garçom (componente próprio, com polling) --}}
+                    <livewire:admin.pdv.table-qr-requests :branch-id="$selectedBranchId" :wire:key="'tqr-'.$selectedBranchId" />
 
                     {{-- Barra de comando compacta do salão: salto rápido por teclado + filtros + KPIs --}}
                     <div class="rounded-xl border border-neutral-200 bg-white p-3 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 space-y-3">
@@ -142,7 +145,7 @@
                             {{-- KPIs compactos do salão --}}
                             <div class="flex flex-wrap items-center gap-2 text-xs shrink-0">
                                 <span class="inline-flex items-center gap-1.5 rounded-lg bg-neutral-100 px-2.5 py-1.5 font-semibold text-neutral-700 dark:bg-zinc-800 dark:text-neutral-200">
-                                    <span class="size-2 rounded-full bg-amber-500"></span>
+                                    <span class="size-2 rounded-full bg-brand-500"></span>
                                     {{ $summary['occupied_tables'] }}/{{ $summary['total_tables'] }} ocupadas
                                 </span>
                                 @if ($summary['bill_requested_tables'] > 0)
@@ -174,7 +177,7 @@
                                     data-pdv-table-filter="{{ $filter['key'] }}"
                                     aria-pressed="{{ $activeFilter ? 'true' : 'false' }}"
                                     class="inline-flex items-center gap-1.5 min-h-9 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors {{ $activeFilter
-                                        ? 'bg-amber-500 text-white shadow-sm dark:bg-amber-400 dark:text-white'
+                                        ? 'bg-brand-500 text-white shadow-sm dark:bg-brand-400 dark:text-white'
                                         : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-zinc-800 dark:text-neutral-300 dark:hover:bg-zinc-700' }}"
                                 >
                                     <span>{{ $filter['label'] }}</span>
@@ -267,7 +270,7 @@
                         <section aria-label="Mapa de mesas">
                             <div class="flex items-center justify-between mb-2">
                                 <p class="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-neutral-600 dark:text-neutral-300">
-                                    <flux:icon.table-cells class="size-3.5 text-amber-600 dark:text-amber-400" />
+                                    <flux:icon.table-cells class="size-3.5 text-brand-600 dark:text-brand-400" />
                                     Mesas ({{ $this->filteredTables->count() }})
                                 </p>
                                 <div class="hidden sm:flex items-center gap-3 text-[11px] text-neutral-500 dark:text-neutral-400">
@@ -305,8 +308,8 @@
                                         $cardStateClass = match (true) {
                                             $hasBillRequested => 'border-violet-400 bg-violet-50/80 dark:border-violet-600 dark:bg-violet-950/30',
                                             $tableOpenCount > 0 && $allSentToProduction => 'border-emerald-400 bg-emerald-50/60 dark:border-emerald-500/70 dark:bg-emerald-950/30',
-                                            $tableOpenCount > 0 => 'border-amber-400 bg-amber-50/70 dark:border-amber-400/80 dark:bg-amber-900/25',
-                                            default => 'border-neutral-200 bg-white hover:border-amber-400 dark:border-[#1e2f4f] dark:bg-[#131f30] dark:hover:border-amber-400',
+                                            $tableOpenCount > 0 => 'border-brand-400 bg-brand-50/70 dark:border-brand-400/80 dark:bg-brand-900/25',
+                                            default => 'border-neutral-200 bg-white hover:border-brand-400 dark:border-[#1e2f4f] dark:bg-[#131f30] dark:hover:border-brand-400',
                                         };
                                     @endphp
                                     <div
@@ -318,7 +321,7 @@
                                             wire:click="openTableCard({{ $table->id }})"
                                             data-pdv-table-card
                                             data-table-number="{{ $table->number }}"
-                                            class="flex-1 flex flex-col justify-between p-3 text-left active:scale-[0.99] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-500"
+                                            class="flex-1 flex flex-col justify-between p-3 text-left active:scale-[0.99] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
                                         >
                                             <div class="flex items-start justify-between gap-2 w-full">
                                                 <div>
@@ -332,7 +335,7 @@
                                                         Conta
                                                     </span>
                                                 @elseif ($tableOpenCount > 1)
-                                                    <span class="rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white dark:bg-amber-400 dark:text-white">
+                                                    <span class="rounded-full bg-brand-500 px-2 py-0.5 text-[10px] font-bold text-white dark:bg-brand-400 dark:text-white">
                                                         {{ $tableOpenCount }} comandas
                                                     </span>
                                                 @elseif ($tableOpenCount === 1 && $allSentToProduction)
@@ -341,7 +344,7 @@
                                                         Enviada
                                                     </span>
                                                 @elseif ($tableOpenCount === 1)
-                                                    <span class="rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white dark:bg-amber-400 dark:text-white">
+                                                    <span class="rounded-full bg-brand-500 px-2 py-0.5 text-[10px] font-bold text-white dark:bg-brand-400 dark:text-white">
                                                         Aberta
                                                     </span>
                                                 @else
@@ -391,7 +394,7 @@
                                                 <button
                                                     type="button"
                                                     wire:click="{{ $tableOpenCount === 1 ? 'proceedToCloseTab('.$singleTab->id.')' : 'proceedToCloseTableTabs('.$table->id.')' }}"
-                                                    class="flex-1 min-h-9 px-2 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-900/30 transition-colors text-center"
+                                                    class="flex-1 min-h-9 px-2 py-1.5 text-xs font-bold text-brand-800 hover:bg-brand-100 dark:text-brand-300 dark:hover:bg-brand-900/30 transition-colors text-center"
                                                     aria-label="Fechar conta da Mesa {{ $table->number }}"
                                                 >
                                                     {{ $tableOpenCount === 1 ? 'Fechar conta' : 'Fechar mesa' }}
@@ -452,7 +455,7 @@
                             type="button"
                             wire:click="proceedToCloseTableTabs({{ $selectedTableId }})"
                             data-pdv-press="close-table-tabs"
-                            class="w-full rounded-xl border-2 border-amber-500 bg-amber-50 dark:border-amber-600 dark:bg-amber-900/20 px-4 py-3 text-sm font-bold text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors flex items-center justify-center gap-2"
+                            class="w-full rounded-xl border-2 border-brand-500 bg-brand-50 dark:border-brand-600 dark:bg-brand-900/20 px-4 py-3 text-sm font-bold text-brand-900 dark:text-brand-200 hover:bg-brand-100 dark:hover:bg-brand-900/40 transition-colors flex items-center justify-center gap-2"
                         >
                             <span>Pagar todas as comandas da mesa ({{ $selectedTableOpenTabs->count() }} · R$ {{ number_format((float) $selectedTableOpenTabs->sum('total'), 2, ',', '.') }})</span>
                             <x-pdv.kbd>F2</x-pdv.kbd>
@@ -463,13 +466,13 @@
                         @foreach ($selectedTableOpenTabs as $tab)
                             <div
                                 wire:key="table-choice-tab-{{ $tab->id }}"
-                                class="flex flex-col rounded-xl border-2 {{ $tab->bill_requested_at ? 'border-violet-400 bg-violet-50/50 dark:border-violet-600 dark:bg-violet-950/20' : 'border-amber-300 bg-white dark:border-amber-400/60 dark:bg-[#131f30]' }} overflow-hidden shadow-sm transition-all hover:shadow-md"
+                                class="flex flex-col rounded-xl border-2 {{ $tab->bill_requested_at ? 'border-violet-400 bg-violet-50/50 dark:border-violet-600 dark:bg-violet-950/20' : 'border-brand-300 bg-white dark:border-brand-400/60 dark:bg-[#131f30]' }} overflow-hidden shadow-sm transition-all hover:shadow-md"
                             >
                                 <button
                                     type="button"
                                     wire:click="selectOpenTab({{ $tab->id }})"
                                     data-pdv-choice-index="{{ $loop->iteration }}"
-                                    class="flex-1 p-3.5 text-left hover:bg-amber-50/60 dark:hover:bg-zinc-800/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-500"
+                                    class="flex-1 p-3.5 text-left hover:bg-brand-50/60 dark:hover:bg-zinc-800/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
                                 >
                                     <div class="flex items-start justify-between gap-2">
                                         <span class="font-bold text-sm text-neutral-900 dark:text-neutral-100 truncate">
@@ -525,7 +528,7 @@
                             type="button"
                             wire:click="$set('openingNewTabForTable', true)"
                             data-pdv-press="new-tab-for-table"
-                            class="rounded-xl border-2 border-dashed border-amber-400 dark:border-amber-400/70 bg-amber-50/60 dark:bg-amber-900/10 p-4 flex flex-col items-center justify-center gap-1.5 text-amber-800 dark:text-amber-300 hover:border-amber-500 hover:bg-amber-50 transition-all min-h-[7rem]"
+                            class="rounded-xl border-2 border-dashed border-brand-400 dark:border-brand-400/70 bg-brand-50/60 dark:bg-brand-900/10 p-4 flex flex-col items-center justify-center gap-1.5 text-brand-800 dark:text-brand-300 hover:border-brand-500 hover:bg-brand-50 transition-all min-h-[7rem]"
                         >
                             <flux:icon.plus-circle class="size-6" />
                             <span class="text-xs font-bold text-center">Nova comanda nesta mesa <x-pdv.kbd>N</x-pdv.kbd></span>
@@ -545,7 +548,7 @@
                         type="button"
                         wire:click="selectCategory(null)"
                         data-pdv-cat-index="0"
-                        class="shrink-0 xl:w-full xl:shrink flex items-center justify-between gap-2 text-left px-3 py-2 xl:py-2.5 rounded-lg text-sm whitespace-nowrap transition-colors {{ $activeCategoryId === null ? 'bg-amber-500 text-white font-bold shadow-sm dark:bg-amber-400 dark:text-white' : 'bg-neutral-50 xl:bg-transparent text-neutral-700 hover:bg-amber-50 hover:text-amber-800 dark:bg-zinc-800 dark:xl:bg-transparent dark:text-neutral-300 dark:hover:bg-amber-900/20 dark:hover:text-amber-300' }}"
+                        class="shrink-0 xl:w-full xl:shrink flex items-center justify-between gap-2 text-left px-3 py-2 xl:py-2.5 rounded-lg text-sm whitespace-nowrap transition-colors {{ $activeCategoryId === null ? 'bg-brand-500 text-white font-bold shadow-sm dark:bg-brand-400 dark:text-white' : 'bg-neutral-50 xl:bg-transparent text-neutral-700 hover:bg-brand-50 hover:text-brand-800 dark:bg-zinc-800 dark:xl:bg-transparent dark:text-neutral-300 dark:hover:bg-brand-900/20 dark:hover:text-brand-300' }}"
                     >
                         <span>Todos</span>
                         <x-pdv.kbd>Alt+0</x-pdv.kbd>
@@ -555,7 +558,7 @@
                             type="button"
                             wire:click="selectCategory({{ $category->id }})"
                             @if ($loop->iteration <= 9) data-pdv-cat-index="{{ $loop->iteration }}" @endif
-                            class="shrink-0 xl:w-full xl:shrink flex items-center justify-between gap-2 text-left px-3 py-2 xl:py-2.5 rounded-lg text-sm whitespace-nowrap transition-colors {{ $activeCategoryId === $category->id ? 'bg-amber-500 text-white font-bold shadow-sm dark:bg-amber-400 dark:text-white' : 'bg-neutral-50 xl:bg-transparent text-neutral-700 hover:bg-amber-50 hover:text-amber-800 dark:bg-zinc-800 dark:xl:bg-transparent dark:text-neutral-300 dark:hover:bg-amber-900/20 dark:hover:text-amber-300' }}"
+                            class="shrink-0 xl:w-full xl:shrink flex items-center justify-between gap-2 text-left px-3 py-2 xl:py-2.5 rounded-lg text-sm whitespace-nowrap transition-colors {{ $activeCategoryId === $category->id ? 'bg-brand-500 text-white font-bold shadow-sm dark:bg-brand-400 dark:text-white' : 'bg-neutral-50 xl:bg-transparent text-neutral-700 hover:bg-brand-50 hover:text-brand-800 dark:bg-zinc-800 dark:xl:bg-transparent dark:text-neutral-300 dark:hover:bg-brand-900/20 dark:hover:text-brand-300' }}"
                         >
                             <span class="truncate">{{ $category->name }}</span>
                             @if ($loop->iteration <= 9)
@@ -607,7 +610,7 @@
                                 type="button"
                                 wire:click="startNewTabOnCurrentTable"
                                 data-pdv-press="new-tab-same-table"
-                                class="inline-flex items-center gap-1 min-h-9 px-2.5 rounded-lg border border-amber-300 bg-amber-50 text-xs font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-400/70 dark:bg-amber-900/20 dark:text-amber-300 transition-colors"
+                                class="inline-flex items-center gap-1 min-h-9 px-2.5 rounded-lg border border-brand-300 bg-brand-50 text-xs font-semibold text-brand-900 hover:bg-brand-100 dark:border-brand-400/70 dark:bg-brand-900/20 dark:text-brand-300 transition-colors"
                                 title="Abrir outra comanda nesta mesma mesa"
                             >
                                 <flux:icon.plus class="size-3.5" />
@@ -651,7 +654,7 @@
                         <span
                             x-show="pendingQtyPrefix > 1"
                             x-cloak
-                            class="shrink-0 inline-flex items-center rounded-lg bg-amber-500 px-2.5 py-1.5 text-xs font-black text-white dark:bg-amber-400 dark:text-white"
+                            class="shrink-0 inline-flex items-center rounded-lg bg-brand-500 px-2.5 py-1.5 text-xs font-black text-white dark:bg-brand-400 dark:text-white"
                             x-text="pendingQtyPrefix + 'x'"
                         ></span>
                     </div>
@@ -706,7 +709,7 @@
                                                 </span>
                                             @endif
                                             @if ($inComandaQty > 0)
-                                                <span class="absolute -top-1.5 -right-1.5 flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-amber-500 text-white text-[11px] font-bold shadow dark:bg-amber-400 dark:text-white">
+                                                <span class="absolute -top-1.5 -right-1.5 flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-brand-500 text-white text-[11px] font-bold shadow dark:bg-brand-400 dark:text-white">
                                                     {{ $inComandaQty }}
                                                 </span>
                                             @endif
@@ -734,7 +737,7 @@
                                         wire:loading.attr="disabled"
                                         wire:target="addProduct({{ $product->id }})"
                                         {{ $stockOut ? 'disabled' : '' }}
-                                        class="size-11 shrink-0 rounded-full flex items-center justify-center transition-all {{ $stockOut ? 'bg-neutral-300 text-neutral-500 cursor-not-allowed dark:bg-zinc-700' : 'bg-amber-500 text-white hover:bg-amber-600 active:scale-90 dark:bg-amber-400 dark:text-white' }}"
+                                        class="size-11 shrink-0 rounded-full flex items-center justify-center transition-all {{ $stockOut ? 'bg-neutral-300 text-neutral-500 cursor-not-allowed dark:bg-zinc-700' : 'bg-brand-500 text-white hover:bg-brand-600 active:scale-90 dark:bg-brand-400 dark:text-white' }}"
                                     >
                                         <span class="text-lg font-bold leading-none">+</span>
                                     </button>
@@ -775,9 +778,9 @@
                                     :class="{
                                         'flex-row items-center gap-3 p-2.5': compactCatalog,
                                         'flex-col': ! compactCatalog,
-                                        'outline-2 outline-amber-600 dark:outline-amber-400': highlightedProductIndex === {{ $loop->index }} && $wire.search !== '',
+                                        'outline-2 outline-brand-600 dark:outline-brand-400': highlightedProductIndex === {{ $loop->index }} && $wire.search !== '',
                                     }"
-                                    class="group relative flex overflow-hidden rounded-xl border bg-white text-left transition-all hover:border-amber-500 hover:shadow-sm active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed dark:bg-zinc-900 {{ $inComandaQty > 0 ? 'border-amber-500 ring-1 ring-amber-500 dark:border-amber-400 dark:ring-amber-400' : 'border-neutral-200 dark:border-zinc-800' }}"
+                                    class="group relative flex overflow-hidden rounded-xl border bg-white text-left transition-all hover:border-brand-500 hover:shadow-sm active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed dark:bg-zinc-900 {{ $inComandaQty > 0 ? 'border-brand-500 ring-1 ring-brand-500 dark:border-brand-400 dark:ring-brand-400' : 'border-neutral-200 dark:border-zinc-800' }}"
                                 >
                                     {{-- Imagem (visível no modo Cards) --}}
                                     <span x-show="!compactCatalog" class="relative block w-full shrink-0">
@@ -793,7 +796,7 @@
                                             </span>
                                         @endif
                                         @if ($inComandaQty > 0)
-                                            <span class="absolute top-1.5 right-1.5 flex items-center gap-0.5 rounded-full bg-amber-500 text-white text-[11px] font-bold px-2 py-0.5 shadow dark:bg-amber-400 dark:text-white">
+                                            <span class="absolute top-1.5 right-1.5 flex items-center gap-0.5 rounded-full bg-brand-500 text-white text-[11px] font-bold px-2 py-0.5 shadow dark:bg-brand-400 dark:text-white">
                                                 <flux:icon.check class="size-3" />
                                                 {{ $inComandaQty }}
                                             </span>
@@ -813,7 +816,7 @@
                                             </span>
                                             <span
                                                 x-show="compactCatalog && {{ $inComandaQty }} > 0"
-                                                class="rounded-full bg-amber-500 text-white text-[10px] font-bold px-1.5 py-0.5 dark:bg-amber-400 dark:text-white"
+                                                class="rounded-full bg-brand-500 text-white text-[10px] font-bold px-1.5 py-0.5 dark:bg-brand-400 dark:text-white"
                                             >{{ $inComandaQty }}x</span>
                                         </span>
                                         @if ($stockOut)
@@ -825,7 +828,7 @@
 
                                     <span
                                         x-show="compactCatalog"
-                                        class="size-8 shrink-0 rounded-full flex items-center justify-center {{ $stockOut ? 'bg-neutral-200 text-neutral-400' : 'bg-amber-500 text-white group-hover:bg-amber-600 dark:bg-amber-400 dark:text-white' }}"
+                                        class="size-8 shrink-0 rounded-full flex items-center justify-center {{ $stockOut ? 'bg-neutral-200 text-neutral-400' : 'bg-brand-500 text-white group-hover:bg-brand-600 dark:bg-brand-400 dark:text-white' }}"
                                     >
                                         <span class="text-sm font-bold leading-none">+</span>
                                     </span>
@@ -854,7 +857,7 @@
                     class="absolute inset-0 z-10 bg-white dark:bg-zinc-900 flex flex-col overflow-hidden"
                     style="display:none"
                 >
-                    <div class="shrink-0 px-4 py-3 flex items-center gap-3 border-b bg-amber-500 text-white dark:bg-amber-400 dark:text-white dark:border-zinc-700">
+                    <div class="shrink-0 px-4 py-3 flex items-center gap-3 border-b bg-brand-500 text-white dark:bg-brand-400 dark:text-white dark:border-zinc-700">
                         <button aria-label="Fechar seleção de opções"
                             type="button"
                             @click="selectingProduct = null; pendingSelections = {}; pendingItemNotes = ''"
@@ -944,7 +947,7 @@
                                                                     type="button"
                                                                     :aria-label="'Diminuir ' + option.name"
                                                                     @click="if ((pendingSelections[group.id]?.[option.id] || 0) > 0) pendingSelections[group.id][option.id]--"
-                                                                    class="size-10 sm:size-8 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 font-bold text-base flex items-center justify-center">−</button>
+                                                                    class="size-10 sm:size-8 rounded-full bg-brand-100 text-brand-800 dark:bg-brand-900/40 dark:text-brand-300 font-bold text-base flex items-center justify-center">−</button>
                                                                 <span class="w-6 text-center text-sm font-bold text-neutral-800 dark:text-neutral-100"
                                                                     x-text="pendingSelections[group.id]?.[option.id] || 0"></span>
                                                                 <button
@@ -953,7 +956,7 @@
                                                                     :aria-label="'Adicionar ' + option.name"
                                                                     @click="if (getGroupTotal(group.id) < group.total_qty && (!option.max_qty || (pendingSelections[group.id]?.[option.id] || 0) < option.max_qty)) { if (!pendingSelections[group.id]) pendingSelections[group.id] = {}; pendingSelections[group.id][option.id] = (pendingSelections[group.id]?.[option.id] || 0) + 1 }"
                                                                     :disabled="getGroupTotal(group.id) >= group.total_qty || (option.max_qty && (pendingSelections[group.id]?.[option.id] || 0) >= option.max_qty)"
-                                                                    :class="(getGroupTotal(group.id) >= group.total_qty || (option.max_qty && (pendingSelections[group.id]?.[option.id] || 0) >= option.max_qty)) ? 'bg-neutral-200 text-neutral-400 cursor-not-allowed dark:bg-zinc-700' : 'bg-amber-500 text-white dark:bg-amber-400 dark:text-white'"
+                                                                    :class="(getGroupTotal(group.id) >= group.total_qty || (option.max_qty && (pendingSelections[group.id]?.[option.id] || 0) >= option.max_qty)) ? 'bg-neutral-200 text-neutral-400 cursor-not-allowed dark:bg-zinc-700' : 'bg-brand-500 text-white dark:bg-brand-400 dark:text-white'"
                                                                     class="size-10 sm:size-8 rounded-full font-bold text-base flex items-center justify-center">+</button>
                                                             </div>
                                                         </template>
@@ -975,7 +978,7 @@
                                         x-model="pendingItemNotes"
                                         maxlength="200"
                                         placeholder="Ex: sem cebola, ponto mal passado, gelo e limão..."
-                                        class="w-full rounded-lg border border-neutral-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-neutral-800 dark:text-neutral-100 placeholder:text-neutral-400 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 outline-none"
+                                        class="w-full rounded-lg border border-neutral-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-neutral-800 dark:text-neutral-100 placeholder:text-neutral-400 focus:border-brand-500 focus:ring-1 focus:ring-brand-500 outline-none"
                                     />
                                 </div>
                             </div>
@@ -989,7 +992,7 @@
                             @click="confirmOptions($wire)"
                             :disabled="!canConfirm()"
                             :class="!canConfirm() ? 'opacity-50 cursor-not-allowed' : ''"
-                            class="w-full bg-amber-500 hover:bg-amber-500 text-white dark:bg-amber-400 dark:text-white dark:hover:bg-amber-500 font-bold rounded-xl px-4 py-3 transition-colors text-sm"
+                            class="w-full bg-brand-500 hover:bg-brand-500 text-white dark:bg-brand-400 dark:text-white dark:hover:bg-brand-500 font-bold rounded-xl px-4 py-3 transition-colors text-sm"
                         >
                             Adicionar à comanda <x-pdv.kbd>Enter</x-pdv.kbd>
                         </button>
@@ -1034,7 +1037,7 @@
                             <button
                                 type="button"
                                 wire:click="deselectOpenTab"
-                                class="shrink-0 min-h-9 px-2.5 rounded-lg text-xs font-semibold text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/20 transition-colors"
+                                class="shrink-0 min-h-9 px-2.5 rounded-lg text-xs font-semibold text-brand-700 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-900/20 transition-colors"
                             >
                                 Trocar mesa
                             </button>
@@ -1086,7 +1089,7 @@
                                     wire:model="tabCustomerName"
                                     placeholder="Nome do cliente (opcional)"
                                     maxlength="40"
-                                    class="w-full rounded-lg border border-neutral-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm text-neutral-800 dark:text-neutral-100 placeholder:text-neutral-400 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 outline-none"
+                                    class="w-full rounded-lg border border-neutral-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm text-neutral-800 dark:text-neutral-100 placeholder:text-neutral-400 focus:border-brand-500 focus:ring-1 focus:ring-brand-500 outline-none"
                                 />
                             </div>
                         @endif
@@ -1101,7 +1104,7 @@
                                     wire:model="notes"
                                     maxlength="300"
                                     placeholder="Obs. para cozinha/bar (Alt+O)..."
-                                    class="flex-1 min-w-0 rounded-lg border border-neutral-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2.5 py-1.5 text-xs text-neutral-800 dark:text-neutral-100 placeholder:text-neutral-400 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 outline-none"
+                                    class="flex-1 min-w-0 rounded-lg border border-neutral-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2.5 py-1.5 text-xs text-neutral-800 dark:text-neutral-100 placeholder:text-neutral-400 focus:border-brand-500 focus:ring-1 focus:ring-brand-500 outline-none"
                                 />
                                 @if ($openTabOrderId)
                                     <button
@@ -1171,14 +1174,14 @@
                                                 aria-label="Observação de {{ $tabItem->product_name }}"
                                                 class="flex-1 min-w-0 rounded-lg border border-amber-400 bg-white dark:bg-zinc-900 px-2 py-1 text-xs text-neutral-800 dark:text-neutral-100 outline-none"
                                             />
-                                            <button type="submit" class="px-2 py-1 rounded-lg bg-amber-500 text-white text-xs font-semibold dark:bg-amber-400 dark:text-white">OK</button>
+                                            <button type="submit" class="px-2 py-1 rounded-lg bg-brand-500 text-white text-xs font-semibold dark:bg-brand-400 dark:text-white">OK</button>
                                             <button type="button" wire:click="cancelEditItemNotes" aria-label="Cancelar edição da observação" class="px-1.5 py-1 text-xs text-neutral-500">✕</button>
                                         </form>
                                     @elseif (filled($tabItem->notes))
                                         <button
                                             type="button"
                                             wire:click="startEditItemNotes({{ $tabItem->id }})"
-                                            class="mb-1.5 inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-900 hover:bg-amber-100 dark:bg-amber-900/20 dark:text-amber-300"
+                                            class="mb-1.5 inline-flex items-center gap-1 rounded-md bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-900 hover:bg-brand-100 dark:bg-brand-900/20 dark:text-brand-300"
                                         >
                                             <flux:icon.pencil-square class="size-3 shrink-0" />
                                             <span>Obs: {{ $tabItem->notes }}</span>
@@ -1210,7 +1213,7 @@
                                             <button
                                                 type="button"
                                                 wire:click="startEditItemNotes({{ $tabItem->id }})"
-                                                class="size-9 rounded-full flex items-center justify-center text-neutral-400 hover:bg-amber-50 hover:text-amber-700 dark:hover:bg-amber-900/20 dark:hover:text-amber-300 transition-colors"
+                                                class="size-9 rounded-full flex items-center justify-center text-neutral-400 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-900/20 dark:hover:text-brand-300 transition-colors"
                                                 title="Adicionar/editar observação deste item"
                                                 aria-label="Observação de {{ $tabItem->product_name }}"
                                             >
@@ -1294,7 +1297,7 @@
                             @if ($activeTabOrder && $activeTabOrder->tabPaidAmount() > 0)
                                 <div class="grid grid-cols-2 gap-2 text-xs">
                                     <div class="rounded-lg bg-emerald-50 px-3 py-2 dark:bg-emerald-900/20"><span class="block text-emerald-700 dark:text-emerald-300">Já pago</span><strong>R$ {{ number_format($activeTabOrder->tabPaidAmount(), 2, ',', '.') }}</strong></div>
-                                    <div class="rounded-lg bg-amber-50 px-3 py-2 dark:bg-amber-900/20"><span class="block text-amber-700 dark:text-amber-300">Saldo</span><strong>R$ {{ number_format($activeTabOrder->tabBalance(), 2, ',', '.') }}</strong></div>
+                                    <div class="rounded-lg bg-brand-50 px-3 py-2 dark:bg-brand-900/20"><span class="block text-brand-700 dark:text-brand-300">Saldo</span><strong>R$ {{ number_format($activeTabOrder->tabBalance(), 2, ',', '.') }}</strong></div>
                                 </div>
                             @endif
 
@@ -1313,7 +1316,7 @@
         @if ($step !== 'payment' && ! $tableNeedsChoice && ($openTabOrderId || $selectedTableId))
             <div
                 x-show="!mobileCartOpen && selectingProduct === null"
-                class="lg:hidden fixed inset-x-3 bottom-3 z-20 flex items-center justify-between gap-3 rounded-xl bg-amber-500 px-4 py-3 text-white shadow-lg shadow-amber-500/30 dark:bg-amber-400 dark:text-white"
+                class="lg:hidden fixed inset-x-3 bottom-3 z-20 flex items-center justify-between gap-3 rounded-xl bg-brand-500 px-4 py-3 text-white shadow-lg shadow-brand-500/30 dark:bg-brand-400 dark:text-white"
             >
                 <div class="min-w-0">
                     <p class="text-xs font-semibold opacity-90 truncate">

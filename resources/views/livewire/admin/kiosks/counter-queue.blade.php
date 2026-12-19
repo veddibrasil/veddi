@@ -12,7 +12,7 @@
         @forelse ($this->orders as $order)
             @if ($canViewOrders)
                 <a href="{{ route('admin.orders.show', $order) }}" wire:key="q-{{ $order->id }}" wire:navigate
-                   class="flex items-center justify-between gap-4 rounded-xl border border-neutral-200 bg-white p-5 shadow-sm hover:border-amber-400 dark:border-zinc-700 dark:bg-zinc-800">
+                   class="flex items-center justify-between gap-4 rounded-xl border border-neutral-200 bg-white p-5 shadow-sm hover:border-brand-400 dark:border-zinc-700 dark:bg-zinc-800">
             @else
                 <div wire:key="q-{{ $order->id }}"
                      class="flex items-center justify-between gap-4 rounded-xl border border-neutral-200 bg-white p-5 shadow-sm dark:border-zinc-700 dark:bg-zinc-800">

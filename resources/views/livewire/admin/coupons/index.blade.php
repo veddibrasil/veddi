@@ -236,7 +236,7 @@
                                         <input type="checkbox"
                                             wire:model="scope_ids"
                                             value="{{ $cat->id }}"
-                                            class="rounded border-gray-300 text-amber-500 focus:ring-amber-400"
+                                            class="rounded border-gray-300 text-brand-500 focus:ring-brand-400"
                                         />
                                         {{ $cat->name }}
                                     </label>
@@ -253,7 +253,7 @@
                                         <input type="checkbox"
                                             wire:model="scope_ids"
                                             value="{{ $product->id }}"
-                                            class="rounded border-gray-300 text-amber-500 focus:ring-amber-400"
+                                            class="rounded border-gray-300 text-brand-500 focus:ring-brand-400"
                                         />
                                         {{ $product->name }}
                                     </label>
@@ -306,7 +306,7 @@
                 <div class="md:col-span-2">
                     <label class="block text-xs font-medium text-neutral-500 mb-1 dark:text-neutral-400">Descrição (opcional)</label>
                     <textarea wire:model="description" rows="2"
-                        class="w-full border border-gray-200 dark:border-zinc-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-zinc-700 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                        class="w-full border border-gray-200 dark:border-zinc-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-zinc-700 focus:outline-none focus:ring-2 focus:ring-brand-400"
                         placeholder="Descrição interna do cupom..."></textarea>
                     @error('description') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                 </div>

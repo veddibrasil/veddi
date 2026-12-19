@@ -19,6 +19,8 @@ use Livewire\Component;
 
 class OrderChat extends Component
 {
+    use \App\Livewire\Chat\Concerns\HasCartUpsell;
+    use \App\Livewire\Concerns\AppliesChannelPricing;
     use \App\Livewire\Concerns\HasFiscalRecipient;
     use HasCartManagement;
     use HasCustomerProfile;
@@ -284,6 +286,7 @@ class OrderChat extends Component
         }
 
         app(\App\Services\Chat\RememberedDevice::class)->restore($currentCompanyId);
+        $this->funnelHash = bin2hex(random_bytes(32));
         $savedState = session('chat_state');
         if ($savedState && ($savedState['securityVersion'] ?? null) !== 2) {
             $savedState = array_intersect_key($savedState, array_flip(['companyId', 'cart', 'selectedBranchId']));
@@ -325,6 +328,48 @@ class OrderChat extends Component
         $this->initialize();
     }
 
+    #[Locked]
+    public ?string $funnelHash = null;
+
+    #[Locked]
+    public array $repeatWarnings = [];
+
+    #[\Livewire\Attributes\Computed]
+    public function repeatableOrder(): ?\App\Models\Order
+    {
+        if ($this->cart || $this->step !== 'MENU_BROWSE' || ! $this->selectedBranchId) {
+            return null;
+        }
+
+        return app(\App\Services\Chat\RepeatOrderService::class)->latest($this->companyId, $this->selectedBranchId);
+    }
+
+    public function repeatOrder(): void
+    {
+        if (! $this->repeatableOrder) {
+            return;
+        }
+        $result = app(\App\Services\Chat\RepeatOrderService::class)->cart($this->companyId, $this->selectedBranchId);
+        $this->cart = $result['cart'];
+        $this->repeatWarnings = $result['warnings'];
+        $this->saveToSession();
+    }
+
+    public function dehydrate(): void
+    {
+        if (! $this->funnelHash || ! $this->companyId || $this->trackingOnly) {
+            return;
+        }
+        $snapshot = [$this->funnelHash, $this->companyId, $this->selectedBranchId, $this->customerId,
+            (int) collect($this->cart)->sum('qty'), (int) round($this->cartTotal * 100),
+            str_starts_with($this->step, 'CHECKOUT_') || $this->step === 'CART_REVIEW' || (bool) $this->orderId, $this->orderId];
+        $key = 'chat_funnel.'.$this->companyId;
+        if (session($key) !== $snapshot) {
+            session([$key => $snapshot]);
+            \Illuminate\Support\defer(fn () => rescue(fn () => app(\App\Services\Chat\ChatFunnelTracker::class)->record(...$snapshot)));
+        }
+    }
+
     public function hydrate(): void
     {
         $this->enforceChatAuthorization();
@@ -352,6 +397,7 @@ class OrderChat extends Component
                 };
                 $this->lastNotifiedStatus = null;
             } else {
+                $this->funnelHash = bin2hex(random_bytes(32));
                 $this->orderId = null;
                 $this->checkoutKey = \Illuminate\Support\Str::random(64);
                 $this->reset('trackingLink', 'trackingSummary', 'pixQrCode', 'pixCopyPaste', 'paymentId', 'expiresAt');
@@ -363,6 +409,7 @@ class OrderChat extends Component
             $this->selectedCardId = null;
         }
         if ($this->orderId && ! $this->findOwnOrder()) {
+            $this->funnelHash = bin2hex(random_bytes(32));
             $this->orderId = null;
             // Chave nova: com a antiga, confirmOrder() reencontraria o pedido sem acesso.
             $this->checkoutKey = \Illuminate\Support\Str::random(64);
@@ -615,7 +662,7 @@ class OrderChat extends Component
     {
         $company = $this->currentCompany();
 
-        return $company !== null && app(WhatsAppService::class)->isActiveFor($company);
+        return config('whatsapp.chat_opt_in_enabled') && $company !== null && app(WhatsAppService::class)->isActiveFor($company);
     }
 
     #[Computed]
@@ -825,6 +872,7 @@ class OrderChat extends Component
         }
         session(['chat_state' => [
             'securityVersion' => 2,
+            'funnelHash' => $this->funnelHash,
             'checkoutReady' => $this->checkoutReady,
             'rememberDevice' => $this->rememberDevice,
             'rememberDeviceData' => $this->rememberDeviceData,
@@ -885,6 +933,8 @@ class OrderChat extends Component
 
     private function resetState(): void
     {
+        $this->funnelHash = bin2hex(random_bytes(32));
+        $this->repeatWarnings = [];
         $this->savedFiscalRecipient = null;
         $this->fiscalRecipientCustomerId = null;
         $this->showFiscalRecipient = false;
@@ -971,5 +1021,11 @@ class OrderChat extends Component
 
         return view('livewire.chat.order-chat', compact('currentCompany'))
             ->layout('layouts.chat', ['trackingPage' => $this->trackingOnly]);
+    }
+
+    /** Canal do preço (M-Card-2): ver App\Livewire\Concerns\AppliesChannelPricing. */
+    protected function priceChannel(): string
+    {
+        return 'chat';
     }
 }

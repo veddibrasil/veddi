@@ -17,6 +17,9 @@
         'kiosk' => ['icon' => 'device-tablet', 'description' => 'Totens de autoatendimento: o cliente pede e paga sozinho (Pix, cartão ou no caixa) e retira com uma senha. Até '.app('current.company')->kioskLimit().' totens por filial. Cartão no totem usa a maquininha, junto com o módulo PDV.', 'cancel' => 'Os totens desta filial serão desativados.', 'next' => route('admin.setup', ['passo' => 'totem']), 'next_label' => 'Configurar agora', 'open' => null, 'open_label' => null],
         'stock' => ['icon' => 'archive-box', 'description' => 'Controle de insumos, fichas técnicas, entradas por XML/NF-e, contagem, perdas, lista de compras e CMV. Grátis na filial com PDV + Nota Fiscal.', 'cancel' => 'O consumo automático de insumos será pausado e o histórico permanece salvo.', 'next' => route('admin.stock.index'), 'next_label' => 'Abrir estoque', 'open' => route('admin.stock.index'), 'open_label' => 'Abrir estoque'],
     ];
+    if (\App\Support\CompanyFeature::enabled('delivery',app('current.company')->id)) {
+        $modules['delivery'] = ['icon'=>'truck','description'=>'Despacho, rotas e acerto dos entregadores próprios.', 'cancel'=>'O despacho e o app dos entregadores ficam indisponíveis.', 'next'=>route('admin.delivery.dispatch'),'next_label'=>'Abrir despacho','open'=>route('admin.delivery.dispatch'),'open_label'=>'Abrir despacho'];
+    }
     if (app('current.company')->canUseFinance()) {
         $modules['finance'] = ['icon' => 'calculator', 'description' => 'Contas a pagar e receber, recebíveis de Pix, cartão, maquininha e marketplaces, conciliação bancária (OFX/CSV), fluxo de caixa, DRE, estimativa de impostos e pacote do contador.', 'cancel' => 'O financeiro deixa de receber lançamentos automáticos; o histórico permanece salvo.', 'next' => route('admin.finance.dashboard'), 'next_label' => 'Abrir financeiro', 'open' => route('admin.finance.dashboard'), 'open_label' => 'Abrir financeiro'];
     }
@@ -37,7 +40,7 @@
 
     @if ($fromSetup)
         {{-- Fixo: o link do guia rola direto até o módulo e o botão de volta sairia da tela. --}}
-        <div class="sticky top-2 z-20 shadow-md flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-4 dark:bg-zinc-800 dark:border-zinc-700">
+        <div class="sticky top-16 z-20 shadow-md flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-4 dark:bg-zinc-800 dark:border-zinc-700">
             <p class="text-sm text-neutral-600 dark:text-neutral-300">Você veio dos primeiros passos. Ative o módulo abaixo, se quiser, e volte para o guia.</p>
             <flux:button icon="arrow-left" :href="route('admin.setup', ['passo' => $setupReturn])">Voltar aos primeiros passos</flux:button>
         </div>
@@ -438,7 +441,7 @@
                                             <span class="text-xs text-neutral-600 dark:text-neutral-400">Cobrança automática no cartão</span>
                                         @elseif(in_array($payment['status'], ['PENDING', 'OVERDUE']) && !empty($payment['invoiceUrl']))
                                             <a href="{{ $payment['invoiceUrl'] }}" target="_blank" rel="noopener"
-                                               class="text-xs font-medium text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300 underline underline-offset-2">
+                                               class="text-xs font-medium text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300 underline underline-offset-2">
                                                 Pagar
                                             </a>
                                         @else

@@ -11,6 +11,7 @@ use App\Models\Branch;
 use App\Models\CompanyFiscalConfig;
 use App\Models\FiscalNote;
 use App\Models\Order;
+use App\Support\Fiscal\IbscbsNcmDefaults;
 use App\Support\Fiscal\ProductFiscalProfile;
 use App\Support\Modules\ModuleAccess;
 use Illuminate\Support\Facades\DB;
@@ -689,9 +690,20 @@ class FiscalNoteService
                 return [];
             }
             $invalidTaxes = function (mixed $taxes): bool {
+                $reserved = array_unique([
+                    'icms_situacao_tributaria',
+                    'icms_origem',
+                    'pis_situacao_tributaria',
+                    'cofins_situacao_tributaria',
+                    'ibs_cbs_situacao_tributaria',
+                    'ibs_cbs_classificacao_tributaria',
+                    (string) config('fiscal.ibscbs.cst_key', 'ibs_cbs_situacao_tributaria'),
+                    (string) config('fiscal.ibscbs.class_trib_key', 'ibs_cbs_classificacao_tributaria'),
+                ]);
+
                 foreach (is_array($taxes) ? $taxes : [] as $key => $value) {
                     if (! preg_match('/^(icms_|pis_|cofins_|ipi_|ibs_|cbs_|is_)/', (string) $key) || is_array($value) || is_object($value)
-                        || in_array($key, ['icms_situacao_tributaria', 'icms_origem', 'pis_situacao_tributaria', 'cofins_situacao_tributaria'], true)) {
+                        || in_array($key, $reserved, true)) {
                         return true;
                     }
                 }
@@ -712,8 +724,9 @@ class FiscalNoteService
                     return [];
                 }
             }
-            $situation = (string) ($fiscal['icms_situation'] ?? ($crt === 1 ? '400' : ''));
-            if (! preg_match($crt === 1 ? '/^[0-9]{3}$/' : '/^[0-9]{2}$/', $situation)) {
+            $isSimples = IbscbsNcmDefaults::isSimplesCrt($crt);
+            $situation = (string) ($fiscal['icms_situation'] ?? ($isSimples ? '400' : ''));
+            if (! preg_match($isSimples ? '/^[0-9]{3}$/' : '/^[0-9]{2}$/', $situation)) {
                 $problem(...$this->regimeProblem($order, $crt, $situation, $sourceOf('icms_situation'), $branchName));
 
                 return [];
@@ -744,6 +757,41 @@ class FiscalNoteService
                 }
             }
 
+            $effectiveNcm = (string) ($fiscal['ncm'] ?? self::NFCE_CONSUMER_FALLBACK['ncm']);
+            $ibsCbsCst = ProductFiscalProfile::filled($fiscal['ibs_cbs_cst'] ?? null) ? trim((string) $fiscal['ibs_cbs_cst']) : null;
+            $ibsCbsClassTrib = ProductFiscalProfile::filled($fiscal['ibs_cbs_class_trib'] ?? null) ? trim((string) $fiscal['ibs_cbs_class_trib']) : null;
+
+            if ($ibsCbsCst !== null && ! IbscbsNcmDefaults::isValidCst($ibsCbsCst)) {
+                $problem($sourceOf('ibs_cbs_cst'), text: 'CST IBS/CBS '.$ibsCbsCst.' inválido (precisa ter 3 dígitos)');
+
+                return [];
+            }
+            if ($ibsCbsClassTrib !== null && ! IbscbsNcmDefaults::isValidClassTrib($ibsCbsClassTrib)) {
+                $problem($sourceOf('ibs_cbs_class_trib'), text: 'cClassTrib IBS/CBS '.$ibsCbsClassTrib.' inválido (precisa ter 6 dígitos)');
+
+                return [];
+            }
+            if (($ibsCbsCst !== null) xor ($ibsCbsClassTrib !== null)) {
+                $missingField = $ibsCbsCst === null ? 'ibs_cbs_cst' : 'ibs_cbs_class_trib';
+                $problem($sourceOf($missingField), [ProductFiscalProfile::FIELDS[$missingField]]);
+
+                return [];
+            }
+            if (config('fiscal.ibscbs.enabled', true) && $ibsCbsCst === null && $ibsCbsClassTrib === null) {
+                if (config('fiscal.ibscbs.fallback_by_ncm', true)) {
+                    $defaultIbscbs = IbscbsNcmDefaults::resolve($effectiveNcm);
+                    $ibsCbsCst = $defaultIbscbs['ibs_cbs_cst'];
+                    $ibsCbsClassTrib = $defaultIbscbs['ibs_cbs_class_trib'];
+                } elseif (config('fiscal.ibscbs.enforce_required', false)) {
+                    $problem($resolved['standalone'] ? 'branch' : 'general', [
+                        ProductFiscalProfile::FIELDS['ibs_cbs_cst'],
+                        ProductFiscalProfile::FIELDS['ibs_cbs_class_trib'],
+                    ]);
+
+                    return [];
+                }
+            }
+
             return [
                 'name' => $item->product_name,
                 'unit' => $fiscal['unit'] ?? self::NFCE_CONSUMER_FALLBACK['unit'],
@@ -751,10 +799,12 @@ class FiscalNoteService
                 'pis_situation' => $fiscal['pis_situation'] ?? self::NFCE_CONSUMER_FALLBACK['pis_situation'],
                 'cofins_situation' => $fiscal['cofins_situation'] ?? self::NFCE_CONSUMER_FALLBACK['cofins_situation'],
                 'taxes' => $fiscal['taxes'] ?? [],
-                'ncm' => $fiscal['ncm'] ?? self::NFCE_CONSUMER_FALLBACK['ncm'],
+                'ncm' => $effectiveNcm,
                 'cfop' => $fiscal['cfop'] ?? self::NFCE_CONSUMER_FALLBACK['cfop'],
                 'icms_situation' => $fiscal['icms_situation'] ?? self::NFCE_CONSUMER_FALLBACK['icms_situation'],
                 'cest' => $fiscal['cest'] ?? null,
+                'ibs_cbs_cst' => $ibsCbsCst,
+                'ibs_cbs_class_trib' => $ibsCbsClassTrib,
                 'quantity' => (float) $item->quantity,
                 'unit_price' => $model === '55' && $item->quantity > 0 ? round((float) $item->subtotal / $item->quantity, 10) : (float) $item->unit_price,
                 'subtotal' => (float) $item->subtotal,
@@ -803,7 +853,7 @@ class FiscalNoteService
      */
     private function regimeProblem(Order $order, int $crt, string $situation, string $source, string $branchName): array
     {
-        $expected = $crt === 1 ? 'CSOSN de 3 dígitos (Simples Nacional)' : 'CST de 2 dígitos (regime normal)';
+        $expected = IbscbsNcmDefaults::isSimplesCrt($crt) ? 'CSOSN de 3 dígitos (Simples Nacional)' : 'CST de 2 dígitos (regime normal)';
         if ($situation === '') {
             return [$source, [], 'falta o CST ICMS: a filial '.$branchName.' emite com '.$expected];
         }
@@ -811,7 +861,7 @@ class FiscalNoteService
             $family = ProductFiscalProfile::regimeFamily($situation);
             $otherBranchUsesGeneral = CompanyFiscalConfig::where('company_id', $order->company_id)
                 ->whereNotNull('branch_id')->where('branch_id', '!=', $order->branch_id)->whereNotNull('crt')->pluck('crt')
-                ->contains(fn ($otherCrt) => ((int) $otherCrt === 1 ? 'simples' : 'normal') === $family);
+                ->contains(fn ($otherCrt) => (IbscbsNcmDefaults::isSimplesCrt((int) $otherCrt) ? 'simples' : 'normal') === $family);
             if ($otherBranchUsesGeneral) {
                 return ['branch', [], 'CST/CSOSN '.$situation.' do cadastro geral incompatível com o regime da filial '.$branchName.': informe nesta filial o '.$expected];
             }

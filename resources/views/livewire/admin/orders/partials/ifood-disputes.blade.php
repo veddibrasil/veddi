@@ -43,7 +43,7 @@
         @if ($evidences->isNotEmpty())
             <div class="flex flex-wrap gap-2 text-sm">
                 @foreach ($evidences as $url)
-                    <a href="{{ $url }}" target="_blank" rel="noopener noreferrer" class="text-amber-700 underline dark:text-amber-400">Evidência {{ $loop->iteration }}</a>
+                    <a href="{{ $url }}" target="_blank" rel="noopener noreferrer" class="text-brand-700 underline dark:text-brand-400">Evidência {{ $loop->iteration }}</a>
                 @endforeach
             </div>
         @endif
@@ -109,7 +109,7 @@
                     <div class="flex justify-end gap-2">
                         <button wire:click="closeDisputeResponse" class="px-3 py-2 text-sm text-neutral-600 hover:text-neutral-800 dark:text-neutral-400">Voltar</button>
                         <button wire:click="submitDisputeResponse" wire:loading.attr="disabled" wire:target="submitDisputeResponse"
-                                class="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50">
+                                class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50">
                             <span wire:loading.remove wire:target="submitDisputeResponse">Enviar ao iFood</span>
                             <span wire:loading wire:target="submitDisputeResponse">Enviando...</span>
                         </button>
@@ -123,7 +123,7 @@
                             class="rounded-lg bg-red-50 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-100 dark:bg-red-900/30 dark:text-red-400">Recusar</button>
                     @foreach ($alternatives as $alternative)
                         <button wire:click="openDisputeResponse({{ $dispute->id }}, 'alternative', @js((string) ($alternative['id'] ?? '')))"
-                                class="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-amber-800 ring-1 ring-amber-300 hover:bg-amber-100 dark:bg-zinc-800 dark:text-amber-300 dark:ring-amber-700">
+                                class="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-brand-800 ring-1 ring-brand-300 hover:bg-brand-100 dark:bg-zinc-800 dark:text-brand-300 dark:ring-brand-700">
                             {{ match ($alternative['type'] ?? '') { 'REFUND' => 'Propor reembolso', 'BENEFIT' => 'Propor benefício', 'ADDITIONAL_TIME' => 'Propor mais tempo', default => 'Contraproposta' } }}
                         </button>
                     @endforeach

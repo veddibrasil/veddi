@@ -59,6 +59,14 @@ class Form extends Component
 
     public bool $active = true;
 
+    public int $default_prep_time_minutes = 20;
+
+    public ?string $google_review_url=null;
+ public bool $reviews_enabled=true;
+    public int $sla_warning_pct = 75;
+
+    public int $default_delivery_time_minutes = 25;
+
     public array $available_days = [0, 1, 2, 3, 4, 5, 6];
 
     public array $day_hours = [
@@ -145,6 +153,10 @@ class Form extends Component
             'cep' => ['required', 'regex:/^\\d{5}-?\\d{3}$/'],
             'phone' => ['nullable', 'regex:/^\(?\d{2}\)?[\s\-]?\d{4,5}[\-]?\d{4}$/'],
             'active' => ['boolean'],
+            'default_prep_time_minutes' => ['required', 'integer', 'between:5,1440'],
+            'google_review_url'=>['nullable','url:https','max:500','regex:~^https://(?:g\.page|maps\.app\.goo\.gl|(?:www\.|search\.|maps\.)?google\.com(?:\.br)?)/~i'],'reviews_enabled'=>['boolean'],
+            'sla_warning_pct' => ['required', 'integer', 'between:1,100'],
+            'default_delivery_time_minutes' => ['required', 'integer', 'between:5,1440'],
             'available_days' => ['required', 'array', 'min:1'],
             'available_days.*' => ['integer', 'between:0,6'],
             'day_hours' => ['required', 'array'],
@@ -587,6 +599,10 @@ class Form extends Component
         $this->cep = (string) ($branch->cep ?? '');
         $this->phone = (string) ($branch->phone ?? '');
         $this->active = (bool) ($branch->active ?? true);
+        $this->default_prep_time_minutes = $branch->default_prep_time_minutes ?? 20;
+        $this->google_review_url=$branch->google_review_url;$this->reviews_enabled=(bool)$branch->reviews_enabled;
+        $this->sla_warning_pct = $branch->sla_warning_pct ?? 75;
+        $this->default_delivery_time_minutes = $branch->default_delivery_time_minutes ?? 25;
         $this->available_days = $branch->available_days ?? [0, 1, 2, 3, 4, 5, 6];
 
         $this->loadBusinessHours($branch);

@@ -40,6 +40,62 @@
         </div>
     @endif
 
+    {{-- Painel de rejeições agrupadas (últimos 30 dias) --}}
+    @if(! empty($rejectionGroups))
+        <section class="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-3 dark:border-amber-800/60 dark:bg-amber-900/20" aria-labelledby="rejection-groups-title">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 id="rejection-groups-title" class="text-sm font-semibold text-amber-900 dark:text-amber-200">
+                        Rejeições agrupadas (últimos 30 dias)
+                    </h2>
+                    <p class="text-xs text-amber-800/90 dark:text-amber-300">
+                        Corrija a causa uma única vez e reemita os pedidos afetados em lote.
+                    </p>
+                </div>
+            </div>
+            <ul class="divide-y divide-amber-200/70 dark:divide-amber-800/50">
+                @foreach($rejectionGroups as $group)
+                    <li class="flex flex-wrap items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0" wire:key="rej-group-{{ $group['key'] }}">
+                        <div class="min-w-0 flex-1">
+                            <p class="text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                                {{ $group['title'] }}
+                                <span class="ml-1.5 inline-flex items-center rounded-full bg-amber-200/80 px-2 py-0.5 text-xs font-semibold text-amber-900 num dark:bg-amber-800/70 dark:text-amber-100">
+                                    {{ $group['orders_count'] }} {{ $group['orders_count'] === 1 ? 'pedido' : 'pedidos' }}
+                                </span>
+                                @if($group['products_count'] > 0 && $group['action_type'] === 'products_template')
+                                    <span class="ml-1 text-xs text-neutral-600 dark:text-neutral-300 num">· {{ $group['products_count'] }} produto(s)</span>
+                                @endif
+                            </p>
+                            @if($group['sample_error'] !== '')
+                                <p class="mt-0.5 truncate text-xs text-neutral-600 dark:text-neutral-300">{{ $group['sample_error'] }}</p>
+                            @endif
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            @if($group['action_type'] === 'products_template' && $canFixProducts && $group['action_url'])
+                                <flux:button size="sm" variant="outline" :href="$group['action_url']" wire:navigate>
+                                    {{ $group['action_label'] }}
+                                </flux:button>
+                            @elseif($group['action_type'] === 'fiscal_config' && $group['action_url'])
+                                <flux:button size="sm" variant="outline" :href="$group['action_url']" wire:navigate>
+                                    {{ $group['action_label'] }}
+                                </flux:button>
+                            @elseif($group['action_type'] === 'reconcile' && $canIssue)
+                                <flux:button size="sm" variant="outline" wire:click="reconcileRejectionGroup('{{ $group['key'] }}')" wire:loading.attr="disabled">
+                                    {{ $group['action_label'] }}
+                                </flux:button>
+                            @endif
+                            @if($canIssue)
+                                <flux:button size="sm" variant="ghost" wire:click="selectRejectionGroup('{{ $group['key'] }}')">
+                                    Selecionar pedidos
+                                </flux:button>
+                            @endif
+                        </div>
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
+
     {{-- Filtros --}}
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <flux:input type="date" wire:model.live="dateFrom" label="De" />
@@ -166,7 +222,7 @@
                                     <label class="tap-icon">
                                         <input type="checkbox" wire:model.live="selected" value="{{ $order->id }}"
                                             aria-label="Selecionar pedido {{ $order->order_number }}"
-                                            class="size-4 rounded border-neutral-300 text-amber-500 focus:ring-amber-500 dark:border-zinc-600 dark:bg-zinc-900" />
+                                            class="size-4 rounded border-neutral-300 text-brand-500 focus:ring-brand-500 dark:border-zinc-600 dark:bg-zinc-900" />
                                     </label>
                                 @endif
                             </td>

@@ -1,6 +1,6 @@
 {{-- Ações da linha do Controle de notas (coluna Ações). --}}
 @if($canIssue && $selectable[$order->id])
-    <button type="button" wire:click="openIssueOne({{ $order->id }})" wire:loading.attr="disabled" class="inline-flex min-h-8 max-sm:min-h-11 items-center rounded-md px-2 text-xs font-medium text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/20">
+    <button type="button" wire:click="openIssueOne({{ $order->id }})" wire:loading.attr="disabled" class="inline-flex min-h-8 max-sm:min-h-11 items-center rounded-md px-2 text-xs font-medium text-brand-700 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-900/20">
         {{ in_array($situation, ['none', 'not_sent'], true) ? 'Emitir' : 'Reemitir' }}
     </button>
 @endif

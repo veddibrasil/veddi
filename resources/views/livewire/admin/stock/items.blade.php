@@ -312,7 +312,7 @@
                                     wire:click="lookupGtin"
                                     wire:loading.attr="disabled"
                                     wire:target="lookupGtin"
-                                    class="inline-flex items-center justify-center min-h-10 px-3 rounded-lg border border-neutral-200 text-xs font-medium text-neutral-700 hover:bg-amber-50 hover:border-amber-300 dark:border-zinc-600 dark:text-neutral-200 dark:hover:bg-zinc-700"
+                                    class="inline-flex items-center justify-center min-h-10 px-3 rounded-lg border border-neutral-200 text-xs font-medium text-neutral-700 hover:bg-brand-50 hover:border-brand-300 dark:border-zinc-600 dark:text-neutral-200 dark:hover:bg-zinc-700"
                                     title="Preencher nome e unidade pelo GTIN/EAN"
                                     aria-label="Preencher pelo código GTIN"
                                 >
@@ -355,7 +355,7 @@
                                 <button
                                     type="button"
                                     wire:click="applyPurchasePreset('{{ $preset['name'] }}', '{{ $preset['factor'] }}')"
-                                    class="px-2.5 py-1 rounded-full text-xs font-medium border border-neutral-200 bg-neutral-50 text-neutral-700 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-800 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-200 dark:hover:bg-amber-900/30 transition-colors"
+                                    class="px-2.5 py-1 rounded-full text-xs font-medium border border-neutral-200 bg-neutral-50 text-neutral-700 hover:bg-brand-50 hover:border-brand-300 hover:text-brand-800 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-200 dark:hover:bg-brand-900/30 transition-colors"
                                 >
                                     {{ $preset['label'] }}
                                 </button>
@@ -375,7 +375,7 @@
                                 <button
                                     type="button"
                                     wire:click="toggleInlineSupplierForm"
-                                    class="text-xs font-medium text-amber-600 hover:text-amber-700 hover:underline dark:text-amber-400"
+                                    class="text-xs font-medium text-brand-600 hover:text-brand-700 hover:underline dark:text-brand-400"
                                 >
                                     {{ $showInlineSupplierForm ? 'Fechar cadastro rápido' : '+ Novo fornecedor' }}
                                 </button>
@@ -531,7 +531,7 @@
                                     <button
                                         type="button"
                                         wire:click="$set('branchConfigs.{{ $bId }}.location', '{{ addslashes($locChip) }}')"
-                                        class="px-2 py-0.5 rounded-full text-[11px] border border-neutral-200 bg-white text-neutral-600 hover:bg-amber-50 hover:border-amber-300 dark:bg-zinc-800 dark:border-zinc-600 dark:text-neutral-300"
+                                        class="px-2 py-0.5 rounded-full text-[11px] border border-neutral-200 bg-white text-neutral-600 hover:bg-brand-50 hover:border-brand-300 dark:bg-zinc-800 dark:border-zinc-600 dark:text-neutral-300"
                                     >
                                         {{ $locChip }}
                                     </button>
@@ -577,8 +577,8 @@
                             wire:click="selectKit('{{ $kitKey }}')"
                             aria-pressed="{{ $selectedKit === $kitKey ? 'true' : 'false' }}"
                             class="px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors {{ $selectedKit === $kitKey
-                                ? 'bg-amber-500 border-amber-500 text-white'
-                                : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:bg-amber-50 dark:bg-zinc-800 dark:border-zinc-700 dark:text-neutral-200' }}"
+                                ? 'bg-brand-500 border-brand-500 text-white'
+                                : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:bg-brand-50 dark:bg-zinc-800 dark:border-zinc-700 dark:text-neutral-200' }}"
                         >
                             {{ $kit['label'] }}
                         </button>
@@ -597,7 +597,7 @@
                                         type="checkbox"
                                         wire:model="selectedKitItems"
                                         value="{{ $kitItem['key'] }}"
-                                        class="rounded border-neutral-300 text-amber-600 focus:ring-amber-500"
+                                        class="rounded border-neutral-300 text-brand-600 focus:ring-brand-500"
                                     />
                                     <div>
                                         <span class="font-medium text-neutral-800 dark:text-neutral-100">{{ $kitItem['name'] }}</span>

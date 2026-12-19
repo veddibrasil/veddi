@@ -28,7 +28,7 @@
     <nav aria-label="Localização">
         <ol class="flex items-center gap-1.5 text-sm text-neutral-500 dark:text-neutral-400">
             <li>
-                <a href="{{ route('admin.branches.index') }}" class="inline-flex min-h-8 items-center rounded underline-offset-2 hover:text-neutral-800 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-500 dark:hover:text-neutral-200">{{ $listLabel }}</a>
+                <a href="{{ route('admin.branches.index') }}" class="inline-flex min-h-8 items-center rounded underline-offset-2 hover:text-neutral-800 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 dark:hover:text-neutral-200">{{ $listLabel }}</a>
             </li>
             <li aria-hidden="true">›</li>
             <li aria-current="page" class="truncate font-medium text-neutral-700 dark:text-neutral-200">{{ $branch->name }}</li>
@@ -56,8 +56,8 @@
                     <a
                         href="{{ $href }}"
                         @if ($isCurrent) aria-current="page" @endif
-                        class="-mb-px inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-500 {{ $isCurrent
-                            ? 'border-amber-500 text-amber-700 dark:border-amber-200 dark:text-amber-200'
+                        class="-mb-px inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 {{ $isCurrent
+                            ? 'border-brand-500 text-brand-700 dark:border-brand-200 dark:text-brand-200'
                             : 'border-transparent text-neutral-600 hover:border-neutral-300 hover:text-neutral-900 dark:text-neutral-400 dark:hover:border-zinc-500 dark:hover:text-neutral-100' }}"
                     >
                         <flux:icon :name="$icon" class="size-4 sm:hidden 2xl:block" />

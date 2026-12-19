@@ -24,6 +24,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
+use App\Support\Catalog\PriceContext;
 
 /**
  * Cotação e pedido do sistema externo de WhatsApp. A cotação e a criação passam pela mesma
@@ -185,6 +186,12 @@ class ApiCheckoutService
      * @return array{quote: array<string, mixed>, cart: array<string, mixed>, coupon: ?Coupon, scheduled_at: ?Carbon, delivery_fee: float, address: ?array<string, mixed>}
      */
     private function evaluate(Branch $branch, array $input): array
+    {
+        // Cotação e criação com o preço do canal WhatsApp (M-Card-2), igual ao que OrderService grava.
+        return PriceContext::using('whatsapp', (int) $branch->id, fn () => $this->evaluateInPriceContext($branch, $input));
+    }
+
+    private function evaluateInPriceContext(Branch $branch, array $input): array
     {
         $company = $this->context->company();
         $errors = [];

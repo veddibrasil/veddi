@@ -31,7 +31,7 @@
                 'order_type'     => $orderType,
             ])) }}"
                target="_blank"
-               class="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-lg bg-amber-500 text-white hover:bg-amber-600 transition-colors">
+               class="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-lg bg-brand-500 text-white hover:bg-brand-600 transition-colors">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/>
                 </svg>
@@ -39,6 +39,13 @@
             </a>
         </x-slot:actions>
     </x-admin.page-header>
+    <details class="rounded-xl border p-4">
+        <summary class="cursor-pointer font-semibold">Tempos médios dos pedidos</summary>
+        <p class="my-2 text-sm">Aceite do chat e tempos registrados. Cada estação e produto considera o preparo total dos pedidos em que aparece.</p>
+        @foreach($durations as $label=>$minutes)
+            <div class="flex justify-between gap-3 py-1 text-sm"><span>{{ $label }}</span><strong class="tabular-nums">{{ is_null($minutes) ? '—' : number_format($minutes,1,',','.').' min' }}</strong></div>
+        @endforeach
+    </details>
 
     <x-admin.filter-card :count="$totalCount">
         <flux:input label="Data inicial" wire:model.live="dateStart" type="date" />
@@ -78,7 +85,7 @@
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div class="bg-white border rounded-xl p-4 shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
             <p class="text-xs text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Total de pedidos</p>
-            <p class="text-3xl font-bold text-amber-600 mt-1 dark:text-amber-400">{{ $totalCount }}</p>
+            <p class="text-3xl font-bold text-brand-600 mt-1 dark:text-brand-400">{{ $totalCount }}</p>
         </div>
         <div class="bg-white border rounded-xl p-4 shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
             <p class="text-xs text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Receita total</p>

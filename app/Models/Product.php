@@ -37,6 +37,7 @@ class Product extends Model
         'keeta_availability',
         'is_variant',
         'sort_order',
+        'prep_time_minutes',
         'fiscal_data',
     ];
 
@@ -55,10 +56,22 @@ class Product extends Model
         'suggest_in_totem' => 'boolean',
         'keeta_availability' => 'array',
         'is_variant' => 'boolean',
+        'prep_time_minutes' => 'integer',
         'fiscal_data' => 'array',
     ];
 
+    /**
+     * Preço de venda. Com preço por canal ligado e um canal em PriceContext (chat, PDV, totem,
+     * API ou OrderService), vem de ProductPriceResolver; senão, preço base + promoção do produto.
+     */
     public function getEffectivePriceAttribute(): float
+    {
+        return app(\App\Services\Catalog\ProductPriceResolver::class)->contextualPrice($this)
+            ?? $this->standardPrice();
+    }
+
+    /** Preço base com a promoção do próprio produto, sem canal nem horário. */
+    public function standardPrice(): float
     {
         if (! $this->promo_price_enabled || $this->promo_price_value === null) {
             return (float) $this->price;

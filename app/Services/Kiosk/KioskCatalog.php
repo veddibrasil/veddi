@@ -7,6 +7,7 @@ use App\Models\Kiosk;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Services\Order\CartOptionPricing;
+use App\Support\Catalog\PriceContext;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -29,7 +30,7 @@ class KioskCatalog
         return Cache::remember(
             self::cacheKey($kiosk->branch_id, $kiosk->company_id),
             now()->addSeconds(self::CACHE_TTL_SECONDS),
-            fn () => $this->buildCategories($kiosk),
+            fn () => PriceContext::using('totem', (int) $kiosk->branch_id, fn () => $this->buildCategories($kiosk)),
         );
     }
 
@@ -47,6 +48,12 @@ class KioskCatalog
      * @return array<string, mixed>|null
      */
     public function sheet(Kiosk $kiosk, int $productId): ?array
+    {
+        return PriceContext::using('totem', (int) $kiosk->branch_id, fn () => $this->buildSheet($kiosk, $productId));
+    }
+
+    /** @return array<string, mixed>|null */
+    private function buildSheet(Kiosk $kiosk, int $productId): ?array
     {
         $product = $this->sellable($kiosk, $productId);
 
@@ -90,6 +97,15 @@ class KioskCatalog
      * @return array{product_id: int, qty: int, options: array<int, array<string, mixed>>, name: string, unit: float, subtotal: float, summary: string, image_url: ?string}
      */
     public function line(Kiosk $kiosk, int $productId, int $qty, array $selections): array
+    {
+        return PriceContext::using('totem', (int) $kiosk->branch_id, fn () => $this->buildLine($kiosk, $productId, $qty, $selections));
+    }
+
+    /**
+     * @param  array<string, mixed>  $selections
+     * @return array<string, mixed>
+     */
+    private function buildLine(Kiosk $kiosk, int $productId, int $qty, array $selections): array
     {
         $product = $this->sellable($kiosk, $productId);
 

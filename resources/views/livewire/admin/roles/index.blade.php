@@ -33,7 +33,7 @@
                     </div>
                     <div class="relative group">
                         <button aria-label="Atribuir usuário" wire:click="openAssign({{ $role->id }})"
-                            class="tap-icon inline-flex items-center justify-center p-1.5 rounded text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/20 transition-colors">
+                            class="tap-icon inline-flex items-center justify-center p-1.5 rounded text-brand-600 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-900/20 transition-colors">
                             <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
                             </svg>
@@ -75,7 +75,7 @@
                                         type="checkbox"
                                         wire:model="selectedPermissions"
                                         value="{{ $perm->name }}"
-                                        class="rounded border-neutral-300 text-amber-500 focus:ring-amber-400 dark:border-zinc-600 dark:bg-zinc-700"
+                                        class="rounded border-neutral-300 text-brand-500 focus:ring-brand-400 dark:border-zinc-600 dark:bg-zinc-700"
                                     />
                                     {{ $perm->label }}
                                 </label>
@@ -122,7 +122,7 @@
                                 {{-- Atribuir usuário --}}
                                 <div class="relative group">
                                     <button aria-label="Atribuir usuário" wire:click="openAssign({{ $role->id }})"
-                                        class="tap-icon inline-flex items-center justify-center p-1.5 rounded text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/20 transition-colors">
+                                        class="tap-icon inline-flex items-center justify-center p-1.5 rounded text-brand-600 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-900/20 transition-colors">
                                         <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
                                         </svg>

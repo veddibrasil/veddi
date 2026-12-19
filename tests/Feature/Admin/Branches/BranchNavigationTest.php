@@ -342,7 +342,7 @@ test('sidebar do admin tem grupo Loja com Filiais, separado do Cardápio', funct
         ->getContent();
 
     expect($html)->toContain('Loja')->toContain('Filiais')->toContain('Cardápio');
-    expect(strpos($html, '>Loja<'))->toBeLessThan(strpos($html, '>Cardápio<'));
+    expect(strpos($html, '>Cardápio<'))->toBeLessThan(strpos($html, '>Loja<'));
 });
 
 test('sidebar do gerente mostra "Minha filial" e abre a página', function () {
@@ -413,5 +413,9 @@ test('sidebar expõe configurações por filial apenas da empresa e filial permi
     $xpath = new DOMXPath($document);
     expect($xpath->query('//ui-disclosure[@data-sidebar-branch="'.$own->id.'"][@open]')->length)->toBe(0);
     expect($xpath->query('//ui-disclosure[@data-flux-sidebar-group][not(@data-sidebar-branch)][not(@data-sidebar-submenu)]')->length)->toBeGreaterThan(0);
-    expect($xpath->query('//ui-disclosure[@data-flux-sidebar-group][not(@data-sidebar-branch)][not(@data-sidebar-submenu)][not(@open)]')->length)->toBe(0);
+    // Grupos de gestão nascem fechados; o grupo da tela atual (Loja) e Vendas nascem abertos.
+    $topGroup = '//ui-disclosure[@data-flux-sidebar-group][not(@data-sidebar-branch)][not(@data-sidebar-submenu)]';
+    expect($xpath->query($topGroup.'[.//a[@href="'.route('admin.branches.delivery', $own).'"]][@open]')->length)->toBe(1);
+    expect($xpath->query($topGroup.'[.//a[@href="'.route('admin.orders.index').'"]][@open]')->length)->toBe(1);
+    expect($xpath->query($topGroup.'[.//a[@href="'.route('admin.categories.index').'"]][@open]')->length)->toBe(0);
 });

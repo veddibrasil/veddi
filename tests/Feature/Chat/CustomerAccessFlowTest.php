@@ -260,8 +260,10 @@ test('desmarcar lembrar aparelho persiste preferência e não cria dispositivo a
     ]);
     expect(session('chat_state.rememberDevice'))->toBeFalse()
         ->and(DB::table('chat_remembered_devices')->count())->toBe(0);
+    $firstSession = $browser->data['funnelHash'];
     $browser->call('startNewOrder');
-    expect($browser->data['rememberDevice'])->toBeTrue();
+    expect($browser->data['rememberDevice'])->toBeTrue()
+        ->and($browser->data['funnelHash'])->toHaveLength(64)->not->toBe($firstSession);
 });
 
 test('limite da empresa aceita sessenta códigos por dez minutos e bloqueia o seguinte', function () {

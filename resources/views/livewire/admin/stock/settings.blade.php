@@ -202,10 +202,10 @@
             <p class="text-center py-8 px-4 text-sm text-neutral-600 dark:text-neutral-400">
                 @if (app('current.company')?->canUseFiscalNotes())
                     Nenhuma configuração fiscal da Focus NFe cadastrada.
-                    <a href="{{ route('admin.fiscal.config') }}" wire:navigate class="text-amber-600 underline dark:text-amber-400 ml-1">Configurar dados fiscais →</a>
+                    <a href="{{ route('admin.fiscal.config') }}" wire:navigate class="text-brand-600 underline dark:text-brand-400 ml-1">Configurar dados fiscais →</a>
                 @else
                     Importação automática requer o módulo de Nota Fiscal (Focus NFe). Você pode continuar importando XMLs manualmente em
-                    <a href="{{ route('admin.stock.entries') }}" wire:navigate class="text-amber-600 underline dark:text-amber-400">Entradas → Importar XML NF-e</a>.
+                    <a href="{{ route('admin.stock.entries') }}" wire:navigate class="text-brand-600 underline dark:text-brand-400">Entradas → Importar XML NF-e</a>.
                 @endif
             </p>
         @else
@@ -320,7 +320,7 @@
                 </p>
             </template>
             <p class="text-[11px] text-neutral-500 dark:text-neutral-400">
-                Onde cadastrar os códigos de cada produto: em <a href="{{ route('admin.stock.index') }}" wire:navigate class="text-amber-600 underline dark:text-amber-400">Itens → Novo/Editar</a>, importando XML NF-e ou bipando um código novo em Entradas/Contagem.
+                Onde cadastrar os códigos de cada produto: em <a href="{{ route('admin.stock.index') }}" wire:navigate class="text-brand-600 underline dark:text-brand-400">Itens → Novo/Editar</a>, importando XML NF-e ou bipando um código novo em Entradas/Contagem.
             </p>
         </div>
     </div>
@@ -340,7 +340,7 @@
                         <button
                             type="button"
                             wire:click="toggleInlineItemForm"
-                            class="text-xs font-medium text-amber-600 hover:text-amber-700 hover:underline dark:text-amber-400"
+                            class="text-xs font-medium text-brand-600 hover:text-brand-700 hover:underline dark:text-brand-400"
                         >
                             {{ $showInlineItemForm ? 'Fechar cadastro rápido' : '+ Novo insumo' }}
                         </button>

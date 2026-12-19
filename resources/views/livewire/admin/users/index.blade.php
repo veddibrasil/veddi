@@ -158,7 +158,7 @@
                                             @endforeach
                                         </flux:select>
                                     @endif
-                                    <button wire:click="saveEditRole" class="min-h-8 text-xs text-amber-600 font-medium hover:text-amber-700">Salvar papel</button>
+                                    <button wire:click="saveEditRole" class="min-h-8 text-xs text-brand-600 font-medium hover:text-brand-700">Salvar papel</button>
                                     <button wire:click="cancelEdit" class="text-xs text-neutral-500 dark:text-neutral-400 hover:text-neutral-600">✕</button>
                                 </div>
                             @else

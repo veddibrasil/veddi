@@ -94,7 +94,7 @@
                             @endunless
                         </p>
                         @if($isSuperAdmin && $cat->company)
-                            <p class="text-xs font-medium text-amber-600 dark:text-amber-400">{{ $cat->company->name }}</p>
+                            <p class="text-xs font-medium text-brand-600 dark:text-brand-400">{{ $cat->company->name }}</p>
                         @endif
                         <p class="text-xs text-neutral-500 dark:text-neutral-400">
                             Ordem: {{ $cat->sort_order }} · {{ $cat->products_count }} {{ $cat->products_count === 1 ? 'produto' : 'produtos' }}
@@ -106,7 +106,7 @@
                         <div class="relative group">
                             <button type="button" wire:click="edit({{ $cat->id }})"
                                 aria-label="Editar categoria {{ $cat->name }}"
-                                class="inline-flex items-center justify-center p-3 sm:p-2 rounded text-amber-600 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-900/20 transition-colors">
+                                class="inline-flex items-center justify-center p-3 sm:p-2 rounded text-brand-600 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-900/20 transition-colors">
                                 <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                                 </svg>

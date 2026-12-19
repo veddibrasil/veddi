@@ -57,7 +57,7 @@
                     <tr wire:key="connection-{{ $connection->id }}" class="hover:bg-neutral-50 transition dark:hover:bg-zinc-700/50">
                         <td data-label="Empresa" class="px-4 py-3 font-medium text-neutral-800 dark:text-neutral-100">
                             @if($connection->company)
-                                <a href="{{ route('superadmin.companies.show', $connection->company_id) }}" class="hover:text-amber-600 dark:hover:text-amber-400">
+                                <a href="{{ route('superadmin.companies.show', $connection->company_id) }}" class="hover:text-brand-600 dark:hover:text-brand-400">
                                     {{ $connection->company->name }}
                                 </a>
                             @else

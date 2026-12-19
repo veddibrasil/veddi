@@ -124,7 +124,7 @@
         <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
             <div class="bg-white border rounded-xl p-4 shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
                 <p class="text-xs text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Hoje</p>
-                <p class="text-2xl font-bold mt-1 text-amber-600 dark:text-amber-400">{{ $ordersToday }}</p>
+                <p class="text-2xl font-bold mt-1 text-brand-600 dark:text-brand-400">{{ $ordersToday }}</p>
                 <p class="text-[11px] text-neutral-500 mt-1 dark:text-neutral-400">Pedidos criados hoje, em qualquer status.</p>
             </div>
             <div class="bg-white border rounded-xl p-4 shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
@@ -162,7 +162,7 @@
                     @forelse($topCompanies as $company)
                         <tr class="hover:bg-neutral-50 transition dark:hover:bg-zinc-700/50">
                             <td data-label="Empresa" class="px-4 py-2 font-medium text-neutral-800 dark:text-neutral-100">
-                                <a href="{{ route('superadmin.companies.show', $company) }}" class="tap hover:text-amber-600 dark:hover:text-amber-400">
+                                <a href="{{ route('superadmin.companies.show', $company) }}" class="tap hover:text-brand-600 dark:hover:text-brand-400">
                                     {{ $company->name }}
                                 </a>
                             </td>

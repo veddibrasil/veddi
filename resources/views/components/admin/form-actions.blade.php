@@ -15,7 +15,7 @@
     @if ($canSave)
         <flux:button
             wire:click="{{ $saveAction }}"
-            class="!bg-amber-500 !text-white hover:!bg-amber-600"
+            class="!bg-brand-500 !text-white hover:!bg-brand-600"
             wire:loading.attr="disabled"
         >
             <span wire:loading.remove wire:target="{{ $saveAction }}">{{ $saveLabel }}</span>
@@ -30,7 +30,7 @@
         <a
             data-setup-hide
             href="{{ $cancelRoute }}"
-            class="inline-flex items-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-500 dark:border-zinc-600 dark:bg-zinc-700 dark:text-neutral-100 dark:hover:bg-zinc-600"
+            class="inline-flex items-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 dark:border-zinc-600 dark:bg-zinc-700 dark:text-neutral-100 dark:hover:bg-zinc-600"
         >
             {{ $cancelLabel }}
         </a>

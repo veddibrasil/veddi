@@ -26,29 +26,37 @@ function setExpanded(group, expanded) {
     }
 }
 
+function read(el) {
+    try {
+        return JSON.parse(sessionStorage.getItem(storageKey(el)) ?? 'null');
+    } catch {
+        return null;
+    }
+}
+
+// Só guarda o que a pessoa abriu ou fechou com um clique. O grupo aberto sozinho por ter a
+// tela atual não fica gravado: assim a sidebar não cresce a cada área visitada.
 function save() {
     const el = sidebar();
     if (!el) return;
 
-    sessionStorage.setItem(storageKey(el), JSON.stringify({
-        top: el.scrollTop,
-        groups: Object.fromEntries(groups(el).map((group) => [
-            groupKey(group),
-            typeof group.value === 'boolean' ? group.value : group.hasAttribute('open'),
-        ])),
-    }));
+    sessionStorage.setItem(storageKey(el), JSON.stringify({ top: el.scrollTop, groups: read(el)?.groups ?? {} }));
+}
+
+function remember(group) {
+    const el = sidebar();
+    if (!el) return;
+
+    const saved = read(el) ?? {};
+    saved.groups = { ...(saved.groups ?? {}), [groupKey(group)]: typeof group.value === 'boolean' ? group.value : group.hasAttribute('open') };
+    sessionStorage.setItem(storageKey(el), JSON.stringify(saved));
 }
 
 function restore() {
     const el = sidebar();
     if (!el) return;
 
-    let saved;
-    try {
-        saved = JSON.parse(sessionStorage.getItem(storageKey(el)) ?? 'null');
-    } catch {
-        saved = null;
-    }
+    const saved = read(el);
 
     for (const group of groups(el)) {
         const expanded = saved?.groups?.[groupKey(group)];
@@ -81,6 +89,10 @@ document.addEventListener('livewire:navigating', (event) => {
 });
 document.addEventListener('livewire:navigated', restore);
 window.addEventListener('pagehide', save);
+document.addEventListener('click', (event) => {
+    const button = event.target.closest?.('.veddi-sidebar ui-disclosure[data-flux-sidebar-group] > button');
+    if (button) requestAnimationFrame(() => remember(button.parentElement));
+});
 
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', restore);

@@ -10,13 +10,13 @@
 @endphp
 
 @if ($href)
-    <a href="{{ $href }}" wire:navigate {{ $attributes->class([$classes, 'transition-colors hover:border-purple-300 dark:hover:border-purple-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-500']) }}>
+    <a href="{{ $href }}" wire:navigate {{ $attributes->class([$classes, 'transition-colors hover:border-brand-300 dark:hover:border-brand-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500']) }}>
 @else
     <div {{ $attributes->class($classes) }}>
 @endif
     <p class="text-xs text-neutral-500 uppercase tracking-wide dark:text-neutral-400">{{ $label }}</p>
     @if ($value !== null)
-        <p class="mt-1 text-2xl font-bold {{ $valueClass }}">{{ $value }}</p>
+        <p class="mt-1 text-2xl font-bold num {{ $valueClass }}">{{ $value }}</p>
     @endif
     @if (filled($hint))
         <p class="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">{{ $hint }}</p>

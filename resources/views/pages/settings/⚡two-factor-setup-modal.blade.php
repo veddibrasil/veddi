@@ -56,7 +56,7 @@ new class extends Component {
             $this->qrCodeSvg = $user->twoFactorQrCodeSvg();
             $this->manualSetupKey = decrypt($user->two_factor_secret);
         } catch (Exception) {
-            $this->addError('setupData', 'Failed to fetch setup data.');
+            $this->addError('setupData', __('Não foi possível carregar os dados de configuração.'));
 
             $this->reset('qrCodeSvg', 'manualSetupKey');
         }
@@ -188,7 +188,7 @@ new class extends Component {
                             name="code"
                             wire:model="code"
                             length="6"
-                            label="OTP Code"
+                            :label="__('Código de verificação')"
                             label:sr-only
                             class="mx-auto"
                         />
@@ -266,7 +266,7 @@ new class extends Component {
                                     this.copied = true;
                                     setTimeout(() => this.copied = false, 1500);
                                 } catch (e) {
-                                    console.warn('Could not copy to clipboard');
+                                    console.warn('Não foi possível copiar para a área de transferência');
                                 }
                             }
                         }"
