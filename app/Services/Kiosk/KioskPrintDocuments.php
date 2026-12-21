@@ -64,7 +64,7 @@ class KioskPrintDocuments
             ->orderBy('id')
             ->get();
 
-        return ($document === self::FISCAL ? $printers->firstWhere('print_fiscal_note', true) : null)
+        return ($document === self::FISCAL ? BranchPrinter::fiscalNotePrinter($printers) : null)
             ?? $printers->firstWhere('station', 'geral');
     }
 

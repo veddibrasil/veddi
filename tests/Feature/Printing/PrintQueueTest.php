@@ -146,6 +146,22 @@ test('impressora nova sai com vendas diretas do PDV ligado', function () {
         ->and($printer->fresh()->print_direct_sales)->toBeTrue();
 });
 
+test('nota fiscal vai para a impressora do balcão quando cozinha e balcão estão marcadas', function () {
+    // Maringá 21/12: MySQL devolvia a cozinha primeiro e a NFC-e do caixa ia para a MP-4200 da cozinha.
+    $w = printQueueWorld();
+    printQueuePrinter($w, 'cozinha', ['print_fiscal_note' => true]);
+    $geral = printQueuePrinter($w, 'geral', ['print_fiscal_note' => true]);
+    printQueuePrinter($w, 'bar', ['print_fiscal_note' => false]);
+
+    $printers = $w['branch']->printers()->get()->sortByDesc('station')->values(); // cozinha antes de geral
+
+    expect(BranchPrinter::fiscalNotePrinter($printers)?->id)->toBe($geral->id);
+
+    $geral->update(['active' => false]);
+    expect(BranchPrinter::fiscalNotePrinter($w['branch']->printers()->get())?->station)->toBe('cozinha')
+        ->and(BranchPrinter::fiscalNotePrinter(collect()))->toBeNull();
+});
+
 test('pedido confirmado na chegada e depois aceito sai uma vez só na cozinha', function () {
     $w = printQueueWorld();
     printQueuePrinter($w, 'cozinha');

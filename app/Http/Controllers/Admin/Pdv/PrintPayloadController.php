@@ -131,7 +131,7 @@ class PrintPayloadController extends Controller
 
         abort_unless($note && $note->status === 'authorized' && $note->model !== '55', 404);
 
-        $printer = $order->branch->printers->firstWhere('print_fiscal_note', true);
+        $printer = BranchPrinter::fiscalNotePrinter($order->branch->printers);
 
         // Botão "Imprimir nota" (?manual=1): sem impressora marcada pra nota, usa a do
         // balcão — a marcação só decide a impressão automática ao autorizar.
