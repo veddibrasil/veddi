@@ -39,6 +39,7 @@
                                 @endif
                                 · {{ $printer->paper_width }}mm · {{ $printer->receiptColumns() }} colunas
                                 @if ($printer->auto_print) · cupom automático @endif
+                                @if ($printer->auto_print && ! $printer->print_direct_sales) · sem vendas diretas do PDV @endif
                                 @if ($printer->print_fiscal_note) · nota fiscal automática @endif
                             </div>
                         </div>
@@ -255,8 +256,17 @@
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <flux:checkbox wire:model="autoPrint" label="Imprimir cupom automaticamente ao finalizar pagamento" />
+            <flux:checkbox wire:model.live="autoPrint" label="Imprimir cupom automaticamente ao finalizar pagamento" />
             <flux:checkbox wire:model="printFiscalNote" label="Imprimir nota fiscal (NFC-e) automaticamente ao autorizar" />
+            @if ($autoPrint)
+                <div>
+                    <flux:checkbox wire:model="printDirectSales" label="Imprimir vendas diretas do PDV (balcão, sem comanda)" />
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
+                        Desmarque na cozinha ou no bar quando a venda de balcão sai pronta e não precisa de via de produção.
+                        Comandas e pedidos que passam pelo aceite (chat, iFood, 99Food, Keeta) não mudam.
+                    </p>
+                </div>
+            @endif
         </div>
 
         @if ($connectionType === 'usb')

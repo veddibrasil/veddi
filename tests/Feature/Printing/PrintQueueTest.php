@@ -120,6 +120,32 @@ test('impressora inativa ou sem cupom automático não ganha via', function () {
         ->and(PrintJob::withoutGlobalScopes()->count())->toBe(0);
 });
 
+test('impressora sem vendas diretas do PDV não ganha via da venda de balcão, mas segue no aceite e na comanda', function () {
+    // Maringá: água vendida no balcão saía no caixa e na cozinha. A cozinha desliga a venda
+    // direta e continua recebendo pedido aceito (chat/marketplace) e comanda.
+    $w = printQueueWorld();
+    printQueuePrinter($w, 'geral');
+    printQueuePrinter($w, 'cozinha', ['print_direct_sales' => false]);
+    $queue = app(PrintQueue::class);
+
+    $sale = printQueueOrder($w);
+    expect($queue->queuePaidOrder($sale)->pluck('station')->all())->toBe(['geral']);
+
+    $chat = printQueueOrder($w, ['order_type' => 'delivery', 'status' => 'confirmed']);
+    expect($queue->queueProduction($chat)->pluck('station')->all())->toBe(['cozinha']);
+
+    $tab = printQueueOrder($w, ['status' => 'pending']);
+    expect($queue->queueTab($tab, ['cozinha' => null])->pluck('station')->all())->toBe(['cozinha']);
+});
+
+test('impressora nova sai com vendas diretas do PDV ligado', function () {
+    $w = printQueueWorld();
+    $printer = printQueuePrinter($w, 'cozinha');
+
+    expect($printer->print_direct_sales)->toBeTrue()
+        ->and($printer->fresh()->print_direct_sales)->toBeTrue();
+});
+
 test('pedido confirmado na chegada e depois aceito sai uma vez só na cozinha', function () {
     $w = printQueueWorld();
     printQueuePrinter($w, 'cozinha');

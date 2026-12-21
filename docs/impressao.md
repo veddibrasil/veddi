@@ -14,7 +14,7 @@ Agora cada via é uma linha em `print_jobs`, e só uma tela imprime cada linha.
 ## Fluxo
 
 1. **Criação da via.** O servidor cria as vias em `App\Services\Printing\PrintQueue`:
-   - `queuePaidOrder`: venda paga no PDV. Uma via por impressora ativa com `auto_print`. Cozinha e bar só ganham via quando o pedido tem item da estação.
+   - `queuePaidOrder`: venda paga no PDV (venda direta, sem comanda). Uma via por impressora ativa com `auto_print` e `print_direct_sales` ("Imprimir vendas diretas do PDV", ligado por padrão). Cozinha e bar só ganham via quando o pedido tem item da estação. Loja que vende pronto no balcão desliga `print_direct_sales` na cozinha: a venda sai só no caixa, e aceite e comanda continuam iguais. Categoria sem estação vale para cozinha e bar.
    - `queueProduction`: pedido de fora do PDV, na chegada (`NewOrderPlaced::$printOnArrival`) ou no aceite (`OrderAcceptedForProduction`), pelo listener `QueueProductionPrintJobs`. Vale só para cozinha e bar com `auto_print`.
    - `queueTab`: "Finalizar Pedido" da comanda. Vale para toda impressora ativa de cozinha e bar, com ou sem `auto_print`. A via guarda os itens e quantidades daquele envio. Os motivos são `tab` (primeiro envio) e `tab_more` (só os itens novos, impressos como "ITEM NOVO"). "Reimprimir tudo" sai sem itens gravados, com a comanda inteira.
    - `queueReprint`: botão "Imprimir de novo" em Filiais > Impressoras.
@@ -57,7 +57,7 @@ As rotas `admin.print-jobs.*` exigem `orders.view` ou `pdv.operate` e acesso à 
 
 ## Deploy
 
-- `php artisan migrate`, que roda as migrations `2026_12_26_000001_create_print_jobs_table` e `2026_12_30_000001_create_print_logs_and_agents_tables`;
+- `php artisan migrate`, que roda as migrations `2026_12_26_000001_create_print_jobs_table`, `2026_12_30_000001_create_print_logs_and_agents_tables` e `2026_12_31_000001_add_print_direct_sales_to_branch_printers`;
 - `npm run build`.
 
 As telas abertas recebem o JS novo ao recarregar a página.

@@ -28,8 +28,14 @@ class BranchPrinter extends Model
         'paper_width',
         'columns',
         'auto_print',
+        'print_direct_sales',
         'print_fiscal_note',
         'active',
+    ];
+
+    /** Padrão do banco também no objeto novo, antes de recarregar. */
+    protected $attributes = [
+        'print_direct_sales' => true,
     ];
 
     protected $casts = [
@@ -37,6 +43,7 @@ class BranchPrinter extends Model
         'paper_width' => 'integer',
         'columns' => 'integer',
         'auto_print' => 'boolean',
+        'print_direct_sales' => 'boolean',
         'print_fiscal_note' => 'boolean',
         'active' => 'boolean',
     ];
