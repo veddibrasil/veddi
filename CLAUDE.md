@@ -297,6 +297,7 @@ Regras que nao podem quebrar:
 - impressora USB so imprime com nome exato instalado no computador (`findInstalledPrinter`), nunca o match aproximado do QZ;
 - via de comanda guarda itens e quantidades do envio (via atrasada nao repete itens lancados depois);
 - nota fiscal continua so na tela que cobrou; totem (`resources/js/kiosk/printer.js`) fora da fila.
+- todo envio ao QZ (`sendToPrinter` com `meta.source`) vira linha em `print_logs` e toda consulta da fila atualiza `print_agents` (`App\Services\Printing\PrintMonitor`, tela Filiais > Impressoras); registro nunca derruba a impressao e so guarda ids, estacao e nome da impressora.
 
 ### Totem de autoatendimento
 

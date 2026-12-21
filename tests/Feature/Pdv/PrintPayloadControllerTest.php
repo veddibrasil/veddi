@@ -105,7 +105,7 @@ test('cupom retorna ip/porta e payload em base64 quando a impressora existe e es
         ->assertOk()
         ->json();
 
-    expect($response['printer'])->toBe(['connection_type' => 'network', 'ip' => '192.168.0.50', 'port' => 9100, 'name' => null]);
+    expect($response['printer'])->toMatchArray(['connection_type' => 'network', 'ip' => '192.168.0.50', 'port' => 9100, 'name' => null])->toHaveKey('id'); // id: registro de impressão
     expect(base64_decode($response['payload']))->toContain('Coxinha');
 });
 
@@ -175,7 +175,7 @@ test('cupom retorna nome da impressora (sem ip/porta) quando conexão é USB', f
 
     // port não é nullable no schema (default 9100) — fica sem uso pra USB, mas
     // sempre presente; connection_type é o que o front usa pra decidir o transporte.
-    expect($response['printer'])->toBe(['connection_type' => 'usb', 'ip' => null, 'port' => 9100, 'name' => 'EPSON TM-T20']);
+    expect($response['printer'])->toMatchArray(['connection_type' => 'usb', 'ip' => null, 'port' => 9100, 'name' => 'EPSON TM-T20'])->toHaveKey('id'); // id: registro de impressão
 });
 
 test('cupom retorna 404 pra estação inválida', function () {
@@ -253,7 +253,7 @@ test('nota fiscal retorna payload quando autorizada e há impressora marcada', f
         ->assertOk()
         ->json();
 
-    expect($response['printer'])->toBe(['connection_type' => 'network', 'ip' => '192.168.0.50', 'port' => 9100, 'name' => null]);
+    expect($response['printer'])->toMatchArray(['connection_type' => 'network', 'ip' => '192.168.0.50', 'port' => 9100, 'name' => null])->toHaveKey('id'); // id: registro de impressão
     expect(base64_decode($response['payload']))->toContain('DANFE NFC-e')->toContain('Coxinha');
 });
 
@@ -310,7 +310,7 @@ test('fechamento retorna payload quando empresa tem uma única filial ativa com 
         ->assertOk()
         ->json();
 
-    expect($response['printer'])->toBe(['connection_type' => 'network', 'ip' => '192.168.0.60', 'port' => 9100, 'name' => null]);
+    expect($response['printer'])->toMatchArray(['connection_type' => 'network', 'ip' => '192.168.0.60', 'port' => 9100, 'name' => null])->toHaveKey('id'); // id: registro de impressão
     expect(base64_decode($response['payload']))->toContain('FECHAMENTO DE PEDIDOS');
 });
 

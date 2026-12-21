@@ -42,6 +42,9 @@ class PrinterSettings extends Component
 
     public bool $autoPrint = false;
 
+    /** Venda direta do PDV (sem comanda) sai nesta impressora. */
+    public bool $printDirectSales = true;
+
     public bool $printFiscalNote = false;
 
     public bool $active = true;
@@ -62,6 +65,7 @@ class PrinterSettings extends Component
             'paperWidth' => ['required', 'in:58,80'],
             'columns' => ['nullable', 'in:'.implode(',', BranchPrinter::COLUMN_OPTIONS)],
             'autoPrint' => ['boolean'],
+            'printDirectSales' => ['boolean'],
             'printFiscalNote' => ['boolean'],
             'active' => ['boolean'],
         ];
@@ -136,6 +140,7 @@ class PrinterSettings extends Component
         $this->paperWidth = (string) $printer->paper_width;
         $this->columns = (string) ($printer->columns ?? '');
         $this->autoPrint = $printer->auto_print;
+        $this->printDirectSales = $printer->print_direct_sales;
         $this->printFiscalNote = $printer->print_fiscal_note;
         $this->active = $printer->active;
         $this->testResult = null;
@@ -153,6 +158,7 @@ class PrinterSettings extends Component
         $this->paperWidth = '80';
         $this->columns = '';
         $this->autoPrint = false;
+        $this->printDirectSales = true;
         $this->printFiscalNote = false;
         $this->active = true;
         $this->testResult = null;
@@ -199,6 +205,7 @@ class PrinterSettings extends Component
                 'paper_width' => (int) $this->paperWidth,
                 'columns' => $this->columns !== '' ? (int) $this->columns : null,
                 'auto_print' => $this->autoPrint,
+                'print_direct_sales' => $this->printDirectSales,
                 'print_fiscal_note' => $this->printFiscalNote,
                 'active' => $this->active,
             ]

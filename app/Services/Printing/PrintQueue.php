@@ -33,15 +33,18 @@ class PrintQueue
     public function __construct(private readonly PrinterServiceInterface $printer) {}
 
     /**
-     * Venda paga no PDV: uma via por impressora ativa com cupom automático. Cozinha e bar só
-     * quando o pedido tem item da estação (antes saía um papel "nenhum item desta estação").
+     * Venda paga no PDV: uma via por impressora ativa com cupom automático e com "vendas
+     * diretas do PDV" ligado (a cozinha de quem vende pronto no balcão desliga: Maringá saía
+     * caixa + cozinha até pra água). Cozinha e bar só quando o pedido tem item da estação
+     * (antes saía um papel "nenhum item desta estação"). Comanda não passa por aqui.
      *
      * @return Collection<int, PrintJob>
      */
     public function queuePaidOrder(Order $order): Collection
     {
         return $this->autoPrinters($order)
-            ->filter(fn (BranchPrinter $printer) => $this->hasItemsFor($order, $printer->station))
+            ->filter(fn (BranchPrinter $printer) => $printer->print_direct_sales
+                && $this->hasItemsFor($order, $printer->station))
             ->map(fn (BranchPrinter $printer) => $this->queue($order, $printer->station, 'paid', null, "paid:{$order->id}:{$printer->station}"))
             ->filter()
             ->values();

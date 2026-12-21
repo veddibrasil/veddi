@@ -432,6 +432,8 @@ Route::middleware(['auth', 'verified', 'company.active'])
         Route::post('/print-jobs/{printJob}/claim', [\App\Http\Controllers\Admin\PrintJobController::class, 'claim'])->name('print-jobs.claim');
         Route::post('/print-jobs/{printJob}/complete', [\App\Http\Controllers\Admin\PrintJobController::class, 'complete'])->name('print-jobs.complete');
         Route::post('/print-jobs/{printJob}/fail', [\App\Http\Controllers\Admin\PrintJobController::class, 'fail'])->name('print-jobs.fail');
+        // Registro de impressão: todo envio ao QZ Tray (fila, botões, nota fiscal, teste).
+        Route::post('/print-logs', [\App\Http\Controllers\Admin\PrintLogController::class, 'store'])->middleware('throttle:240,1')->name('print-logs.store');
 
     });
 

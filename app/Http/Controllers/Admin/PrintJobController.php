@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\BranchPrinter;
 use App\Models\PrintJob;
+use App\Services\Printing\PrintMonitor;
 use App\Services\Printing\PrintQueue;
 use App\Support\Printing\PrintAccess;
 use Illuminate\Http\JsonResponse;
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\Log;
  */
 class PrintJobController extends Controller
 {
-    public function __construct(private readonly PrintQueue $queue) {}
+    public function __construct(private readonly PrintQueue $queue, private readonly PrintMonitor $monitor) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -29,6 +30,12 @@ class PrintJobController extends Controller
             'branch' => ['required', 'integer'],
             'stations' => ['nullable', 'array'],
             'stations.*' => ['string', 'in:'.implode(',', BranchPrinter::STATIONS)],
+            // Agente novo (print-agent.js) se identifica a cada consulta: controle das filas.
+            'agent' => ['nullable', 'string', 'min:8', 'max:64', 'regex:/^[A-Za-z0-9-]+$/'],
+            'qz' => ['nullable', 'boolean'],
+            'printers' => ['nullable', 'array', 'max:60'],
+            'printers.*' => ['nullable', 'string', 'max:200'],
+            'page' => ['nullable', 'string', 'max:30'],
         ]);
 
         $company = app('current.company');
@@ -37,7 +44,26 @@ class PrintJobController extends Controller
         abort_unless($company->branches()->whereKey($branchId)->exists(), 404);
         $this->authorizeBranch($branchId);
 
-        $jobs = $this->queue->pendingFor($company->id, $branchId, array_values(array_intersect($allowed, $data['stations'] ?? $allowed)));
+        // Sem estações na consulta: o agente novo desligou todas neste computador (só avisa que
+        // está vivo); a aba antiga, sem "agent", segue com todas as permitidas.
+        $requested = $data['stations'] ?? (isset($data['agent']) ? [] : $allowed);
+        $stations = array_values(array_intersect($allowed, $requested));
+
+        if (isset($data['agent'])) {
+            $this->monitor->heartbeat(
+                $company,
+                $branchId,
+                $data['agent'],
+                auth()->user(),
+                $data['page'] ?? null,
+                $stations,
+                $request->boolean('qz') ? array_values(array_filter($data['printers'] ?? [], 'is_string')) : null,
+                $request->has('qz') ? $request->boolean('qz') : null,
+                $request->userAgent(),
+            );
+        }
+
+        $jobs = $this->queue->pendingFor($company->id, $branchId, $stations);
 
         $printers = BranchPrinter::withoutGlobalScopes()
             ->where('company_id', $company->id)

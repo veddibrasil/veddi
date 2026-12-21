@@ -14,7 +14,7 @@ Agora cada via é uma linha em `print_jobs`, e só uma tela imprime cada linha.
 ## Fluxo
 
 1. **Criação da via.** O servidor cria as vias em `App\Services\Printing\PrintQueue`:
-   - `queuePaidOrder`: venda paga no PDV. Uma via por impressora ativa com `auto_print`. Cozinha e bar só ganham via quando o pedido tem item da estação.
+   - `queuePaidOrder`: venda paga no PDV (venda direta, sem comanda). Uma via por impressora ativa com `auto_print` e `print_direct_sales` ("Imprimir vendas diretas do PDV", ligado por padrão). Cozinha e bar só ganham via quando o pedido tem item da estação. Loja que vende pronto no balcão desliga `print_direct_sales` na cozinha: a venda sai só no caixa, e aceite e comanda continuam iguais. Categoria sem estação vale para cozinha e bar.
    - `queueProduction`: pedido de fora do PDV, na chegada (`NewOrderPlaced::$printOnArrival`) ou no aceite (`OrderAcceptedForProduction`), pelo listener `QueueProductionPrintJobs`. Vale só para cozinha e bar com `auto_print`.
    - `queueTab`: "Finalizar Pedido" da comanda. Vale para toda impressora ativa de cozinha e bar, com ou sem `auto_print`. A via guarda os itens e quantidades daquele envio. Os motivos são `tab` (primeiro envio) e `tab_more` (só os itens novos, impressos como "ITEM NOVO"). "Reimprimir tudo" sai sem itens gravados, com a comanda inteira.
    - `queueReprint`: botão "Imprimir de novo" em Filiais > Impressoras.
@@ -57,7 +57,7 @@ As rotas `admin.print-jobs.*` exigem `orders.view` ou `pdv.operate` e acesso à 
 
 ## Deploy
 
-- `php artisan migrate`, que roda a migration `2026_12_26_000001_create_print_jobs_table`;
+- `php artisan migrate`, que roda as migrations `2026_12_26_000001_create_print_jobs_table`, `2026_12_30_000001_create_print_logs_and_agents_tables` e `2026_12_31_000001_add_print_direct_sales_to_branch_printers`;
 - `npm run build`.
 
 As telas abertas recebem o JS novo ao recarregar a página.
@@ -67,6 +67,16 @@ As telas abertas recebem o JS novo ao recarregar a página.
 - Em Filiais > Impressoras, o card "Últimas impressões automáticas" mostra o status de cada via, onde ela saiu e o erro. Vias que falharam ou não foram impressas têm o botão "Imprimir de novo".
 - Em computador com impressora USB, o nome cadastrado precisa ser igual ao nome no Windows. Em Apucarana, renomeie as impressoras para nomes que não sejam prefixo um do outro, como "Cozinha" e "Balcao".
 - Para um computador não imprimir uma estação, desmarque "Imprimir neste computador" no card "Este computador".
+
+### Registro de impressão e controle das filas
+
+Fica em Filiais > Impressoras, acima de "Últimas impressões automáticas", e atualiza a cada 15 s (`App\Livewire\Admin\Branches\PrintMonitor`, regra em `App\Services\Printing\PrintMonitor`).
+
+- **Computadores e filas.** Toda consulta da fila (`GET /admin/print-jobs` com `agent`, `qz`, `printers[]`, `page`) grava o computador em `print_agents`: id do navegador (`veddi.print-agent-id`), usuário, tela, estações ligadas, impressoras instaladas e QZ Tray. Ligado = visto há menos de 2 min. Cada estação mostra as vias paradas e os computadores que conseguem imprimir nela (mesma regra do `print-agent.js`). Alertas: nenhum computador ligado imprime a estação, via parada há mais de 1 min, ou o mesmo nome USB em dois computadores. "Descartar vias paradas" (só `branches.update`) passa as vias pendentes da estação para "não impressa".
+- **Registro de impressão.** Todo envio ao QZ Tray, de qualquer origem, chama `POST /admin/print-logs` depois de enviar ou falhar (`print_logs`). Origens: `queue` (fila), `manual` (botão do cupom), `fiscal_auto`, `fiscal_manual`, `closing` (fechamento) e `test` (página de teste). Filial, pedido e estação vêm da via ou do pedido no servidor. **Repetido** marca o mesmo pedido enviado de novo à mesma estação ou impressora em até 30 min: é o papel a mais, com o computador e o usuário que mandaram.
+- O registro guarda só ids, nomes de impressora e estação. `print_logs` e `print_agents` com mais de 30 dias são apagados todo dia (`print-monitor-prune`).
+- Botão de imprimir (cupom do pedido, pré-conta, nota fiscal na térmica): o mesmo pedido e estação não sai de novo enquanto o envio anterior está em andamento nem nos 15 s seguintes (`resources/js/admin/print-guard.js`). A tela avisa quanto falta. Se a impressão falhar ou cair na impressão do navegador, a trava é liberada na hora. A trava vale por aba.
+- Uma aba aberta antes do deploy só começa a registrar depois de recarregada (F5). Até lá ela consulta a fila sem `agent` e continua com todas as estações permitidas.
 
 ## Largura do cupom por impressora
 
@@ -107,6 +117,14 @@ Se o QZ aceitar a via e falhar a confirmação por rede ou erro 5xx, o agente re
 4. Suspenda e retome o PC. Teste com duas abas da mesma filial. Confirme uma cópia por via e nenhuma em outra filial.
 5. Repita para USB e rede. No USB, remova a impressora de teste e mantenha outra de nome parecido. A via deve aguardar a impressora exata.
 6. Para investigar falhas, compare os registros do console com os prefixos `[print-agent]` e `[auto-print]`, o histórico da fila e o spooler do sistema operacional.
+
+### Cupom saindo duas vezes no mesmo lugar
+
+A fila entrega cada via uma vez: confira em "Últimas impressões automáticas" (uma linha por estação, uma tentativa). Se o papel sai em dobro mesmo assim:
+
+- **Duas estações no mesmo aparelho.** Venda do PDV gera via "Geral" (com preço) e "Cozinha" (`== COZINHA ==`). Se as duas filas do Windows (ex.: "Bematech - PDV" num computador e "MP-4200 TH" no outro) são a mesma impressora física, ou a impressora da cozinha fica no caixa, os dois papéis saem juntos. No PowerShell de cada computador: `Get-Printer | Select Name,PortName,Shared`.
+- **Contar envios no Windows.** Cada via vai ao spooler com o nome `Veddi via {id} {estação}`. Ligue o log (`wevtutil sl Microsoft-Windows-PrintService/Operational /e:true`) e veja o evento 307: dois eventos com o mesmo id = dois envios; um evento e duas folhas = driver, porta ou impressora.
+- **Aba aberta durante um deploy.** O bundle novo chegava por `wire:navigate` sem recarregar a página e ligava os listeners do PDV em dobro (nota fiscal impressa duas vezes). `resources/js/admin/bundle-guard.js`, primeiro import do `app.js`, recarrega a aba quando isso acontece.
 
 ## Configuração rápida por perfil
 

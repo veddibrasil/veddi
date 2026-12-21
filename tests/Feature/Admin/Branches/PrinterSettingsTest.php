@@ -209,6 +209,36 @@ test('edit() carrega os dados da impressora selecionada no formulário', functio
         ->assertSet('autoPrint', true);
 });
 
+test('salva e carrega a opção de imprimir vendas diretas do PDV', function () {
+    $company = makePrinterTestCompany();
+    $branch = makePrinterTestBranch($company);
+
+    app()->instance('current.company', $company);
+
+    $admin = User::factory()->create();
+    $admin->companies()->attach($company->id, ['role' => 'company_admin']);
+
+    $component = Livewire::actingAs($admin)
+        ->test(PrinterSettings::class, ['branch' => $branch])
+        ->assertSet('printDirectSales', true)
+        ->set('station', 'cozinha')
+        ->set('ipAddress', '192.168.0.60')
+        ->set('autoPrint', true)
+        ->assertSee('Imprimir vendas diretas do PDV')
+        ->set('printDirectSales', false)
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertSee('sem vendas diretas do PDV');
+
+    $printer = BranchPrinter::where('branch_id', $branch->id)->sole();
+    expect($printer->auto_print)->toBeTrue()
+        ->and($printer->print_direct_sales)->toBeFalse();
+
+    $component->assertSet('printDirectSales', true) // formulário limpo volta ao padrão
+        ->call('edit', $printer->id)
+        ->assertSet('printDirectSales', false);
+});
+
 test('delete() remove a impressora da filial', function () {
     $company = makePrinterTestCompany();
     $branch = makePrinterTestBranch($company);

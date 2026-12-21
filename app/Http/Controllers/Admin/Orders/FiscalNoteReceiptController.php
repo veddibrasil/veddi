@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin\Orders;
 
 use App\Http\Controllers\Controller;
+use App\Models\BranchPrinter;
 use App\Models\Order;
 use App\Support\Printing\ThermalReceiptPaper;
 
@@ -39,7 +40,7 @@ class FiscalNoteReceiptController extends Controller
 
         $qrCode = $note->qrCodeDataUri();
 
-        $printer = $order->branch->printers->firstWhere('print_fiscal_note', true);
+        $printer = BranchPrinter::fiscalNotePrinter($order->branch->printers);
         $paperWidth = (int) ($printer?->paper_width ?: $order->branch->receiptPaperWidth('geral'));
 
         $columns = $printer ? $printer->receiptColumns() : $order->branch->receiptColumns('geral');

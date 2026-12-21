@@ -120,6 +120,48 @@ test('impressora inativa ou sem cupom automático não ganha via', function () {
         ->and(PrintJob::withoutGlobalScopes()->count())->toBe(0);
 });
 
+test('impressora sem vendas diretas do PDV não ganha via da venda de balcão, mas segue no aceite e na comanda', function () {
+    // Maringá: água vendida no balcão saía no caixa e na cozinha. A cozinha desliga a venda
+    // direta e continua recebendo pedido aceito (chat/marketplace) e comanda.
+    $w = printQueueWorld();
+    printQueuePrinter($w, 'geral');
+    printQueuePrinter($w, 'cozinha', ['print_direct_sales' => false]);
+    $queue = app(PrintQueue::class);
+
+    $sale = printQueueOrder($w);
+    expect($queue->queuePaidOrder($sale)->pluck('station')->all())->toBe(['geral']);
+
+    $chat = printQueueOrder($w, ['order_type' => 'delivery', 'status' => 'confirmed']);
+    expect($queue->queueProduction($chat)->pluck('station')->all())->toBe(['cozinha']);
+
+    $tab = printQueueOrder($w, ['status' => 'pending']);
+    expect($queue->queueTab($tab, ['cozinha' => null])->pluck('station')->all())->toBe(['cozinha']);
+});
+
+test('impressora nova sai com vendas diretas do PDV ligado', function () {
+    $w = printQueueWorld();
+    $printer = printQueuePrinter($w, 'cozinha');
+
+    expect($printer->print_direct_sales)->toBeTrue()
+        ->and($printer->fresh()->print_direct_sales)->toBeTrue();
+});
+
+test('nota fiscal vai para a impressora do balcão quando cozinha e balcão estão marcadas', function () {
+    // Maringá 21/12: MySQL devolvia a cozinha primeiro e a NFC-e do caixa ia para a MP-4200 da cozinha.
+    $w = printQueueWorld();
+    printQueuePrinter($w, 'cozinha', ['print_fiscal_note' => true]);
+    $geral = printQueuePrinter($w, 'geral', ['print_fiscal_note' => true]);
+    printQueuePrinter($w, 'bar', ['print_fiscal_note' => false]);
+
+    $printers = $w['branch']->printers()->get()->sortByDesc('station')->values(); // cozinha antes de geral
+
+    expect(BranchPrinter::fiscalNotePrinter($printers)?->id)->toBe($geral->id);
+
+    $geral->update(['active' => false]);
+    expect(BranchPrinter::fiscalNotePrinter($w['branch']->printers()->get())?->station)->toBe('cozinha')
+        ->and(BranchPrinter::fiscalNotePrinter(collect()))->toBeNull();
+});
+
 test('pedido confirmado na chegada e depois aceito sai uma vez só na cozinha', function () {
     $w = printQueueWorld();
     printQueuePrinter($w, 'cozinha');
