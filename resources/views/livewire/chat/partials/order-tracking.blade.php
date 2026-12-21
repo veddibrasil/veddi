@@ -20,7 +20,7 @@
 
         <section class="mc-track-card mc-track-hero" data-tone="{{ $tracking['tone'] }}">
             <span class="mc-track-icon" aria-hidden="true">{{ $tracking['icon'] }}</span>
-            <h1 class="mc-track-title" role="status">{{ $tracking['headline'] }}</h1>
+            <h1 class="mc-track-title" aria-live="polite" aria-atomic="true">{{ $tracking['headline'] }}</h1>
             <p class="text-sm text-gray-600">{{ $tracking['message'] }}</p>
             @if ($tracking['eta'] ?? null)
                 <p class="mt-2 text-sm font-semibold text-gray-900">
@@ -57,14 +57,17 @@
         </section>
 
         @if ($progress = $this->deliveryProgress)
-            <section class="mc-track-card" aria-labelledby="track-delivery" data-test="delivery-progress">
+            <section class="mc-track-card" aria-labelledby="track-delivery" aria-live="polite" data-test="delivery-progress">
                 <h2 id="track-delivery" class="mc-track-heading">{{ $progress['arrived'] ? 'O entregador chegou' : 'Entregador a caminho' }}</h2>
                 @if ($progress['code'])
-                    <p class="mt-1 text-sm text-gray-600">Código da entrega: <strong class="text-lg tracking-widest text-gray-900">{{ $progress['code'] }}</strong></p>
-                    <p class="text-xs text-gray-600">Informe ao entregador para confirmar que o pedido chegou a você.</p>
+                    <p class="mt-2 flex flex-wrap items-center gap-2 text-sm text-gray-700">
+                        <span>Código da entrega:</span>
+                        <strong class="num inline-block rounded-lg border border-gray-300 bg-gray-100 px-3 py-1 font-mono text-xl tracking-widest text-gray-900">{{ $progress['code'] }}</strong>
+                    </p>
+                    <p class="mt-1 text-xs text-gray-600">Informe ao entregador para confirmar que o pedido chegou a você.</p>
                 @endif
                 @if ($progress['point'])
-                    <a class="mc-track-button mc-track-button-outline mt-3" rel="noreferrer" target="_blank" href="https://maps.google.com/?q={{ $progress['point'] }}">Ver o entregador no mapa</a>
+                    <a class="mc-track-button mc-track-button-outline mt-3" rel="noreferrer" target="_blank" href="https://maps.google.com/?q={{ $progress['point'] }}">Ver o entregador no mapa <span class="sr-only">(abre em nova aba)</span></a>
                 @endif
             </section>
         @endif

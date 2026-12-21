@@ -12,6 +12,9 @@ use Illuminate\Support\Str;
 
 class TaxSuggestionService
 {
+    /** @var array<int, string>|null */
+    private ?array $monophasicPrefixes = null;
+
     public function suggest(string $name, ?string $barcode, ?string $category, CompanyFiscalConfig $config): ?TaxSuggestionDTO
     {
         $companyId = $config->company_id;
@@ -34,7 +37,7 @@ class TaxSuggestionService
                 $data = [];
                 foreach ([$name, $category] as $term) {
                     foreach (config('fiscal_ncm_catalog') as $label => $code) {
-                        if (preg_match('/\b'.preg_quote($label, '/').'\b/i', Str::ascii((string) $term))) {
+                        if (preg_match('/\b'.preg_quote($label, '/').'s?\b/i', Str::ascii((string) $term))) {
                             $data = ['ncm' => $code];
                             break 2;
                         }
@@ -52,16 +55,20 @@ class TaxSuggestionService
         }
         // CEST sozinho não comprova substituição tributária.
         $st = ($data['cfop'] ?? null) === '5405';
-        if (in_array($config->crt, [1, 3, 4], true)) {
+        if (in_array($config->crt, [1, 2, 3, 4], true)) {
             $fields['cfop'] = $st ? '5405' : '5102';
-            $fields['icms_situation'] = $config->crt === 3 ? ($st ? '60' : '00') : ($st ? '500' : '102');
+            $fields['icms_situation'] = in_array($config->crt, [2, 3], true) ? ($st ? '60' : '00') : ($st ? '500' : '102');
         }
-        if (Str::startsWith($ncm, DB::table('tax_monophasic_ncm')->pluck('ncm_prefix')->all())) {
+        $this->monophasicPrefixes ??= DB::table('tax_monophasic_ncm')->pluck('ncm_prefix')->all();
+        if (Str::startsWith($ncm, $this->monophasicPrefixes)) {
             $fields['pis_situation'] = $fields['cofins_situation'] = '04';
             $reason .= '. NCM na lista de monofásicos';
         }
         $fields += Arr::only(IbscbsNcmDefaults::resolve($ncm) ?? [], ['ibs_cbs_cst', 'ibs_cbs_class_trib']);
 
-        return new TaxSuggestionDTO($fields, $confidence, $source, $reason.'. CRT '.$config->crt.' · '.$config->branch?->state.'. Confira regime, ST e revenda com a contabilidade.');
+        $state = $config->branch?->state;
+        $regime = 'CRT '.$config->crt.($state ? ' · '.$state : '');
+
+        return new TaxSuggestionDTO($fields, $confidence, $source, $reason.'. '.$regime.'. Confira regime, ST e revenda com a contabilidade.');
     }
 }

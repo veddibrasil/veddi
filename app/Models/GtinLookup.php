@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class GtinLookup extends Model
 {
     protected $fillable = [
-        'ncm','cest',
+        'ncm', 'cest',
         'gtin',
         'name',
         'brand',

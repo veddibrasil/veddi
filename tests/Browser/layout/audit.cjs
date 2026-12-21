@@ -12,14 +12,27 @@ const SHOTS = `${SC}/shots${DARK ? '-dark' : ''}`;
 fs.mkdirSync(SHOTS, { recursive: true });
 const ROLES = ['gerente', 'caixa', 'cozinha', 'bar', 'entrega', 'garcom'];
 
-const admin = ['dashboard','orders','orders/report','orders/1','orders/8','kiosks/caixa','categories','products','products/bulk-edit','products/create','products/1/edit','products/1/recipe','fiscal/tributacao','stock/products','stock','stock/suppliers','stock/coverage','stock/entries','stock/comprar','stock/relatorios','stock/counts','stock/losses','stock/movements','stock/settings','fiscal/controle','fiscal/notas','fiscal/configuracoes','settings','primeiros-passos','settings/whatsapp','kiosks','branches','branches/create','branches/1/edit','branches/1/delivery','branches/1/payments','branches/1/printer','branches/1/service-charges','branches/1/tables','branches/1/pauses','branches/1/maquininhas','settings/ifood','settings/99food','settings/keeta','integrations','reports/sold-items','roles','users','users/5/permissions','coupons','billing','wallet','pdv','pdv/impressao','pdv/comandas','pdv/report','pdv/conciliacao-maquininha','orders/kds','products/channel-prices','products/pauses','reports/chat-funnel','reports/menu-engineering','reviews','crm/clientes','crm/campanhas','crm/campanhas/nova','delivery/dispatch','finance/channel-results','settings/maquininhas','settings/api','sem-acesso'].map((p) => '/admin/' + p).concat(['/settings/profile','/settings/password','/settings/appearance','/settings/two-factor']);
+const admin = ['dashboard','orders','orders/report','orders/1','orders/8','kiosks/caixa','categories','products','products/bulk-edit','products/create','products/1/edit','products/1/recipe','fiscal/tributacao','stock/products','stock','stock/suppliers','stock/coverage','stock/entries','stock/comprar','stock/cotacoes','products/import','finance/reconciliation','stock/relatorios','stock/counts','stock/losses','stock/movements','stock/settings','fiscal/controle','fiscal/notas','fiscal/configuracoes','settings','primeiros-passos','settings/whatsapp','kiosks','branches','branches/create','branches/1/edit','branches/1/delivery','branches/1/payments','branches/1/printer','branches/1/service-charges','branches/1/tables','branches/1/pauses','branches/1/maquininhas','settings/ifood','settings/99food','settings/keeta','integrations','reports/sold-items','roles','users','users/5/permissions','coupons','billing','wallet','pdv','pdv/impressao','pdv/comandas','pdv/report','pdv/conciliacao-maquininha','orders/kds','products/channel-prices','products/pauses','reports/chat-funnel','reports/menu-engineering','reviews','crm/clientes','crm/campanhas','crm/campanhas/nova','delivery/dispatch','finance/channel-results','settings/maquininhas','settings/api','sem-acesso','reservations','team/schedules','novidades','pdv/service-charges'].map((p) => '/admin/' + p).concat(['/settings/profile','/settings/password','/settings/appearance','/settings/two-factor']);
 
-const sup = ['dashboard','companies','companies/create','companies/1','companies/1/edit','users','users/2/permissions','permissions','whatsapp','integracoes','marketing/campaigns','marketing/campaigns/create','marketing/templates','marketing/templates/create','marketing/segments','marketing/contacts','marketing/automations','marketing/automations/create','marketing/suppressions'].map((p) => '/superadmin/' + p);
+admin.push(...['finance', 'products/import', 'stock/cotacoes', ...[
+  'payables', 'receivables', 'receivables-sales', 'accounts', 'reconciliation', 'marketplace-settlements',
+  'dre', 'cash-flow', 'taxes', 'settings', 'accountant',
+].map((path) => 'finance/' + path)].map((path) => '/admin/' + path));
 
-const publicPages = ['/admin/login','/admin/forgot-password','/cadastro','/docs','/termos-de-uso','/politica-de-privacidade','/veddi-burger','/totem/parear','/payment/complete','/m/' + 'a1B2'.repeat(10)];
+const sup = ['marketing','dashboard','companies','companies/create','companies/1','companies/1/edit','users','users/2/permissions','permissions','whatsapp','integracoes','marketing/campaigns','marketing/campaigns/create','marketing/templates','marketing/templates/create','marketing/segments','marketing/contacts','marketing/automations','marketing/automations/create','marketing/suppressions','announcements','announcements/create','health'].map((p) => '/superadmin/' + p);
+
+const publicPages = ['/admin/login','/admin/forgot-password','/cadastro','/docs','/termos-de-uso','/politica-de-privacidade','/veddi-burger','/veddi-burger/reservas','/loja/veddi-burger','/totem/parear','/payment/complete','/m/' + 'a1B2'.repeat(10)];
 
 // Telas de operação em tela cheia: cabeçalho próprio.
 const FULLSCREEN = /^\/admin\/(pdv\/(impressao|comandas)|orders\/kds|sem-acesso)|two-factor/;
+
+const redirects = new Map([
+  ['/admin/settings/maquininhas', '/admin/branches'],
+  ['/admin/wallet', '/admin/finance/receivables-sales'],
+  ['/admin/pdv/comandas', '/admin/pdv/impressao'],
+  ['/settings/two-factor', '/admin/user/confirm-password'],
+  ['/superadmin/marketing', '/superadmin/marketing/campaigns'],
+]);
 
 const rules = (r) => {
   const bad = [];
@@ -29,6 +42,9 @@ const rules = (r) => {
   if (role && r.status === 403) return [];
   (r.axe || []).forEach((v) => bad.push([`axe:${v.id}`, `${v.count}x ${v.sample}`]));
   if (r.status !== 200) bad.push(['status', String(r.status)]);
+  if (r.final !== r.path && redirects.get(r.path) !== r.final) bad.push(['destino-inesperado', r.final]);
+  if (r.missingDescription) bad.push(['descricao-ausente', r.title]);
+  if (r.suite === 'public' && !r.h1.length) bad.push(['titulo-publico-ausente', r.title]);
   if (r.errors.length) bad.push(['console', r.errors[0]]);
   if (r.docOverflow > 1) bad.push(['rolagem-horizontal', `${r.docOverflow}px`]);
   if (r.noLabel.length) bad.push(['campo-sem-rotulo', r.noLabel[0]]);
@@ -51,13 +67,13 @@ const SUITES = {
 };
 const VIEWPORTS = { desk: { width: 1440, height: 900 }, tab: { width: 820, height: 1180 }, mob: { width: 390, height: 844 } };
 
-const probe = () => {
+const probe = (suite) => {
   const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
   const txt = (el) => (el.innerText || el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 60);
   const q = (s, root = document) => [...root.querySelectorAll(s)].filter(vis);
   const main = document.querySelector('[data-flux-main]') || document.querySelector('main') || document.body;
   const px = (el, p) => getComputedStyle(el)[p];
-  const h1 = q('h1', main).map((e) => ({ t: txt(e), size: px(e, 'fontSize'), weight: px(e, 'fontWeight') }));
+  const h1 = q('h1', suite === 'public' ? document : main).map((e) => ({ t: txt(e), size: px(e, 'fontSize'), weight: px(e, 'fontWeight') }));
   const headings = q('h1,h2,h3,h4', main).map((e) => +e.tagName[1]);
   const first = main.firstElementChild;
   const mr = main.getBoundingClientRect();
@@ -98,7 +114,10 @@ const probe = () => {
   const links = [...document.querySelectorAll('a[href]')].map((a) => ({ href: a.getAttribute('href'), inNav: !!a.closest('[data-flux-sidebar], [data-flux-header]') }));
   const bodyText = main.innerText;
   const english = (bodyText.match(/\b(Save|Cancel|Delete|Edit|Search|Loading|Next|Previous|Showing|results|Whoops|Not Found|Forbidden|Dashboard|Settings|Password|The .* field)\b/g) || []).slice(0, 8);
-  return { title: document.title, h1, headings, contentLeft: Math.round(contentLeft), contentWidth: Math.round(contentWidth), mainWidth: Math.round(mr.width), tables, controls: controls.length, described, noLabel, heights, primary, foreign, noName, docOverflow, offenders, small, links, english, empty: /nenhum|nenhuma|ainda não|sem registros/i.test(bodyText), chars: bodyText.length };
+  const missingDescription = Boolean(main.querySelector('[data-setup-hide][subtitle]')) ||
+    q('[data-page-description]', main).some((el) => !txt(el)) ||
+    [...main.querySelectorAll('[data-page-description]')].some((el) => !vis(el) && el.closest('[data-setup-hide]')?.getClientRects().length);
+  return { missingDescription, title: document.title, h1, headings, contentLeft: Math.round(contentLeft), contentWidth: Math.round(contentWidth), mainWidth: Math.round(mr.width), tables, controls: controls.length, described, noLabel, heights, primary, foreign, noName, docOverflow, offenders, small, links, english, empty: /nenhum|nenhuma|ainda não|sem registros/i.test(bodyText), chars: bodyText.length };
 };
 
 (async () => {
@@ -133,7 +152,7 @@ const probe = () => {
           await page.waitForTimeout(450);
           rec.status = res.status();
           rec.final = new URL(page.url()).pathname;
-          Object.assign(rec, await page.evaluate(probe));
+          Object.assign(rec, await page.evaluate(probe, suite));
           if (AXE && !(ROLES.includes(suite) && rec.status === 403)) {
             await page.addScriptTag({ path: AXE });
             rec.axe = await page.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa'] })).violations.map((v) => ({ id: v.id, count: v.nodes.length, sample: v.nodes.slice(0, 3).map((n) => n.html.slice(0, 120).replace(/\s+/g, ' ') + (n.any[0]?.data?.contrastRatio ? ` [${n.any[0].data.contrastRatio} ${n.any[0].data.fgColor}/${n.any[0].data.bgColor}]` : '')).join(' | ') })));

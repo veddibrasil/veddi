@@ -56,17 +56,37 @@ class PurchaseQuoteForm extends Component
             'freight' => ['nullable', 'numeric', 'min:0'],
             'deliveryDays' => ['nullable', 'integer', 'min:0', 'max:90'],
             'notes' => ['nullable', 'string', 'max:1000'],
+            'brands.*' => ['nullable', 'string', 'max:120'],
+        ], [
+            'freight.numeric' => 'Informe o frete só com números (ex.: 25,00).',
+            'freight.min' => 'O frete não pode ser negativo.',
+            'deliveryDays.integer' => 'Informe o prazo em dias, só números.',
+            'deliveryDays.max' => 'O prazo pode ter no máximo 90 dias.',
+            'notes.max' => 'As observações aceitam até 1000 caracteres.',
+            'brands.*.max' => 'A marca aceita até 120 caracteres.',
         ]);
 
         $payload = [];
+        $missing = false;
         foreach ($invite->quote->items as $item) {
-            $raw = str_replace(',', '.', (string) ($this->prices[$item->id] ?? '0'));
+            $isAvailable = (bool) ($this->available[$item->id] ?? true);
+            $raw = str_replace(',', '.', trim((string) ($this->prices[$item->id] ?? '')));
             $cents = is_numeric($raw) && (float) $raw >= 0 ? Money::toCents((float) $raw) : 0;
+
+            if ($isAvailable && $cents <= 0) {
+                $this->addError("prices.{$item->id}", 'Informe o preço ou desmarque "Tenho este item".');
+                $missing = true;
+            }
+
             $payload[$item->id] = [
-                'unit_price_cents' => $cents,
-                'available' => (bool) ($this->available[$item->id] ?? true),
+                'unit_price_cents' => $isAvailable ? $cents : 0,
+                'available' => $isAvailable,
                 'brand_note' => $this->brands[$item->id] ?? null,
             ];
+        }
+
+        if ($missing) {
+            return;
         }
 
         $freightRaw = str_replace(',', '.', (string) $this->freight);
@@ -74,6 +94,7 @@ class PurchaseQuoteForm extends Component
 
         $service->submitResponse($invite, $payload, $freightCents, $this->deliveryDays, $this->notes ?: null);
         $this->submitted = true;
+        $this->dispatch('quote-submitted');
     }
 
     public function render(PurchaseQuoteService $service)

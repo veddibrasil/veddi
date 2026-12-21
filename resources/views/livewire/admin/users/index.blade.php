@@ -116,8 +116,24 @@
         </div>
     @endif
 
-    <x-admin.filter-card :count="$users->total()" cols="sm:grid-cols-2">
+    <x-admin.filter-card :clearable="$roleFilter !== '' || $branchFilter !== '' || $search !== ''" :count="$users->total()" cols="sm:grid-cols-3">
         <flux:input wire:model.live.debounce.300ms="search" label="Buscar usuário" placeholder="Nome ou e-mail" />
+        @if ($roles->count() > 1)
+            <flux:select label="Tipo de usuário" wire:model.live="roleFilter">
+                <option value="">Todos os tipos</option>
+                @foreach ($roles as $role)
+                    <option value="{{ $role->slug }}">{{ $role->name }}</option>
+                @endforeach
+            </flux:select>
+        @endif
+        @if ($branches->count() > 1)
+            <flux:select label="Filial atribuída" wire:model.live="branchFilter">
+                <option value="">Todas as filiais</option>
+                @foreach ($branches as $branch)
+                    <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+                @endforeach
+            </flux:select>
+        @endif
     </x-admin.filter-card>
 
     {{-- Lista de usuários --}}
@@ -201,16 +217,22 @@
                     </svg>
                 </div>
                 <div>
-                    <flux:heading size="lg">Excluir usuário?</flux:heading>
-                    <flux:subheading>A conta será excluída da plataforma, incluindo o acesso a todas as empresas vinculadas. Esta ação não pode ser desfeita pela tela.</flux:subheading>
+                    <flux:heading size="lg">{{ $deleteAccount ? 'Excluir conta?' : 'Remover acesso?' }}</flux:heading>
+                    <flux:subheading>
+                        @if ($deleteAccount)
+                            A conta de {{ $removing?->name }} será excluída da plataforma e perderá todos os acessos. Esta ação é definitiva.
+                        @else
+                            {{ $removing?->name }} perderá apenas o acesso a {{ $company->name }}. A conta será mantida.
+                        @endif
+                    </flux:subheading>
                 </div>
             </div>
             <div class="flex justify-end gap-3">
                 <flux:modal.close>
-                    <flux:button wire:click="cancelRemove" variant="ghost">Cancelar</flux:button>
+                    <flux:button autofocus wire:click="cancelRemove" variant="ghost">Cancelar</flux:button>
                 </flux:modal.close>
                 <flux:modal.close>
-                    <flux:button wire:click="removeUser" variant="danger">Excluir</flux:button>
+                    <flux:button wire:click="removeUser" :disabled="! $removing" variant="danger">{{ $deleteAccount ? 'Excluir conta' : 'Remover acesso' }}</flux:button>
                 </flux:modal.close>
             </div>
         </div>

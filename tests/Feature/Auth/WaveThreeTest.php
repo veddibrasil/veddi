@@ -44,12 +44,13 @@ it('valida link, deduplica avaliação e avisa o gerente', function () {
     $o->update(['status' => 'delivered']);
     $url = Review::link($o);
     $this->get($url)->assertOk();
-    $this->get($url.'x')->assertForbidden();
+    // Cliente sem login: link adulterado ou vencido mostra aviso próprio, nunca o 403 que pede login.
+    $this->get($url.'x')->assertOk()->assertSee('Este link de avaliação não está disponível')->assertDontSee('Fazer login');
     Livewire::test(Review::class, ['token' => $url])->call('rate', 2)->call('rate', 5)->assertDontSee('Avaliar também no Google');
     expect(OrderReview::count())->toBe(1);
     $this->assertDatabaseHas('company_notifications', ['type' => 'negative_review', 'company_id' => $this->c->id]);
     $this->travel(8)->days();
-    $this->get($url)->assertForbidden();
+    $this->get($url)->assertOk()->assertSee('Este link de avaliação não está disponível')->assertDontSee('Como foi seu pedido');
 });
 it('registra clique Google apenas para cinco estrelas', function () {
     $this->b->update(['google_review_url' => 'https://g.page/r/test']);
@@ -74,7 +75,9 @@ it('despacha e fecha uma rota uma única vez', function () {
     expect($o->refresh()->status)->toBe('out_for_delivery');
     $this->actingAs($u)->get('/entregador')->assertOk();
     $stop = DeliveryRunStop::firstOrFail();
-    Livewire::test(\App\Livewire\Driver::class)->call('start')->call('change', $stop->id, 'arrive')->call('change', $stop->id, 'delivered');
+    Livewire::test(\App\Livewire\Driver::class)->call('start')->call('change', $stop->id, 'arrive')->assertSet('notice', 'Chegada registrada.')
+        ->set('code', '0000')->call('change', $stop->id, 'delivered')->assertHasErrors('code')->assertDontSee('role="alert" class="rounded-xl border border-red-500/50', false)
+        ->set('code', $stop->confirmation_code)->call('change', $stop->id, 'delivered')->assertSet('notice', 'Entrega registrada.');
     expect($o->refresh()->status)->toBe('delivered');
     $service = app(DriverSettlementService::class);
     expect($service->settle($d, 100)->net_cents)->toBe(600)->and($service->settle($d, 0))->toBeNull();
@@ -298,4 +301,207 @@ it('alerta de queda de vendas ignora movimento pequeno', function () {
 
     $this->artisan('manager:alerts')->assertSuccessful();
     expect(ManagerAlert::where('alert_key', 'like', 'sales-%')->count())->toBe(0);
+});
+
+// ── Regressões da auditoria da Onda 3 ────────────────────────────────────────
+
+it('KDS renderiza opções agrupadas e oculta venda de balcão paga do PDV', function () {
+    $delivery = waveReadyOrder($this->w, ['status' => 'preparing', 'order_type' => 'delivery']);
+    \App\Models\OrderItem::create([
+        'order_id' => $delivery->id,
+        'product_id' => $this->w['product']->id,
+        'product_name' => 'X-Burger',
+        'unit_price' => 30,
+        'quantity' => 1,
+        'subtotal' => 30,
+        'options' => [['group_name' => 'Adicionais', 'selections' => [['name' => 'Bacon Extra', 'qty' => 2]]]],
+    ]);
+
+    $counter = waveReadyOrder($this->w, ['status' => 'paid', 'order_type' => 'pdv', 'is_open_tab' => false, 'delivery_address_id' => null]);
+    \App\Models\OrderItem::create([
+        'order_id' => $counter->id,
+        'product_id' => $this->w['product']->id,
+        'product_name' => 'Agua Balcao',
+        'unit_price' => 5,
+        'quantity' => 1,
+        'subtotal' => 5,
+    ]);
+
+    $this->get('/admin/orders/kds/cozinha')
+        ->assertOk()
+        ->assertSee('X-Burger')
+        ->assertSee('2× Bacon Extra')
+        ->assertDontSee('Agua Balcao');
+});
+
+it('rastreio de entrega só expõe GPS do entregador para a próxima parada aberta (LGPD)', function () {
+    $u = matrixUser($this->c, $this->b, 'entrega');
+    $driver = waveDriver($this->c, $this->b, $u->id);
+    $first = waveReadyOrder($this->w);
+    $second = waveReadyOrder($this->w);
+
+    $run = app(DispatchService::class)->dispatch($this->b, $driver->id, [$first->id, $second->id]);
+    $run->update(['status' => 'in_progress']);
+    $driver->update(['last_lat' => -23.55052, 'last_lng' => -46.633308, 'last_location_at' => now()]);
+
+    $stops = DeliveryRunStop::where('delivery_run_id', $run->id)->orderBy('sequence')->get();
+    $firstOrder = \App\Models\Order::findOrFail($stops[0]->order_id);
+    $secondOrder = \App\Models\Order::findOrFail($stops[1]->order_id);
+
+    $harness = new class
+    {
+        use \App\Livewire\Chat\Concerns\HasPaymentFlow;
+
+        public ?int $companyId = null;
+
+        public ?\App\Models\Order $mockOrder = null;
+
+        protected function findOwnOrder(): ?\App\Models\Order
+        {
+            return $this->mockOrder;
+        }
+    };
+    $harness->companyId = $this->c->id;
+
+    $harness->mockOrder = $firstOrder;
+    $firstProgress = $harness->getDeliveryProgressProperty();
+    expect($firstProgress['point'])->toContain('-23.55052')
+        ->and($firstProgress['code'])->toBe($stops[0]->confirmation_code);
+
+    $harness->mockOrder = $secondOrder;
+    $secondProgress = $harness->getDeliveryProgressProperty();
+    expect($secondProgress['point'])->toBeNull()
+        ->and($secondProgress['arrived'])->toBeNull();
+});
+
+it('avaliação pública funciona mesmo com outra empresa ligada no container', function () {
+    $this->b->update(['google_review_url' => 'https://g.page/r/cross-tenant']);
+    $o = $this->w['order'];
+    $o->update(['status' => 'delivered']);
+    $url = Review::link($o);
+
+    $other = matrixWorld();
+    app()->instance('current.company', $other['company']);
+
+    Livewire::test(Review::class, ['token' => $url])
+        ->call('rate', 5)
+        ->call('google')
+        ->assertRedirect('https://g.page/r/cross-tenant');
+
+    expect(OrderReview::withoutGlobalScopes()->where('order_id', $o->id)->first()?->google_redirect_clicked_at)->not->toBeNull();
+});
+
+it('sugestão de tributação cobre CRT 2 e garante plano de contas no acerto do entregador', function () {
+    config(['stock.cosmos_token' => 'fake', 'stock.gtin_lookup_enabled' => true]);
+    Http::fake(['*' => Http::response(['description' => 'Refrigerante', 'ncm' => ['code' => '22021000']])]);
+    $config = new CompanyFiscalConfig(['company_id' => $this->c->id, 'branch_id' => $this->b->id, 'crt' => 2]);
+    $result = app(\App\Services\Fiscal\TaxSuggestionService::class)->suggest('Refri', '7891234567895', null, $config);
+
+    expect($result->fields['cfop'])->toBe('5102')
+        ->and($result->fields['icms_situation'])->toBe('00');
+
+    \App\Models\BranchModule::withoutGlobalScopes()->firstOrCreate(['branch_id' => $this->b->id, 'module' => 'finance'], ['company_id' => $this->c->id, 'complimentary' => true, 'enabled_at' => now()]);
+    $driver = waveDriver($this->c, $this->b);
+    $order = waveReadyOrder($this->w);
+    app(DispatchService::class)->dispatch($this->b, $driver->id, [$order->id]);
+    app(DispatchService::class)->advanceStop($driver, DeliveryRunStop::firstOrFail()->id, 'delivered');
+
+    $settlement = app(DriverSettlementService::class)->settle($driver, 0, $this->admin->id);
+    $entry = \App\Models\FinanceEntry::withoutGlobalScopes()->find($settlement->finance_entry_id);
+    expect($entry?->category_id)->not->toBeNull();
+});
+
+it('TopProductsTool inclui produtos sem ficha técnica e ignora excluídos', function () {
+    $order = waveReadyOrder($this->w, ['status' => 'delivered', 'order_type' => 'delivery', 'created_at' => now()->subHours(2)]);
+    \App\Models\OrderItem::create([
+        'order_id' => $order->id,
+        'product_id' => $this->w['product']->id,
+        'product_name' => $this->w['product']->name,
+        'unit_price' => 20,
+        'quantity' => 3,
+        'subtotal' => 60,
+    ]);
+
+    $data = app(\App\Services\Ai\Tools\TopProductsTool::class)->run($this->admin, $this->c, $this->b->id, today(), now()->addMinute());
+    expect($data)->toHaveKey('P · unidades', 3)
+        ->and($data)->toHaveKey('P · receita (centavos)', 6000);
+});
+
+it('contingência administrativa libera entregador com app travado em rota', function () {
+    $u = matrixUser($this->c, $this->b, 'entrega');
+    $driver = waveDriver($this->c, $this->b, $u->id);
+    $order = waveReadyOrder($this->w);
+    app(DispatchService::class)->dispatch($this->b, $driver->id, [$order->id]);
+    $stop = DeliveryRunStop::firstOrFail();
+
+    Livewire::test(\App\Livewire\Admin\Delivery\Dispatch::class)
+        ->call('forceFailStop', $driver->id, $stop->id)
+        ->assertHasNoErrors();
+
+    expect($stop->refresh()->status)->toBe('failed')
+        ->and($driver->refresh()->status)->toBe('available');
+});
+
+it('entregador ignora telefone hash de marketplace e mantém standalone na avaliação após envio', function () {
+    $u = matrixUser($this->c, $this->b, 'entrega');
+    waveDriver($this->c, $this->b, $u->id);
+    $this->w['order']->customer->update(['phone' => '99food:'.str_repeat('a1', 32)]);
+    $this->w['order']->update(['channel' => '99food', 'external_order_id' => '99-1']);
+
+    $this->actingAs($u);
+    expect((new \App\Livewire\Driver)->contactPhoneOf($this->w['order']->fresh()))->toBeNull();
+
+    $this->actingAs($this->admin);
+    $delivered = waveReadyOrder($this->w, ['status' => 'delivered']);
+    $url = Review::link($delivered);
+
+    $component = Livewire::test(Review::class, ['token' => $url]);
+    expect($component->get('standalone'))->toBeFalse();
+
+    $this->get($url)->assertOk()->assertSee('<main', false);
+});
+
+it('sugestão de tributação casa plurais e lote salva apenas produtos selecionados', function () {
+    $config = CompanyFiscalConfig::withoutGlobalScopes()->create([
+        'company_id' => $this->c->id,
+        'branch_id' => $this->b->id,
+        'crt' => 1,
+    ]);
+
+    $result = app(\App\Services\Fiscal\TaxSuggestionService::class)->suggest('Coca-Cola 2L', null, 'Refrigerantes', $config);
+    expect($result)->not->toBeNull()
+        ->and($result->fields['ncm'])->toBe('22021000');
+
+    $p1 = \App\Models\Product::create(['company_id' => $this->c->id, 'product_category_id' => $this->w['product']->product_category_id, 'name' => 'Refrigerante Lata', 'price' => 7, 'active' => true]);
+    $p2 = \App\Models\Product::create(['company_id' => $this->c->id, 'product_category_id' => $this->w['product']->product_category_id, 'name' => 'Cerveja Long Neck', 'price' => 12, 'active' => true]);
+
+    Livewire::test(\App\Livewire\Admin\Fiscal\Templates::class)
+        ->call('suggestTax')
+        // Correspondência só por nome/categoria (confiança baixa) nunca vem marcada.
+        ->assertSet('taxSelectedIds', [])
+        ->set('taxSelectedIds', [(string) $p1->id])
+        ->call('confirmTax')
+        ->assertHasNoErrors();
+
+    expect($p1->fresh()->fiscal_data['ncm'] ?? null)->toBe('22021000')
+        ->and($p2->fresh()->fiscal_data['ncm'] ?? null)->toBeNull();
+});
+
+it('Veddi IA roteia finanças e produtos com lucro, e PostLoginDestination protege KDS', function () {
+    Livewire::test(\App\Livewire\Admin\Assistant::class)
+        ->set('question', 'Quais produtos deram mais lucro hoje?')
+        ->call('ask')
+        ->assertHasNoErrors()
+        ->assertSee('Fonte dos dados');
+
+    Livewire::test(\App\Livewire\Admin\Assistant::class)
+        ->set('question', 'Como estão as finanças?')
+        ->call('ask')
+        ->assertHasNoErrors()
+        ->assertSee('Fonte dos dados');
+
+    $barUser = matrixUser($this->c, $this->b, 'bar');
+    $req = \Illuminate\Http\Request::create('/admin/login');
+    expect(\App\Support\Auth\PostLoginDestination::canReach($barUser, $req, '/admin/orders/kds/cozinha'))->toBeFalse()
+        ->and(\App\Support\Auth\PostLoginDestination::canReach($barUser, $req, '/admin/orders/kds/bar'))->toBeTrue();
 });

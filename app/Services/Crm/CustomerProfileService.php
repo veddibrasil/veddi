@@ -42,6 +42,33 @@ class CustomerProfileService
         return [...OrderChannel::directValues(), OrderChannel::Totem->value];
     }
 
+    /**
+     * Exclui clientes que só compraram por marketplace (iFood/99Food/Keeta), mantendo clientes
+     * com pedido próprio ou ainda sem pedido (cadastro direto na loja).
+     */
+    public static function excludeMarketplaceOnly(\Illuminate\Database\Eloquent\Builder $query, int $companyId): \Illuminate\Database\Eloquent\Builder
+    {
+        $marketplace = OrderChannel::marketplaceValues();
+        $own = self::ownChannels();
+
+        return $query->where(function ($outer) use ($companyId, $marketplace, $own) {
+            $outer->whereExists(function ($sub) use ($companyId, $own) {
+                $sub->select(DB::raw(1))
+                    ->from('orders as own_o')
+                    ->whereColumn('own_o.customer_id', 'customers.id')
+                    ->where('own_o.company_id', $companyId)
+                    ->whereIn('own_o.channel', $own)
+                    ->whereNull('own_o.staff_user_id');
+            })->orWhereNotExists(function ($sub) use ($companyId, $marketplace) {
+                $sub->select(DB::raw(1))
+                    ->from('orders as mkt_o')
+                    ->whereColumn('mkt_o.customer_id', 'customers.id')
+                    ->where('mkt_o.company_id', $companyId)
+                    ->whereIn('mkt_o.channel', $marketplace);
+            });
+        });
+    }
+
     /** Recalcula todos os clientes da empresa. Devolve quantos têm segmento. */
     public function refreshCompany(int $companyId, ?CarbonInterface $now = null): int
     {
@@ -121,6 +148,8 @@ class CustomerProfileService
         $orders = Order::withoutGlobalScopes()
             ->where('company_id', $customer->company_id)
             ->where('customer_id', $customer->id)
+            ->whereIn('channel', self::ownChannels())
+            ->whereNull('staff_user_id')
             ->latest('id')
             ->limit(20)
             ->get();
@@ -129,6 +158,8 @@ class CustomerProfileService
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
             ->where('orders.company_id', $customer->company_id)
             ->where('orders.customer_id', $customer->id)
+            ->whereIn('orders.channel', self::ownChannels())
+            ->whereNull('orders.staff_user_id')
             ->whereIn('orders.status', Order::CONFIRMED_STATUSES)
             ->groupBy('order_items.product_name')
             ->selectRaw('order_items.product_name as name, SUM(order_items.quantity) as qty')

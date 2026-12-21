@@ -151,6 +151,16 @@ trait HasCartManagement
     /** Teto por linha — só barra digitação absurda (ex.: 99999999); o estoque real é conferido logo abaixo e no commit. */
     private const MAX_CART_LINE_QTY = 999;
 
+    // O identificador do toque evita que o Livewire agrupe chamadas idênticas na mesma requisição.
+    public function adjustCartQty(string $cartKey, int $delta, int $tap): void
+    {
+        if ($tap < 1 || ! in_array($delta, [-1, 1], true) || ! isset($this->cart[$cartKey])) {
+            return;
+        }
+
+        $this->updateCartQty($cartKey, (int) $this->cart[$cartKey]['qty'] + $delta);
+    }
+
     public function updateCartQty(string $cartKey, int $qty): void
     {
         // Chave que não está no carrinho (payload forjado ou linha já removida) criaria uma

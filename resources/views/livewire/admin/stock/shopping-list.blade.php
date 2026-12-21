@@ -56,18 +56,18 @@
 
         @if (config('stock.forecast_enabled', true))
             <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-3 dark:border-zinc-700 dark:bg-zinc-800">
-                <div class="flex items-center gap-2">
-                    <flux:button size="sm" :variant="$suggestionMode === 'min' ? 'primary' : 'ghost'" wire:click="$set('suggestionMode', 'min')">
+                <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Como calcular a sugestão de compra">
+                    <flux:button size="sm" :variant="$suggestionMode === 'forecast' ? 'ghost' : 'primary'" aria-pressed="{{ $suggestionMode === 'forecast' ? 'false' : 'true' }}" wire:click="setSuggestionMode('min')">
                         Por mínimo/par
                     </flux:button>
-                    <flux:button size="sm" :variant="$suggestionMode === 'forecast' ? 'primary' : 'ghost'" wire:click="$set('suggestionMode', 'forecast')">
+                    <flux:button size="sm" :variant="$suggestionMode === 'forecast' ? 'primary' : 'ghost'" aria-pressed="{{ $suggestionMode === 'forecast' ? 'true' : 'false' }}" wire:click="setSuggestionMode('forecast')">
                         Por previsão de consumo
                     </flux:button>
                 </div>
                 @if ($suggestionMode === 'forecast')
                     <div class="flex items-center gap-2 text-sm">
-                        <span>Cobertura:</span>
-                        <flux:input wire:model.live="forecastDays" type="number" min="1" max="30" class="w-20" />
+                        <label for="forecast-days">Cobrir os próximos</label>
+                        <flux:input id="forecast-days" wire:model.live.debounce.600ms="forecastDays" type="number" min="1" max="30" inputmode="numeric" class="w-20" />
                         <span>dias</span>
                     </div>
                 @endif
@@ -75,36 +75,52 @@
         @endif
 
         @if ($suggestionMode === 'forecast' && config('stock.forecast_enabled', true))
+            <p class="text-xs text-neutral-500 dark:text-neutral-400">
+                Previsão pelo consumo das últimas 8 semanas, por dia da semana (as 4 mais recentes pesam o dobro)
+                @if (! empty($forecastBranchName))
+                    · Filial: <strong>{{ $forecastBranchName }}</strong>@if ($branches->count() > 1) (troque no filtro acima)@endif
+                @endif
+                . Sugestão = consumo previsto + estoque mínimo − saldo atual.
+            </p>
+            @php $hasHistory = collect($forecastItems)->contains(fn ($r) => $r['projected_consumption'] > 0); @endphp
+            @if (collect($forecastItems)->isNotEmpty() && ! $hasHistory)
+                <x-admin.alert variant="warning">Ainda não há vendas com baixa de estoque nas últimas 8 semanas nesta filial; a previsão fica zerada até a ficha técnica começar a baixar insumos.</x-admin.alert>
+            @endif
             <div class="overflow-hidden rounded-xl border bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-800">
                 <table class="table-stack w-full text-left text-sm">
                     <thead class="border-b bg-neutral-50 text-xs uppercase text-neutral-500 dark:border-zinc-700 dark:bg-zinc-900/40">
                         <tr>
                             <th class="px-4 py-2.5">Insumo</th>
-                            <th class="px-4 py-2.5">Saldo atual</th>
-                            <th class="px-4 py-2.5">Previsto ({{ $forecastDays }}d)</th>
-                            <th class="px-4 py-2.5">Sugestão de compra</th>
+                            <th class="px-4 py-2.5 text-right">Saldo atual</th>
+                            <th class="px-4 py-2.5 text-right">Previsto ({{ $forecastDaysShown }}d)</th>
+                            <th class="px-4 py-2.5 text-right">Sugestão de compra</th>
                             <th class="px-4 py-2.5">Memória de cálculo</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y dark:divide-zinc-700">
                         @forelse ($forecastItems ?? [] as $row)
-                            <tr>
+                            <tr class="{{ $row['suggested_buy_base'] <= 0 ? 'text-neutral-500 dark:text-neutral-400' : '' }}">
                                 <td class="px-4 py-2.5 font-medium" data-label="Insumo">{{ $row['name'] }}</td>
-                                <td class="px-4 py-2.5 num" data-label="Saldo atual">{{ number_format($row['current_qty'], 2, ',', '.') }} {{ $row['unit'] }}</td>
-                                <td class="px-4 py-2.5 num" data-label="Previsto">{{ number_format($row['projected_consumption'], 2, ',', '.') }} {{ $row['unit'] }}</td>
-                                <td class="px-4 py-2.5 num font-semibold text-brand-700 dark:text-brand-300" data-label="Sugestão">
-                                    {{ number_format($row['suggested_buy_purchase'], 2, ',', '.') }} {{ $row['purchase_unit_name'] }}
+                                <td class="px-4 py-2.5 num text-right" data-label="Saldo atual">{{ number_format($row['current_qty'], 2, ',', '.') }} {{ $row['unit'] }}</td>
+                                <td class="px-4 py-2.5 num text-right" data-label="Previsto">{{ number_format($row['projected_consumption'], 2, ',', '.') }} {{ $row['unit'] }}</td>
+                                <td class="px-4 py-2.5 num text-right font-semibold {{ $row['suggested_buy_base'] > 0 ? 'text-brand-700 dark:text-brand-300' : '' }}" data-label="Sugestão">
+                                    @if ($row['suggested_buy_base'] > 0)
+                                        {{ number_format($row['suggested_buy_purchase'], 2, ',', '.') }} {{ $row['purchase_unit_name'] }}
+                                    @else
+                                        <span class="font-normal">Estoque suficiente</span>
+                                    @endif
                                 </td>
-                                <td class="px-4 py-2.5 text-xs text-neutral-500" data-label="Memória">{{ $row['explanation'] }}</td>
+                                <td class="px-4 py-2.5 text-xs text-neutral-600 dark:text-neutral-400" data-label="Memória">{{ $row['explanation'] }}</td>
                             </tr>
                         @empty
-                            <tr><td colspan="5" class="px-4 py-6 text-center text-neutral-500">Nenhum insumo encontrado para previsão.</td></tr>
+                            <tr><td colspan="5" class="px-4 py-6 text-center text-neutral-500">Nenhum insumo com saldo controlado nesta filial. Lance uma entrada ou contagem para começar.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
             </div>
         @endif
 
+        @if ($suggestionMode !== 'forecast' || ! config('stock.forecast_enabled', true))
         @if ($supplyGroups->isEmpty() && $productItems->isEmpty())
             <div class="bg-white border rounded-xl shadow-sm p-8 text-center dark:bg-zinc-800 dark:border-zinc-700">
                 <svg class="size-10 mx-auto text-neutral-300 dark:text-zinc-600 mb-3" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
@@ -327,6 +343,7 @@
                     </div>
                 </div>
             @endif
+        @endif
         @endif
     @endif
 

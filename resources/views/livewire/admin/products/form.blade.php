@@ -1,7 +1,7 @@
 <div class="w-full space-y-6" x-enter-next="$wire.save()">
-    <x-admin.unsaved-guard :dirty-on="['addOptionGroup', 'attachExistingGroup', 'importProductAsOption', 'unlinkSourceProduct', 'removeOptionGroup', 'addOption', 'removeOption', 'clearGroupImage', 'clearOptionImage', 'moveOptionUp', 'moveOptionDown', 'moveOptionGroupUp', 'moveOptionGroupDown', 'selectAllBranches', 'deselectAllBranches']" :ignore="['productSearch']" />
+    <x-admin.unsaved-guard :dirty-on="['addOptionGroup', 'attachExistingGroup', 'importProductAsOption', 'unlinkSourceProduct', 'removeOptionGroup', 'addOption', 'removeOption', 'clearGroupImage', 'clearOptionImage', 'moveOptionUp', 'moveOptionDown', 'moveOptionGroupUp', 'moveOptionGroupDown', 'selectAllBranches', 'deselectAllBranches', 'confirmTax', 'fillIbscbsFromNcm']" :ignore="['productSearch']" />
     <x-admin.page-header
-        :back-route="route('admin.products.index')"
+        :back-route="route('admin.products.index', $listFilters)"
         back-label="Voltar para produtos"
         :title="$isEditing ? 'Editar produto' : 'Novo produto'"
         description="Nome, preço, fotos, variações e onde o produto é vendido."
@@ -164,10 +164,9 @@
                             </div>
                         </flux:modal>
                     </div>
-                    <div>
-                        <flux:input wire:model="prep_time_minutes" type="number" min="1" max="1440" label="Preparo (min)" placeholder="Padrão da filial" />
-                        <flux:input wire:model="sort_order" type="number" min="0" label="Ordem de exibição" />
-                        <p class="text-xs text-neutral-500 mt-1 dark:text-neutral-400">Menor número aparece primeiro no cardápio.</p>
+                    <div class="space-y-4">
+                        <flux:input wire:model="prep_time_minutes" type="number" min="1" max="1440" label="Preparo (min)" placeholder="Padrão da filial" description="Opcional: sobrescreve o tempo padrão da filial no Kanban e na previsão do cliente." />
+                        <flux:input wire:model="sort_order" type="number" min="0" label="Ordem de exibição" description="Menor número aparece primeiro no cardápio." />
                     </div>
                 </div>
                 <div class="max-w-md">
@@ -824,8 +823,11 @@
         $fiscalExceptions = $fiscalBranches->filter(fn ($b) => $branchFiscalProfiles[$b->id]['enabled'] ?? false);
     @endphp
     @if($this->showsFiscalData)
-    <details id="dados-fiscais" class="bg-white border rounded-xl p-4 dark:bg-zinc-800 dark:border-zinc-700" @if($returnTo) open @endif wire:ignore.self>
-        <summary class="cursor-pointer font-semibold">Dados fiscais do produto</summary>
+    <details id="dados-fiscais" class="group bg-white border rounded-xl p-4 dark:bg-zinc-800 dark:border-zinc-700" @if($returnTo) open @endif wire:ignore.self>
+        <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+            <h2 class="inline text-sm font-semibold uppercase tracking-wide text-neutral-800 dark:text-neutral-200">Dados fiscais do produto</h2>
+            <svg aria-hidden="true" class="size-5 shrink-0 text-neutral-500 transition-transform group-open:rotate-180 dark:text-neutral-400" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.938a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd"/></svg>
+        </summary>
         @if($returnTo)
             <p class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-900/30 dark:text-amber-200">Corrigindo pendência de nota fiscal. Ao salvar, você volta para a tela anterior; a nota não é emitida automaticamente.</p>
         @endif
@@ -836,11 +838,16 @@
                 <span class="font-medium text-neutral-700 dark:text-neutral-200">Com exceção própria: {{ $fiscalExceptions->pluck('name')->implode(', ') }}</span> (veja abaixo o que muda em cada uma).
             @endif
         </p>
+        @if($canSave && app()->bound('current.company') && \App\Support\CompanyFeature::enabled('tax_suggestions', app('current.company')->id))
+            <div class="mb-4 rounded-lg border border-neutral-200 bg-neutral-50/70 p-3 dark:border-zinc-700 dark:bg-zinc-900/40">
+                @include('livewire.admin.fiscal.suggestions', ['batch' => false])
+            </div>
+        @endif
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             @foreach($fiscalFieldLabels as $field => $label)
                 <div>
                     <flux:input wire:model="fiscalData.{{ $field }}" :label="$label" />
-                    @error('fiscalData.'.$field) <p class="text-xs text-red-600">{{ $message }}</p> @enderror
+                    @error('fiscalData.'.$field) <p role="alert" class="text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
                 </div>
             @endforeach
         </div>
@@ -849,11 +856,8 @@
                 <span class="text-neutral-600 dark:text-neutral-300">
                     {{ $fiscalIbscbsHint ?? 'IBS/CBS (NT 2025.002): obrigatório para Simples e MEI a partir de 04/01/2027.' }}
                 </span>
-                <flux:button type="button" size="sm" variant="ghost" wire:click="fillIbscbsFromNcm">Preencher IBS/CBS pelo NCM</flux:button>
+                <flux:button type="button" size="sm" variant="ghost" wire:click="fillIbscbsFromNcm" wire:loading.attr="disabled" wire:target="fillIbscbsFromNcm">Preencher IBS/CBS pelo NCM</flux:button>
             </div>
-            @if (app()->bound('current.company') && \App\Support\CompanyFeature::enabled('tax_suggestions', app('current.company')->id))
-                <div class="mt-3">@include('livewire.admin.fiscal.suggestions', ['batch' => false])</div>
-            @endif
         @endif
         <div class="mt-3">
             <flux:textarea wire:model="fiscalTaxes" label="Campos tributários adicionais (JSON Focus NFe)" rows="3" />
@@ -864,7 +868,7 @@
                 Use só quando uma filial tributa este produto de forma diferente. Preencha apenas o que muda nela: campo vazio usa o cadastro geral (o valor aparece em cinza).
                 Se a filial for de outro regime (CST no lugar de CSOSN, ou o contrário), o perfil dela não usa o cadastro geral e precisa de todos os campos.
             </p>
-            @error('branchFiscalProfiles') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
+            @error('branchFiscalProfiles') <p role="alert" class="text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
             @foreach($fiscalBranches as $fiscalBranch)
                 @php
                     $branchProfileData = $branchFiscalProfiles[$fiscalBranch->id]['data'] ?? [];
@@ -890,17 +894,17 @@
                                 @endphp
                                 <div>
                                     <flux:input wire:model="branchFiscalProfiles.{{ $fiscalBranch->id }}.data.{{ $field }}" :label="$label" :placeholder="$inherited" />
-                                    @error('branchFiscalProfiles.'.$fiscalBranch->id.'.data.'.$field) <p class="text-xs text-red-600">{{ $message }}</p> @enderror
+                                    @error('branchFiscalProfiles.'.$fiscalBranch->id.'.data.'.$field) <p role="alert" class="text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
                                 </div>
                             @endforeach
                         </div>
                         @if($canSave)
                             <div class="flex justify-end">
-                                <flux:button type="button" size="sm" variant="ghost" wire:click="fillIbscbsFromNcm({{ $fiscalBranch->id }})">Preencher IBS/CBS pelo NCM</flux:button>
+                                <flux:button type="button" size="sm" variant="ghost" wire:click="fillIbscbsFromNcm({{ $fiscalBranch->id }})" wire:loading.attr="disabled" wire:target="fillIbscbsFromNcm({{ $fiscalBranch->id }})">Preencher IBS/CBS pelo NCM</flux:button>
                             </div>
                         @endif
                         <flux:textarea wire:model="branchFiscalProfiles.{{ $fiscalBranch->id }}.taxes" label="Campos tributários adicionais desta filial (JSON Focus NFe)" rows="3" />
-                        @error('branchFiscalProfiles.'.$fiscalBranch->id.'.taxes') <p class="text-xs text-red-600">{{ $message }}</p> @enderror
+                        @error('branchFiscalProfiles.'.$fiscalBranch->id.'.taxes') <p role="alert" class="text-xs text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
                     @else
                         <p class="text-xs text-neutral-500 dark:text-neutral-400">Usa o cadastro geral.</p>
                     @endif
@@ -910,7 +914,7 @@
     </details>
     @endif
 
-    <div id="menu-product-save" tabindex="-1" class="scroll-mt-6 space-y-3 pb-8">
+    <div id="menu-product-save" tabindex="-1" class="scroll-mt-6 space-y-3 pb-8 lg:sticky lg:bottom-0 lg:z-20 lg:bg-white lg:p-3 lg:dark:bg-zinc-900">
         <p class="text-sm text-neutral-600 dark:text-neutral-300">Antes de salvar, confira o preço, as opções, os canais e as filiais. Depois, abra o link da loja e confira como cliente.</p>
         <div class="flex flex-wrap gap-3">
         @if ($canSave)
@@ -922,7 +926,7 @@
             <span wire:loading wire:target="save">Salvando...</span>
         </x-admin.button>
         @endif
-        <a data-setup-hide href="{{ $returnTo ?: route('admin.products.index') }}"
+        <a data-setup-hide href="{{ $returnTo ?: route('admin.products.index', $listFilters) }}"
             class="inline-flex items-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 dark:border-zinc-600 dark:bg-zinc-700 dark:text-neutral-100 dark:hover:bg-zinc-600">
             {{ $canSave ? ($returnTo ? 'Voltar sem salvar' : 'Cancelar') : 'Voltar' }}
         </a>

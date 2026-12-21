@@ -1,7 +1,7 @@
 <div class="space-y-6">
     <x-admin.page-header
         title="Novidades da Plataforma"
-        subtitle="Publique comunicados e atualizações segmentadas por papel ou módulo."
+        description="Publique comunicados e atualizações segmentadas por papel ou módulo."
     >
         <x-slot:actions>
             <flux:button variant="primary" :href="route('superadmin.announcements.create')" wire:navigate>
@@ -30,32 +30,32 @@
                     <tr>
                         <td class="px-4 py-3" data-label="Título">
                             <div class="font-medium">{{ $item->title }}</div>
-                            <div class="text-xs text-zinc-500">{{ $item->summary }}</div>
+                            <div class="text-xs text-zinc-600 dark:text-zinc-400">{{ $item->summary }}</div>
                         </td>
                         <td class="px-4 py-3" data-label="Categoria">
                             {{ \App\Models\PlatformAnnouncement::CATEGORIES[$item->category] ?? $item->category }}
                         </td>
                         <td class="px-4 py-3" data-label="Status">
                             @if ($item->published_at)
-                                <span class="text-emerald-600">Publicado em {{ $item->published_at->format('d/m/Y') }}</span>
+                                <span class="text-emerald-700 dark:text-emerald-400">Publicado em {{ $item->published_at->format('d/m/Y') }}</span>
                             @else
-                                <span class="text-zinc-500">Rascunho</span>
+                                <span class="text-zinc-600 dark:text-zinc-400">Rascunho</span>
                             @endif
                         </td>
                         <td class="px-4 py-3 num" data-label="Leituras">{{ $item->reads_count }}</td>
                         <td class="px-4 py-3 text-right space-x-2" data-label="Ações">
-                            <a href="{{ route('superadmin.announcements.edit', $item) }}" class="text-brand-600 hover:underline">Editar</a>
-                            <button type="button" wire:click="togglePublish({{ $item->id }})" class="text-zinc-600 hover:underline">
+                            <a href="{{ route('superadmin.announcements.edit', $item) }}" wire:navigate class="inline-flex min-h-11 items-center px-2 text-brand-700 hover:underline sm:min-h-8 dark:text-brand-300">Editar</a>
+                            <button type="button" wire:click="togglePublish({{ $item->id }})" class="inline-flex min-h-11 items-center px-2 text-zinc-700 hover:underline sm:min-h-8 dark:text-zinc-300">
                                 {{ $item->published_at ? 'Despublicar' : 'Publicar' }}
                             </button>
-                            <button type="button" wire:click="deleteAnnouncement({{ $item->id }})" wire:confirm="Remover esta novidade?" class="text-red-600 hover:underline">
+                            <button type="button" wire:click="deleteAnnouncement({{ $item->id }})" wire:confirm="Remover esta novidade?" class="inline-flex min-h-11 items-center px-2 text-red-700 hover:underline sm:min-h-8 dark:text-red-400">
                                 Remover
                             </button>
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="5" class="px-4 py-8 text-center text-zinc-500">Nenhuma novidade cadastrada.</td>
+                        <td colspan="5" class="px-4 py-8 text-center text-zinc-600 dark:text-zinc-400">Nenhuma novidade cadastrada. Clique em "Nova novidade" para publicar a primeira.</td>
                     </tr>
                 @endforelse
             </tbody>

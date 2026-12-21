@@ -172,6 +172,7 @@
                 @enderror
 
                 @if (count($lines) > 0)
+                    @php $trackedItemIds = $stockItems->where('track_expiration', true)->pluck('id')->map(fn ($id) => (int) $id)->all(); @endphp
                     <div class="border rounded-xl overflow-x-auto dark:border-zinc-700">
                         <table class="table-stack w-full text-sm">
                             <thead class="bg-neutral-50 dark:bg-zinc-700/50 text-neutral-500 dark:text-neutral-400 text-xs uppercase tracking-wide">
@@ -237,6 +238,18 @@
                                                 <span>{{ $line['item_label'] }}</span>
                                                 @if (! empty($line['product_id']))
                                                     <span class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">Revenda</span>
+                                                @endif
+                                                @if (config('stock.fefo_enabled', true) && ! empty($line['stock_item_id']) && in_array((int) $line['stock_item_id'], $trackedItemIds, true))
+                                                    <div class="mt-2 grid grid-cols-2 gap-2 font-normal max-sm:grid-cols-1">
+                                                        <div>
+                                                            <flux:input size="sm" maxlength="64" label="Lote"
+                                                                        wire:model.blur="lines.{{ $i }}.lot_code" placeholder="Ex.: L2412" />
+                                                        </div>
+                                                        <div>
+                                                            <flux:input size="sm" type="date" label="Validade"
+                                                                        wire:model.blur="lines.{{ $i }}.expires_at" />
+                                                        </div>
+                                                    </div>
                                                 @endif
                                             @endif
                                         </td>

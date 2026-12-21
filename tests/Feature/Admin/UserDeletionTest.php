@@ -55,6 +55,7 @@ test('excluir usuário remove ele de todas as empresas e apaga dados relacionado
 
     Livewire::test(UsersIndex::class)
         ->call('confirmRemove', $target->id)
+        ->assertSee('Excluir conta?')
         ->call('removeUser')
         ->assertSet('removingUserId', null);
 
@@ -102,7 +103,14 @@ test('company_admin remove usuário apenas da própria empresa, sem afetar vínc
     $this->actingAs($admin);
 
     Livewire::test(UsersIndex::class)
+        ->set('roleFilter', 'branch_manager')
+        ->assertDontSee($target->email)
+        ->set('roleFilter', 'cozinha')
+        ->assertSee($target->email)
+        ->call('clearFilters')
         ->call('confirmRemove', $target->id)
+        ->assertSee('Remover acesso?')
+        ->assertDontSee($companyB->name)
         ->call('removeUser')
         ->assertSet('removingUserId', null);
 

@@ -49,6 +49,11 @@ class IfoodDeliveryProvider implements DeliveryProviderInterface
             ];
         }
 
+        // Simulação só fora de produção: sem credencial real, produção nunca finge que chamou um entregador.
+        if (app()->isProduction()) {
+            throw new RuntimeException('Entrega parceira ainda não configurada.');
+        }
+
         // Fallback local/homologação quando credencial externa ainda não foi preenchida.
         $baseFee = max(100, (int) config('delivery.ifood_envios.base_fee_cents', 990));
 
@@ -85,6 +90,10 @@ class IfoodDeliveryProvider implements DeliveryProviderInterface
                 'tracking_url' => isset($json['tracking_url']) ? (string) $json['tracking_url'] : null,
                 'raw' => is_array($json) ? $json : [],
             ];
+        }
+
+        if (app()->isProduction()) {
+            throw new RuntimeException('Entrega parceira ainda não configurada.');
         }
 
         return [

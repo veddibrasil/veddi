@@ -1,4 +1,4 @@
-@props(['company' => null, 'user' => null, 'showOrderNotifications' => false])
+@props(['company' => null, 'user' => null, 'showOrderNotifications' => false, 'showAssistant' => false])
 
 {{-- Barra do topo do painel: busca, empresa, aparência, notificações e conta.
      Tira da sidebar o que não é navegação, para ela caber na tela sem rolar. --}}
@@ -17,6 +17,14 @@
     @endif
 
     <flux:spacer />
+
+    @if($showAssistant)
+        <button type="button" aria-haspopup="dialog" x-data x-on:click="$dispatch('open-veddi-assistant')"
+            class="hidden h-10 shrink-0 items-center gap-2 rounded-full bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 md:inline-flex print:hidden">
+            <flux:icon.sparkles class="size-5" />
+            <span class="max-xl:sr-only">Veddi IA</span>
+        </button>
+    @endif
 
     @if($switchableCompanies->count() > 1)
         <div data-test="company-switcher">
@@ -55,6 +63,7 @@
     </flux:dropdown>
 
     @if($user && ! $user->isSuperAdmin() && $showOrderNotifications)
+        <livewire:admin.order-acceptance-alarm />
         <livewire:admin.notification-bell />
     @endif
 

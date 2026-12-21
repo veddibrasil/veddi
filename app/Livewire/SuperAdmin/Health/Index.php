@@ -49,11 +49,18 @@ class Index extends Component
             ->limit(150)
             ->get();
 
+        // Cards somam todas as empresas, não só o resultado filtrado (senão mudam a cada filtro).
+        $counts = CompanyHealthSnapshot::query()
+            ->whereIn('id', $latestIds)
+            ->selectRaw('risk_level, COUNT(*) as total')
+            ->groupBy('risk_level')
+            ->pluck('total', 'risk_level');
+
         $summary = [
-            'healthy' => $snapshots->where('risk_level', CompanyHealthSnapshot::RISK_HEALTHY)->count(),
-            'attention' => $snapshots->where('risk_level', CompanyHealthSnapshot::RISK_ATTENTION)->count(),
-            'at_risk' => $snapshots->where('risk_level', CompanyHealthSnapshot::RISK_AT_RISK)->count(),
-            'churning' => $snapshots->where('risk_level', CompanyHealthSnapshot::RISK_CHURNING)->count(),
+            'healthy' => (int) ($counts[CompanyHealthSnapshot::RISK_HEALTHY] ?? 0),
+            'attention' => (int) ($counts[CompanyHealthSnapshot::RISK_ATTENTION] ?? 0),
+            'at_risk' => (int) ($counts[CompanyHealthSnapshot::RISK_AT_RISK] ?? 0),
+            'churning' => (int) ($counts[CompanyHealthSnapshot::RISK_CHURNING] ?? 0),
         ];
 
         return view('livewire.super-admin.health.index', [

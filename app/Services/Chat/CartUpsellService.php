@@ -82,11 +82,22 @@ class CartUpsellService
         }
         $flush();
 
+        // Só grava sugestões de um toque (produtos ativos sem grupos de opções) para não desperdiçar slots.
+        $eligibleSuggested = Product::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->whereDoesntHave('optionGroups')
+            ->pluck('id')
+            ->flip();
+
         $now = now();
         $insert = [];
 
         foreach ($pairs as $productId => $suggested) {
-            $suggested = array_filter($suggested, fn (int $count) => $count >= $minSupport);
+            $suggested = array_filter(
+                $suggested,
+                fn (int $count, int $suggestedId) => $count >= $minSupport && isset($eligibleSuggested[$suggestedId]),
+                ARRAY_FILTER_USE_BOTH,
+            );
             arsort($suggested);
 
             foreach (array_slice($suggested, 0, $perProduct, true) as $suggestedId => $count) {
@@ -149,24 +160,30 @@ class CartUpsellService
             ->map(fn ($id) => (int) $id)
             ->all();
 
-        $candidates = $scores;
-
-        if (count($candidates) < $limit) {
-            $fallback = array_diff($this->topSellers($companyId, $branchId), $cartProductIds, $candidates);
-            $candidates = [...$candidates, ...array_slice(array_values($fallback), 0, $limit * 4)];
-        }
-
-        if ($candidates === []) {
-            return collect();
-        }
-
-        $orderable = $this->orderable($companyId, $branchId, $candidates);
-
-        return collect($candidates)
+        $orderable = $scores === [] ? collect() : $this->orderable($companyId, $branchId, $scores);
+        $picked = collect($scores)
             ->map(fn (int $id) => $orderable->get($id))
             ->filter(fn (?Product $product) => $product !== null && (float) $product->effective_price > 0)
-            ->take($limit)
             ->values();
+
+        if ($picked->count() < $limit) {
+            $exclude = [...$cartProductIds, ...$scores];
+            $fallback = array_slice(array_values(array_diff($this->topSellers($companyId, $branchId), $exclude)), 0, $limit * 4);
+            if ($fallback !== []) {
+                $fallbackOrderable = $this->orderable($companyId, $branchId, $fallback);
+                foreach ($fallback as $id) {
+                    $product = $fallbackOrderable->get($id);
+                    if ($product !== null && (float) $product->effective_price > 0) {
+                        $picked->push($product);
+                        if ($picked->count() >= $limit) {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        return $picked->take($limit)->values();
     }
 
     public function recordShown(int $companyId, ?int $branchId, string $sessionHash, array $productIds): void

@@ -23,6 +23,67 @@
         </div>
     @endif
 
+    @if (isset($expiringLots) && $expiringLots->isNotEmpty())
+        @php $multiBranch = $expiringLots->pluck('branch_id')->unique()->count() > 1; @endphp
+        <section aria-labelledby="lots-title" class="overflow-hidden rounded-xl border border-amber-300 bg-white dark:border-amber-700/60 dark:bg-zinc-900">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-700/50 dark:bg-amber-900/20">
+                <div>
+                    <h2 id="lots-title" class="text-sm font-semibold text-amber-900 dark:text-amber-200">Validade: {{ $expiringLots->count() }} {{ $expiringLots->count() === 1 ? 'lote vencido ou vencendo' : 'lotes vencidos ou vencendo' }}</h2>
+                    <p class="text-xs text-amber-800 dark:text-amber-300">Use primeiro o que vence antes (o sistema já baixa nessa ordem). O que não der para usar, descarte como perda.</p>
+                </div>
+            </div>
+            <table class="table-stack w-full text-left text-sm">
+                <thead class="bg-zinc-50 text-xs uppercase text-zinc-500 dark:bg-zinc-800/50 dark:text-zinc-400">
+                    <tr>
+                        <th class="px-4 py-2">Insumo / Lote</th>
+                        <th class="px-4 py-2">Validade</th>
+                        <th class="px-4 py-2 text-right">Saldo</th>
+                        <th class="px-4 py-2 text-right">Custo em risco</th>
+                        <th class="px-4 py-2 text-right"><span class="sr-only">Ação</span></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
+                    @foreach ($expiringLots as $lot)
+                        @php
+                            $daysLeft = (int) now()->startOfDay()->diffInDays($lot->expires_at->copy()->startOfDay(), false);
+                            $expired = $daysLeft < 0;
+                            $qtyFmt = number_format((float) $lot->remaining_quantity, 2, ',', '.').' '.$lot->stockItem?->unit;
+                            $risk = (float) $lot->remaining_quantity * (float) $lot->unit_cost;
+                        @endphp
+                        <tr wire:key="lot-{{ $lot->id }}">
+                            <td class="px-4 py-2" data-label="Insumo / Lote">
+                                <span class="font-medium">{{ $lot->stockItem?->name }}</span>
+                                <span class="block text-xs text-zinc-600 dark:text-zinc-400">Lote {{ $lot->lot_code }}@if ($multiBranch) · {{ $lot->branch?->name }}@endif</span>
+                            </td>
+                            <td class="px-4 py-2" data-label="Validade">
+                                <span class="num">{{ $lot->expires_at->format('d/m/Y') }}</span>
+                                <span class="ml-1 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium {{ $expired ? 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300' : 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200' }}">
+                                    @if ($expired)
+                                        Vencido há {{ abs($daysLeft) }} {{ abs($daysLeft) === 1 ? 'dia' : 'dias' }}
+                                    @elseif ($daysLeft === 0)
+                                        Vence hoje
+                                    @else
+                                        Vence em {{ $daysLeft }} {{ $daysLeft === 1 ? 'dia' : 'dias' }}
+                                    @endif
+                                </span>
+                            </td>
+                            <td class="px-4 py-2 num text-right" data-label="Saldo">{{ $qtyFmt }}</td>
+                            <td class="px-4 py-2 num text-right" data-label="Custo em risco">{{ $risk > 0 ? 'R$ '.number_format($risk, 2, ',', '.') : '—' }}</td>
+                            <td class="px-4 py-2 text-right" data-label="Ação">
+                                @if ($canLoss)
+                                    <flux:button size="sm" variant="danger" class="max-sm:min-h-11" wire:click="discardExpiringLot({{ $lot->id }})" wire:loading.attr="disabled" wire:target="discardExpiringLot({{ $lot->id }})"
+                                        wire:confirm="Descartar {{ $qtyFmt }} do lote {{ $lot->lot_code }} ({{ $lot->stockItem?->name }}) como perda? A baixa sai do saldo e entra no custo de perdas.">
+                                        Descartar lote
+                                    </flux:button>
+                                @endif
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </section>
+    @endif
+
     @if ($canLoss)
         <x-admin.barcode-bar placeholder="Bipe um item para selecionar na perda..." />
     @endif
@@ -319,40 +380,4 @@
         </flux:modal>
     @endif
 
-    @if (isset($expiringLots) && $expiringLots->isNotEmpty())
-        <div class="overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900">
-            <div class="border-b border-zinc-200 px-4 py-3 text-sm font-semibold dark:border-zinc-700">Lotes vencendo em breve ou vencidos (FEFO)</div>
-            <table class="table-stack w-full text-left text-sm">
-                <thead class="bg-zinc-50 text-xs uppercase text-zinc-500 dark:bg-zinc-800/50">
-                    <tr>
-                        <th class="px-4 py-2">Insumo / Lote</th>
-                        <th class="px-4 py-2">Validade</th>
-                        <th class="px-4 py-2">Saldo</th>
-                        <th class="px-4 py-2 text-right">Ação</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
-                    @foreach ($expiringLots as $lot)
-                        <tr>
-                            <td class="px-4 py-2" data-label="Insumo / Lote">
-                                <span class="font-medium">{{ $lot->stockItem?->name }}</span>
-                                <span class="text-xs text-zinc-500">· Lote {{ $lot->lot_code }}</span>
-                            </td>
-                            <td class="px-4 py-2 num {{ $lot->expires_at->isPast() ? 'font-semibold text-red-600' : 'text-amber-700' }}" data-label="Validade">
-                                {{ $lot->expires_at->format('d/m/Y') }}
-                            </td>
-                            <td class="px-4 py-2 num" data-label="Saldo">{{ number_format((float) $lot->remaining_quantity, 2, ',', '.') }} {{ $lot->stockItem?->unit }}</td>
-                            <td class="px-4 py-2 text-right" data-label="Ação">
-                                @if ($canLoss)
-                                    <flux:button size="xs" variant="danger" wire:click="discardExpiringLot({{ $lot->id }})" wire:confirm="Descartar todo o saldo restante deste lote como perda?">
-                                        Descartar lote
-                                    </flux:button>
-                                @endif
-                            </td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div>
-    @endif
 </div>

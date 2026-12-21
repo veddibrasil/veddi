@@ -186,19 +186,25 @@
                                             <p class="text-sm font-black {{ $sbDisabled ? 'text-gray-400' : 'mc-text-primary' }} mt-0.5">
                                                 A partir de R$ {{ number_format($variantMinPrice, 2, ',', '.') }}
                                             </p>
-                                        @elseif ($product->promo_price_enabled && $product->promo_price_value !== null)
-                                            <div class="flex items-center gap-2 mt-0.5">
-                                                <p class="text-[11px] text-gray-400 line-through">
-                                                    R$ {{ number_format($product->price, 2, ',', '.') }}
-                                                </p>
-                                                <p class="text-sm font-black {{ $sbDisabled ? 'text-gray-400' : 'mc-text-primary' }}">
-                                                    R$ {{ number_format($product->effective_price, 2, ',', '.') }}
-                                                </p>
-                                            </div>
                                         @else
-                                            <p class="text-sm font-black {{ $sbDisabled ? 'text-gray-400' : 'mc-text-primary' }} mt-0.5">
-                                                R$ {{ number_format($product->price, 2, ',', '.') }}
-                                            </p>
+                                            @php
+                                                $displayPrice = (float) $product->effective_price;
+                                                $basePrice = (float) $product->price;
+                                            @endphp
+                                            @if ($displayPrice < $basePrice)
+                                                <div class="flex items-center gap-2 mt-0.5">
+                                                    <p class="text-[11px] text-gray-400 line-through">
+                                                        R$ {{ number_format($basePrice, 2, ',', '.') }}
+                                                    </p>
+                                                    <p class="text-sm font-black {{ $sbDisabled ? 'text-gray-400' : 'mc-text-primary' }}">
+                                                        R$ {{ number_format($displayPrice, 2, ',', '.') }}
+                                                    </p>
+                                                </div>
+                                            @else
+                                                <p class="text-sm font-black {{ $sbDisabled ? 'text-gray-400' : 'mc-text-primary' }} mt-0.5">
+                                                    R$ {{ number_format($displayPrice, 2, ',', '.') }}
+                                                </p>
+                                            @endif
                                         @endif
                                         @if ($sbInsufficientStock)
                                             <p class="text-[10px] text-amber-500 mt-0.5">Máx. disponível: {{ $product->quantity }}</p>
@@ -564,7 +570,7 @@
             {{-- Brand info --}}
             <div class="flex-1 min-w-0">
                 <div class="flex items-center gap-1.5">
-                    <p class="text-white font-bold text-base leading-tight">{{ $currentCompany->name }}</p>
+                    <h1 class="text-white font-bold text-base leading-tight {{ $deskMode ? 'lg:text-inherit' : '' }}"><span class="sr-only">Pedido em </span>{{ $currentCompany->name }}</h1>
                 </div>
                 <div class="flex items-center gap-1.5 mt-0.5">
                     @if ($step === 'UNAVAILABLE')
@@ -1129,6 +1135,12 @@
         {{-- ── CART_REVIEW ── --}}
         @elseif ($step === 'CART_REVIEW')
             <p class="text-sm font-semibold text-gray-700 text-center mb-2">Confira seu carrinho</p>
+            @foreach ($repeatWarnings as $warning)
+                <p role="status" class="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 border border-amber-200">{{ $warning }}</p>
+            @endforeach
+            @if ($cartError)
+                <p role="alert" class="mb-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 border border-red-200 flex items-center gap-1"><span aria-hidden="true">⚠</span> {{ $cartError }}</p>
+            @endif
             <div class="mc-cart-list max-h-52 overflow-y-auto mc-scrollbar space-y-1.5 pr-0.5 mb-2">
                 @foreach ($cart as $cartKey => $item)
                     <x-chat.cart-item :item="$item" :cart-key="$cartKey" :editable="true" :image="$cartImages[(int) ($item['product_id'] ?? $cartKey)] ?? null" />

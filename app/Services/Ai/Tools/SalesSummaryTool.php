@@ -14,28 +14,42 @@ class SalesSummaryTool extends ReportTool
 {
     protected function report(User $user, Company $company, int $branch, Carbon $from, Carbon $until): array
     {
-        $rows = $this->orders($company, $branch, $from, $until)
-            ->whereIn('status', Order::CONFIRMED_STATUSES)
-            ->get(['total', 'order_type', 'channel']);
+        return $this->summary($company, $branch, $from, $until)['data'];
+    }
 
-        $sum = fn ($orders) => $orders->sum(fn ($order) => Money::toCents($order->total));
-        $total = $sum($rows);
-        $count = $rows->count();
+    protected function summary(Company $company, int $branch, Carbon $from, Carbon $until): array
+    {
+        $orders = $this->orders($company, $branch, $from, $until);
+        $rows = (clone $orders)->whereIn('status', Order::CONFIRMED_STATUSES)
+            ->selectRaw('order_type, channel, COUNT(*) as quantity, SUM(total) as amount')
+            ->groupBy('order_type', 'channel')
+            ->toBase()->get();
 
+        $total = $rows->sum(fn ($row) => Money::toCents($row->amount));
+        $count = (int) $rows->sum('quantity');
         $data = [
             'Pedidos' => $count,
             'Vendas (centavos)' => $total,
             'Ticket médio (centavos)' => $count ? intdiv($total + intdiv($count, 2), $count) : 0,
+            'Pedidos cancelados' => $orders->where('status', 'cancelled')->count(),
         ];
 
-        $byChannel = $rows->groupBy(fn ($order) => $order->order_type === 'pdv'
-            ? 'PDV'
-            : (OrderChannel::tryFrom((string) $order->channel)?->label() ?? 'Chat'));
+        // Compara dias de calendário com o mesmo horário de corte, inclusive para hoje.
+        $days = max(1, (int) ceil($from->diffInDays($until)));
+        $previous = $this->orders($company, $branch, $from->copy()->subDays($days), $until->copy()->subDays($days))
+            ->whereIn('status', Order::CONFIRMED_STATUSES)->sum('total');
+        $period = $days === 1 ? 'no dia anterior' : "nos {$days} dias anteriores";
+        $cutoff = $until->isStartOfDay() ? '' : ' até '.$until->format('H:i');
+        $data["Vendas {$period}{$cutoff} (centavos)"] = Money::toCents($previous);
 
-        foreach ($byChannel as $label => $orders) {
-            $data[$label.' (centavos)'] = $sum($orders);
+        foreach ($rows as $row) {
+            $label = $row->order_type === 'pdv'
+                ? 'PDV'
+                : (OrderChannel::tryFrom((string) $row->channel)?->label() ?? 'Chat');
+            $data[$label.' (centavos)'] = ($data[$label.' (centavos)'] ?? 0) + Money::toCents($row->amount);
+            $data['Pedidos · '.$label] = ($data['Pedidos · '.$label] ?? 0) + (int) $row->quantity;
         }
 
-        return $data;
+        return ['data' => $data, 'previous' => Money::toCents($previous)];
     }
 }

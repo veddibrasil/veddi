@@ -54,16 +54,16 @@ class ManagerAlerts extends Command
             return;
         }
 
-        $branch = $user->lockedBranchId($company) ?? $prefs->branch_id;
+        $branch = $user->lockedBranchId($company);
         // Fora de request: empresa (e filial do gestor) sempre explícitas.
         $scope = fn (string $model) => $model::withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->when($branch, fn ($q) => $q->where('branch_id', $branch));
 
-        $notify = function (string $key, string $title, string $route) use ($company, $user, $branch) {
+        $notify = function (string $key, string $title, string $route, array $params = []) use ($company, $user, $branch) {
             $alert = ManagerAlert::withoutGlobalScopes()->firstOrCreate(
                 ['company_id' => $company->id, 'user_id' => $user->id, 'alert_key' => $key.'-'.($branch ?? 0), 'window' => now()->format('YmdH')],
-                ['branch_id' => $branch, 'title' => $title, 'url' => route($route, [], false)],
+                ['branch_id' => $branch, 'title' => $title, 'url' => route($route, $params, false)],
             );
 
             if ($alert->wasRecentlyCreated) {
@@ -76,7 +76,7 @@ class ManagerAlerts extends Command
             ->where('created_at', '<=', now()->subMinutes($prefs->order_waiting_minutes))
             ->exists();
         if ($waiting) {
-            $notify('waiting', 'Pedido aguardando aceite', 'admin.orders.index');
+            $notify('waiting', 'Pedido aguardando aceite', 'admin.orders.index', ['status' => 'awaiting_acceptance']);
         }
 
         if ($prefs->fiscal_rejected_enabled && $company->canUseFiscalNotes() && $user->hasPermission('fiscal.view', $company)
@@ -85,14 +85,22 @@ class ManagerAlerts extends Command
         }
 
         if ($prefs->critical_stock_enabled && $company->canUseSupplyStock() && $company->stock_module_enabled && $user->hasPermission('supplies.view', $company)
-            && $scope(BranchStockItem::class)->where(fn ($q) => $q->where('quantity', '<', 0)
-                ->orWhere(fn ($q) => $q->where('min_quantity', '>', 0)->whereColumn('quantity', '<=', 'min_quantity')))->exists()) {
+            && BranchStockItem::withoutGlobalScopes()
+                ->join('stock_items', 'stock_items.id', '=', 'branch_stock_item.stock_item_id')
+                ->where('branch_stock_item.company_id', $company->id)
+                ->when($branch, fn ($q) => $q->where('branch_stock_item.branch_id', $branch))
+                ->where('stock_items.active', true)
+                ->whereNull('stock_items.deleted_at')
+                ->where(fn ($q) => $q->where('branch_stock_item.quantity', '<', 0)
+                    ->orWhere(fn ($q) => $q->where('branch_stock_item.min_quantity', '>', 0)->whereColumn('branch_stock_item.quantity', '<=', 'branch_stock_item.min_quantity')))
+                ->exists()) {
             $notify('stock', 'Estoque em nível crítico', 'admin.stock.shopping');
         }
 
         if ($user->canManageClosing($company)) {
             $cashDiff = $scope(PdvCashSession::class)
                 ->where('closed_at', '>=', today())
+                ->whereNotNull('closing_amount')
                 ->whereNotNull('expected_amount')
                 ->get(['closing_amount', 'expected_amount'])
                 ->contains(fn ($session) => abs(Money::toCents($session->closing_amount) - Money::toCents($session->expected_amount)) >= $prefs->cash_discrepancy_cents);

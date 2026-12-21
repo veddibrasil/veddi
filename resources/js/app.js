@@ -16,6 +16,7 @@ import './admin/stock-scanner.js';
 import './admin/camera-scanner.js';
 import './admin/orders-kanban.js';
 import './admin/ifood-countdown.js';
+import './admin/floor-map.js';
 import './admin/order-notification-sound.js';
 import './admin/products-reorder.js';
 import './admin/kitchen-print.js';

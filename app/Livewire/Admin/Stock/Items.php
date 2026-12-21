@@ -72,6 +72,10 @@ class Items extends Component
 
     public bool $form_active = true;
 
+    public bool $form_track_expiration = false;
+
+    public string $form_expiration_alert_days = '7';
+
     /** @var array<int, array{id: ?int, barcode: string, unit_label: string, factor_override: string}> */
     public array $form_extra_barcodes = [];
 
@@ -136,6 +140,8 @@ class Items extends Component
             'form_barcode' => ['nullable', 'string', 'max:60'],
             'form_supplier_id' => ['nullable', 'integer'],
             'form_active' => ['boolean'],
+            'form_track_expiration' => ['boolean'],
+            'form_expiration_alert_days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'form_extra_barcodes' => ['array'],
             'form_extra_barcodes.*.barcode' => ['required', 'string', 'max:60'],
             'form_extra_barcodes.*.unit_label' => ['nullable', 'string', 'max:60'],
@@ -460,6 +466,8 @@ class Items extends Component
         $this->form_barcode = '';
         $this->form_supplier_id = null;
         $this->form_active = true;
+        $this->form_track_expiration = false;
+        $this->form_expiration_alert_days = '7';
         $this->form_extra_barcodes = [];
         $this->gtinFeedback = '';
         $this->showInlineSupplierForm = false;
@@ -480,6 +488,8 @@ class Items extends Component
         $this->form_barcode = (string) ($item->barcode ?? '');
         $this->form_supplier_id = $item->default_supplier_id;
         $this->form_active = (bool) $item->active;
+        $this->form_track_expiration = (bool) $item->track_expiration;
+        $this->form_expiration_alert_days = (string) ($item->expiration_alert_days ?: 7);
         $this->form_extra_barcodes = $item->barcodes()
             ->orderBy('id')
             ->get()
@@ -616,6 +626,8 @@ class Items extends Component
             'barcode' => $primaryBarcode !== '' ? $primaryBarcode : null,
             'default_supplier_id' => $data['form_supplier_id'],
             'active' => $data['form_active'],
+            'track_expiration' => (bool) ($data['form_track_expiration'] ?? false),
+            'expiration_alert_days' => max(1, (int) ($data['form_expiration_alert_days'] ?: 7)),
         ];
 
         if ($this->editingId) {

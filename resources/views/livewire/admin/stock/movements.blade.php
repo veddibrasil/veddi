@@ -19,7 +19,7 @@
                     {{ $movements->total() }} {{ $movements->total() === 1 ? 'movimento encontrado' : 'movimentos encontrados' }}
                 </p>
             </div>
-            @if ($hasFilters)
+            @if ($hasFilters && $movements->isNotEmpty())
                 <flux:button wire:click="resetFilters" variant="ghost" size="sm" icon="x-mark">
                     Limpar filtros
                 </flux:button>
@@ -41,18 +41,33 @@
                 @endforeach
             </flux:select>
 
-            <flux:select wire:model.live="typeFilter" label="Tipo">
-                <flux:select.option value="">Todos os tipos</flux:select.option>
-                @foreach ($types as $value => $label)
-                    <flux:select.option value="{{ $value }}">{{ $label }}</flux:select.option>
-                @endforeach
-            </flux:select>
-
             <flux:input type="date" wire:model.live="fromFilter" label="De" />
 
             <flux:input type="date" wire:model.live="toFilter" label="Até" />
 
-            <flux:input type="number" wire:model.live.debounce.300ms="orderFilter" label="Pedido" placeholder="Nº do pedido" clearable />
+        <details class="col-span-full rounded-lg border border-zinc-200 px-3 dark:border-zinc-700" x-data x-init="$el.open = window.innerWidth >= 768 || @js((bool) ($typeFilter || $orderFilter))">
+            @php
+                $criteria = collect([
+                    $types[$typeFilter] ?? null,
+                    filled($orderFilter) ? 'Pedido #'.$orderFilter : null,
+                ])->filter(fn ($value) => filled($value));
+            @endphp
+            <summary class="cursor-pointer py-3 text-sm font-medium">Mais filtros ({{ $criteria->count() }})
+                @if ($criteria->isNotEmpty())
+                    <span class="break-words font-normal">· {{ $criteria->implode(' · ') }}</span>
+                @endif
+            </summary>
+            <div class="grid gap-3 pb-4 sm:grid-cols-2">
+                <flux:select wire:model.live="typeFilter" label="Tipo">
+                    <flux:select.option value="">Todos os tipos</flux:select.option>
+                    @foreach ($types as $value => $label)
+                        <flux:select.option value="{{ $value }}">{{ $label }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+
+                <flux:input type="number" wire:model.live.debounce.300ms="orderFilter" label="Pedido" placeholder="Nº do pedido" clearable />
+            </div>
+        </details>
         </div>
     </section>
 

@@ -51,7 +51,7 @@
                                 @foreach($profile['orders'] as $order)
                                     <tr wire:key="crm-o-{{ $order->id }}">
                                         <td data-label="Pedido" class="px-3 py-2">
-                                            <a href="{{ route('admin.orders.show', $order->id) }}" wire:navigate class="font-medium text-brand-600 hover:underline">#{{ $order->order_number ?? $order->id }}</a>
+                                            <a href="{{ route('admin.orders.show', $order->id) }}" wire:navigate class="inline-flex min-h-8 max-sm:min-h-11 items-center font-medium text-brand-600 hover:underline dark:text-brand-300">#{{ $order->order_number ?? $order->id }}</a>
                                         </td>
                                         <td data-label="Data" class="px-3 py-2">{{ $order->created_at?->format('d/m/Y H:i') }}</td>
                                         <td data-label="Canal" class="px-3 py-2">{{ $order->channel instanceof \App\Enums\OrderChannel ? $order->channel->label() : (\App\Enums\OrderChannel::tryFrom((string) $order->channel)?->label() ?? '—') }}</td>
@@ -79,33 +79,37 @@
             </x-admin.form-card>
 
             <x-admin.form-card title="E-mail marketing">
-                @if($customer->canReceiveEmailMarketing())
+                @if($customer->canReceiveEmailMarketing() && ! $suppressed && $suppressionReason !== 'manual')
                     <p class="text-sm text-green-700 dark:text-green-400">
                         Aceita receber e-mails desde {{ $customer->email_marketing_opt_in_at->format('d/m/Y') }}
                         @if($customer->email_marketing_opt_in_source === 'manual') (registrado no painel) @endif.
                     </p>
                 @elseif($suppressed)
-                    <p class="text-sm text-neutral-600 dark:text-neutral-300">O cliente pediu para sair. Só ele pode voltar, pelo link do último e-mail.</p>
+                    <p class="text-sm text-neutral-600 dark:text-neutral-300">
+                        {{ $suppressionReason === 'unsubscribe' ? 'O cliente pediu para sair. Só ele pode voltar, pelo link do último e-mail.' : 'Este e-mail foi bloqueado por falha de entrega ou reclamação.' }}
+                    </p>
                 @else
                     <p class="text-sm text-neutral-600 dark:text-neutral-300">Sem consentimento: não recebe campanhas.</p>
                 @endif
 
                 @if($canManage)
-                    <form wire:submit="saveEmail" class="flex items-end gap-2">
-                        <div class="flex-1">
+                    <form wire:submit="saveEmail" class="flex flex-wrap items-end gap-2">
+                        <div class="min-w-44 flex-1">
                             <flux:input wire:model="email" type="email" label="E-mail do cliente" autocomplete="off" />
                         </div>
-                        <flux:button type="submit">Salvar</flux:button>
+                        <x-admin.button type="submit" variant="outline" wire:loading.attr="disabled" wire:target="saveEmail">Salvar e-mail</x-admin.button>
                     </form>
 
-                    @if($customer->canReceiveEmailMarketing())
+                    @if($customer->canReceiveEmailMarketing() && ! $suppressed && $suppressionReason !== 'manual')
                         <flux:button wire:click="revokeConsent" wire:confirm="O cliente não vai mais receber e-mails da loja. Continuar?" variant="danger" size="sm">Remover consentimento</flux:button>
                     @elseif(filled($customer->email) && ! $suppressed)
                         <div class="space-y-2">
                             <flux:checkbox wire:model="consentConfirmed" label="O cliente autorizou receber novidades e promoções da loja por e-mail." />
-                            @error('consentConfirmed') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
-                            <flux:button wire:click="registerConsent" variant="primary" size="sm">Registrar consentimento</flux:button>
+                            @error('consentConfirmed') <p role="alert" class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
+                            <x-admin.button wire:click="registerConsent" wire:loading.attr="disabled" wire:target="registerConsent" size="sm">Registrar consentimento</x-admin.button>
                         </div>
+                    @elseif(blank($customer->email))
+                        <p class="text-xs text-neutral-600 dark:text-neutral-400">Informe e salve um e-mail acima para registrar o consentimento de envio.</p>
                     @endif
                 @endif
             </x-admin.form-card>

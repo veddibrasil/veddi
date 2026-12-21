@@ -163,10 +163,10 @@ class Index extends Component
         }
 
         if (request()->routeIs('admin.orders.kds')) {
-            abort_unless(\App\Support\CompanyFeature::enabled('kds',$this->companyId),403);
+            abort_unless(\App\Support\CompanyFeature::enabled('kds', $this->companyId), 403);
             $station ??= $this->userStation ?? 'cozinha';
-            abort_unless($this->canUpdate && in_array($station,['cozinha','bar'],true)
-                && (!$this->userStation || $station === $this->userStation),403);
+            abort_unless($this->canUpdate && in_array($station, ['cozinha', 'bar'], true)
+                && (! $this->userStation || $station === $this->userStation), 403);
             $this->kds = true;
             $this->userStation = $station;
         }
@@ -733,10 +733,24 @@ class Index extends Component
     public function render()
     {
         if ($this->kds) {
-            $orders = $this->stationTodo(Order::query()->where('company_id',$this->companyId)
-                ->with(['items.product.category','branch'])->forStation($this->userStation)
-                ->when($this->userBranchId,fn($q)=>$q->where('branch_id',$this->userBranchId)))->oldest()->get();
-            return view('livewire.admin.orders.kds', compact('orders'))->layout('layouts.operations',['title'=>'Produção']);
+            $orders = $this->stationTodo(Order::query()->where('company_id', $this->companyId)
+                ->with(['items.product.category', 'branch'])->forStation($this->userStation)
+                ->when($this->userBranchId, fn ($q) => $q->where('branch_id', $this->userBranchId)))
+                // Vendas de balcão do PDV já nascem pagas e não vão para a fila da TV.
+                ->where(fn ($q) => $q
+                    ->where('order_type', '!=', 'pdv')
+                    ->orWhere('status', '!=', 'paid')
+                    ->orWhereRaw('COALESCE(is_open_tab, 0) <> 0')
+                    ->orWhereNotNull('delivery_address_id')
+                    ->orWhereRaw("COALESCE(delivery_type, '') = 'retirar'")
+                    ->orWhereRaw("COALESCE(table_label, '') <> ''"))
+                ->orderByRaw('COALESCE(scheduled_at, created_at)')
+                ->limit(40)
+                ->get()
+                ->sortBy(fn (Order $order) => $order->awaitingAcceptance() ? 0 : 1)
+                ->values();
+
+            return view('livewire.admin.orders.kds', compact('orders'))->layout('layouts.operations', ['title' => 'Produção']);
         }
         $closing = $this->canManageClosing ? $this->todayClosing() : [];
 

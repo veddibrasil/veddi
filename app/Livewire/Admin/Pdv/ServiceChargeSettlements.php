@@ -5,7 +5,9 @@ namespace App\Livewire\Admin\Pdv;
 use App\Models\Branch;
 use App\Models\ServiceChargePayoutRule;
 use App\Models\ServiceChargeSettlement;
+use App\Models\ServiceChargeSettlementLine;
 use App\Services\Pdv\ServiceChargeDistributionService;
+use App\Support\Money;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Url;
@@ -31,6 +33,12 @@ class ServiceChargeSettlements extends Component
     public int $weightBar = 10;
 
     public bool $postToFinance = false;
+
+    public ?int $adjustLineId = null;
+
+    public string $adjustAmount = '';
+
+    public string $adjustReason = '';
 
     public function mount(): void
     {
@@ -84,8 +92,14 @@ class ServiceChargeSettlements extends Component
         $branch = $this->resolveBranch();
         abort_unless($branch, 404);
 
-        $start = Carbon::parse($this->periodStart);
-        $end = Carbon::parse($this->periodEnd);
+        try {
+            $start = Carbon::parse($this->periodStart);
+            $end = Carbon::parse($this->periodEnd);
+        } catch (\Throwable) {
+            $this->addError('periodStart', 'Informe o início e o fim do período.');
+
+            return;
+        }
         if ($end->lessThan($start)) {
             $this->addError('periodEnd', 'O fim do período deve ser posterior ao início.');
 
@@ -93,7 +107,80 @@ class ServiceChargeSettlements extends Component
         }
 
         $service->createDraft($branch, $start, $end);
-        session()->flash('status', 'Prévia de acerto de gorjetas gerada.');
+        session()->flash('status', 'Rascunho de acerto gerado. Confira os valores e feche quando estiver certo.');
+    }
+
+    public function discardDraft(int $settlementId): void
+    {
+        $this->authorizeAccess();
+        $company = app('current.company');
+        $settlement = ServiceChargeSettlement::query()
+            ->where('company_id', $company->id)
+            ->where('status', 'draft')
+            ->findOrFail($settlementId);
+
+        abort_unless(auth()->user()->canAccessBranch($company, (int) $settlement->branch_id), 403);
+
+        $settlement->lines()->delete();
+        $settlement->delete();
+        session()->flash('status', 'Rascunho descartado.');
+    }
+
+    public function startAdjust(int $lineId): void
+    {
+        $this->authorizeAccess();
+        $line = $this->draftLine($lineId);
+
+        $this->resetValidation();
+        $this->adjustLineId = $line->id;
+        $this->adjustAmount = $line->adjusted_cents !== 0 ? number_format($line->adjusted_cents / 100, 2, ',', '') : '';
+        $this->adjustReason = (string) $line->adjustment_reason;
+    }
+
+    public function cancelAdjust(): void
+    {
+        $this->reset('adjustLineId', 'adjustAmount', 'adjustReason');
+        $this->resetValidation();
+    }
+
+    public function saveAdjust(ServiceChargeDistributionService $service): void
+    {
+        $this->authorizeAccess();
+        abort_unless($this->adjustLineId, 404);
+        $line = $this->draftLine($this->adjustLineId);
+
+        $this->validate([
+            'adjustAmount' => ['required', 'string', 'max:20'],
+            'adjustReason' => ['nullable', 'string', 'max:255'],
+        ], [], ['adjustAmount' => 'ajuste', 'adjustReason' => 'motivo']);
+
+        try {
+            $delta = Money::toCents($this->adjustAmount);
+        } catch (\InvalidArgumentException) {
+            $this->addError('adjustAmount', 'Informe um valor como 5,00 ou -5,00.');
+
+            return;
+        }
+
+        $service->adjustLine($line, $delta, $this->adjustReason);
+        $this->cancelAdjust();
+        session()->flash('status', 'Ajuste salvo. O acerto continua em rascunho.');
+    }
+
+    /** Linha de rascunho da empresa e de filial que o usuário pode acessar; senão 404/403. */
+    private function draftLine(int $lineId): ServiceChargeSettlementLine
+    {
+        $company = app('current.company');
+        $line = ServiceChargeSettlementLine::query()
+            ->where('company_id', $company->id)
+            ->with('settlement')
+            ->findOrFail($lineId);
+
+        abort_unless($line->settlement && (int) $line->settlement->company_id === (int) $company->id, 404);
+        abort_unless(auth()->user()->canAccessBranch($company, (int) $line->settlement->branch_id), 403);
+        abort_unless($line->settlement->status === 'draft', 422);
+
+        return $line;
     }
 
     public function closeSettlement(int $settlementId, ServiceChargeDistributionService $service): void
@@ -155,9 +242,13 @@ class ServiceChargeSettlements extends Component
         $branches = Branch::withoutGlobalScopes()->where('company_id', $company->id)->where('active', true)->orderBy('name')->get();
         $branch = $this->resolveBranch();
 
-        $preview = $branch
-            ? $service->preview($branch, Carbon::parse($this->periodStart), Carbon::parse($this->periodEnd))
-            : null;
+        try {
+            $preview = $branch
+                ? $service->preview($branch, Carbon::parse($this->periodStart), Carbon::parse($this->periodEnd))
+                : null;
+        } catch (\Throwable) {
+            $preview = null;
+        }
 
         $settlements = $branch
             ? ServiceChargeSettlement::query()

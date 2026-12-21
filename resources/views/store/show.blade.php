@@ -12,7 +12,7 @@
     <meta property="og:url" content="{{ $canonical }}">
     <meta name="twitter:card" content="summary">
     <meta name="twitter:title" content="{{ $company->name }}">
-    <script type="application/ld+json">{!! json_encode($jsonLd, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) !!}</script>
+    <script type="application/ld+json">{!! json_encode($jsonLd, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}</script>
     @vite(['resources/css/app.css'])
 </head>
 <body class="bg-surface text-ink antialiased">
@@ -29,9 +29,18 @@
                     </p>
                 @endif
             </div>
-            <a href="{{ $orderUrl }}" class="inline-flex items-center justify-center rounded-xl bg-brand-500 px-6 py-3 text-sm font-semibold text-white hover:bg-brand-600">
-                Fazer pedido
-            </a>
+            <div class="flex flex-col gap-2 sm:items-end">
+                @if (filled($orderUrl ?? null))
+                    <a href="{{ $orderUrl }}" class="inline-flex min-h-12 items-center justify-center rounded-xl bg-brand-500 px-6 py-3 text-sm font-semibold text-white hover:bg-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+                        Fazer pedido
+                    </a>
+                @endif
+                @if (! empty($reservationsUrl))
+                    <a href="{{ $reservationsUrl }}" class="inline-flex min-h-11 items-center justify-center rounded-xl border border-zinc-300 px-6 py-2 text-sm font-semibold text-zinc-800 hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+                        Reservar mesa
+                    </a>
+                @endif
+            </div>
         </header>
 
         @if ($branches->isNotEmpty())
@@ -41,10 +50,11 @@
                         <h2 class="font-semibold">{{ $branch->name }}</h2>
                         <p class="text-zinc-600">{{ $branch->address }} {{ $branch->city ? '— '.$branch->city : '' }}</p>
                         @if ($branch->phone)
-                            <p class="text-zinc-500">Tel: {{ $branch->phone }}</p>
+                            <p class="text-zinc-600">Tel: <a href="tel:+55{{ preg_replace('/\D/', '', $branch->phone) }}" class="inline-flex min-h-11 items-center font-medium text-brand-700 underline-offset-2 hover:underline sm:min-h-0">{{ $branch->phone }}</a></p>
                         @endif
                         @if ($branch->opens_at && $branch->closes_at)
-                            <p class="text-xs text-zinc-500">Horário: {{ substr($branch->opens_at, 0, 5) }} às {{ substr($branch->closes_at, 0, 5) }}</p>
+                            @php $opens = substr($branch->opens_at, 0, 5); $closes = substr($branch->closes_at, 0, 5); @endphp
+                            <p class="text-xs text-zinc-600">Horário: {{ $opens === '00:00' && $closes >= '23:59' ? 'aberto 24 horas' : $opens.' às '.$closes }}</p>
                         @endif
                     </div>
                 @endforeach
@@ -61,7 +71,7 @@
                                 <div>
                                     <h3 class="font-medium">{{ $product->name }}</h3>
                                     @if ($product->description)
-                                        <p class="mt-0.5 text-xs text-zinc-500">{{ $product->description }}</p>
+                                        <p class="mt-0.5 text-xs text-zinc-600">{{ $product->description }}</p>
                                     @endif
                                 </div>
                                 <span class="num shrink-0 font-semibold text-brand-700">
@@ -73,6 +83,14 @@
                 </div>
             @endforeach
         </section>
+
+        @if (filled($orderUrl ?? null) && $branches->isNotEmpty() && $categories->sum(fn ($category) => $category->products->count()) >= 10)
+            <div class="flex flex-col sm:items-end">
+                <a href="{{ $orderUrl }}" class="inline-flex min-h-12 items-center justify-center rounded-xl bg-brand-500 px-6 py-3 text-sm font-semibold text-white hover:bg-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+                    Fazer pedido
+                </a>
+            </div>
+        @endif
 
         @if ($neighborhoods !== [])
             <section class="rounded-xl border border-zinc-200 bg-white p-4 text-xs text-zinc-600">

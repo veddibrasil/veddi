@@ -3,6 +3,7 @@
 namespace App\Services\Supply;
 
 use App\Models\Branch;
+use App\Models\CompanyNotification;
 use App\Models\PurchaseQuote;
 use App\Models\PurchaseQuoteInvite;
 use App\Models\PurchaseQuoteItem;
@@ -102,7 +103,7 @@ class PurchaseQuoteService
 
         $invite = PurchaseQuoteInvite::withoutGlobalScopes()
             ->where('token_hash', hash('sha256', $token))
-            ->with(['quote.items.stockItem', 'quote.branch', 'supplier', 'responses'])
+            ->with(['quote.items.stockItem', 'quote.branch', 'quote.company', 'supplier', 'responses'])
             ->first();
 
         if (! $invite || ! $invite->quote) {
@@ -130,7 +131,9 @@ class PurchaseQuoteService
         ?int $deliveryDays = null,
         ?string $notes = null,
     ): PurchaseQuoteInvite {
-        return DB::transaction(function () use ($invite, $responsesByItemId, $freightCents, $deliveryDays, $notes) {
+        $firstResponse = $invite->responded_at === null;
+
+        $result = DB::transaction(function () use ($invite, $responsesByItemId, $freightCents, $deliveryDays, $notes) {
             $validItemIds = $invite->quote->items()->pluck('id')->all();
 
             foreach ($responsesByItemId as $itemId => $data) {
@@ -162,6 +165,23 @@ class PurchaseQuoteService
 
             return $invite->refresh()->load('responses');
         });
+
+        if ($firstResponse) {
+            try {
+                CompanyNotification::create([
+                    'company_id' => $invite->company_id,
+                    'type' => 'stock_quote_response',
+                    'is_admin_only' => true,
+                    'title' => 'Fornecedor respondeu à cotação',
+                    'subtitle' => ($invite->supplier?->name ?? 'Um fornecedor').' enviou preços para "'.$invite->quote->title.'".',
+                    'link' => route('admin.stock.quotes'),
+                ]);
+            } catch (\Throwable) {
+                // O aviso nunca derruba o envio da proposta.
+            }
+        }
+
+        return $result;
     }
 
     /**
@@ -170,6 +190,7 @@ class PurchaseQuoteService
      * @return array{
      *   best_invite_id: ?int,
      *   totals_by_invite: array<int, int>,
+     *   coverage_by_invite: array<int, int>,
      *   best_price_by_item: array<int, array{invite_id: int, unit_price_cents: int}>
      * }
      */
@@ -179,6 +200,7 @@ class PurchaseQuoteService
 
         $bestByItem = [];
         $totalsByInvite = [];
+        $coverageByInvite = [];
 
         foreach ($quote->invites as $invite) {
             if (! $invite->responded_at) {
@@ -186,6 +208,7 @@ class PurchaseQuoteService
             }
 
             $sum = (int) $invite->freight_cents;
+            $covered = 0;
             foreach ($quote->items as $item) {
                 $resp = $invite->responses->firstWhere('quote_item_id', $item->id);
                 if (! $resp || ! $resp->available || $resp->unit_price_cents <= 0) {
@@ -194,6 +217,7 @@ class PurchaseQuoteService
 
                 $lineCents = (int) round($resp->unit_price_cents * (float) $item->quantity);
                 $sum += $lineCents;
+                $covered++;
 
                 if (! isset($bestByItem[$item->id]) || $resp->unit_price_cents < $bestByItem[$item->id]['unit_price_cents']) {
                     $bestByItem[$item->id] = [
@@ -204,17 +228,22 @@ class PurchaseQuoteService
             }
 
             $totalsByInvite[$invite->id] = $sum;
+            $coverageByInvite[$invite->id] = $covered;
         }
 
+        // Quem não cobre todos os itens parece mais barato: o menor total só vale entre os que cobrem mais itens.
         $bestInviteId = null;
         if ($totalsByInvite !== []) {
-            asort($totalsByInvite);
-            $bestInviteId = array_key_first($totalsByInvite);
+            $maxCovered = max($coverageByInvite);
+            $eligible = array_filter($totalsByInvite, fn ($t, $id) => $coverageByInvite[$id] === $maxCovered, ARRAY_FILTER_USE_BOTH);
+            asort($eligible);
+            $bestInviteId = array_key_first($eligible);
         }
 
         return [
             'best_invite_id' => $bestInviteId,
             'totals_by_invite' => $totalsByInvite,
+            'coverage_by_invite' => $coverageByInvite,
             'best_price_by_item' => $bestByItem,
         ];
     }

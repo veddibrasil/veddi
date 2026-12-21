@@ -2108,3 +2108,17 @@ test('confirmar pagamento ignora pedido que não é do PDV (aguardando webhook V
     expect($order->status)->toBe('awaiting_payment');
     expect(Payment::where('order_id', $order->id)->exists())->toBeFalse();
 });
+
+test('três incrementos com o mesmo valor inicial preservam todos os toques', function () {
+    ['admin' => $admin, 'product' => $product] = pdvContext();
+
+    $this->actingAs($admin);
+
+    $key = (string) $product->id;
+    Livewire::test(Terminal::class)
+        ->call('addProduct', $product->id)
+        ->call('adjustCartQty', $key, 1, 1)
+        ->call('adjustCartQty', $key, 1, 2)
+        ->call('adjustCartQty', $key, 1, 3)
+        ->assertSet("cart.{$key}.qty", 4);
+});

@@ -73,6 +73,48 @@
             </div>
         </x-admin.form-card>
 
+    @if (isset($openFinanceConnection) && $openFinanceConnection)
+        @php
+            $ofLabels = [
+                'active' => ['Conectada', 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200'],
+                'login_error' => ['Precisa de atenção', 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200'],
+                'expired' => ['Consentimento vencido', 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200'],
+                'revoked' => ['Encerrada', 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'],
+            ];
+            [$ofLabel, $ofClass] = $ofLabels[$openFinanceConnection->status] ?? [$openFinanceConnection->status, 'bg-zinc-100 text-zinc-700'];
+        @endphp
+        <section class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white p-4 text-sm dark:border-zinc-700 dark:bg-zinc-900" aria-label="Extrato automático do banco">
+            <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-2">
+                    <strong>Extrato automático do banco</strong>
+                    <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium {{ $ofClass }}">{{ $ofLabel }}</span>
+                </div>
+                <p class="text-xs text-zinc-500 dark:text-zinc-400">
+                    @if ($openFinanceConnection->last_synced_at)
+                        Última busca em {{ $openFinanceConnection->last_synced_at->format('d/m H:i') }}. O sistema busca sozinho duas vezes ao dia.
+                    @else
+                        Ainda não buscou nenhum extrato. O sistema busca sozinho duas vezes ao dia.
+                    @endif
+                    @if ($openFinanceConnection->consent_expires_at && $openFinanceConnection->status === 'active')
+                        Consentimento vale até {{ $openFinanceConnection->consent_expires_at->format('d/m/Y') }}.
+                    @endif
+                </p>
+                @if (in_array($openFinanceConnection->status, ['login_error', 'expired'], true))
+                    <p class="text-xs text-amber-800 dark:text-amber-300">A última busca falhou. Importe o arquivo OFX/CSV para não ficar sem conciliar e fale com o suporte para renovar a conexão.</p>
+                @endif
+            </div>
+            <div class="flex gap-2">
+                @if ($openFinanceConnection->status === 'active')
+                    <flux:button size="sm" variant="primary" class="max-sm:min-h-11" wire:click="syncOpenFinance" wire:loading.attr="disabled" wire:target="syncOpenFinance">
+                        <span wire:loading.remove wire:target="syncOpenFinance">Buscar extrato agora</span>
+                        <span wire:loading wire:target="syncOpenFinance">Buscando...</span>
+                    </flux:button>
+                    <flux:button size="sm" variant="ghost" class="max-sm:min-h-11" wire:click="revokeOpenFinance({{ $openFinanceConnection->id }})" wire:confirm="Encerrar a conexão com o banco desta conta? Os lançamentos já importados continuam aqui.">Encerrar conexão</flux:button>
+                @endif
+            </div>
+        </section>
+    @endif
+
         <x-admin.section-tabs
             label="Situação dos lançamentos"
             :current="$tab"
@@ -177,22 +219,4 @@
             </div>
         </div>
     </flux:modal>
-
-    @if (isset($openFinanceConnection) && $openFinanceConnection)
-        <div class="rounded-xl border border-zinc-200 bg-white p-4 flex flex-wrap items-center justify-between gap-3 text-sm dark:border-zinc-700 dark:bg-zinc-900">
-            <div>
-                <strong>Open Finance ({{ strtoupper($openFinanceConnection->provider) }})</strong>
-                <span class="ml-2 text-xs text-zinc-500">
-                    Status: {{ $openFinanceConnection->status }}
-                    @if ($openFinanceConnection->last_synced_at) · Última sync: {{ $openFinanceConnection->last_synced_at->format('d/m H:i') }} @endif
-                </span>
-            </div>
-            <div class="flex gap-2">
-                @if ($openFinanceConnection->status === 'active')
-                    <flux:button size="sm" variant="primary" wire:click="syncOpenFinance">Sincronizar Open Finance</flux:button>
-                    <flux:button size="sm" variant="ghost" wire:click="revokeOpenFinance({{ $openFinanceConnection->id }})" wire:confirm="Revogar a conexão Open Finance desta conta?">Revogar</flux:button>
-                @endif
-            </div>
-        </div>
-    @endif
 </div>

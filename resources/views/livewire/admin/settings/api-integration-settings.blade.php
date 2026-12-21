@@ -8,6 +8,7 @@
 @endphp
 
 <div class="w-full space-y-6">
+    <x-admin.unsaved-guard :save="['saveWebhook', 'selectBranch']" />
     <x-admin.page-header
         :back-route="route('admin.integrations.index')"
         back-label="Voltar para integrações"
@@ -26,6 +27,9 @@
                 <flux:button
                     size="sm"
                     :variant="$selectedBranchId === $branch->id ? 'primary' : 'ghost'"
+                    :disabled="$selectedBranchId === $branch->id"
+                    data-saved-webhook="{{ $credential['webhook_url'] ?? '' }}"
+                    x-on:click.capture="if ($wire.webhookUrl.trim() !== $el.dataset.savedWebhook && !confirm('Descartar a alteração do webhook e trocar de filial?')) { $event.stopImmediatePropagation(); $event.preventDefault() }"
                     wire:click="selectBranch({{ $branch->id }})"
                     class="max-w-full !h-auto min-h-8 whitespace-normal text-left max-sm:min-h-11"
                 >
@@ -86,7 +90,7 @@
                 </flux:button>
                 <flux:button wire:click="revoke" wire:target="revoke" variant="ghost" class="text-red-600 dark:text-red-400"
                     wire:confirm="Revogar a chave? O sistema externo deixa de acessar a loja e de criar pedidos.">
-                    Revogar
+                    Revogar chave
                 </flux:button>
             @else
                 <flux:button wire:click="generate" wire:target="generate" variant="primary">Gerar chave</flux:button>
@@ -106,9 +110,9 @@
         <form wire:submit="saveWebhook" class="space-y-3">
             <flux:input wire:model="webhookUrl" label="URL do webhook (https)" placeholder="https://seu-sistema.com/webhooks/veddi" :disabled="! $credential" />
             <div class="flex flex-wrap gap-2">
-                <flux:button type="submit" variant="primary" wire:target="saveWebhook" :disabled="! $credential">Salvar</flux:button>
+                <flux:button type="submit" variant="primary" wire:target="saveWebhook" :disabled="! $credential">Salvar webhook</flux:button>
                 @if($credential['webhook_url'] ?? null)
-                    <flux:button type="button" wire:click="sendPing" wire:target="sendPing">Enviar teste</flux:button>
+                    <flux:button type="button" wire:click="sendPing" wire:target="sendPing">Testar conexão</flux:button>
                     <flux:button type="button" wire:click="rotateSecret" wire:target="rotateSecret" variant="ghost"
                         wire:confirm="Gerar um segredo novo? O atual deixa de valer e as assinaturas só conferem com o novo.">
                         Gerar segredo novo

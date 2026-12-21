@@ -18,6 +18,11 @@ class OpenFinanceWebhookController extends Controller
 
         $parsed = $openFinance->parseWebhook($request);
 
+        // Sem identificador de conta nem de item o evento não aponta para ninguém: nunca sincroniza "todas".
+        if (! $parsed['external_account_id'] && ! $parsed['external_item_id']) {
+            return response()->json(['status' => 'ignored', 'matched' => 0], 200);
+        }
+
         $connections = BankOpenFinanceConnection::withoutGlobalScopes()
             ->where('provider', $provider)
             ->when($parsed['external_account_id'], fn ($q, $id) => $q->where('external_account_id', $id))

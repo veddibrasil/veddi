@@ -68,14 +68,36 @@
                         placeholder="(44) 99999-9999"
                     />
                 </div>
-                <flux:input wire:model="default_prep_time_minutes" type="number" min="5" max="1440" label="Preparo padrão (min)" />
-@if(app()->bound('current.company') && \App\Support\CompanyFeature::enabled('reviews',app('current.company')->id))
-<flux:checkbox wire:model="reviews_enabled" label="Receber avaliações após a entrega"/>
-<flux:input type="url" wire:model="google_review_url" label="Link de avaliação no Google"/>
-@endif
-                <flux:input wire:model="sla_warning_pct" type="number" min="1" max="100" label="Alertar ao atingir (% do prazo)" />
-                <flux:input wire:model="default_delivery_time_minutes" type="number" min="5" max="1440" label="Trajeto após a saída (min)" />
+                <flux:input wire:model="default_prep_time_minutes" type="number" min="5" max="1440" label="Preparo padrão (min)" description="Usado quando o produto não define tempo próprio." />
+                <flux:input wire:model="default_delivery_time_minutes" type="number" min="5" max="1440" label="Trajeto após a saída (min)" description="Tempo estimado da saída até a entrega ao cliente." />
+                <flux:input wire:model="sla_warning_pct" type="number" min="1" max="100" label="Alertar ao atingir (% do prazo)" description="Percentual do tempo de preparo em que o Kanban destaca aviso." />
             </div>
+
+            @php
+                $reviewsCompanyId = $company_id ?: (app()->bound('current.company') ? app('current.company')->id : null);
+            @endphp
+            @if($reviewsCompanyId && \App\Support\CompanyFeature::enabled('reviews', (int) $reviewsCompanyId))
+                <fieldset class="space-y-3 border-t border-neutral-100 pt-4 dark:border-zinc-700">
+                    <legend class="text-sm font-semibold text-neutral-800 dark:text-neutral-200">Avaliações</legend>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+                        <div class="pt-1">
+                            <flux:checkbox
+                                wire:model.live="reviews_enabled"
+                                label="Receber avaliações após a entrega"
+                                description="Exibe o formulário de nota ao cliente por 7 dias no acompanhamento do pedido."
+                            />
+                        </div>
+                        <flux:input
+                            type="url"
+                            wire:model="google_review_url"
+                            label="Link de avaliação no Google (opcional)"
+                            description="Mostrado apenas para quem der 5 estrelas. Ex.: https://g.page/r/... ou maps.app.goo.gl/..."
+                            placeholder="https://g.page/r/..."
+                            :disabled="! $reviews_enabled"
+                        />
+                    </div>
+                </fieldset>
+            @endif
 
             <div>
                 <flux:input
@@ -85,7 +107,7 @@
                     maxlength="10"
                     class="max-w-xs"
                 />
-                <p class="text-xs text-neutral-500 mt-1">
+                <p class="text-xs text-neutral-600 dark:text-neutral-400 mt-1">
                     Ex.: pedido <strong>{{ $order_prefix ?: ($companyOrderPrefix ?: 'ORD') }}-{{ now()->year }}-0001</strong>.
                     Vazio usa o prefixo da empresa{{ $companyOrderPrefix ? " ({$companyOrderPrefix})" : '' }}.
                 </p>

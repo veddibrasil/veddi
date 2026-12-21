@@ -54,8 +54,10 @@ class Entries extends Component
     #[Url(as: 'filial')]
     public string $branchFilter = '';
 
+    #[Url(as: 'de')]
     public string $dueFrom = '';
 
+    #[Url(as: 'ate')]
     public string $dueTo = '';
 
     public string $form_description = '';
@@ -133,9 +135,26 @@ class Entries extends Component
         $this->resetPage();
     }
 
+    public function updatingDueFrom(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingDueTo(): void
+    {
+        $this->resetPage();
+    }
+
+    public function dueToday(): void
+    {
+        $this->dueFrom = $this->dueTo = today()->toDateString();
+        $this->statusFilter = 'open';
+        $this->resetPage();
+    }
+
     public function resetFilters(): void
     {
-        $this->reset('search', 'branchFilter', 'dueFrom', 'dueTo');
+        $this->reset('search', 'dueFrom', 'dueTo');
         $this->statusFilter = 'open';
         $this->resetPage();
     }
@@ -447,8 +466,8 @@ class Entries extends Component
                 $term = '%'.str_replace(['%', '_'], ['\%', '\_'], $this->search).'%';
                 $q->where(fn ($w) => $w->where('description', 'like', $term)->orWhere('counterparty_name', 'like', $term)->orWhere('document_number', 'like', $term));
             })
-            ->when($this->dueFrom !== '', fn ($q) => $q->whereDate('due_date', '>=', $this->dueFrom))
-            ->when($this->dueTo !== '', fn ($q) => $q->whereDate('due_date', '<=', $this->dueTo));
+            ->when(preg_match('/^\d{4}-\d{2}-\d{2}$/D', $this->dueFrom), fn ($q) => $q->whereDate('due_date', '>=', $this->dueFrom))
+            ->when(preg_match('/^\d{4}-\d{2}-\d{2}$/D', $this->dueTo), fn ($q) => $q->whereDate('due_date', '<=', $this->dueTo));
 
         $query = match ($this->statusFilter) {
             'open' => $query->whereIn('status', ['open', 'partial']),

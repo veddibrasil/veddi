@@ -963,6 +963,16 @@ test('entrega vê fila em cards com ação de avançar status, sem kanban', func
 
     $this->actingAs($entrega);
 
+    $deliveryOrder->update(['status' => 'preparing']);
+    Livewire::test(OrdersIndex::class)
+        ->assertSee('Registrar saída antecipada')
+        ->assertSee('Confirmar saída antecipada?')
+        ->assertDontSee('Saiu para entrega')
+        ->call('updateOrderStatus', $deliveryOrder->id, 'out_for_delivery');
+
+    expect($deliveryOrder->fresh()->status)->toBe('out_for_delivery');
+
+    $deliveryOrder->update(['status' => 'ready']);
     $test = Livewire::test(OrdersIndex::class)
         ->assertSet('viewMode', 'list')
         ->assertSee('Minhas entregas')

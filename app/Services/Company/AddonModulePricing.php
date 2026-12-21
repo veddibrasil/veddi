@@ -27,7 +27,7 @@ class AddonModulePricing
         // Avulso R$ 49,00/mês; incluso gratuitamente para quem tem Módulo PDV + Módulo Fiscal ativos.
         'stock' => ['column' => 'stock_module_enabled', 'config' => 'stock.addon_monthly_price', 'default' => 49.00, 'label' => 'Módulo Estoque Geral'],
         // Financeiro do lojista (docs/plano-modulo-financeiro.md §15): por filial, como os outros.
-        'delivery'=>['column'=>'delivery_module_enabled','config'=>'delivery.addon_monthly_price','default'=>49.00,'label'=>'Entregas próprias'],
+        'delivery' => ['column' => 'delivery_module_enabled', 'config' => 'delivery.addon_monthly_price', 'default' => 49.00, 'label' => 'Entregas próprias'],
         'finance' => ['column' => 'finance_module_enabled', 'config' => 'finance.addon_monthly_price', 'default' => 49.00, 'label' => 'Módulo Financeiro'],
     ];
 

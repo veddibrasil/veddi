@@ -20,11 +20,11 @@ use App\Services\Order\CouponService;
 use App\Services\Order\OrderService;
 use App\Services\Payment\PaymentOrchestrator;
 use App\Services\Payment\PaymentService;
+use App\Support\Catalog\PriceContext;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
-use App\Support\Catalog\PriceContext;
 
 /**
  * Cotação e pedido do sistema externo de WhatsApp. A cotação e a criação passam pela mesma

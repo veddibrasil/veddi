@@ -37,15 +37,7 @@ class ExtractMenuWithAiJob implements ShouldQueue
             $rawContent = null;
 
             if ($job->source_type === 'url') {
-                $refusal = $urlGuard->refusal($job->source_ref);
-                if ($refusal !== null) {
-                    throw new RuntimeException($refusal);
-                }
-                $response = Http::timeout(15)->get($job->source_ref);
-                if (! $response->successful()) {
-                    throw new RuntimeException('Não foi possível acessar a URL informada.');
-                }
-                $rawContent = mb_substr($response->body(), 0, 200000);
+                $rawContent = mb_substr($this->fetchUrl($job->source_ref, $urlGuard), 0, 200000);
             } elseif (Storage::disk('local')->exists($job->source_ref)) {
                 $bytes = Storage::disk('local')->get($job->source_ref);
                 $rawContent = $job->source_type === 'image'
@@ -53,8 +45,14 @@ class ExtractMenuWithAiJob implements ShouldQueue
                     : mb_substr($bytes, 0, 200000);
             }
 
+            // A partir daqui há custo: a importação passa a contar na cota diária mesmo se a IA falhar.
+            $job->update(['ai_called_at' => now()]);
             $extracted = $provider->extract($job->source_type, $job->source_ref, $rawContent);
             $sanitized = $this->sanitizePayload($extracted);
+
+            if ($sanitized['categories'] === []) {
+                throw new RuntimeException('Não encontramos itens com nome e preço nesse conteúdo. Tente outro link, uma foto mais nítida ou o cardápio em texto.');
+            }
 
             $job->update([
                 'status' => MenuImportJob::STATUS_READY_FOR_REVIEW,
@@ -62,11 +60,60 @@ class ExtractMenuWithAiJob implements ShouldQueue
                 'error_message' => null,
             ]);
         } catch (Throwable $e) {
+            // Só as mensagens próprias (RuntimeException) vão para a tela; erro de biblioteca/HTTP fica genérico.
             $job->update([
                 'status' => MenuImportJob::STATUS_FAILED,
-                'error_message' => mb_substr($e->getMessage(), 0, 500),
+                'error_message' => $e instanceof RuntimeException
+                    ? mb_substr($e->getMessage(), 0, 500)
+                    : 'Não foi possível ler esse cardápio agora. Tente de novo ou use outro link ou arquivo.',
             ]);
+            report($e);
         }
+    }
+
+    /**
+     * Busca a URL seguindo no máximo 3 redirecionamentos, validando cada destino contra SSRF
+     * (um redirect para IP interno burlaria a checagem feita só na URL inicial).
+     */
+    private function fetchUrl(string $url, WebhookUrlGuard $urlGuard): string
+    {
+        for ($hop = 0; $hop <= 3; $hop++) {
+            $refusal = $urlGuard->refusal($url);
+            if ($refusal !== null) {
+                throw new RuntimeException($refusal);
+            }
+
+            $response = Http::timeout(15)->withOptions(['allow_redirects' => false])->get($url);
+
+            if ($response->redirect()) {
+                $location = (string) $response->header('Location');
+                if ($location === '') {
+                    break;
+                }
+                $url = $this->absoluteUrl($url, $location);
+
+                continue;
+            }
+
+            if (! $response->successful()) {
+                throw new RuntimeException('Não foi possível acessar a URL informada.');
+            }
+
+            return $response->body();
+        }
+
+        throw new RuntimeException('A URL redireciona demais ou para um destino inválido.');
+    }
+
+    private function absoluteUrl(string $base, string $location): string
+    {
+        if (preg_match('#^https?://#i', $location)) {
+            return $location;
+        }
+        $p = parse_url($base);
+        $origin = ($p['scheme'] ?? 'https').'://'.($p['host'] ?? '').(isset($p['port']) ? ':'.$p['port'] : '');
+
+        return str_starts_with($location, '/') ? $origin.$location : $origin.'/'.ltrim($location, '/');
     }
 
     /**

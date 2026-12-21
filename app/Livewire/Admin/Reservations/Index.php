@@ -47,6 +47,8 @@ class Index extends Component
 
     public function updatedBranchId(): void
     {
+        $this->reset('selectedTableByReservation', 'selectedTableByWaitlist');
+        $this->resetValidation();
         $this->loadSettings();
     }
 
@@ -76,13 +78,17 @@ class Index extends Component
             'auto_confirm' => $validated['autoConfirm'],
         ]);
 
+        $this->dispatch('reservation-settings-saved');
         session()->flash('status', 'Configurações de reservas salvas.');
     }
 
     public function confirmReservation(int $id): void
     {
         $this->authorizeManage();
-        $res = TableReservation::query()->where('company_id', app('current.company')->id)->findOrFail($id);
+        $res = $this->reservationQuery()->findOrFail($id);
+        if ($res->status !== 'pending') {
+            return;
+        }
         $res->update(['status' => 'confirmed', 'confirmed_at' => now()]);
         session()->flash('status', "Reserva {$res->code} confirmada.");
     }
@@ -91,39 +97,84 @@ class Index extends Component
     {
         $this->authorizeManage();
         $company = app('current.company');
-        $res = TableReservation::query()->where('company_id', $company->id)->findOrFail($id);
+        $res = $this->reservationQuery()->findOrFail($id);
+        if (! in_array($res->status, ['pending', 'confirmed'], true)) {
+            return;
+        }
         $tableId = $this->selectedTableByReservation[$id] ?? null;
         $table = $tableId ? RestaurantTable::query()->where('company_id', $company->id)->where('branch_id', $res->branch_id)->find($tableId) : null;
 
-        $service->seatReservation($res, $table, $openTab, auth()->id());
-        session()->flash('status', "Reserva {$res->code} alocada no salão.");
+        $service->seatReservation($res, $table, $openTab && $table !== null, auth()->id());
+        unset($this->selectedTableByReservation[$id]);
+        session()->flash('status', $table
+            ? "Reserva {$res->code} sentada na mesa {$table->number}."
+            : "Reserva {$res->code} marcada como sentada. Escolha a mesa para abrir a comanda.");
     }
 
     public function cancelReservation(int $id, string $status = 'cancelled'): void
     {
         $this->authorizeManage();
-        $res = TableReservation::query()->where('company_id', app('current.company')->id)->findOrFail($id);
+        $res = $this->reservationQuery()->findOrFail($id);
+        if (! in_array($res->status, ['pending', 'confirmed'], true)) {
+            return;
+        }
         $res->update(['status' => in_array($status, ['cancelled', 'no_show'], true) ? $status : 'cancelled']);
+        session()->flash('status', $status === 'no_show' ? "Reserva {$res->code} marcada como não compareceu." : "Reserva {$res->code} cancelada.");
     }
 
     public function notifyNext(int $id, ReservationService $service): void
     {
         $this->authorizeManage();
-        $entry = TableWaitlistEntry::query()->where('company_id', app('current.company')->id)->findOrFail($id);
+        $entry = $this->waitlistQuery()->findOrFail($id);
+        if ($entry->status !== 'waiting') {
+            return;
+        }
         $service->notifyWaitlistEntry($entry);
-        session()->flash('status', "{$entry->guest_name} chamado(a) para a mesa.");
+        session()->flash('status', "{$entry->guest_name} chamado(a). Avise pelo WhatsApp ou telefone.");
     }
 
     public function seatWaitlist(int $id, bool $openTab, ReservationService $service): void
     {
         $this->authorizeManage();
         $company = app('current.company');
-        $entry = TableWaitlistEntry::query()->where('company_id', $company->id)->findOrFail($id);
+        $entry = $this->waitlistQuery()->findOrFail($id);
+        if (! in_array($entry->status, TableWaitlistEntry::OPEN_STATUSES, true)) {
+            return;
+        }
         $tableId = $this->selectedTableByWaitlist[$id] ?? null;
         $table = $tableId ? RestaurantTable::query()->where('company_id', $company->id)->where('branch_id', $entry->branch_id)->find($tableId) : null;
 
-        $service->seatWaitlistEntry($entry, $table, $openTab, auth()->id());
-        session()->flash('status', "{$entry->guest_name} sentado(a) no salão.");
+        $service->seatWaitlistEntry($entry, $table, $openTab && $table !== null, auth()->id());
+        unset($this->selectedTableByWaitlist[$id]);
+        session()->flash('status', $table
+            ? "{$entry->guest_name} sentado(a) na mesa {$table->number}."
+            : "{$entry->guest_name} saiu da fila. Escolha a mesa para abrir a comanda.");
+    }
+
+    public function removeWaitlist(int $id, ReservationService $service): void
+    {
+        $this->authorizeManage();
+        $entry = $this->waitlistQuery()->findOrFail($id);
+        if (! in_array($entry->status, TableWaitlistEntry::OPEN_STATUSES, true)) {
+            return;
+        }
+        $service->removeWaitlistEntry($entry);
+        session()->flash('status', "{$entry->guest_name} removido(a) da fila.");
+    }
+
+    /** Reserva sempre da filial em tela (gerente preso a uma filial nunca mexe em outra). */
+    private function reservationQuery()
+    {
+        return TableReservation::query()
+            ->where('company_id', app('current.company')->id)
+            ->where('branch_id', $this->resolveBranch()?->id ?? 0);
+    }
+
+    private function waitlistQuery()
+    {
+        return TableWaitlistEntry::query()
+            ->where('company_id', app('current.company')->id)
+            ->where('branch_id', $this->resolveBranch()?->id ?? 0);
     }
 
     private function loadSettings(): void
@@ -158,17 +209,23 @@ class Index extends Component
         abort_unless($user->isSuperAdmin() || $user->hasPermission('orders.view', $company), 403);
     }
 
-    private function authorizeManage(): void
+    private function canManage(): bool
     {
         $user = auth()->user();
-        $company = app('current.company');
-        abort_unless($user->isSuperAdmin() || $user->hasPermission('orders.update', $company), 403);
+
+        return $user->isSuperAdmin() || $user->hasPermission('orders.update', app('current.company'));
+    }
+
+    private function authorizeManage(): void
+    {
+        abort_unless($this->canManage(), 403);
     }
 
     public function render()
     {
         $company = app('current.company');
-        $branches = Branch::withoutGlobalScopes()->where('company_id', $company->id)->where('active', true)->orderBy('name')->get();
+        $locked = auth()->user()?->lockedBranchId($company);
+        $branches = Branch::withoutGlobalScopes()->when($locked, fn ($q) => $q->whereKey($locked))->where('company_id', $company->id)->where('active', true)->orderBy('name')->get();
         $branch = $this->resolveBranch();
 
         $tables = $branch
@@ -198,10 +255,12 @@ class Index extends Component
         return view('livewire.admin.reservations.index', [
             'company' => $company,
             'branches' => $branches,
+            'canManage' => $this->canManage(),
             'branch' => $branch,
             'tables' => $tables,
             'reservations' => $reservations,
             'waitlist' => $waitlist,
+            'reservationSettings' => $branch ? app(ReservationService::class)->settingsFor($branch) : null,
         ])->layout('layouts.app', ['title' => 'Reservas e fila']);
     }
 }

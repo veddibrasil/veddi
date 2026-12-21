@@ -79,6 +79,19 @@ class TableOrder extends Component
         $this->table = $table;
         $this->tableNumber = (int) $table->number;
         $this->bindCompany((int) $table->company_id);
+
+        $pendingId = TableQrRequest::query()
+            ->where('company_id', $table->company_id)
+            ->where('restaurant_table_id', $table->id)
+            ->where('session_hash', $this->sessionHash())
+            ->whereIn('status', [TableQrRequest::STATUS_PENDING, TableQrRequest::STATUS_PROCESSING])
+            ->where('created_at', '>=', now()->subHours(6))
+            ->latest('id')
+            ->value('id');
+
+        if ($pendingId) {
+            $this->lastRequestId = (int) $pendingId;
+        }
     }
 
     // ── Cardápio ────────────────────────────────────────────────────────────
@@ -117,7 +130,69 @@ class TableOrder extends Component
             return;
         }
 
+        foreach ($this->sheet['groups'] ?? [] as $group) {
+            if (! empty($group['fixed'])) {
+                $defaults = [];
+                foreach ($group['options'] ?? [] as $option) {
+                    if ((int) ($option['default'] ?? 0) > 0) {
+                        $defaults[$option['id']] = (int) $option['default'];
+                    }
+                }
+                if ($defaults !== []) {
+                    $this->selections[$group['id']] = $defaults;
+                }
+            }
+        }
+
         $this->view = 'product';
+    }
+
+    public function quickAdd(int $productId): void
+    {
+        $this->resetMessages();
+
+        if (! $this->table) {
+            return;
+        }
+
+        if (count($this->cart) >= (int) config('catalog.table_qr.max_lines', 30)) {
+            $this->error = 'Carrinho cheio: envie este pedido antes de escolher mais.';
+
+            return;
+        }
+
+        try {
+            $line = app(TableQrOrderService::class)->line($this->table, $productId, 1, [], null);
+        } catch (OrderPlacementException $e) {
+            $this->openProduct($productId);
+
+            return;
+        }
+
+        $this->cart[] = $line;
+        $this->notice = "{$line['name']} adicionado ao pedido.";
+    }
+
+    #[Computed]
+    public function sheetTotal(): float
+    {
+        $sheet = $this->sheet;
+        if (! $sheet) {
+            return 0.0;
+        }
+
+        $unitCents = Money::toCents($sheet['price'] ?? 0);
+        foreach ($sheet['groups'] ?? [] as $group) {
+            $selected = $this->selections[$group['id']] ?? [];
+            foreach ($group['options'] ?? [] as $option) {
+                $qty = (int) ($selected[$option['id']] ?? 0);
+                if ($qty > 0 && (float) ($option['price'] ?? 0) > 0) {
+                    $unitCents += Money::toCents($option['price']) * $qty;
+                }
+            }
+        }
+
+        return Money::toFloat($unitCents * max(1, $this->sheetQty));
     }
 
     public function closeProduct(): void
@@ -132,7 +207,7 @@ class TableOrder extends Component
         $group = collect($sheet['groups'] ?? [])->firstWhere('id', $groupId);
         $option = collect($group['options'] ?? [])->firstWhere('id', $optionId);
 
-        if (! $group || ! $option || ! in_array($delta, [-1, 1], true)) {
+        if (! $group || ! $option || ! empty($group['fixed']) || ! in_array($delta, [-1, 1], true)) {
             return;
         }
 

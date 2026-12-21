@@ -24,7 +24,7 @@ class ShoppingList extends Component
     #[Url(as: 'modo')]
     public string $suggestionMode = 'min';
 
-    public int $forecastDays = 7;
+    public int|string|null $forecastDays = 7;
 
     /** Quantidades editáveis pelo usuário: ['supply:{id}' => qty, 'product:{id}' => qty] */
     public array $quantities = [];
@@ -50,6 +50,20 @@ class ShoppingList extends Component
         $this->quantities = [];
         if ($this->branchFilter) {
             StockUserPreferences::rememberBranchId(auth()->user(), app('current.company'), $this->branchFilter);
+        }
+    }
+
+    /** A previsão é por filial: ao ligá-la sem filial escolhida, usa a lembrada (ou a primeira). */
+    public function setSuggestionMode(string $mode): void
+    {
+        $this->suggestionMode = $mode === 'forecast' ? 'forecast' : 'min';
+        $this->quantities = [];
+
+        if ($this->suggestionMode === 'forecast' && ! $this->branchFilter) {
+            $branches = $this->branches();
+            if ($branches->count() > 1) {
+                $this->branchFilter = StockUserPreferences::defaultBranchId(auth()->user(), app('current.company'), $branches);
+            }
         }
     }
 
@@ -469,14 +483,17 @@ class ShoppingList extends Component
             : collect();
 
         $forecastItems = collect();
+        $forecastBranchName = null;
+        $forecastDaysShown = is_numeric($this->forecastDays) ? max(1, min(30, (int) $this->forecastDays)) : 7;
         if ($this->suggestionMode === 'forecast' && config('stock.forecast_enabled', true)) {
             $branches = $this->branches();
             $lockedBranchId = auth()->user()?->lockedBranchId($company);
             $forecastBranchId = $lockedBranchId ?? $this->branchFilter ?? $branches->first()?->id;
             $forecastBranch = $forecastBranchId ? $branches->firstWhere('id', $forecastBranchId) : null;
             if ($forecastBranch) {
+                $forecastBranchName = $forecastBranch->name;
                 $forecastItems = app(\App\Services\Supply\ConsumptionForecastService::class)
-                    ->forecastForBranch($forecastBranch, max(1, min(30, $this->forecastDays)));
+                    ->forecastForBranch($forecastBranch, $forecastDaysShown);
             }
         }
 
@@ -488,6 +505,8 @@ class ShoppingList extends Component
             'supplyGroups' => $supplyGroups,
             'productItems' => $productItems,
             'forecastItems' => $forecastItems,
+            'forecastBranchName' => $forecastBranchName,
+            'forecastDaysShown' => $forecastDaysShown,
             'branches' => $this->branches(),
             'suppliers' => $suppliers,
         ])->layout('layouts.app', ['title' => 'Lista de compras']);

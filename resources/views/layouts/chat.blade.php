@@ -63,9 +63,9 @@
                 </div>
 
                 {{-- Marca --}}
-                <h1 class="text-white font-black text-5xl leading-tight mb-2">
+                <p class="text-white font-black text-5xl leading-tight mb-2">
                     {{ isset($currentCompany) ? $currentCompany->name : config('app.name') }}
-                </h1>
+                </p>
                 <p class="text-white/70 text-lg font-medium mb-10">
                     {{ isset($currentCompany) && $currentCompany->tagline ? $currentCompany->tagline : '' }}
                 </p>

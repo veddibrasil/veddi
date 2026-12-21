@@ -19,6 +19,9 @@ class Index extends Component
     use WithPagination;
 
     #[Url]
+    public string $activeFilter = '';
+
+    #[Url]
     public string $search = '';
 
     #[Url]
@@ -269,6 +272,17 @@ class Index extends Component
         $this->deletingId = null;
     }
 
+    public function updatingActiveFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function clearFilters(): void
+    {
+        $this->reset('activeFilter', 'search', 'categoryFilter', 'sort');
+        $this->resetPage();
+    }
+
     public function render()
     {
         $productQuery = $this->isSuperAdmin
@@ -276,6 +290,7 @@ class Index extends Component
             : Product::with('category');
 
         $productsQuery = $productQuery
+            ->when(in_array($this->activeFilter, ['active', 'inactive'], true), fn ($q) => $q->where('active', $this->activeFilter === 'active'))
             ->when($this->search, fn ($q) => $q->where('name', 'like', '%'.$this->search.'%'))
             ->when($this->categoryFilter, fn ($q) => $q->where('product_category_id', $this->categoryFilter))
             ->when($this->isSuperAdmin && $this->companyFilter, fn ($q) => $q->where('company_id', $this->companyFilter))

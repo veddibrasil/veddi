@@ -212,7 +212,7 @@ Route::middleware(['auth', 'verified', 'company.active'])->group(function () {
     Route::post('/entregador/location', \App\Http\Controllers\DriverLocationController::class)->middleware('throttle:6,1');
     Route::get('/gestor', \App\Livewire\Manager::class)->name('manager.home');
 });
-Route::get('/avaliar/{token}', \App\Livewire\Chat\Review::class)->middleware(['signed', 'throttle:30,1'])->name('reviews.rate');
+Route::get('/avaliar/{token}', \App\Livewire\Chat\Review::class)->middleware('throttle:30,1')->name('reviews.rate');
 
 // --- Onda 4: rotas públicas (antes de /{company} — slugs reservados em ReservedSlug) ---
 Route::get('/sitemap-lojas.xml', [\App\Http\Controllers\PublicStoreController::class, 'sitemap'])

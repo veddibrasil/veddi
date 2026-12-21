@@ -75,7 +75,8 @@ class PluggyOpenFinanceProvider implements OpenFinanceProviderInterface
         ]);
         $apiKey = (string) $auth->json('apiKey', '');
         if ($apiKey === '') {
-            return [];
+            // Provedor configurado mas sem autenticar: erro de verdade, não "extrato vazio".
+            throw new \RuntimeException('Falha ao autenticar no provedor Open Finance.');
         }
 
         $resp = Http::withHeaders(['X-API-KEY' => $apiKey])
@@ -87,7 +88,7 @@ class PluggyOpenFinanceProvider implements OpenFinanceProviderInterface
             ]);
 
         if (! $resp->successful()) {
-            return [];
+            throw new \RuntimeException('O provedor Open Finance recusou a consulta do extrato (HTTP '.$resp->status().').');
         }
 
         $out = [];
@@ -128,6 +129,10 @@ class PluggyOpenFinanceProvider implements OpenFinanceProviderInterface
     public function parseWebhook(Request $request): array
     {
         $secret = (string) config('finance.open_finance_webhook_secret', '');
+        // Sem segredo configurado, produção recusa o webhook (falha fechada); fora dela segue aberto para teste local.
+        if ($secret === '' && app()->isProduction()) {
+            abort(401, 'Webhook Open Finance sem segredo configurado.');
+        }
         if ($secret !== '') {
             $signature = (string) $request->header('X-OpenFinance-Signature', '');
             $expected = hash_hmac('sha256', $request->getContent(), $secret);

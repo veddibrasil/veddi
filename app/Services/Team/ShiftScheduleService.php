@@ -59,6 +59,23 @@ class ShiftScheduleService
 
     public function checkIn(Branch $branch, User $user, ?int $recordedBy = null, ?int $shiftId = null): StaffShiftCheckin
     {
+        if ($shiftId !== null) {
+            $shift = StaffShift::withoutGlobalScopes()
+                ->where('company_id', $branch->company_id)
+                ->where('branch_id', $branch->id)
+                ->where('user_id', $user->id)
+                ->find($shiftId);
+
+            // O check-in só vale para o turno do dia: marcar um turno de outra data distorceria o rateio da taxa de serviço.
+            if ($shift && ! $shift->shift_date?->isSameDay(now())) {
+                throw ValidationException::withMessages([
+                    'shift' => 'O check-in só pode ser feito no dia do turno ('.$shift->shift_date?->format('d/m').').',
+                ]);
+            }
+
+            $shiftId = $shift?->id;
+        }
+
         $open = StaffShiftCheckin::withoutGlobalScopes()
             ->where('company_id', $branch->company_id)
             ->where('branch_id', $branch->id)

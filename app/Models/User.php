@@ -233,8 +233,11 @@ class User extends Authenticatable
                 return self::NO_ACCESS_ROUTE;
             }
 
-            if($role==='entrega' && \App\Support\CompanyFeature::enabled('delivery',$company->id) && $this->canReachModule($company,'delivery')
- && DeliveryDriver::withoutGlobalScopes()->where('company_id',$company->id)->where('branch_id',$this->lockedBranchId($company))->where('user_id',$this->id)->where('active',true)->exists())return 'driver.home';
+            if ($role === 'entrega' && \App\Support\CompanyFeature::enabled('delivery', $company->id) && $this->canReachModule($company, 'delivery')
+ && DeliveryDriver::withoutGlobalScopes()->where('company_id', $company->id)->where('branch_id', $this->lockedBranchId($company))->where('user_id', $this->id)->where('active', true)->exists()) {
+                return 'driver.home';
+            }
+
             return self::homeRouteForRole($role);
         }
 

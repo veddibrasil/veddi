@@ -20,8 +20,13 @@ class Driver extends Component
 
     public string $code = '';
 
+    /** Confirmação da última ação (a rota some da tela quando a última parada fecha). */
+    public string $notice = '';
+
     public static function current(): DeliveryDriver
     {
+        abort_unless(app()->bound('current.company'), 403);
+
         $company = app('current.company');
         $user = auth()->user();
         $branchId = $user->lockedBranchId($company);
@@ -70,14 +75,45 @@ class Driver extends Component
 
     public function change(int $stop, string $action, DispatchService $service): void
     {
-        $this->validate(
-            ['reason' => 'nullable|string|max:500', 'code' => 'nullable|digits_between:4,8'],
-            ['code.digits_between' => 'O código tem de 4 a 8 números.'],
+        $this->notice = '';
+        $driver = self::current();
+        $stopRecord = DeliveryRunStop::withoutGlobalScopes()
+            ->where('company_id', $driver->company_id)
+            ->find($stop);
+        $orderClosed = $stopRecord && Order::withoutGlobalScopes()
+            ->where('company_id', $driver->company_id)
+            ->where('branch_id', $driver->branch_id)
+            ->whereKey($stopRecord->order_id)
+            ->value('status') === 'cancelled';
+
+        if ($action === 'delivered' && ! $orderClosed) {
+            $this->validate(
+                ['code' => 'nullable|digits_between:4,8'],
+                ['code.digits_between' => 'O código tem de 4 a 8 números.'],
+            );
+        } elseif ($action === 'failed') {
+            $this->validate(['reason' => 'nullable|string|max:500']);
+        }
+
+        $service->advanceStop(
+            $driver,
+            $stop,
+            $action,
+            $action === 'failed' ? $this->reason : null,
+            ($action === 'delivered' && ! $orderClosed) ? $this->code : null,
+            auth()->id(),
         );
 
-        $service->advanceStop(self::current(), $stop, $action, $this->reason, $this->code, auth()->id());
+        if ($action !== 'arrive') {
+            $this->reset('code', 'reason');
+        }
 
-        $this->reset('code', 'reason');
+        $this->notice = match (true) {
+            $orderClosed => 'Retorno do pedido cancelado registrado.',
+            $action === 'delivered' => 'Entrega registrada.',
+            $action === 'failed' => 'A loja foi avisada do problema.',
+            default => 'Chegada registrada.',
+        };
     }
 
     public function render()
@@ -104,7 +140,7 @@ class Driver extends Component
             ->where('company_id', $driver->company_id)
             ->where('branch_id', $driver->branch_id)
             ->whereIn('id', $stops->pluck('order_id'))
-            ->with(['customer', 'deliveryAddressRecord'])
+            ->with(['customer.addressRecord', 'deliveryAddressRecord'])
             ->get()
             ->keyBy('id');
 
@@ -131,5 +167,52 @@ class Driver extends Component
             $record->neighborhood,
             $record->city,
         ]));
+    }
+
+    /** Link do Google Maps quando há endereço ou coordenadas reais. */
+    public function mapsUrlOf(Order $order): ?string
+    {
+        $record = $order->deliveryAddressRecord ?? $order->customer?->addressRecord;
+
+        if (! $record) {
+            return null;
+        }
+
+        if ($record->latitude !== null && $record->longitude !== null) {
+            return 'https://www.google.com/maps/search/?api=1&query='.rawurlencode($record->latitude.','.$record->longitude);
+        }
+
+        $address = $this->addressOf($order);
+
+        return $address !== 'Endereço não informado'
+            ? 'https://www.google.com/maps/search/?api=1&query='.rawurlencode($address)
+            : null;
+    }
+
+    /**
+     * Telefone real do cliente (evita extrair dígitos de hashes internos de 99Food/Keeta).
+     *
+     * @return array{digits: string, last4: string, localizer: ?string}|null
+     */
+    public function contactPhoneOf(Order $order): ?array
+    {
+        $raw = $order->isMarketplaceOrder()
+            ? $order->marketplaceDetails()?->customerPhone()
+            : $order->customer?->phone;
+
+        if (! is_string($raw) || str_contains($raw, ':') || $raw === 'pdv-guest') {
+            return null;
+        }
+
+        $digits = preg_replace('/\D/', '', $raw) ?? '';
+        if (strlen($digits) < 8) {
+            return null;
+        }
+
+        return [
+            'digits' => $digits,
+            'last4' => substr($digits, -4),
+            'localizer' => $order->isMarketplaceOrder() ? $order->marketplaceDetails()?->phoneLocalizer() : null,
+        ];
     }
 }

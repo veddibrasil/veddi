@@ -558,15 +558,11 @@
                                         <div class="flex items-center justify-end gap-1 mt-1.5">
                                             @if ($pdvCartQty > 0)
                                                 <button
-                                                    @if ($hasOptions)
-                                                        wire:click.stop="decrementProductFromCart({{ $product->id }})"
-                                                    @else
-                                                        wire:click.stop="updateCartQty('{{ $product->id }}', {{ $pdvCartQty - 1 }})"
-                                                    @endif
+                                                    wire:click.stop="decrementProductFromCart({{ $product->id }})"
                                                     aria-label="Diminuir quantidade de {{ $product->name }}"
-                                                    class="size-6 rounded-full border flex items-center justify-center text-neutral-500 hover:bg-red-50 hover:text-red-600 hover:border-red-300 transition-colors dark:border-zinc-600"
+                                                    class="size-9 rounded-full border flex items-center justify-center text-neutral-500 hover:bg-red-50 hover:text-red-600 hover:border-red-300 transition-colors dark:border-zinc-600"
                                                 >
-                                                    <span class="text-xs font-bold leading-none">−</span>
+                                                    <span class="text-base font-bold leading-none">−</span>
                                                 </button>
                                                 <span class="w-4 text-center text-xs font-semibold text-neutral-800 dark:text-neutral-100">{{ $pdvCartQty }}</span>
                                             @endif
@@ -580,9 +576,9 @@
                                                 @endif
                                                 {{ $stockOut ? 'disabled' : '' }}
                                                 aria-label="Adicionar {{ $product->name }}"
-                                                class="size-6 rounded-full text-white flex items-center justify-center transition-colors {{ $stockOut ? 'bg-neutral-300 cursor-not-allowed dark:bg-zinc-600' : 'bg-brand-500 hover:bg-brand-600 active:scale-90' }}"
+                                                class="size-9 rounded-full text-white flex items-center justify-center transition-colors {{ $stockOut ? 'bg-neutral-300 cursor-not-allowed dark:bg-zinc-600' : 'bg-brand-500 hover:bg-brand-600 active:scale-90' }}"
                                             >
-                                                <span class="text-xs font-bold leading-none">+</span>
+                                                <span class="text-base font-bold leading-none">+</span>
                                             </button>
                                         </div>
                                     </div>
@@ -702,7 +698,7 @@
                                                                     type="button"
                                                                     :aria-label="'Diminuir ' + option.name"
                                                                     @click="if ((pendingSelections[group.id]?.[option.id] || 0) > 0) pendingSelections[group.id][option.id]--"
-                                                                    class="w-7 h-7 rounded-full bg-brand-100 text-brand-500 font-bold text-base flex items-center justify-center">−</button>
+                                                                    class="size-9 rounded-full bg-brand-100 text-brand-500 font-bold text-base flex items-center justify-center">−</button>
                                                                 <span class="w-7 text-center text-sm font-bold text-neutral-800 dark:text-neutral-100"
                                                                     x-text="pendingSelections[group.id]?.[option.id] || 0"></span>
                                                                 <button
@@ -712,7 +708,7 @@
                                                                     @click="if (getGroupTotal(group.id) < group.total_qty && (!option.max_qty || (pendingSelections[group.id]?.[option.id] || 0) < option.max_qty)) { if (!pendingSelections[group.id]) pendingSelections[group.id] = {}; pendingSelections[group.id][option.id] = (pendingSelections[group.id]?.[option.id] || 0) + 1 }"
                                                                     :disabled="getGroupTotal(group.id) >= group.total_qty || (option.max_qty && (pendingSelections[group.id]?.[option.id] || 0) >= option.max_qty)"
                                                                     :class="(getGroupTotal(group.id) >= group.total_qty || (option.max_qty && (pendingSelections[group.id]?.[option.id] || 0) >= option.max_qty)) ? 'bg-neutral-200 text-neutral-400 cursor-not-allowed' : 'bg-brand-500 text-white'"
-                                                                    class="w-7 h-7 rounded-full font-bold text-base flex items-center justify-center">+</button>
+                                                                    class="size-9 rounded-full font-bold text-base flex items-center justify-center">+</button>
                                                             </div>
                                                         </template>
                                                     </div>
@@ -796,7 +792,7 @@
                                     }
                                     $cartItemUnitPrice = (float) $item['price'] + $cartItemOptionsExtra;
                                 @endphp
-                                <div class="px-3 py-2.5 [@media(max-height:700px)]:py-1.5 hover:bg-neutral-50 dark:hover:bg-zinc-800/60 transition-colors flex gap-2.5">
+                                <div wire:key="cart-line-{{ $cartKey }}" class="px-3 py-2.5 [@media(max-height:700px)]:py-1.5 hover:bg-neutral-50 dark:hover:bg-zinc-800/60 transition-colors flex gap-2.5">
                                     @if (!empty($item['image_url']))
                                         <img
                                             src="{{ $item['image_url'] }}"
@@ -823,18 +819,30 @@
                                         </p>
                                     @endif
                                     <div class="flex items-center justify-between gap-2">
-                                        <div class="flex items-center gap-1 shrink-0">
+                                        <div class="flex items-center gap-1 shrink-0" x-data="{
+                                            tap: 0,
+                                            pending: 0,
+                                            async adjust(delta) {
+                                                this.pending++
+                                                try {
+                                                    await this.$wire.adjustCartQty(@js((string) $cartKey), delta, ++this.tap)
+                                                } finally {
+                                                    this.pending--
+                                                }
+                                            }
+                                        }">
                                             <button aria-label="Diminuir quantidade de {{ $item['name'] }}"
-                                                wire:click="updateCartQty('{{ $cartKey }}', {{ $item['qty'] - 1 }})"
+                                                @click="adjust(-1)"
                                                 class="size-11 [@media(max-height:700px)]:size-8 rounded-full border flex items-center justify-center text-neutral-500 hover:bg-red-50 hover:text-red-600 hover:border-red-300 active:scale-90 transition-colors dark:border-zinc-600"
                                             >
                                                 <span class="text-lg font-bold leading-none">−</span>
                                             </button>
-                                            <span class="w-6 text-center text-sm font-semibold text-neutral-800 dark:text-neutral-100">
+                                            <span class="relative w-6 text-center text-sm font-semibold text-neutral-800 dark:text-neutral-100" aria-live="polite">
+                                                <span x-cloak x-show="pending > 0" class="absolute -bottom-1 inset-x-0 h-1 rounded-full bg-amber-500 motion-safe:animate-pulse"><span class="sr-only">Atualizando quantidade</span></span>
                                                 {{ $item['qty'] }}
                                             </span>
                                             <button aria-label="Aumentar quantidade de {{ $item['name'] }}"
-                                                wire:click="updateCartQty('{{ $cartKey }}', {{ $item['qty'] + 1 }})"
+                                                @click="adjust(+1)"
                                                 class="size-11 [@media(max-height:700px)]:size-8 rounded-full border flex items-center justify-center text-neutral-500 hover:bg-green-50 hover:text-green-600 hover:border-green-300 active:scale-90 transition-colors dark:border-zinc-600"
                                             >
                                                 <span class="text-lg font-bold leading-none">+</span>

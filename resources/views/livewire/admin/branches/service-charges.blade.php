@@ -58,6 +58,12 @@
 
     </fieldset>
 
+    @if (config('pdv.service_charge_split_enabled', true))
+        <p class="text-sm text-neutral-600 dark:text-neutral-400">
+            Para repartir a taxa de serviço entre a equipe, use o <a href="{{ route('admin.pdv.service-charges', ['branch' => $branch->id]) }}" wire:navigate class="font-medium text-brand-700 underline underline-offset-2 dark:text-brand-300">rateio de gorjetas</a>.
+        </p>
+    @endif
+
     <x-admin.form-actions
         save-label="Salvar configurações"
         :cancel-route="route('admin.branches.index')"

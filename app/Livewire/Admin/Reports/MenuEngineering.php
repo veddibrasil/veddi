@@ -84,6 +84,7 @@ class MenuEngineering extends Component
             'classes' => MenuEngineeringService::CLASSES,
             'stockActive' => $company->canUseSupplyStock() && $company->stock_module_enabled,
             'canEditProducts' => auth()->user()->isSuperAdmin() || auth()->user()->hasPermission('products.update', $company),
+            'canManageSupplies' => auth()->user()->isSuperAdmin() || auth()->user()->hasPermission('supplies.manage', $company),
         ])->layout('layouts.app', ['title' => 'Engenharia de cardápio']);
     }
 

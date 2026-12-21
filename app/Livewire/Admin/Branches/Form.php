@@ -61,8 +61,10 @@ class Form extends Component
 
     public int $default_prep_time_minutes = 20;
 
-    public ?string $google_review_url=null;
- public bool $reviews_enabled=true;
+    public ?string $google_review_url = null;
+
+    public bool $reviews_enabled = true;
+
     public int $sla_warning_pct = 75;
 
     public int $default_delivery_time_minutes = 25;
@@ -154,7 +156,7 @@ class Form extends Component
             'phone' => ['nullable', 'regex:/^\(?\d{2}\)?[\s\-]?\d{4,5}[\-]?\d{4}$/'],
             'active' => ['boolean'],
             'default_prep_time_minutes' => ['required', 'integer', 'between:5,1440'],
-            'google_review_url'=>['nullable','url:https','max:500','regex:~^https://(?:g\.page|maps\.app\.goo\.gl|(?:www\.|search\.|maps\.)?google\.com(?:\.br)?)/~i'],'reviews_enabled'=>['boolean'],
+            'google_review_url' => ['nullable', 'url:https', 'max:500', 'regex:~^https://(?:g\.page|maps\.app\.goo\.gl|(?:www\.|search\.|maps\.)?google\.com(?:\.br)?)/~i'], 'reviews_enabled' => ['boolean'],
             'sla_warning_pct' => ['required', 'integer', 'between:1,100'],
             'default_delivery_time_minutes' => ['required', 'integer', 'between:5,1440'],
             'available_days' => ['required', 'array', 'min:1'],
@@ -198,6 +200,8 @@ class Form extends Component
             'available_days.min' => 'Selecione ao menos um dia de funcionamento.',
             'day_hours.*.opens_at.required' => 'Informe o horário de abertura.',
             'day_hours.*.closes_at.required' => 'Informe o horário de fechamento.',
+            'google_review_url.url' => 'Informe um link válido começando com https://.',
+            'google_review_url.regex' => 'Use o link oficial do Google (g.page, maps.app.goo.gl ou google.com).',
         ];
     }
 
@@ -217,6 +221,7 @@ class Form extends Component
         $validated = $this->validate($this->rules(), $this->messages());
         $validated['available_days'] = array_map('intval', $validated['available_days']);
         $validated['order_prefix'] = $validated['order_prefix'] !== '' ? $validated['order_prefix'] : null;
+        $validated['google_review_url'] = filled($validated['google_review_url'] ?? null) ? trim((string) $validated['google_review_url']) : null;
 
         $businessHours = $this->buildBusinessHours($validated['available_days']);
         $validated['business_hours'] = $businessHours;
@@ -600,7 +605,8 @@ class Form extends Component
         $this->phone = (string) ($branch->phone ?? '');
         $this->active = (bool) ($branch->active ?? true);
         $this->default_prep_time_minutes = $branch->default_prep_time_minutes ?? 20;
-        $this->google_review_url=$branch->google_review_url;$this->reviews_enabled=(bool)$branch->reviews_enabled;
+        $this->google_review_url = $branch->google_review_url;
+        $this->reviews_enabled = (bool) $branch->reviews_enabled;
         $this->sla_warning_pct = $branch->sla_warning_pct ?? 75;
         $this->default_delivery_time_minutes = $branch->default_delivery_time_minutes ?? 25;
         $this->available_days = $branch->available_days ?? [0, 1, 2, 3, 4, 5, 6];

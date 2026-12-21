@@ -43,7 +43,7 @@ class Branch extends Model
         'payment_methods',
         'offers_delivery',
         'default_prep_time_minutes',
-        'google_review_url','reviews_enabled',
+        'google_review_url', 'reviews_enabled',
         'sla_warning_pct',
         'default_delivery_time_minutes',
         'requires_delivery_config',

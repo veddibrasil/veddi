@@ -5,7 +5,8 @@ const CONFIRM_EVENT = 'veddi:confirm';
 
 /**
  * Abre o modal padronizado de confirmação do sistema e retorna uma Promise<boolean>.
- * Caso o modal não esteja montado no layout atual, retorna false sem abrir dialog nativo.
+ * Caso o modal não esteja montado no layout atual (PWAs em tela cheia, como o app do entregador),
+ * cai no confirm nativo: sem isso o botão com wire:confirm ficava mudo, sem ação nem aviso.
  */
 function openConfirmModal(options = {}) {
     const config = {
@@ -40,7 +41,7 @@ function openConfirmModal(options = {}) {
 
         if (!handled) {
             console.warn('[veddiConfirm] Modal de confirmação não montado nesta página.');
-            resolve(false);
+            resolve(config.promptExpected ? false : window.confirm(config.message || config.title));
         }
     });
 }

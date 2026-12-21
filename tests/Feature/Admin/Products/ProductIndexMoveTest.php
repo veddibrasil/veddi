@@ -171,3 +171,29 @@ test('moveProduct e moveCategory exigem permissão products.update', function ()
 
     expect($a->refresh()->sort_order)->toBe(1);
 });
+
+test('filtra ativação e limpa critérios sem expor produtos de outra empresa', function () {
+    ['products' => [$foreign]] = moveTestSetup('x');
+    $foreign->update(['name' => 'Produto externo', 'active' => false]);
+    ['admin' => $admin, 'products' => [$local]] = moveTestSetup('y');
+    $local->update(['active' => false]);
+
+    Livewire::actingAs($admin)->test(Index::class)
+        ->set('activeFilter', 'inactive')
+        ->assertSee('Coxinha')
+        ->assertDontSee('Risole')
+        ->assertDontSee('Produto externo')
+        ->call('clearFilters')
+        ->assertSee('Risole')
+        ->assertDontSee('Produto externo');
+});
+
+test('edição preserva somente critérios da lista e a página no retorno', function () {
+    ['admin' => $admin, 'products' => [$product]] = moveTestSetup('r');
+    $criteria = ['search' => 'coxinha', 'activeFilter' => 'active', 'sort' => 'price_desc', 'page' => '2'];
+
+    Livewire::actingAs($admin)->withQueryParams($criteria + ['redirect' => '/admin/users'])
+        ->test(Form::class, ['product' => $product->refresh()])
+        ->assertSet('listFilters', $criteria)
+        ->assertSee(route('admin.products.index', $criteria));
+});

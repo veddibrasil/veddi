@@ -91,6 +91,8 @@ class Manager extends Component
     /** Inscrição do aparelho no Web Push; só endpoints dos serviços de push conhecidos. */
     public function subscribe(array $subscription): void
     {
+        abort_unless($this->pushConfigured(), 422);
+
         $company = $this->company();
 
         $data = validator($subscription, [
@@ -101,8 +103,8 @@ class Manager extends Component
 
         $sub = PushSubscription::withoutGlobalScopes()->firstOrNew(['endpoint_hash' => hash('sha256', $data['endpoint'])]);
 
-        // O mesmo aparelho de outro usuário/empresa nunca é sequestrado.
-        abort_if($sub->exists && ((int) $sub->company_id !== $company->id || (int) $sub->user_id !== auth()->id()), 403);
+        // O mesmo aparelho de outro usuário nunca é sequestrado; o próprio usuário pode alternar empresa.
+        abort_if($sub->exists && (int) $sub->user_id !== auth()->id(), 403);
 
         $sub->fill([
             'company_id' => $company->id,
@@ -117,7 +119,9 @@ class Manager extends Component
 
     public function unsubscribe(string $endpoint): void
     {
-        PushSubscription::where('company_id', $this->company()->id)
+        $this->company();
+
+        PushSubscription::withoutGlobalScopes()
             ->where('user_id', auth()->id())
             ->where('endpoint_hash', hash('sha256', $endpoint))
             ->delete();
@@ -133,7 +137,7 @@ class Manager extends Component
             ->when($branch, fn ($q) => $q->where('branch_id', $branch))
             ->excludingStaffConsumption()
             ->whereDate('created_at', today())
-            ->get();
+            ->get(['id', 'branch_id', 'status', 'order_type', 'channel', 'created_at', 'total', 'preparing_started_at', 'ready_at', 'dispatched_at', 'delivered_at']);
 
         $shift = $service->shift($company, $branch, $orders);
 
@@ -150,11 +154,21 @@ class Manager extends Component
             'alerts' => $service->alerts($company, $user, $branch, $shift),
             'history' => $history,
             'devices' => PushSubscription::where('company_id', $company->id)->where('user_id', $user->id)->count(),
+            'pushConfigured' => $this->pushConfigured(),
         ])->layout('layouts.operations', ['title' => 'Hoje', 'scope' => 'gestor']);
+    }
+
+    private function pushConfigured(): bool
+    {
+        return filled(config('manager.public_key'))
+            && filled(config('manager.private_key'))
+            && filled(config('manager.subject'));
     }
 
     private function company()
     {
+        abort_unless(app()->bound('current.company'), 403);
+
         $company = app('current.company');
         $user = auth()->user();
 

@@ -31,7 +31,7 @@ class CompositeGtinLookup implements GtinLookupInterface
 
         if ($cached) {
             return [
-                'ncm'=>$cached->ncm,'cest'=>$cached->cest,
+                'ncm' => $cached->ncm, 'cest' => $cached->cest,
                 'gtin' => $cached->gtin,
                 'name' => $cached->name,
                 'brand' => $cached->brand,
@@ -65,8 +65,8 @@ class CompositeGtinLookup implements GtinLookupInterface
                 'name' => $result['name'],
                 'brand' => $result['brand'],
                 'unit' => $result['unit'],
-                'ncm'=>preg_match('/^\d{8}$/',$result['ncm']??'')?$result['ncm']:null,
-                'cest'=>preg_match('/^\d{7}$/',$result['cest']??'')?$result['cest']:null,
+                'ncm' => preg_match('/^\d{8}$/', $result['ncm'] ?? '') ? $result['ncm'] : null,
+                'cest' => preg_match('/^\d{7}$/', $result['cest'] ?? '') ? $result['cest'] : null,
                 'quantity_value' => $result['quantity_value'],
                 'purchase_unit_name' => $result['purchase_unit_name'],
                 'source' => $result['source'],

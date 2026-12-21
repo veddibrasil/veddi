@@ -449,6 +449,23 @@
                             </div>
                         </details>
                     </div>
+                    @if (config('stock.fefo_enabled', true))
+                        <div class="sm:col-span-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-700" x-data>
+                            <div class="flex items-start gap-2">
+                                <flux:checkbox wire:model.live="form_track_expiration" id="form_track_expiration" aria-label="Controlar validade e lote" />
+                                <label for="form_track_expiration" class="cursor-pointer text-sm">
+                                    <span class="font-medium text-neutral-800 dark:text-neutral-100">Controlar validade e lote</span>
+                                    <span class="block text-xs text-neutral-500 dark:text-neutral-400">Cada entrada passa a pedir lote e validade; o consumo sai primeiro do lote que vence antes (FEFO) e o sistema avisa quando um lote estiver vencendo.</span>
+                                </label>
+                            </div>
+                            @if ($form_track_expiration)
+                                <div class="mt-3 max-w-[14rem]">
+                                    <flux:input type="number" min="1" max="365" size="sm" label="Avisar quantos dias antes" wire:model="form_expiration_alert_days" />
+                                    @error('form_expiration_alert_days') <p role="alert" class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                                </div>
+                            @endif
+                        </div>
+                    @endif
                     <div class="flex items-center gap-2 sm:col-span-2">
                         <flux:checkbox wire:model="form_active" id="form_active" aria-label="Ativo" />
                         <label for="form_active" class="text-sm text-neutral-600 dark:text-neutral-300 cursor-pointer">Ativo</label>

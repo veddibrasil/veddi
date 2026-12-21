@@ -55,7 +55,6 @@ const WHATSAPP_OPT_IN_TEXT = 'Quero receber atualizações do meu pedido pelo Wh
 
 // ── Exibição do checkbox ──────────────────────────────────────────────────────
 
-
 test('o chat não mostra o checkbox de WhatsApp enquanto o opt-in está desligado, mesmo com a empresa ativa', function () {
     config(['whatsapp.chat_opt_in_enabled' => false]);
     $company = whatsappChatCompany();

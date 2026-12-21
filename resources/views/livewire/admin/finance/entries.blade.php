@@ -17,7 +17,7 @@
     <x-admin.flash-status />
     <x-admin.flash-error />
 
-    <x-admin.filter-card cols="sm:grid-cols-2 lg:grid-cols-6" :count="$entries->total()">
+    <x-admin.filter-card cols="sm:grid-cols-2 lg:grid-cols-5" :count="$entries->total()">
         <flux:select wire:model.live="statusFilter" label="Situação">
             <flux:select.option value="open">Em aberto</flux:select.option>
             <flux:select.option value="overdue">Vencidos</flux:select.option>
@@ -36,9 +36,18 @@
                 @endforeach
             </flux:select>
         @endif
-        <flux:button wire:click="resetFilters" variant="ghost" icon="x-mark">Limpar filtros</flux:button>
+        <div class="col-span-full flex flex-wrap gap-2">
+            <flux:button wire:click="dueToday">Em aberto hoje</flux:button>
+            @if ($search !== '' || $dueFrom || $dueTo || $statusFilter !== 'open')
+                <flux:button wire:click="resetFilters" variant="ghost" icon="x-mark">Limpar filtros</flux:button>
+            @endif
+        </div>
     </x-admin.filter-card>
-    <p class="text-sm text-neutral-600 dark:text-neutral-300" aria-live="polite">Em aberto no filtro: <strong>{{ $openTotal }}</strong></p>
+    <p class="text-sm text-neutral-600 dark:text-neutral-300" aria-live="polite">Em aberto no filtro: <strong>{{ $openTotal }}</strong>
+        · {{ $lockedBranchId ? 'Sua filial' : ($branches->firstWhere('id', $branchFilter)?->name ?? 'Todas as filiais') }}
+        @if ($dueFrom) · De {{ implode('/', array_reverse(explode('-', $dueFrom))) }} @endif
+        @if ($dueTo) · Até {{ implode('/', array_reverse(explode('-', $dueTo))) }} @endif
+    </p>
 
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
         @if ($entries->isEmpty())

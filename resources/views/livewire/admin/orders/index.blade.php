@@ -1,36 +1,24 @@
 <div class="space-y-4" x-data="stationPrintListener()" @if ($this->printAgentConfig) data-print-agent='@json($this->printAgentConfig)' @endif>
 @php
-    $waveThreeLinks = [];
-    if (\App\Support\CompanyFeature::enabled('kds', $companyId) && $canUpdate && $userStation !== 'entrega') {
+    $ordersCompany = app()->bound('current.company') ? app('current.company') : null;
+    $kdsLinks = [];
+    if ($ordersCompany && \App\Support\CompanyFeature::enabled('kds', $companyId) && $canUpdate && $userStation !== 'entrega') {
         foreach ($userStation ? [$userStation] : ['cozinha', 'bar'] as $station) {
-            $waveThreeLinks[] = ['label' => 'TV · '.ucfirst($station), 'href' => route('admin.orders.kds', $station), 'icon' => 'tv'];
+            $kdsLinks[] = ['label' => 'TV · '.ucfirst($station), 'href' => route('admin.orders.kds', $station), 'icon' => 'tv'];
         }
     }
-    if (\App\Support\CompanyFeature::enabled('delivery', $companyId) && $canUpdate && auth()->user()->canAccessDashboard(app('current.company')) && auth()->user()->canReachModule(app('current.company'), 'delivery')) {
-        $waveThreeLinks[] = ['label' => 'Despacho', 'href' => route('admin.delivery.dispatch'), 'icon' => 'truck'];
-    }
-    if (\App\Support\CompanyFeature::enabled('reviews', $companyId) && auth()->user()->canAccessDashboard(app('current.company'))) {
-        $waveThreeLinks[] = ['label' => 'Avaliações', 'href' => route('admin.reviews.index'), 'icon' => 'star'];
-    }
 @endphp
-@if ($waveThreeLinks)
-    <nav class="flex flex-wrap gap-2" aria-label="Telas de operação">
-        @foreach ($waveThreeLinks as $link)
-            <flux:button size="sm" variant="ghost" :icon="$link['icon']" :href="$link['href']">{{ $link['label'] }}</flux:button>
-        @endforeach
-    </nav>
-@endif
 @error('orderAcceptance')
     <p role="alert" class="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-300">{{ $message }}</p>
 @enderror
 @if (session('status'))
-    <div class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
+    <div role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
         {{ session('status') }}
     </div>
 @endif
 
 @if (session('error'))
-    <div class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm dark:bg-red-900/30 dark:border-red-700 dark:text-red-400">
+    <div role="alert" class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm dark:bg-red-900/30 dark:border-red-700 dark:text-red-400">
         {{ session('error') }}
     </div>
 @endif
@@ -147,11 +135,18 @@
                     @elseif ($order->marketplaceDetails()->waitingMessage())
                         <p class="px-4 py-3 text-xs text-neutral-500 border-t dark:border-zinc-700 dark:text-neutral-400">{{ $order->marketplaceDetails()->waitingMessage() }}</p>
                     @endif
-                @elseif ($canUpdate && in_array($order->status, ['paid', 'preparing', 'ready']))
+                @elseif ($canUpdate && $order->status === 'ready')
                     <button wire:click="updateOrderStatus({{ $order->id }}, 'out_for_delivery')"
                             wire:loading.attr="disabled"
                             class="w-full py-3.5 text-sm font-bold text-white bg-purple-600 hover:bg-purple-700 active:bg-purple-800 disabled:opacity-50 transition-colors border-t dark:border-zinc-700">
                         Saiu para entrega
+                    </button>
+                @elseif ($canUpdate && in_array($order->status, ['paid', 'preparing'], true))
+                    <button wire:click="updateOrderStatus({{ $order->id }}, 'out_for_delivery')"
+                            wire:confirm="O pedido {{ $order->displayNumber() }} ainda não foi marcado como pronto. Confirmar saída antecipada?"
+                            wire:loading.attr="disabled"
+                            class="w-full border-t py-3.5 text-sm font-semibold text-amber-800 disabled:opacity-50 dark:border-zinc-700 dark:text-amber-300">
+                        Registrar saída antecipada
                     </button>
                 @elseif ($canUpdate && $order->status === 'out_for_delivery')
                     <button wire:click="updateOrderStatus({{ $order->id }}, 'delivered')"
@@ -175,49 +170,34 @@
 @else
     <x-admin.page-header title="Pedidos" description="Acompanhe, aceite e avance os pedidos de todos os canais.">
         <x-slot:actions>
+            @foreach ($kdsLinks as $link)
+                <flux:button variant="outline" :icon="$link['icon']" :href="$link['href']" class="max-sm:min-h-11">{{ $link['label'] }}</flux:button>
+            @endforeach
             @unless ($isSuperAdmin)
                 <x-admin.printer-panel />
             @endunless
-            @if ($canManageClosing)
-                <x-admin.button icon="document-text" target="_blank"
-                    :href="route('admin.orders.closing.pdf', $isSuperAdmin && $companyFilter ? ['company_id' => $companyFilter] : [])"
-                    x-on:click.prevent="printClosing('{{ $isSuperAdmin && $companyFilter ? '?company_id='.$companyFilter : '' }}', $el.href)">
-                    Fechamento do dia (PDF)
-                </x-admin.button>
-            @endif
         </x-slot:actions>
     </x-admin.page-header>
 
-    <x-admin.sales-suggestions context="orders" />
-
-    @if ($canManageClosing)
-        {{-- ── Fechamento do dia ───────────────────────────────────────────────── --}}
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div class="bg-white border rounded-xl shadow-sm px-4 py-3 dark:bg-zinc-800 dark:border-zinc-700">
-                <p class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Delivery hoje</p>
-                <p class="text-xl font-bold text-neutral-800 dark:text-neutral-100">R$ {{ number_format($closing['delivery']['total'], 2, ',', '.') }}</p>
-                <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $closing['delivery']['count'] }} pedido(s)</p>
-            </div>
-            <div class="bg-white border rounded-xl shadow-sm px-4 py-3 dark:bg-zinc-800 dark:border-zinc-700">
-                <p class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">PDV hoje</p>
-                <p class="text-xl font-bold text-neutral-800 dark:text-neutral-100">R$ {{ number_format($closing['pdv']['total'], 2, ',', '.') }}</p>
-                <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $closing['pdv']['count'] }} pedido(s)</p>
-            </div>
-            <div class="bg-white border rounded-xl shadow-sm px-4 py-3 dark:bg-zinc-800 dark:border-zinc-700">
-                <p class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Geral hoje</p>
-                <p class="text-xl font-bold text-neutral-800 dark:text-neutral-100">R$ {{ number_format($closing['geral']['total'], 2, ',', '.') }}</p>
-                <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $closing['geral']['count'] }} pedido(s)</p>
-                @if ($closing['geral']['staff_count'] > 0)
-                    <p class="text-xs text-neutral-500 dark:text-neutral-400">+ R$ {{ number_format($closing['geral']['staff_total'], 2, ',', '.') }} em consumo de funcionários ({{ $closing['geral']['staff_count'] }}), fora do total</p>
-                @endif
-            </div>
-        </div>
-    @endif
-
     <x-admin.filter-card cols="">
     <div class="flex flex-wrap items-end gap-3">
-        <div class="flex-1 min-w-[12rem]">
+        <div class="min-w-0 flex-1 basis-36">
             <flux:input label="Buscar pedido" wire:model.live="search" placeholder="Número ou cliente" />
+        </div>
+        {{-- View mode toggle --}}
+        <div class="flex rounded-lg border border-neutral-200 dark:border-zinc-700 overflow-hidden shrink-0" role="group" aria-label="Modo de visualização">
+            <button type="button" wire:click="setViewMode('list')" title="Visualização em lista" aria-label="Visualização em lista" aria-pressed="{{ $viewMode === 'list' ? 'true' : 'false' }}"
+                class="inline-flex size-10 items-center justify-center max-sm:size-11 transition-colors {{ $viewMode === 'list' ? 'bg-brand-500 text-white' : 'text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-zinc-700' }}">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+                </svg>
+            </button>
+            <button type="button" wire:click="setViewMode('kanban')" title="Visualização em Kanban" aria-label="Visualização em Kanban" aria-pressed="{{ $viewMode === 'kanban' ? 'true' : 'false' }}"
+                class="inline-flex size-10 items-center justify-center max-sm:size-11 transition-colors {{ $viewMode === 'kanban' ? 'bg-brand-500 text-white' : 'text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-zinc-700' }}">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2" />
+                </svg>
+            </button>
         </div>
         @if(auth()->user()->isSuperAdmin())
         <flux:select label="Empresa" wire:model.live="companyFilter" placeholder="Todas as empresas" class="w-full sm:w-48 shrink-0">
@@ -227,30 +207,6 @@
             @endforeach
         </flux:select>
         @endif
-        {{-- Chat do VEDDI e PDV separados das integrações; opções dentro de optgroup precisam do tema escuro explícito (o Flux só pinta option filho direto). --}}
-        <flux:select label="Canal" wire:model.live="channelFilter" placeholder="Todos os canais" class="w-full sm:w-44 shrink-0 dark:[&_optgroup]:bg-zinc-700 dark:[&_optgroup]:text-white dark:[&_option]:bg-zinc-700 dark:[&_option]:text-white">
-            <flux:select.option value="">Todos os canais</flux:select.option>
-            <optgroup label="VEDDI">
-                <flux:select.option value="chat">Chat VEDDI</flux:select.option>
-                <flux:select.option value="pdv">PDV</flux:select.option>
-                @if (app('current.company')->canUseKiosk() || $channelFilter === 'totem')
-                    <flux:select.option value="totem">Totem</flux:select.option>
-                    <flux:select.option value="whatsapp">WhatsApp (API)</flux:select.option>
-                @endif
-            </optgroup>
-            <optgroup label="Integrações">
-                <flux:select.option value="ifood">iFood</flux:select.option>
-                @if (config('food99.enabled') && (auth()->user()->isSuperAdmin() || app('current.company')->canUseFood99Integration()))
-                    <flux:select.option value="99food">99Food</flux:select.option>
-                @endif
-                @if (config('keeta.enabled') && (auth()->user()->isSuperAdmin() || app('current.company')->canUseKeetaIntegration()))
-                    <flux:select.option value="keeta">Keeta</flux:select.option>
-                @endif
-            </optgroup>
-            <optgroup label="Tipo">
-                <flux:select.option value="delivery">Entregas (todos os canais)</flux:select.option>
-            </optgroup>
-        </flux:select>
         @if($viewMode === 'list')
         <flux:select label="Status" wire:model.live="statusFilter" placeholder="Todos os status" class="w-full sm:w-44 shrink-0">
             <flux:select.option value="">Todos os status</flux:select.option>
@@ -261,28 +217,80 @@
             <flux:select.option value="paid">Pago</flux:select.option>
             <flux:select.option value="preparing">Preparando</flux:select.option>
             <flux:select.option value="ready">Pronto</flux:select.option>
+            <flux:select.option value="out_for_delivery">Saiu para entrega</flux:select.option>
             <flux:select.option value="delivered">Entregue</flux:select.option>
             <flux:select.option value="cancelled">Cancelado</flux:select.option>
         </flux:select>
         @endif
 
-        {{-- View mode toggle --}}
-        <div class="flex rounded-lg border border-neutral-200 dark:border-zinc-700 overflow-hidden shrink-0">
-            <button wire:click="setViewMode('list')" title="Visualização em lista" aria-label="Visualização em lista"
-                class="inline-flex size-10 items-center justify-center max-sm:size-11 transition-colors {{ $viewMode === 'list' ? 'bg-brand-500 text-white' : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-zinc-700' }}">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
-                </svg>
-            </button>
-            <button wire:click="setViewMode('kanban')" title="Visualização em board" aria-label="Visualização em board"
-                class="inline-flex size-10 items-center justify-center max-sm:size-11 transition-colors {{ $viewMode === 'kanban' ? 'bg-brand-500 text-white' : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-zinc-700' }}">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2" />
-                </svg>
-            </button>
-        </div>
+        <details wire:ignore.self class="w-full sm:w-auto">
+            <summary class="cursor-pointer py-3 text-sm font-medium">Filtros
+                @if ($channelFilter !== '')
+                    (1) · {{ ['chat' => 'Chat VEDDI', 'pdv' => 'PDV', 'totem' => 'Totem', 'whatsapp' => 'WhatsApp (API)', 'ifood' => 'iFood', '99food' => '99Food', 'keeta' => 'Keeta', 'delivery' => 'Entregas'][$channelFilter] ?? $channelFilter }}
+                @endif
+            </summary>
+            {{-- Chat do VEDDI e PDV separados das integrações; opções dentro de optgroup precisam do tema escuro explícito (o Flux só pinta option filho direto). --}}
+            <flux:select label="Canal" wire:model.live="channelFilter" placeholder="Todos os canais" class="w-full sm:w-44 shrink-0 dark:[&_optgroup]:bg-zinc-700 dark:[&_optgroup]:text-white dark:[&_option]:bg-zinc-700 dark:[&_option]:text-white">
+                <flux:select.option value="">Todos os canais</flux:select.option>
+                <optgroup label="VEDDI">
+                    <flux:select.option value="chat">Chat VEDDI</flux:select.option>
+                    <flux:select.option value="pdv">PDV</flux:select.option>
+                    @if ($ordersCompany?->canUseKiosk() || $channelFilter === 'totem')
+                        <flux:select.option value="totem">Totem</flux:select.option>
+                    @endif
+                    @if ($ordersCompany?->canUseExternalApi() || $channelFilter === 'whatsapp')
+                        <flux:select.option value="whatsapp">WhatsApp (API)</flux:select.option>
+                    @endif
+                </optgroup>
+                <optgroup label="Integrações">
+                    <flux:select.option value="ifood">iFood</flux:select.option>
+                    @if (config('food99.enabled') && (auth()->user()->isSuperAdmin() || $ordersCompany?->canUseFood99Integration()))
+                        <flux:select.option value="99food">99Food</flux:select.option>
+                    @endif
+                    @if (config('keeta.enabled') && (auth()->user()->isSuperAdmin() || $ordersCompany?->canUseKeetaIntegration()))
+                        <flux:select.option value="keeta">Keeta</flux:select.option>
+                    @endif
+                </optgroup>
+                <optgroup label="Tipo">
+                    <flux:select.option value="delivery">Entregas (todos os canais)</flux:select.option>
+                </optgroup>
+            </flux:select>
+        </details>
     </div>
     </x-admin.filter-card>
+
+    @if ($canManageClosing)
+        <details wire:ignore.self x-data x-init="$el.open = window.matchMedia('(min-width: 768px)').matches">
+            <summary class="cursor-pointer py-3 text-sm font-semibold">Resumo de hoje</summary>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="bg-white border rounded-xl shadow-sm px-4 py-3 dark:bg-zinc-800 dark:border-zinc-700">
+                    <p class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Delivery hoje</p>
+                    <p class="text-xl font-bold text-neutral-800 dark:text-neutral-100">R$ {{ number_format($closing['delivery']['total'], 2, ',', '.') }}</p>
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $closing['delivery']['count'] }} pedido(s)</p>
+                </div>
+                <div class="bg-white border rounded-xl shadow-sm px-4 py-3 dark:bg-zinc-800 dark:border-zinc-700">
+                    <p class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">PDV hoje</p>
+                    <p class="text-xl font-bold text-neutral-800 dark:text-neutral-100">R$ {{ number_format($closing['pdv']['total'], 2, ',', '.') }}</p>
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $closing['pdv']['count'] }} pedido(s)</p>
+                </div>
+                <div class="bg-white border rounded-xl shadow-sm px-4 py-3 dark:bg-zinc-800 dark:border-zinc-700">
+                    <p class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Geral hoje</p>
+                    <p class="text-xl font-bold text-neutral-800 dark:text-neutral-100">R$ {{ number_format($closing['geral']['total'], 2, ',', '.') }}</p>
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $closing['geral']['count'] }} pedido(s)</p>
+                    @if ($closing['geral']['staff_count'] > 0)
+                        <p class="text-xs text-neutral-500 dark:text-neutral-400">+ R$ {{ number_format($closing['geral']['staff_total'], 2, ',', '.') }} em consumo de funcionários ({{ $closing['geral']['staff_count'] }}), fora do total</p>
+                    @endif
+                </div>
+            </div>
+            <div class="mt-2 flex justify-end">
+                <flux:button icon="document-text" target="_blank"
+                    :href="route('admin.orders.closing.pdf', $isSuperAdmin && $companyFilter ? ['company_id' => $companyFilter] : [])"
+                    x-on:click.prevent="printClosing('{{ $isSuperAdmin && $companyFilter ? '?company_id='.$companyFilter : '' }}', $el.href)">
+                    Fechamento do dia (PDF)
+                </flux:button>
+            </div>
+        </details>
+    @endif
 
     {{-- ── LIST VIEW ──────────────────────────────────────────────────────── --}}
     @if($viewMode === 'list')
@@ -329,14 +337,19 @@
                         </div>
                         <div class="flex items-center gap-3 shrink-0 sm:gap-4">
                             <p class="font-bold text-sm text-neutral-800 dark:text-neutral-100">R$ {{ number_format($order->total, 2, ',', '.') }}</p>
-                            <x-admin.order-status :order="$order" class="min-w-20" />
+                            @if ($order->awaitingAcceptance())
+                                <span class="rounded-lg bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">Aguardando aceite</span>
+                            @else
+                                <x-admin.order-status :order="$order" class="min-w-20" />
+                            @endif
                         </div>
                     </a>
-                    <a href="{{ route('admin.orders.receipt', $userStation ? ['order' => $order->id, 'station' => $userStation] : $order) }}" target="_blank"
+                    <a href="{{ route('admin.orders.receipt', $userStation ? ['order' => $order->id, 'station' => $userStation] : $order) }}" target="_blank" rel="noopener noreferrer"
                        title="{{ $userStation ? 'Imprimir cupom '.$userStation : 'Imprimir cupom' }}"
+                       aria-label="Imprimir cupom do pedido {{ $order->displayNumber() }}"
                        @click.prevent="printStation({{ $order->id }}, '{{ $userStation ?: 'geral' }}', $el.href)"
-                       class="tap-icon ml-3 shrink-0 p-1.5 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 rounded-lg hover:bg-neutral-100 dark:hover:bg-zinc-700 transition-colors">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                       class="tap-icon ml-3 shrink-0 p-1.5 text-neutral-600 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-100 rounded-lg hover:bg-neutral-100 dark:hover:bg-zinc-700 transition-colors">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
                         </svg>
                     </a>
@@ -376,7 +389,7 @@
         ];
         $firstActiveKanbanCol = collect($kanbanColumns)->search(fn ($col) => ($col['total'] ?? 0) > 0) ?: $kanbanColumns->keys()->first();
     @endphp
-    <div x-data="{ mobileCol: @js($firstActiveKanbanCol) }" class="space-y-3">
+    <div x-data="{ mobileCol: @js($firstActiveKanbanCol) }" wire:poll.visible.60s class="space-y-3">
         {{-- Abas por coluna no celular (uma coluna por vez) --}}
         <div class="flex gap-1.5 overflow-x-auto pb-1 md:hidden" role="tablist" aria-label="Etapas dos pedidos">
             @foreach($kanbanColumns as $status => $col)
@@ -411,7 +424,6 @@
             $collapsed = $col['total'] === 0 && count($col['orders']) === 0;
         @endphp
         <div wire:key="kanban-col-{{ $status }}"
-             title="{{ $meta['label'] }}"
              :class="mobileCol === '{{ $status }}' ? 'flex max-md:w-full' : 'hidden md:flex'"
              @class(['flex-none flex-col', 'md:w-72' => ! $collapsed, 'md:w-12' => $collapsed])>
             {{-- Column header --}}
@@ -434,7 +446,13 @@
                     $progress = $showTimer ? \App\Services\Order\PrepTimeEstimator::progress($order) : null;
                     $nextAction = null;
                     if ($canUpdate && ! $order->awaitingAcceptance() && ! $order->needsPdvPaymentConfirmation() && ! $order->isClosed()) {
-                        $nextAction = match ($order->status) {
+                        $marketplace = $order->marketplaceDetails();
+                        $nextAction = $marketplace ? match (true) {
+                            $order->ifoodDetails()?->canStartPreparation() === true => ['status' => 'preparing', 'label' => 'Iniciar preparo'],
+                            $marketplace->canMarkReady() => ['status' => 'ready', 'label' => 'Marcar pronto'],
+                            $marketplace->canDispatch() => ['status' => 'out_for_delivery', 'label' => 'Saiu para entrega'],
+                            default => null,
+                        } : match ($order->status) {
                             'paid' => ['status' => 'preparing', 'label' => 'Iniciar preparo'],
                             'preparing' => ['status' => 'ready', 'label' => 'Marcar pronto'],
                             'ready' => $order->isDeliveryOrder()
@@ -456,11 +474,12 @@
                            class="tap inline-flex items-center font-mono text-xs font-semibold text-neutral-800 dark:text-neutral-100 hover:underline num">
                             {{ $order->displayNumber() }}
                         </a>
-                        <a href="{{ route('admin.orders.receipt', $userStation ? ['order' => $order->id, 'station' => $userStation] : $order) }}" target="_blank"
+                        <a href="{{ route('admin.orders.receipt', $userStation ? ['order' => $order->id, 'station' => $userStation] : $order) }}" target="_blank" rel="noopener noreferrer"
                            title="{{ $userStation ? 'Imprimir cupom '.$userStation : 'Imprimir cupom' }}"
+                           aria-label="Imprimir cupom do pedido {{ $order->displayNumber() }}"
                            @click.prevent="printStation({{ $order->id }}, '{{ $userStation ?: 'geral' }}', $el.href)"
-                           class="tap-icon shrink-0 p-0.5 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 rounded transition-colors">
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                           class="tap-icon shrink-0 p-0.5 text-neutral-600 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-100 rounded transition-colors">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
                             </svg>
                         </a>
@@ -501,13 +520,14 @@
                         <button type="button"
                                 wire:click.stop="updateOrderStatus({{ $order->id }}, '{{ $nextAction['status'] }}')"
                                 wire:loading.attr="disabled"
+                                wire:target="updateOrderStatus({{ $order->id }}, '{{ $nextAction['status'] }}')"
                                 class="w-full mt-2 min-h-9 py-1.5 text-xs font-semibold rounded-lg bg-brand-500 text-white hover:bg-brand-600 transition-colors disabled:opacity-50">
                             {{ $nextAction['label'] }}
                         </button>
                     @endif
                 </div>
                 @empty
-                <div @class(['flex items-center justify-center h-16 text-xs text-neutral-400 dark:text-neutral-500', 'md:sr-only' => $collapsed])>
+                <div @class(['flex items-center justify-center h-16 text-xs text-neutral-600 dark:text-neutral-400', 'md:sr-only' => $collapsed])>
                     Nenhum pedido
                 </div>
                 @endforelse
@@ -529,20 +549,23 @@
     </div>
     </div>
     @endif
+
+    <x-admin.sales-suggestions context="orders" />
 @endif
 
 @if ($confirmingPaymentOrderId)
-    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+    <div role="dialog" aria-modal="true" aria-labelledby="orders-confirm-payment-title" x-data x-trap.noscroll="true" x-on:keydown.escape.window="$wire.closeConfirmPaymentModal()"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
         <div class="bg-white dark:bg-zinc-800 rounded-xl shadow-xl p-6 w-full max-w-md mx-4 space-y-5">
             <div class="flex items-start gap-4">
                 <div class="w-10 h-10 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center shrink-0">
-                    <svg class="w-5 h-5 text-green-600 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="w-5 h-5 text-green-600 dark:text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
                 </div>
                 <div>
-                    <h3 class="text-lg font-semibold text-neutral-800 dark:text-neutral-100">Confirmar pagamento</h3>
-                    <p class="text-sm text-neutral-500 dark:text-neutral-400 mt-1">Confirmar que o pagamento foi recebido?</p>
+                    <h3 id="orders-confirm-payment-title" class="text-lg font-semibold text-neutral-800 dark:text-neutral-100">Confirmar pagamento</h3>
+                    <p class="text-sm text-neutral-600 dark:text-neutral-300 mt-1">Confirmar que o pagamento foi recebido?</p>
                 </div>
             </div>
 
@@ -575,7 +598,7 @@
 @endif
 
 @if ($cancelOrderId)
-    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="orders-index-cancel-title">
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-labelledby="orders-index-cancel-title" x-data x-trap.noscroll="true" x-on:keydown.escape.window="$wire.closeCancelModal()">
         <div class="bg-white dark:bg-zinc-800 rounded-xl shadow-xl p-6 w-full max-w-md mx-4 space-y-5">
             <div class="flex items-start gap-4">
                 <div class="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center shrink-0">

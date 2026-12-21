@@ -7,7 +7,7 @@
     {{-- Link do QR é secreto por mesa: fora de buscadores e sem vazar no Referer. --}}
     <meta name="robots" content="noindex, nofollow">
     <meta name="referrer" content="no-referrer">
-    <title>{{ isset($currentCompany) ? $currentCompany->name.' · Mesa' : config('app.name') }}</title>
+    <title>{{ $title ?? (isset($currentCompany) ? $currentCompany->name.' · Mesa' : config('app.name')) }}</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @isset($currentCompany)
         <x-company-theme :company="$currentCompany" />

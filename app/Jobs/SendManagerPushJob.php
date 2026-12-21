@@ -66,12 +66,29 @@ class SendManagerPushJob implements ShouldQueue
             ->get();
 
         foreach ($subscriptions as $subscription) {
-            $status = rescue(fn () => $service->send($subscription, $alert), 0, false);
+            try {
+                $status = $service->send($subscription, $alert);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('manager.push_failed', [
+                    'company_id' => $this->companyId,
+                    'alert_id' => $alert->id,
+                    'subscription_id' => $subscription->id,
+                    'error' => class_basename($e),
+                ]);
+
+                continue;
+            }
 
             if (in_array($status, [404, 410], true)) {
-                $subscription->delete();
+                PushSubscription::withoutGlobalScopes()
+                    ->where('company_id', $this->companyId)
+                    ->whereKey($subscription->id)
+                    ->delete();
             } elseif ($status >= 200 && $status < 300) {
-                $subscription->update(['last_used_at' => now()]);
+                PushSubscription::withoutGlobalScopes()
+                    ->where('company_id', $this->companyId)
+                    ->whereKey($subscription->id)
+                    ->update(['last_used_at' => now()]);
             }
         }
     }

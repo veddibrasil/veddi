@@ -8,6 +8,7 @@ use App\Models\AiMessage;
 use App\Models\AiUsageLog;
 use App\Models\Company;
 use App\Models\User;
+use App\Models\WhatsAppConnection;
 use App\Services\Ai\Assistant;
 use App\Services\Ai\Tools\CmvAndLossesTool;
 use App\Services\Ai\Tools\OperationalHealthTool;
@@ -40,7 +41,11 @@ class AiDailyDigest extends Command
                 continue;
             }
 
-            $owner = $company->users()->wherePivot('role', 'company_admin')->orderBy('users.id')->first();
+            $owner = $company->users()
+                ->wherePivot('role', 'company_admin')
+                ->orderByRaw('CASE WHEN email_verified_at IS NULL THEN 1 ELSE 0 END')
+                ->orderBy('users.id')
+                ->first();
             if (! $owner?->email) {
                 continue;
             }
@@ -75,6 +80,15 @@ class AiDailyDigest extends Command
         $start = hrtime(true);
         $day = today()->subDay();
 
+        $alreadySent = AiUsageLog::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('feature', 'daily_summary')
+            ->where('digest_date', $day->toDateString())
+            ->exists();
+        if ($alreadySent) {
+            return;
+        }
+
         $tools = [SalesSummaryTool::class, OperationalHealthTool::class];
         if (StockNavigation::canViewCostReports($owner, $company)) {
             $tools[] = CmvAndLossesTool::class;
@@ -91,7 +105,10 @@ class AiDailyDigest extends Command
 
                 if ($tool === SalesSummaryTool::class) {
                     $lastWeek = app($tool)->run($owner, $company, $branch->id, $day->copy()->subWeek(), today()->subWeek());
-                    $topChannel = collect($data)->slice(3)->sortDesc()->take(1)->all();
+                    $topChannel = collect($data)
+                        ->filter(fn ($value, $key) => str_ends_with($key, ' (centavos)')
+                            && isset($data['Pedidos · '.str_replace(' (centavos)', '', $key)]))
+                        ->sortDesc()->take(1)->all();
                     $data = [
                         'Pedidos' => $data['Pedidos'],
                         'Vendas (centavos)' => $data['Vendas (centavos)'],
@@ -136,17 +153,25 @@ class AiDailyDigest extends Command
             throw $e;
         }
 
-        // WhatsApp só com template aprovado e telefone configurado para esse dono.
+        // WhatsApp só com template aprovado e telefone configurado para esse dono; falha nele não invalida o e-mail enviado.
         $phone = config("ai.digest_whatsapp.{$company->id}.{$owner->id}");
-        $template = $company->whatsappConnection?->approvedTemplate('daily_summary');
+        $connection = WhatsAppConnection::withoutGlobalScopes()->where('company_id', $company->id)->first();
+        $template = $connection?->approvedTemplate('daily_summary');
         if ($phone && $template && $whatsapp->isActiveFor($company)) {
-            app(WhatsAppProviderInterface::class)->sendTemplate(
-                $whatsapp->resolveSender($company),
-                $phone,
-                $template->name,
-                [str_replace("\n", ' · ', mb_substr($body, 0, 800))],
-                $template->language,
-            );
+            try {
+                app(WhatsAppProviderInterface::class)->sendTemplate(
+                    $whatsapp->resolveSender($company),
+                    $phone,
+                    $template->name,
+                    [str_replace("\n", ' · ', mb_substr($body, 0, 800))],
+                    $template->language,
+                );
+            } catch (\Throwable $e) {
+                Log::warning('ai.daily_digest_whatsapp_failed', [
+                    'company_id' => $company->id,
+                    'error' => class_basename($e),
+                ]);
+            }
         }
     }
 }

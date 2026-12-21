@@ -7,12 +7,12 @@
     <header class="sticky top-0 z-20 border-b border-neutral-200 bg-white/95 px-4 py-3 backdrop-blur">
         <div class="flex items-center justify-between gap-3">
             <div class="min-w-0">
-                <p class="truncate text-xs font-semibold uppercase tracking-wide text-neutral-500">{{ $companyName }}</p>
+                <p class="truncate text-xs font-semibold uppercase tracking-wide text-neutral-600">{{ $companyName }}</p>
                 <h1 class="text-lg font-bold">Mesa {{ $tableNumber }}</h1>
             </div>
             @unless ($closed)
                 <button type="button" wire:click="showBill"
-                    class="rounded-full border border-neutral-300 px-4 py-2 text-sm font-semibold text-neutral-700 hover:bg-neutral-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--mc-red)]">
+                    class="min-h-11 rounded-full border border-neutral-300 px-4 py-2 text-sm font-semibold text-neutral-700 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mc-red)]">
                     Ver conta
                 </button>
             @endunless
@@ -22,7 +22,7 @@
             <nav class="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1" aria-label="Categorias">
                 @foreach ($this->categories as $category)
                     <a href="#cat-{{ $category['id'] }}"
-                        class="shrink-0 rounded-full bg-neutral-100 px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-200">
+                        class="inline-flex min-h-10 shrink-0 items-center rounded-full bg-neutral-100 px-3.5 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-200 focus-visible:outline-2 focus-visible:outline-[var(--mc-red)]">
                         {{ $category['name'] }}
                     </a>
                 @endforeach
@@ -30,12 +30,19 @@
         @endif
     </header>
 
+    <main class="flex-1">
     <div aria-live="polite" class="px-4">
         @if ($error)
             <p class="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{{ $error }}</p>
         @endif
         @if ($notice)
             <p class="mt-3 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{{ $notice }}</p>
+        @endif
+        @if ($view === 'menu' && $this->lastRequest && in_array($this->lastRequest->status, ['pending', 'processing'], true))
+            <div class="mt-3 flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                <span>Seu último pedido aguarda o garçom.</span>
+                <button type="button" wire:click="$set('view', 'sent')" class="inline-flex min-h-10 shrink-0 items-center font-semibold underline focus-visible:outline-2 focus-visible:outline-[var(--mc-red)]">Ver status</button>
+            </div>
         @endif
     </div>
 
@@ -47,7 +54,7 @@
     @elseif ($view === 'product' && $this->sheet)
         @php($sheet = $this->sheet)
         <section class="px-4 py-4">
-            <button type="button" wire:click="closeProduct" class="text-sm font-semibold text-neutral-600 hover:underline">← Voltar ao cardápio</button>
+            <button type="button" wire:click="closeProduct" class="inline-flex min-h-11 items-center text-sm font-semibold text-neutral-700 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--mc-red)]">← Voltar ao cardápio</button>
 
             @if ($sheet['image_url'])
                 <img src="{{ $sheet['image_url'] }}" alt="" class="mt-3 aspect-video w-full rounded-xl object-cover">
@@ -56,17 +63,27 @@
             @if ($sheet['description'])
                 <p class="mt-1 text-sm text-neutral-600">{{ $sheet['description'] }}</p>
             @endif
-            <p class="mt-2 font-semibold">{{ $brl($sheet['price']) }}</p>
+            <p class="mt-2 font-semibold">
+                @if (! empty($sheet['is_variant']) && ($sheet['price'] ?? 0) <= 0)
+                    A partir de {{ $brl($sheet['min_price'] ?? 0) }}
+                @else
+                    {{ $brl($sheet['price']) }}
+                @endif
+            </p>
 
             @foreach ($sheet['groups'] as $group)
                 <fieldset class="mt-5">
                     <legend class="flex w-full items-baseline justify-between text-sm font-semibold">
                         <span>{{ $group['name'] }}</span>
-                        <span class="text-xs font-normal text-neutral-500">
-                            @if ($group['min'] > 0)
+                        <span class="text-xs font-normal text-neutral-600">
+                            @if (! empty($group['fixed']))
+                                incluso
+                            @elseif ($group['min'] > 0 && empty($group['allow_skip']))
                                 obrigatório ·
+                            @elseif (! empty($group['allow_skip']))
+                                opcional ·
                             @endif
-                            @if ($group['max'] > 0)
+                            @if (empty($group['fixed']) && $group['max'] > 0)
                                 até {{ $group['max'] }}
                             @endif
                         </span>
@@ -78,17 +95,21 @@
                                 <div class="min-w-0">
                                     <p class="text-sm">{{ $option['name'] }}</p>
                                     @if ($option['price'] > 0)
-                                        <p class="text-xs text-neutral-500">+ {{ $brl($option['price']) }}</p>
+                                        <p class="text-xs text-neutral-600">+ {{ $brl($option['price']) }}</p>
                                     @endif
                                 </div>
                                 <div class="flex items-center gap-2">
-                                    @if ($qty > 0)
-                                        <button type="button" wire:click="changeOption({{ $group['id'] }}, {{ $option['id'] }}, -1)"
-                                            class="h-9 w-9 rounded-full border border-neutral-300 text-lg leading-none" aria-label="Tirar {{ $option['name'] }}">−</button>
-                                        <span class="w-5 text-center text-sm font-semibold">{{ $qty }}</span>
+                                    @if (! empty($group['fixed']))
+                                        <span class="rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-semibold text-neutral-700">{{ $qty > 0 ? $qty.'× incluso' : 'Incluso' }}</span>
+                                    @else
+                                        @if ($qty > 0)
+                                            <button type="button" wire:click="changeOption({{ $group['id'] }}, {{ $option['id'] }}, -1)"
+                                                class="h-11 w-11 rounded-full border border-neutral-300 text-lg leading-none focus-visible:outline-2 focus-visible:outline-[var(--mc-red)]" aria-label="Tirar {{ $option['name'] }}">−</button>
+                                            <span class="w-5 text-center text-sm font-semibold">{{ $qty }}</span>
+                                        @endif
+                                        <button type="button" wire:click="changeOption({{ $group['id'] }}, {{ $option['id'] }}, 1)"
+                                            class="h-11 w-11 rounded-full bg-neutral-900 text-lg leading-none text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mc-red)]" aria-label="Adicionar {{ $option['name'] }}">+</button>
                                     @endif
-                                    <button type="button" wire:click="changeOption({{ $group['id'] }}, {{ $option['id'] }}, 1)"
-                                        class="h-9 w-9 rounded-full bg-neutral-900 text-lg leading-none text-white" aria-label="Adicionar {{ $option['name'] }}">+</button>
                                 </div>
                             </li>
                         @endforeach
@@ -98,28 +119,29 @@
 
             <label class="mt-5 block text-sm font-semibold" for="sheet-notes">Observação (opcional)</label>
             <textarea id="sheet-notes" wire:model="sheetNotes" maxlength="140" rows="2"
-                class="mt-1 w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm"
+                class="mt-1 w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-[var(--mc-red)]"
                 placeholder="Ex.: sem cebola"></textarea>
 
             <div class="fixed inset-x-0 bottom-0 z-30 border-t border-neutral-200 bg-white px-4 py-3">
                 <div class="mx-auto flex max-w-xl items-center gap-3">
                     <div class="flex items-center gap-2">
                         <button type="button" wire:click="$set('sheetQty', {{ max(1, $sheetQty - 1) }})"
-                            class="h-11 w-11 rounded-full border border-neutral-300 text-xl" aria-label="Diminuir quantidade">−</button>
+                            class="h-11 w-11 rounded-full border border-neutral-300 text-xl focus-visible:outline-2 focus-visible:outline-[var(--mc-red)]" aria-label="Diminuir quantidade">−</button>
                         <span class="w-6 text-center font-semibold">{{ $sheetQty }}</span>
                         <button type="button" wire:click="$set('sheetQty', {{ min((int) config('catalog.table_qr.max_qty', 20), $sheetQty + 1) }})"
-                            class="h-11 w-11 rounded-full border border-neutral-300 text-xl" aria-label="Aumentar quantidade">+</button>
+                            class="h-11 w-11 rounded-full border border-neutral-300 text-xl focus-visible:outline-2 focus-visible:outline-[var(--mc-red)]" aria-label="Aumentar quantidade">+</button>
                     </div>
-                    <button type="button" wire:click="addToCart" wire:loading.attr="disabled"
-                        class="flex-1 rounded-full bg-[var(--mc-red)] px-4 py-3 font-semibold text-white disabled:opacity-60">
-                        Adicionar
+                    <button type="button" wire:click="addToCart" wire:loading.attr="disabled" wire:target="addToCart"
+                        class="min-h-11 flex-1 rounded-full bg-[var(--mc-red)] px-4 py-3 font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mc-red)] disabled:opacity-60">
+                        <span wire:loading.remove wire:target="addToCart">Adicionar @if ($this->sheetTotal > 0)· {{ $brl($this->sheetTotal) }}@endif</span>
+                        <span wire:loading wire:target="addToCart">Adicionando…</span>
                     </button>
                 </div>
             </div>
         </section>
     @elseif ($view === 'cart')
         <section class="px-4 py-4">
-            <button type="button" wire:click="backToMenu" class="text-sm font-semibold text-neutral-600 hover:underline">← Continuar escolhendo</button>
+            <button type="button" wire:click="backToMenu" class="inline-flex min-h-11 items-center text-sm font-semibold text-neutral-700 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--mc-red)]">← Continuar escolhendo</button>
             <h2 class="mt-3 text-xl font-bold">Seu pedido</h2>
 
             <ul class="mt-3 divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white">
@@ -129,19 +151,19 @@
                             <div class="min-w-0">
                                 <p class="font-semibold">{{ $line['name'] }}</p>
                                 @if ($line['summary'])
-                                    <p class="text-xs text-neutral-500">{{ $line['summary'] }}</p>
+                                    <p class="text-xs text-neutral-600">{{ $line['summary'] }}</p>
                                 @endif
                                 @if ($line['notes'])
-                                    <p class="text-xs italic text-neutral-500">{{ $line['notes'] }}</p>
+                                    <p class="text-xs italic text-neutral-600">{{ $line['notes'] }}</p>
                                 @endif
                             </div>
                             <p class="shrink-0 font-semibold">{{ $brl($line['subtotal']) }}</p>
                         </div>
                         <div class="mt-2 flex items-center gap-2">
-                            <button type="button" wire:click="changeQty({{ $index }}, -1)" class="h-9 w-9 rounded-full border border-neutral-300" aria-label="Diminuir {{ $line['name'] }}">−</button>
+                            <button type="button" wire:click="changeQty({{ $index }}, -1)" class="h-11 w-11 rounded-full border border-neutral-300 focus-visible:outline-2 focus-visible:outline-[var(--mc-red)]" aria-label="Diminuir {{ $line['name'] }}">−</button>
                             <span class="w-6 text-center text-sm font-semibold">{{ $line['qty'] }}</span>
-                            <button type="button" wire:click="changeQty({{ $index }}, 1)" class="h-9 w-9 rounded-full border border-neutral-300" aria-label="Aumentar {{ $line['name'] }}">+</button>
-                            <button type="button" wire:click="removeLine({{ $index }})" class="ml-auto text-sm text-red-700 hover:underline">Remover</button>
+                            <button type="button" wire:click="changeQty({{ $index }}, 1)" class="h-11 w-11 rounded-full border border-neutral-300 focus-visible:outline-2 focus-visible:outline-[var(--mc-red)]" aria-label="Aumentar {{ $line['name'] }}">+</button>
+                            <button type="button" wire:click="removeLine({{ $index }})" class="ml-auto inline-flex min-h-11 items-center px-2 text-sm text-red-700 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--mc-red)]">Remover</button>
                         </div>
                     </li>
                 @endforeach
@@ -149,21 +171,21 @@
 
             <label class="mt-5 block text-sm font-semibold" for="customer-name">Seu nome (opcional)</label>
             <input id="customer-name" type="text" wire:model="customerName" maxlength="40" autocomplete="given-name"
-                class="mt-1 w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm" placeholder="Para o garçom saber de quem é">
+                class="mt-1 w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-[var(--mc-red)]" placeholder="Para o garçom saber de quem é">
             @error('customerName')
-                <p class="mt-1 text-sm text-red-700">{{ $message }}</p>
+                <p role="alert" class="mt-1 text-sm text-red-700">{{ $message }}</p>
             @enderror
 
-            <p class="mt-4 text-xs text-neutral-500">O valor vai para a conta da mesa e é pago no fechamento, com o garçom ou no caixa.</p>
+            <p class="mt-4 text-xs text-neutral-600">O valor vai para a conta da mesa e é pago no fechamento, com o garçom ou no caixa.</p>
 
             <div class="fixed inset-x-0 bottom-0 z-30 border-t border-neutral-200 bg-white px-4 py-3">
                 <div class="mx-auto flex max-w-xl items-center gap-3">
                     <div>
-                        <p class="text-xs text-neutral-500">Total</p>
+                        <p class="text-xs text-neutral-600">Total</p>
                         <p class="text-lg font-bold">{{ $brl($cartTotal) }}</p>
                     </div>
-                    <button type="button" wire:click="submit" wire:loading.attr="disabled"
-                        class="flex-1 rounded-full bg-[var(--mc-red)] px-4 py-3 font-semibold text-white disabled:opacity-60">
+                    <button type="button" wire:click="submit" wire:loading.attr="disabled" wire:target="submit"
+                        class="min-h-11 flex-1 rounded-full bg-[var(--mc-red)] px-4 py-3 font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mc-red)] disabled:opacity-60">
                         <span wire:loading.remove wire:target="submit">Enviar pedido</span>
                         <span wire:loading wire:target="submit">Enviando…</span>
                     </button>
@@ -196,7 +218,7 @@
     @elseif ($view === 'bill')
         @php($bill = $this->bill)
         <section class="px-4 py-4">
-            <button type="button" wire:click="backToMenu" class="text-sm font-semibold text-neutral-600 hover:underline">← Voltar ao cardápio</button>
+            <button type="button" wire:click="backToMenu" class="inline-flex min-h-11 items-center text-sm font-semibold text-neutral-700 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--mc-red)]">← Voltar ao cardápio</button>
             <h2 class="mt-3 text-xl font-bold">Conta da mesa</h2>
 
             @if ($bill['tabs'] === [])
@@ -232,11 +254,18 @@
                     <span>{{ $brl($bill['total']) }}</span>
                 </div>
 
-                <button type="button" wire:click="requestBill" wire:loading.attr="disabled"
-                    class="mt-5 w-full rounded-full bg-[var(--mc-red)] px-4 py-3 font-semibold text-white disabled:opacity-60">
-                    {{ $bill['requested'] ? 'Conta já pedida: chamar de novo' : 'Pedir a conta' }}
-                </button>
-                <p class="mt-2 text-center text-xs text-neutral-500">O pagamento é feito com o garçom ou no caixa.</p>
+                @if ($bill['requested'])
+                    <p role="status" class="mt-5 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-center text-sm font-semibold text-green-800">
+                        Conta já solicitada. O garçom já está a caminho.
+                    </p>
+                @else
+                    <button type="button" wire:click="requestBill" wire:loading.attr="disabled" wire:target="requestBill"
+                        class="mt-5 min-h-11 w-full rounded-full bg-[var(--mc-red)] px-4 py-3 font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mc-red)] disabled:opacity-60">
+                        <span wire:loading.remove wire:target="requestBill">Pedir a conta</span>
+                        <span wire:loading wire:target="requestBill">Avisando o garçom…</span>
+                    </button>
+                @endif
+                <p class="mt-2 text-center text-xs text-neutral-600">O pagamento é feito com o garçom ou no caixa.</p>
             @endif
         </section>
     @else
@@ -246,13 +275,13 @@
                     <h2 class="text-base font-bold">{{ $category['name'] }}</h2>
                     <ul class="mt-2 divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white">
                         @foreach ($category['products'] as $product)
-                            <li wire:key="p-{{ $product['id'] }}">
+                            <li wire:key="p-{{ $product['id'] }}" class="flex items-center gap-2 pr-3">
                                 <button type="button" wire:click="openProduct({{ $product['id'] }})"
-                                    class="flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-neutral-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--mc-red)]">
+                                    class="flex min-w-0 flex-1 items-center gap-3 px-3 py-3 text-left hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-[var(--mc-red)]">
                                     <div class="min-w-0 flex-1">
                                         <p class="font-semibold">{{ $product['name'] }}</p>
                                         @if ($product['description'])
-                                            <p class="mt-0.5 line-clamp-2 text-xs text-neutral-500">{{ $product['description'] }}</p>
+                                            <p class="mt-0.5 line-clamp-2 text-xs text-neutral-600">{{ $product['description'] }}</p>
                                         @endif
                                         <p class="mt-1 text-sm font-semibold">
                                             @if ($product['has_options'] && $product['price'] <= 0)
@@ -266,6 +295,13 @@
                                         <img src="{{ $product['image_url'] }}" alt="" loading="lazy" class="h-16 w-16 shrink-0 rounded-lg object-cover">
                                     @endif
                                 </button>
+                                @if (! $product['has_options'] && $product['price'] > 0)
+                                    <button type="button" wire:click="quickAdd({{ $product['id'] }})" wire:loading.attr="disabled" wire:target="quickAdd({{ $product['id'] }})"
+                                        aria-label="Adicionar {{ $product['name'] }}"
+                                        class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-lg font-bold text-white hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mc-red)] disabled:opacity-50">
+                                        +
+                                    </button>
+                                @endif
                             </li>
                         @endforeach
                     </ul>
@@ -278,11 +314,12 @@
         @if ($cart !== [])
             <div class="fixed inset-x-0 bottom-0 z-30 border-t border-neutral-200 bg-white px-4 py-3">
                 <button type="button" wire:click="showCart"
-                    class="mx-auto flex w-full max-w-xl items-center justify-between rounded-full bg-[var(--mc-red)] px-5 py-3 font-semibold text-white">
+                    class="mx-auto flex min-h-11 w-full max-w-xl items-center justify-between rounded-full bg-[var(--mc-red)] px-5 py-3 font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mc-red)]">
                     <span>Ver pedido ({{ $cartCount }})</span>
                     <span>{{ $brl($cartTotal) }}</span>
                 </button>
             </div>
         @endif
     @endif
+    </main>
 </div>

@@ -2,13 +2,13 @@
     <x-admin.page-header title="Controle de notas" description='Pedidos pagos e a situação fiscal de cada um. A nota só é emitida quando o caixa marca "Emitir e imprimir nota fiscal" no PDV ou quando você emite por aqui.' />
 
     @if(session('status'))
-        <div class="bg-green-50 border border-green-200 text-green-700 rounded-lg px-4 py-3 text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
+        <div role="status" class="bg-green-50 border border-green-200 text-green-700 rounded-lg px-4 py-3 text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
             {{ session('status') }}
         </div>
     @endif
 
     @if(session('error'))
-        <div class="bg-red-50 border border-red-200 text-red-700 rounded-lg px-4 py-3 text-sm dark:bg-red-900/30 dark:border-red-700 dark:text-red-400">
+        <div role="alert" class="bg-red-50 border border-red-200 text-red-700 rounded-lg px-4 py-3 text-sm dark:bg-red-900/30 dark:border-red-700 dark:text-red-400">
             {{ session('error') }}
         </div>
     @endif
@@ -75,7 +75,7 @@
                                 <flux:button size="sm" variant="outline" :href="$group['action_url']" wire:navigate>
                                     {{ $group['action_label'] }}
                                 </flux:button>
-                            @elseif($group['action_type'] === 'fiscal_config' && $group['action_url'])
+                            @elseif($group['action_type'] === 'fiscal_config' && $canFiscalSettings && $group['action_url'])
                                 <flux:button size="sm" variant="outline" :href="$group['action_url']" wire:navigate>
                                     {{ $group['action_label'] }}
                                 </flux:button>
@@ -97,7 +97,10 @@
     @endif
 
     {{-- Filtros --}}
-    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    @php
+        $currentCompany = app()->bound('current.company') ? app('current.company') : null;
+    @endphp
+    <x-admin.filter-card :count="$orders->total()" cols="sm:grid-cols-2 lg:grid-cols-4">
         <flux:input type="date" wire:model.live="dateFrom" label="De" />
         <flux:input type="date" wire:model.live="dateTo" label="Até" />
         <flux:select wire:model.live="situationFilter" label="Situação fiscal">
@@ -122,8 +125,10 @@
                 <option value="chat">Chat VEDDI</option>
                 <option value="balcao">PDV balcão</option>
                 <option value="comanda">Comanda / mesa</option>
-                @if (app('current.company')->canUseKiosk() || $channelFilter === 'totem')
+                @if ($currentCompany?->canUseKiosk() || $channelFilter === 'totem')
                     <option value="totem">Totem</option>
+                @endif
+                @if ($currentCompany?->canUseExternalApi() || $channelFilter === 'whatsapp')
                     <option value="whatsapp">WhatsApp (API)</option>
                 @endif
             </optgroup>
@@ -149,20 +154,20 @@
             </flux:select>
         @endif
         <flux:input wire:model.live.debounce.300ms="search" label="Buscar" placeholder="Pedido, cliente ou CPF/CNPJ" class="lg:col-span-2" />
-    </div>
+    </x-admin.filter-card>
 
     {{-- Barra de seleção --}}
     @if($canIssue)
         <div class="flex flex-wrap items-center gap-2 rounded-xl border bg-white px-4 py-3 text-sm dark:border-zinc-700 dark:bg-zinc-800">
             <span class="font-medium text-neutral-700 dark:text-neutral-200">{{ count($selected) }} selecionado(s)</span>
-            <span class="text-xs text-neutral-500 dark:text-neutral-400">(máx. {{ \App\Livewire\Admin\Fiscal\IssueControl::MAX_BATCH }} por lote)</span>
+            <span class="text-xs text-neutral-600 dark:text-neutral-400">(máx. {{ \App\Livewire\Admin\Fiscal\IssueControl::MAX_BATCH }} por lote)</span>
             <div class="ml-auto flex flex-wrap gap-2">
                 <flux:button wire:click="selectPage" size="sm" variant="ghost">Selecionar página</flux:button>
                 <flux:button wire:click="selectAllFiltered" size="sm" variant="ghost">Selecionar todos do filtro</flux:button>
                 @if(count($selected) > 0)
                     <flux:button wire:click="clearSelection" size="sm" variant="ghost">Limpar</flux:button>
                 @endif
-                <flux:select wire:model="batchModel" size="sm" class="w-44" aria-label="Modelo do lote">
+                <flux:select wire:model="batchModel" size="sm" class="w-full sm:w-44" aria-label="Modelo do lote">
                     <option value="auto">Modelo: automático</option>
                     <option value="nfce">Forçar NFC-e</option>
                     <option value="nfe">Forçar NF-e</option>
@@ -217,7 +222,7 @@
                     @endphp
                     <tr wire:key="order-{{ $order->id }}" class="transition-colors hover:bg-neutral-50 dark:hover:bg-zinc-750">
                         @if($canIssue)
-                            <td class="px-2 py-3 sm:px-4">
+                            <td data-label="Selecionar" class="px-2 py-3 sm:px-4">
                                 @if($selectable[$order->id])
                                     <label class="tap-icon">
                                         <input type="checkbox" wire:model.live="selected" value="{{ $order->id }}"
@@ -262,7 +267,7 @@
                                 <p class="mt-1 max-w-[9rem] truncate text-xs {{ $situation === 'not_sent' ? 'text-amber-800 dark:text-amber-300' : 'text-red-600 dark:text-red-400' }} md:max-w-[12rem] xl:max-w-xs" title="{{ $situation === 'not_sent' ? 'Na última tentativa: '.$errorMessage : $errorMessage }}">{{ $situation === 'not_sent' ? 'Na última tentativa: ' : '' }}{{ $errorMessage }}</p>
                             @endif
                         </td>
-                        <td class="hidden px-2 py-3 sm:px-4 text-right text-sm sm:table-cell">
+                        <td data-label="Ações" class="px-2 py-3 sm:px-4 text-right text-sm">
                             <div class="flex flex-wrap justify-end gap-2">
                                 @include('livewire.admin.fiscal._issue-control-actions')
                             </div>
@@ -270,8 +275,10 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="{{ $canIssue ? 7 : 6 }}" class="px-4 py-8 text-center text-sm text-neutral-500 dark:text-neutral-400">
-                            Nenhum pedido encontrado para os filtros.
+                        <td colspan="{{ $canIssue ? 7 : 6 }}" class="p-4">
+                            <x-admin.empty-state icon="document-text" title="Nenhum pedido encontrado">
+                                Ajuste o período ou a situação fiscal para listar outros pedidos.
+                            </x-admin.empty-state>
                         </td>
                     </tr>
                 @endforelse
@@ -287,9 +294,10 @@
 
     {{-- Confirmação do lote --}}
     @if($showConfirmModal)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div role="dialog" aria-modal="true" aria-labelledby="confirm-batch-title" x-data x-trap.noscroll="true" x-on:keydown.escape.window="$wire.closeConfirmModal()"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
             <div class="max-h-[85vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-xl bg-white p-6 shadow-xl dark:bg-zinc-800">
-                <h3 class="text-lg font-semibold text-neutral-800 dark:text-neutral-100">Emitir notas fiscais</h3>
+                <h3 id="confirm-batch-title" class="text-lg font-semibold text-neutral-800 dark:text-neutral-100">Emitir notas fiscais</h3>
 
                 @if(($confirmSummary['ready'] ?? 0) > 0)
                     <p class="text-sm text-neutral-600 dark:text-neutral-300">
@@ -338,9 +346,10 @@
             $isRetry = $lastNote !== null;
             $recipientDocument = \App\Services\Fiscal\FiscalRecipient::normalizeDocument($issueOneOrder->fiscal_recipient['document'] ?? '');
         @endphp
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div role="dialog" aria-modal="true" aria-labelledby="issue-one-title" x-data x-trap.noscroll="true" x-on:keydown.escape.window="$wire.closeIssueOneModal()"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
             <div class="max-h-[85vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-xl bg-white p-6 shadow-xl dark:bg-zinc-800">
-                <h3 class="text-lg font-semibold text-neutral-800 dark:text-neutral-100">{{ $isRetry ? 'Reemitir nota fiscal' : 'Emitir nota fiscal' }}</h3>
+                <h3 id="issue-one-title" class="text-lg font-semibold text-neutral-800 dark:text-neutral-100">{{ $isRetry ? 'Reemitir nota fiscal' : 'Emitir nota fiscal' }}</h3>
 
                 <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                     <dt class="text-neutral-500 dark:text-neutral-400">Pedido</dt>

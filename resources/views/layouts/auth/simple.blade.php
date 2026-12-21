@@ -39,7 +39,7 @@
                     </div>
                 </div>
 
-                <p class="text-center text-xs text-[#a81f14]/70">
+                <p class="text-center text-xs font-medium text-brand-900">
                     Seu pedido, rápido e sem complicação
                 </p>
             </div>

@@ -132,6 +132,7 @@ class ProductPriceResolver
 
         if (in_array($channel, self::DIRECT_CHANNELS, true)) {
             $at ??= now();
+            $channelCents = $cents;
 
             foreach ($data['schedules'] as $schedule) {
                 if ($schedule->branch_id !== null && (int) $schedule->branch_id !== (int) $branchId) {
@@ -150,7 +151,7 @@ class ProductPriceResolver
 
                 $scheduled = $item->promo_type === 'fixed'
                     ? Money::toCents($item->promo_value)
-                    : $cents - Money::percent($cents, min(100, max(0, (float) $item->promo_value)));
+                    : $channelCents - Money::percent($channelCents, min(100, max(0, (float) $item->promo_value)));
 
                 if ($scheduled >= 0 && $scheduled < $cents) {
                     $cents = $scheduled;

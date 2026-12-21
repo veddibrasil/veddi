@@ -353,3 +353,51 @@ test('formulário recusa variável fora da lista e envia para o público certo',
 
     expect($this->provider->sentTo())->toBe(['risco@example.test']);
 });
+
+test('CRM exclui clientes exclusivos de marketplace, filtra pedidos da ficha e trata revogação manual/resubscribe sem erro 500', function () {
+    [$company, $branch] = crmCompany();
+    $ownAndMkt = crmCustomer($company, 'Cliente Próprio', 'proprio@example.test', true);
+    $ifoodOnly = crmCustomer($company, 'Só iFood', 'ifood@example.test', true);
+    crmOrder($company, $branch, $ownAndMkt, 40, '-2 days', channel: 'chat');
+    crmOrder($company, $branch, $ownAndMkt, 25, '-1 day', channel: 'ifood');
+    crmOrder($company, $branch, $ifoodOnly, 60, '-1 day', channel: 'ifood');
+
+    app(CustomerProfileService::class)->refreshCompany($company->id);
+
+    // Público e listagem excluem cliente exclusivo de marketplace.
+    expect(app(CustomerAudienceResolver::class)->query($company->id, [])->pluck('customers.id')->all())
+        ->toBe([$ownAndMkt->id]);
+
+    $this->actingAs(crmAdmin($company));
+    Livewire::test(Customers::class)
+        ->assertSee('Cliente Próprio')
+        ->assertDontSee('Só iFood');
+
+    Livewire::test(CustomerProfile::class, ['customer' => $ifoodOnly->id])->assertNotFound();
+
+    // Ficha 360 só mostra pedidos de canais próprios (nunca iFood).
+    $profile = app(CustomerProfileService::class)->profile($ownAndMkt);
+    expect($profile['orders']->pluck('channel')->all())->toBe(['chat']);
+
+    // Revogação manual no painel permite re-registrar consentimento manual depois.
+    Livewire::test(CustomerProfile::class, ['customer' => $ownAndMkt->id])
+        ->call('revokeConsent');
+    expect($ownAndMkt->refresh()->canReceiveEmailMarketing())->toBeFalse();
+
+    Livewire::test(CustomerProfile::class, ['customer' => $ownAndMkt->id])
+        ->set('consentConfirmed', true)
+        ->call('registerConsent');
+    expect($ownAndMkt->refresh()->canReceiveEmailMarketing())->toBeTrue();
+
+    // Resubscribe via link assinado com bloqueio permanente (bounce) redireciona com aviso, sem 500.
+    CustomerEmailSuppression::create(['company_id' => $company->id, 'email' => 'proprio@example.test', 'reason' => 'bounce']);
+    $campaign = CrmCampaign::create([
+        'company_id' => $company->id, 'name' => 'B', 'kind' => 'campaign', 'status' => 'sent',
+        'email_subject' => 'A', 'email_body' => 'B', 'segment_filter' => [],
+    ]);
+    $recipient = CrmCampaignRecipient::create([
+        'company_id' => $company->id, 'campaign_id' => $campaign->id, 'customer_id' => $ownAndMkt->id, 'status' => 'sent',
+    ]);
+    $url = URL::signedRoute('crm.unsubscribe', ['recipient' => $recipient->id]);
+    $this->post($url, ['action' => 'resubscribe'])->assertRedirect()->assertSessionHas('crm_preferences_error');
+});

@@ -3,7 +3,7 @@
         <section class="rounded-xl border border-amber-300 bg-amber-50 p-3 shadow-sm dark:border-amber-500/40 dark:bg-amber-950/30" aria-label="Pedidos pelo QR da mesa">
             <div class="flex items-center justify-between gap-2">
                 <h2 class="flex items-center gap-2 text-sm font-semibold text-amber-900 dark:text-amber-200">
-                    <flux:icon.qr-code class="size-4" />
+                    <flux:icon.qr-code class="size-4" aria-hidden="true" />
                     Pedidos pelo QR aguardando confirmação
                     @if ($this->pending->isNotEmpty())
                         <span class="rounded-full bg-amber-600 px-2 py-0.5 text-xs font-bold text-white">{{ $this->pending->count() }}</span>
@@ -26,24 +26,24 @@
                         <li class="rounded-lg border border-amber-200 bg-white p-3 dark:border-zinc-700 dark:bg-zinc-900" wire:key="tqr-req-{{ $request->id }}">
                             <div class="flex items-baseline justify-between gap-2">
                                 <p class="font-semibold">Mesa {{ $request->table?->number }}@if ($request->customer_name) · {{ $request->customer_name }}@endif</p>
-                                <p class="text-xs text-neutral-500">{{ $request->created_at->format('H:i') }}</p>
+                                <p class="text-xs text-neutral-600 dark:text-neutral-400">{{ $request->created_at->format('H:i') }}</p>
                             </div>
                             <ul class="mt-1 text-sm text-neutral-700 dark:text-neutral-300">
                                 @foreach ((array) $request->items as $line)
                                     <li>
                                         {{ (int) ($line['qty'] ?? 1) }}× {{ $line['name'] ?? 'Item' }}
                                         @if (! empty($line['summary']))
-                                            <span class="text-xs text-neutral-500">({{ $line['summary'] }})</span>
+                                            <span class="text-xs text-neutral-600 dark:text-neutral-400">({{ $line['summary'] }})</span>
                                         @endif
                                         @if (! empty($line['notes']))
-                                            <span class="block text-xs italic text-neutral-500">{{ $line['notes'] }}</span>
+                                            <span class="block text-xs italic text-neutral-600 dark:text-neutral-400">{{ $line['notes'] }}</span>
                                         @endif
                                     </li>
                                 @endforeach
                             </ul>
                             <div class="mt-3 flex gap-2">
-                                <flux:button size="sm" variant="primary" wire:click="approve({{ $request->id }})" wire:loading.attr="disabled">Confirmar</flux:button>
-                                <flux:button size="sm" variant="ghost" wire:click="reject({{ $request->id }})"
+                                <x-admin.button size="sm" wire:click="approve({{ $request->id }})" wire:loading.attr="disabled" wire:target="approve({{ $request->id }})">Confirmar</x-admin.button>
+                                <flux:button size="sm" variant="ghost" wire:click="reject({{ $request->id }})" wire:loading.attr="disabled" wire:target="reject({{ $request->id }})"
                                     wire:confirm="Recusar o pedido da mesa {{ $request->table?->number }}?">Recusar</flux:button>
                             </div>
                         </li>

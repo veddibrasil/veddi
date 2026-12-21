@@ -36,7 +36,12 @@ class RepeatOrderService
         foreach ($items as $item) {
             $product = $products->get($item->product_id);
             $pivot = $stock->get($item->product_id);
-            if (! $product || ! $pivot || $item->quantity < 1 || $item->quantity > 99 || ($pivot->track_stock && $pivot->quantity < $item->quantity)) {
+            if (! $product || ! $pivot) {
+                $warnings[] = "{$item->product_name} não está disponível no momento.";
+
+                continue;
+            }
+            if ($item->quantity < 1 || $item->quantity > 99 || ($pivot->track_stock && $pivot->quantity < $item->quantity)) {
                 $warnings[] = "{$item->product_name} indisponível nesta quantidade.";
 
                 continue;
@@ -61,8 +66,9 @@ class RepeatOrderService
                 $warnings[] = $product->name.' mudou de R$ '.number_format($item->unit_price, 2, ',', '.').' para R$ '.number_format($unit, 2, ',', '.').'.';
             }
             $key = $resolved['options'] ? $product->id.'_'.$item->id : $product->id;
+            $newQty = min(99, ($cart[$key]['qty'] ?? 0) + $item->quantity);
             $cart[$key] = ['product_id' => $product->id, 'name' => $product->name, 'price' => $price,
-                'qty' => ($cart[$key]['qty'] ?? 0) + $item->quantity, 'options' => $resolved['options']];
+                'qty' => $newQty, 'options' => $resolved['options']];
         }
 
         return compact('cart', 'warnings');

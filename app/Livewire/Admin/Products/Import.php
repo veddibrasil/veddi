@@ -51,7 +51,12 @@ class Import extends Component
                 'file' => ['required', 'file', 'max:10240', 'mimes:jpg,jpeg,png,webp,pdf,txt'],
             ]);
             $sourceRef = $this->file->store('menu-imports', 'local');
-            $this->sourceType = $this->file->getClientOriginalExtension() === 'pdf' ? 'pdf' : 'image';
+            $extension = strtolower($this->file->getClientOriginalExtension());
+            $this->sourceType = match (true) {
+                $extension === 'pdf' => 'pdf',
+                $extension === 'txt' => 'text',
+                default => 'image',
+            };
         }
 
         $job = MenuImportJob::create([
@@ -64,8 +69,20 @@ class Import extends Component
 
         ExtractMenuWithAiJob::dispatch($job->id);
         $this->activeJobId = $job->id;
-        $this->loadReviewRows($job->fresh());
-        session()->flash('status', 'Extração iniciada. Revise os itens antes de importar.');
+        $job = $job->fresh();
+        $this->loadReviewRows($job);
+        if ($job->status !== MenuImportJob::STATUS_FAILED) {
+            session()->flash('status', $this->reviewRows !== []
+                ? 'Cardápio lido. Revise os itens antes de importar.'
+                : 'Extração iniciada. Esta tela atualiza quando terminar.');
+        }
+    }
+
+    public function setSource(string $type): void
+    {
+        $this->sourceType = $type === 'url' ? 'url' : 'image';
+        $this->file = null;
+        $this->resetErrorBag();
     }
 
     public function selectJob(int $jobId): void
@@ -88,7 +105,9 @@ class Import extends Component
         $stats = $applier->apply($company, $job, $this->reviewRows);
 
         $this->reviewRows = [];
+        $this->activeJobId = null;
         session()->flash('status', "Importação concluída: {$stats['products_created']} produto(s) e {$stats['categories_created']} categoria(s) criados.");
+        session()->flash('products_link', true);
     }
 
     private function loadReviewRows(?MenuImportJob $job): void
@@ -129,9 +148,25 @@ class Import extends Component
 
         $activeJob = $this->activeJobId ? $jobs->firstWhere('id', $this->activeJobId) : null;
 
+        // Fila assíncrona: quando a extração termina enquanto a tela está aberta, carrega a revisão sozinha.
+        if ($activeJob && $activeJob->status === MenuImportJob::STATUS_READY_FOR_REVIEW && $this->reviewRows === []) {
+            $this->loadReviewRows($activeJob);
+        }
+
+        $limit = max(1, (int) config('ai.menu_import_daily_limit', 3));
+        $usedToday = MenuImportJob::query()
+            ->where('company_id', $company->id)
+            ->whereDate('created_at', now()->toDateString())
+            ->countsTowardDailyLimit()
+            ->count();
+
         return view('livewire.admin.products.import', [
             'jobs' => $jobs,
             'activeJob' => $activeJob,
+            'hasPending' => $jobs->contains(fn ($j) => in_array($j->status, [MenuImportJob::STATUS_QUEUED, MenuImportJob::STATUS_EXTRACTING], true)),
+            'dailyLimit' => $limit,
+            'usedToday' => $usedToday,
+            'aiConfigured' => (string) config('ai.endpoint', '') !== '' && (string) config('ai.key', '') !== '',
         ])->layout('layouts.app', ['title' => 'Importar cardápio']);
     }
 }

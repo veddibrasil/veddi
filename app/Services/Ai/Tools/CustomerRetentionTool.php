@@ -38,7 +38,9 @@ class CustomerRetentionTool extends ReportTool
                 ->countBy('rfm_segment');
 
             foreach ($segments as $segment => $n) {
-                $data['RFM · '.$segment] = $n;
+                $label = \App\Services\Crm\CustomerProfileService::SEGMENTS[$segment]['label']
+                    ?? (\App\Services\Crm\CustomerProfileService::SEGMENTS[$segment] ?? $segment);
+                $data['RFM · '.(is_string($label) ? $label : $segment)] = $n;
             }
         }
 

@@ -1,4 +1,5 @@
 <div class="space-y-6">
+    <x-admin.unsaved-guard :dirty-on="['newTemplate', 'editTemplate', 'useSuggestion']" :clean-on="['saveTemplate']" />
     <x-admin.page-header title="Tributação em lote" description="Cadastre modelos com os valores aprovados pela contabilidade e aplique nos produtos com prévia. A aplicação copia os valores para o produto; editar o modelo depois não muda produto nenhum. Nada aqui emite nota.">
         @unless($lockedBranchId)
             <x-slot:actions>
@@ -63,12 +64,12 @@
                                 {{ (string) $template->id === $applyTemplateId ? 'Selecionado' : 'Aplicar' }}<span class="sr-only"> {{ $template->name }}</span>
                             </flux:button>
                         @unless($lockedBranchId)
-                                <flux:button size="sm" variant="ghost" wire:click="editTemplate({{ $template->id }})">Editar</flux:button>
+                                <flux:button size="sm" variant="ghost" wire:click="editTemplate({{ $template->id }})">Editar<span class="sr-only"> modelo {{ $template->name }}</span></flux:button>
                                 <flux:button size="sm" variant="ghost" wire:click="deleteTemplate({{ $template->id }})"
                                     wire:confirm="Produtos já alterados continuam como estão."
                                     data-confirm-title="Excluir modelo “{{ $template->name }}”?"
                                     data-confirm-action="Excluir"
-                                    data-confirm-variant="danger">Excluir</flux:button>
+                                    data-confirm-variant="danger">Excluir<span class="sr-only"> modelo {{ $template->name }}</span></flux:button>
                         @endunless
                         </div>
                     </li>
@@ -144,7 +145,7 @@
                 <span class="text-neutral-600 dark:text-neutral-300">
                     {{ $ibscbsHint ?? 'NT 2025.002 (IBS/CBS): obrigatório para Simples e MEI a partir de 04/01/2027.' }}
                 </span>
-                <flux:button type="button" size="sm" variant="ghost" wire:click="fillIbscbsFromNcm">Preencher IBS/CBS pelo NCM</flux:button>
+                <flux:button type="button" size="sm" variant="ghost" wire:click="fillIbscbsFromNcm" wire:loading.attr="disabled" wire:target="fillIbscbsFromNcm">Preencher IBS/CBS pelo NCM</flux:button>
             </div>
             <details class="rounded-lg border p-3 dark:border-zinc-700">
                 <summary class="cursor-pointer text-sm font-medium">Campos adicionais (avançado)</summary>
@@ -153,7 +154,7 @@
             <flux:textarea wire:model="notes" rows="3" label="Observações (fonte, quem aprovou)" />
             <div class="flex justify-end gap-2">
                 <flux:modal.close><flux:button variant="ghost">Cancelar</flux:button></flux:modal.close>
-                <flux:button type="submit" variant="primary">Salvar modelo</flux:button>
+                <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="saveTemplate">Salvar modelo</flux:button>
             </div>
         </form>
     </flux:modal>
@@ -286,7 +287,7 @@
                 <div class="overflow-x-auto">
                     <table class="table-stack min-w-full text-sm">
                         <thead>
-                            <tr class="text-left text-xs uppercase text-neutral-500">
+                            <tr class="text-left text-xs uppercase text-neutral-500 dark:text-neutral-400">
                                 <th class="px-2 py-2">Produto</th>
                                 <th class="px-2 py-2">Alterações (atual → proposto)</th>
                                 <th class="px-2 py-2">Pendências NF-e depois</th>
@@ -297,19 +298,19 @@
                                 <tr wire:key="preview-{{ $row['product_id'] }}" class="align-top">
                                     <td data-label="Produto" class="px-2 py-2">
                                         <p class="font-medium">{{ $row['name'] }}</p>
-                                        <p class="text-xs text-neutral-500">#{{ $row['product_id'] }}</p>
+                                        <p class="text-xs text-neutral-500 dark:text-neutral-400">#{{ $row['product_id'] }}</p>
                                     </td>
                                     <td data-label="Alterações (atual → proposto)" class="px-2 py-2">
                                         @if($row['skipped'])
-                                            <span class="text-xs text-neutral-500">{{ $row['skipped'] }}</span>
+                                            <span class="text-xs text-neutral-500 dark:text-neutral-400">{{ $row['skipped'] }}</span>
                                         @elseif($row['changed'] === [])
-                                            <span class="text-xs text-neutral-500">Sem mudança</span>
+                                            <span class="text-xs text-neutral-500 dark:text-neutral-400">Sem mudança</span>
                                         @else
                                             <ul class="space-y-0.5 text-xs">
                                                 @foreach($row['changed'] as $field)
                                                     <li>
                                                         <span class="font-medium">{{ $fieldLabels[$field] ?? ($field === 'taxes' ? 'Campos adicionais' : $field) }}:</span>
-                                                        <span class="text-neutral-500 line-through">{{ is_array($row['before'][$field] ?? null) ? json_encode($row['before'][$field]) : (($row['before'][$field] ?? '') === '' ? 'vazio' : $row['before'][$field]) }}</span>
+                                                        <span class="text-neutral-500 line-through dark:text-neutral-400">{{ is_array($row['before'][$field] ?? null) ? json_encode($row['before'][$field]) : (($row['before'][$field] ?? '') === '' ? 'vazio' : $row['before'][$field]) }}</span>
                                                         → @if(array_key_exists($field, $row['after']))<span class="text-green-700 dark:text-green-400">{{ is_array($row['after'][$field]) ? json_encode($row['after'][$field]) : $row['after'][$field] }}</span>@else<span class="text-green-700 dark:text-green-400">usa o cadastro geral</span>@endif
                                                     </li>
                                                 @endforeach
@@ -337,7 +338,17 @@
                 <div class="flex justify-end gap-2">
                     <flux:button wire:click="discardPreview" variant="ghost">Descartar prévia</flux:button>
                     @if($preview['summary']['changed'] > 0)
-                        <flux:button wire:click="applyPreview" variant="primary" wire:loading.attr="disabled" wire:target="applyPreview">Aplicar em {{ $preview['summary']['changed'] }} produto(s)</flux:button>
+                        <x-admin.button
+                            wire:click="applyPreview"
+                            wire:loading.attr="disabled"
+                            wire:target="applyPreview"
+                            wire:confirm="Aplicar este modelo em {{ $preview['summary']['changed'] }} produto(s)?"
+                            data-confirm-title="Confirmar aplicação em lote?"
+                            data-confirm-action="Aplicar"
+                        >
+                            <span wire:loading.remove wire:target="applyPreview">Aplicar em {{ $preview['summary']['changed'] }} produto(s)</span>
+                            <span wire:loading wire:target="applyPreview">Aplicando...</span>
+                        </x-admin.button>
                     @endif
                 </div>
             @endif

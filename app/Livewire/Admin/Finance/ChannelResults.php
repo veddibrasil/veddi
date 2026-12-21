@@ -27,6 +27,8 @@ class ChannelResults extends Component
 
     public function mount(): void
     {
+        abort_unless(app()->bound('current.company'), 403);
+
         $company = app('current.company');
 
         abort_unless(auth()->user()->hasPermission('finance.view', $company) && auth()->user()->hasPermission('finance.reports', $company), 403);
@@ -49,7 +51,13 @@ class ChannelResults extends Component
 
     public function exportCsv(ChannelProfitabilityService $service)
     {
-        ['report' => $report] = $this->data($service);
+        abort_unless(app()->bound('current.company'), 403);
+
+        $company = app('current.company');
+        abort_unless(auth()->user()->hasPermission('finance.view', $company) && auth()->user()->hasPermission('finance.reports', $company), 403);
+
+        ['from' => $from, 'to' => $to, 'branchId' => $branchId, 'basis' => $basis] = $this->resolvedFilters($company);
+        $report = $service->build($company, $from, $to, $branchId, $basis);
 
         $header = ['Canal', 'Pedidos', 'Faturamento', 'Descontos', 'Taxas', 'Taxas %', 'CMV', 'CMV %', 'Margem de contribuição', 'Margem %', 'Sobra por R$ 100'];
         $rows = array_map(fn (array $row) => [
@@ -86,10 +94,9 @@ class ChannelResults extends Component
         }
     }
 
-    /** @return array{report: array<string, mixed>, branches: \Illuminate\Support\Collection, locked: bool} */
-    private function data(ChannelProfitabilityService $service): array
+    /** @return array{from: Carbon, to: Carbon, branchId: ?int, basis: string, branches: \Illuminate\Support\Collection, locked: bool} */
+    private function resolvedFilters(\App\Models\Company $company): array
     {
-        $company = app('current.company');
         $locked = auth()->user()->lockedBranchId($company);
 
         $branches = Branch::query()->where('active', true)
@@ -106,6 +113,16 @@ class ChannelResults extends Component
         }
 
         $basis = $this->basis === 'cash' ? 'cash' : 'accrual';
+
+        return compact('from', 'to', 'branchId', 'basis', 'branches') + ['locked' => $locked !== null];
+    }
+
+    /** @return array{report: array<string, mixed>, previous: array<string, mixed>, dreGross: int, branches: \Illuminate\Support\Collection, locked: bool} */
+    private function data(ChannelProfitabilityService $service): array
+    {
+        $company = app('current.company');
+        ['from' => $from, 'to' => $to, 'branchId' => $branchId, 'basis' => $basis, 'branches' => $branches, 'locked' => $locked] = $this->resolvedFilters($company);
+
         $report = $service->build($company, $from, $to, $branchId, $basis);
         $previous = $service->build($company, $from->copy()->subDays((int) $from->diffInDays($to) + 1), $from->copy()->subDay(), $branchId, $basis);
         $dre = app(\App\Services\Finance\FinanceReportService::class)->dre($company, $from, $to, $basis, $branchId);
@@ -116,7 +133,7 @@ class ChannelResults extends Component
             'previous' => $previous,
             'dreGross' => $dreGross,
             'branches' => $branches,
-            'locked' => $locked !== null,
+            'locked' => $locked,
         ];
     }
 

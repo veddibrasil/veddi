@@ -14,7 +14,12 @@
     @endif
 
     @if($canIssue)
-        <flux:button wire:click="openInvalidation" size="sm">Inutilizar numeração de NF-e</flux:button>
+        <flux:dropdown>
+            <flux:button icon:trailing="chevron-down">Ações fiscais</flux:button>
+            <flux:menu>
+                <flux:menu.item wire:click="openInvalidation">Inutilizar numeração de NF-e</flux:menu.item>
+            </flux:menu>
+        </flux:dropdown>
     @endif
     <p class="text-sm text-neutral-500 dark:text-neutral-400">
         Histórico das notas emitidas.
@@ -26,7 +31,10 @@
     </p>
     {{-- Filters --}}
     @if($canView)
-        <livewire:admin.fiscal.monthly-export />
+        <details class="rounded-xl border px-4 dark:border-zinc-700">
+            <summary class="cursor-pointer py-3 font-medium">Lote mensal para o escritório</summary>
+            <livewire:admin.fiscal.monthly-export />
+        </details>
     @endif
 
     <section class="space-y-4 rounded-xl border border-neutral-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-800" aria-labelledby="notes-filters-title">
@@ -42,23 +50,14 @@
             @endif
         </div>
 
-        {{-- Mobile: textos em linha cheia, Modelo e Status lado a lado; lg: 2 linhas de 4 colunas. --}}
+        {{-- Busca em linha cheia no celular, com pedido e status lado a lado. --}}
         <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div class="col-span-2">
                 <flux:input wire:model.live.debounce.300ms="search" label="Buscar" placeholder="Chave ou referência" icon="magnifying-glass" clearable />
             </div>
-            <div class="col-span-2 sm:col-span-1">
-                <flux:input wire:model.live.debounce.300ms="orderNumber" label="Nº do pedido" placeholder="Número ou parte dele" clearable />
+            <div class="min-w-0">
+                <flux:input wire:model.live.debounce.300ms="orderNumber" label="Nº do pedido" placeholder="Número" clearable />
             </div>
-            <div class="col-span-2 sm:col-span-1">
-                <flux:input wire:model.live.debounce.300ms="customerDocument" label="CPF ou CNPJ" placeholder="Com ou sem pontuação" clearable />
-            </div>
-            <div class="col-span-2">
-                <flux:input wire:model.live.debounce.300ms="customerName" label="Cliente" placeholder="Nome do cliente" clearable />
-            </div>
-            <flux:select wire:model.live="modelFilter" label="Modelo">
-                <option value="">Todos</option><option value="55">NF-e</option><option value="65">NFC-e</option>
-            </flux:select>
             <flux:select wire:model.live="statusFilter" label="Status">
                 <option value="">Todos</option>
                 <option value="pending">Pendente</option>
@@ -67,6 +66,31 @@
                 <option value="cancelled">Cancelada</option>
                 <option value="error">Erro</option>
             </flux:select>
+        <details class="col-span-full rounded-lg border border-zinc-200 px-3 dark:border-zinc-700" @if ($customerDocument || $customerName || $modelFilter) open @endif>
+            @php
+                $criteria = collect([
+                    filled($customerDocument) ? 'Documento informado' : null,
+                    $customerName,
+                    ['55' => 'NF-e', '65' => 'NFC-e'][$modelFilter] ?? null,
+                ])->filter(fn ($value) => filled($value));
+            @endphp
+            <summary class="cursor-pointer py-3 text-sm font-medium">Mais filtros ({{ $criteria->count() }})
+                @if ($criteria->isNotEmpty())
+                    <span class="break-words font-normal">· {{ $criteria->implode(' · ') }}</span>
+                @endif
+            </summary>
+            <div class="grid gap-3 pb-4 grid-cols-2 lg:grid-cols-4">
+                <div class="col-span-2 sm:col-span-1">
+                    <flux:input wire:model.live.debounce.300ms="customerDocument" label="CPF ou CNPJ" placeholder="Com ou sem pontuação" clearable />
+                </div>
+                <div class="col-span-2">
+                    <flux:input wire:model.live.debounce.300ms="customerName" label="Cliente" placeholder="Nome do cliente" clearable />
+                </div>
+                <flux:select wire:model.live="modelFilter" label="Modelo">
+                    <option value="">Todos</option><option value="55">NF-e</option><option value="65">NFC-e</option>
+                </flux:select>
+            </div>
+        </details>
         </div>
     </section>
 

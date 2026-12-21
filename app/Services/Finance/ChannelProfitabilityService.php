@@ -85,16 +85,25 @@ class ChannelProfitabilityService
         // A conciliação já gravou a comissão real no posting, inclusive para recebíveis baixados.
         $marketplaceAdjustments = [];
 
-        // Também captura ajustes avulsos em finance_entries por período se não vinculados a order_id.
+        // Em competência, ajustes com meta->order_id já refletem em finance_payment_postings.fee.
+        // Em caixa, cashByOrder() soma s.fee da baixa original, então todo ajuste liquidado no período entra aqui.
         $extraMktAdjustments = FinanceEntry::withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->where('source_type', 'marketplace_adjustment')
             ->where('status', '!=', FinanceEntry::STATUS_CANCELLED)
             ->select(['amount', 'direction', 'meta'])
-            ->when($cash, fn ($q) => $q->withSum(['settlements as received_amount' => fn ($s) => $s->where('company_id', $company->id)->whereBetween('settled_at', [$start, $end])], 'amount'),
-                fn ($q) => $q->whereDate('competence_date', '>=', $from->toDateString())->whereDate('competence_date', '<=', $to->toDateString()))
+            ->when(
+                $cash,
+                fn ($q) => $q->withSum([
+                    'settlements as received_amount' => fn ($s) => $s->where('company_id', $company->id)
+                        ->whereDate('settled_at', '>=', $from->toDateString())
+                        ->whereDate('settled_at', '<=', $to->toDateString()),
+                ], 'amount'),
+                fn ($q) => $q->whereNull('meta->order_id')
+                    ->whereDate('competence_date', '>=', $from->toDateString())
+                    ->whereDate('competence_date', '<=', $to->toDateString())
+            )
             ->when($branchId !== null, fn ($q) => $q->where('branch_id', $branchId))
-            ->whereNull('meta->order_id')
             ->get();
 
         foreach ($extraMktAdjustments as $adj) {
@@ -148,15 +157,20 @@ class ChannelProfitabilityService
                 ? Money::toCents((float) $postingFees->get($order->id))
                 : Money::toCents((float) $order->fee);
 
-            $buckets[$key]['orders_count']++;
             $cmv = (int) ($orderCmvCents[$order->id] ?? 0);
             if ($cash) {
-                $share = $received[$order->id]['gross'] / max(1, $grossCents);
-                $grossCents = $received[$order->id]['gross'];
-                $feeCents = $received[$order->id]['fee'];
+                $cashGross = $received[$order->id]['gross'] ?? 0;
+                $cashFee = $received[$order->id]['fee'] ?? 0;
+                if ($cashGross === 0 && $cashFee === 0) {
+                    continue;
+                }
+                $share = $cashGross / max(1, $grossCents);
+                $grossCents = $cashGross;
+                $feeCents = $cashFee;
                 $discountCents = (int) round($discountCents * $share);
                 $cmv = (int) round($cmv * $share);
             }
+            $buckets[$key]['orders_count']++;
             $buckets[$key]['gross_cents'] += $grossCents;
             $buckets[$key]['discounts_cents'] += $discountCents;
             $buckets[$key]['fees_cents'] += $feeCents;
@@ -229,8 +243,13 @@ class ChannelProfitabilityService
             ->when($branch, fn ($q) => $q->where('e.branch_id', $branch))
             ->whereDate('s.settled_at', '>=', $from->toDateString())->whereDate('s.settled_at', '<=', $to->toDateString())
             ->selectRaw('e.id, SUM(s.amount) as gross, SUM(s.fee) as fee')->groupBy('e.id')->get()->keyBy('id');
-        $postings = DB::table('finance_payment_postings')->where('company_id', $company)
-            ->whereIn('entry_id', $payments->keys())->orderBy('id')->get()->groupBy('entry_id');
+        $postings = DB::table('finance_payment_postings')
+            ->where('company_id', $company)
+            ->whereNull('reversed_at')
+            ->whereIn('entry_id', $payments->keys())
+            ->orderBy('id')
+            ->get()
+            ->groupBy('entry_id');
         $received = [];
         foreach ($postings as $entry => $parts) {
             $weights = $parts->map(fn ($p) => Money::toCents($p->gross))->all();

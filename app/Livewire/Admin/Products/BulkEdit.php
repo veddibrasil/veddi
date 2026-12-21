@@ -62,6 +62,8 @@ class BulkEdit extends Component
 
     public function mount(): void
     {
+        abort_unless(app()->bound('current.company'), 403);
+
         $user = auth()->user();
         $company = app('current.company');
 
@@ -78,21 +80,25 @@ class BulkEdit extends Component
     public function updatedSearch(): void
     {
         $this->resetPage();
+        $this->hydratePageRows();
     }
 
     public function updatedCategoryFilter(): void
     {
         $this->resetPage();
+        $this->hydratePageRows();
     }
 
     public function updatedStatusFilter(): void
     {
         $this->resetPage();
+        $this->hydratePageRows();
     }
 
     public function updatedChannelFilter(): void
     {
         $this->resetPage();
+        $this->hydratePageRows();
     }
 
     public function updatedPage(): void
@@ -242,6 +248,7 @@ class BulkEdit extends Component
     private function productsQuery()
     {
         return Product::query()
+            ->withCount('branches')
             ->when($this->lockedBranchId !== null, fn ($q) => $q->whereHas('branches', fn ($b) => $b->where('branches.id', $this->lockedBranchId)))
             ->when(trim($this->search) !== '', fn ($q) => $q->where('name', 'like', '%'.trim($this->search).'%'))
             ->when($this->categoryFilter !== '', fn ($q) => $q->where('product_category_id', (int) $this->categoryFilter))
@@ -260,6 +267,7 @@ class BulkEdit extends Component
             $rows[$product->id] = [
                 'name' => $product->name,
                 'is_variant' => (bool) $product->is_variant,
+                'branches_count' => (int) ($product->branches_count ?? 0),
                 'price' => number_format((float) $product->price, 2, '.', ''),
                 'product_category_id' => (int) $product->product_category_id,
                 'active' => (bool) $product->active,
@@ -279,10 +287,17 @@ class BulkEdit extends Component
 
     public function render()
     {
+        $dirty = $this->dirtyChanges();
+        $sharedChangedCount = count(array_filter(
+            array_keys($dirty),
+            fn (int $id) => (int) ($this->rows[$id]['branches_count'] ?? 0) > 1
+        ));
+
         return view('livewire.admin.products.bulk-edit', [
             'products' => $this->productsQuery()->paginate(50),
             'categories' => ProductCategory::orderBy('name')->get(['id', 'name']),
-            'changedCount' => count($this->dirtyChanges()),
+            'changedCount' => count($dirty),
+            'sharedChangedCount' => $sharedChangedCount,
         ])->layout('layouts.app', ['title' => 'Edição em massa de produtos']);
     }
 }

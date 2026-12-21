@@ -232,7 +232,7 @@
         @continue($key === 'stock' && ! $canUseSupplyStock)
         <div id="modulo-{{ $key }}" wire:key="modulo-{{ $key }}" class="scroll-mt-20 bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
             <div class="flex items-start justify-between flex-wrap gap-4">
-                <div class="space-y-1 min-w-0 flex-1">
+                <div class="space-y-1 min-w-0 flex-1 max-sm:basis-full">
                     <h3 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">
                         <flux:icon :name="$info['icon']" class="mr-1 inline size-4 align-text-bottom" aria-hidden="true" /> {{ $info['label'] }}
                     </h3>
@@ -254,13 +254,16 @@
                         <span class="text-sm font-medium text-neutral-700 dark:text-neutral-200">{{ $branch['name'] }}</span>
                         <div class="flex items-center flex-wrap gap-3">
                             @if($state === 'trial')
-                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-semibold bg-brand-100 text-brand-700 dark:bg-brand-900/40 dark:text-brand-300">
-                                    Teste grátis até {{ $trialMeta['ends_at'] }}
+                                @php $daysLeft = $trialMeta['days_left'] ?? null; @endphp
+                                <span class="inline-flex flex-col rounded-2xl px-3 py-1 text-sm font-semibold bg-brand-100 text-brand-700 dark:bg-brand-900/40 dark:text-brand-300">
+                                    <span>Teste grátis até {{ $trialMeta['ends_at'] }}@if($daysLeft !== null) · {{ $daysLeft <= 1 ? 'último dia' : "faltam {$daysLeft} dias" }}@endif</span>
+                                    <span class="text-xs font-normal">Sem cobrança. Depois do teste, R$ {{ number_format($info['price'], 2, ',', '.') }}/mês só se você contratar.</span>
                                 </span>
                                 @if($info['open'])
                                     <a href="{{ $info['open'] }}" wire:navigate class="tap text-sm text-[#7A00A3] hover:underline dark:text-purple-300">{{ $info['open_label'] }}</a>
                                 @endif
                                 <button type="button" wire:click="cancelModuleTrial('{{ $key }}', {{ $branch['id'] }})"
+                                        wire:confirm="Cancelar o teste grátis? O módulo é desligado agora e este teste não pode ser repetido nesta empresa."
                                         class="tap text-sm text-neutral-600 hover:text-red-500 dark:text-neutral-400 dark:hover:text-red-400 transition-colors">
                                     Cancelar teste
                                 </button>

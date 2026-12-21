@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\BranchReservationSetting;
 use App\Models\Company;
 use App\Services\PublicStore\PublicStoreViewModel;
 use App\Support\CompanyFeature;
@@ -21,7 +22,16 @@ class PublicStoreController extends Controller
 
         abort_unless($resolved && CompanyFeature::enabled('public_store', $resolved->id), 404);
 
-        return view('store.show', $viewModel->build($resolved));
+        // Fora do cache da vitrine: ligar/desligar reservas na filial reflete na hora.
+        $reservationsOpen = CompanyFeature::enabled('reservations', $resolved->id)
+            && BranchReservationSetting::withoutGlobalScopes()
+                ->where('company_id', $resolved->id)
+                ->where(fn ($q) => $q->where('reservations_enabled', true)->orWhere('waitlist_enabled', true))
+                ->exists();
+
+        return view('store.show', $viewModel->build($resolved) + [
+            'reservationsUrl' => $reservationsOpen ? route('public.reservations', ['company' => $resolved->slug]) : null,
+        ]);
     }
 
     public function sitemap(): Response

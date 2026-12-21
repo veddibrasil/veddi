@@ -21,6 +21,7 @@ class MenuImportApplierService
         $todayCount = MenuImportJob::withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->whereDate('created_at', now()->toDateString())
+            ->countsTowardDailyLimit()
             ->count();
 
         if ($todayCount >= $limit) {
@@ -40,6 +41,11 @@ class MenuImportApplierService
             abort(403);
         }
 
+        // Importação aplicada (ou que nem chegou à revisão) não entra de novo: evita produto duplicado por reenvio.
+        if ($job->status !== MenuImportJob::STATUS_READY_FOR_REVIEW) {
+            throw ValidationException::withMessages(['rows' => 'Esta importação já foi aplicada ou ainda não está pronta para revisão.']);
+        }
+
         $selected = array_values(array_filter($rows, fn (array $r) => (bool) ($r['selected'] ?? true)));
         if ($selected === []) {
             throw ValidationException::withMessages(['rows' => 'Selecione ao menos um item para importar.']);
@@ -54,6 +60,15 @@ class MenuImportApplierService
         }
 
         $stats = DB::transaction(function () use ($company, $job, $selected) {
+            // Reserva a importação com UPDATE condicional: clique duplo não cria produto duas vezes.
+            $claimed = MenuImportJob::withoutGlobalScopes()
+                ->whereKey($job->id)
+                ->where('status', MenuImportJob::STATUS_READY_FOR_REVIEW)
+                ->update(['status' => MenuImportJob::STATUS_APPLIED, 'applied_at' => now()]);
+            if ($claimed === 0) {
+                throw ValidationException::withMessages(['rows' => 'Esta importação já foi aplicada.']);
+            }
+
             $existingCats = ProductCategory::withoutGlobalScopes()
                 ->where('company_id', $company->id)
                 ->get()
@@ -96,11 +111,6 @@ class MenuImportApplierService
                 ]);
                 $productsCreated++;
             }
-
-            $job->update([
-                'status' => MenuImportJob::STATUS_APPLIED,
-                'applied_at' => now(),
-            ]);
 
             return [
                 'categories_created' => $categoriesCreated,

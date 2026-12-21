@@ -70,7 +70,7 @@ class PrepTimeEstimator
         $area = trim((string) $order->deliveryAddressRecord?->neighborhood);
         if ($area !== '' && $branch) {
             $mean = Cache::remember('eta:'.$order->company_id.':'.$branch->id.':'.sha1($area), 300, function () use ($order, $area) {
-                $samples = Order::where('company_id', $order->company_id)->where('branch_id', $order->branch_id)
+                $samples = Order::withoutGlobalScopes()->where('company_id', $order->company_id)->where('branch_id', $order->branch_id)
                     ->where('status', 'delivered')->whereNotNull('dispatched_at')->where('delivered_at', '>=', now()->subDays(30))
                     ->whereHas('deliveryAddressRecord', fn ($q) => $q->where('neighborhood', $area))
                     ->latest('delivered_at')->limit(30)->get(['delivered_at', 'dispatched_at'])
@@ -100,6 +100,7 @@ class PrepTimeEstimator
 
         if ($status === 'preparing') {
             $order->preparing_started_at ??= $now;
+            $order->ready_at = null;
             if (! $order->estimated_ready_at) {
                 $prepMinutes = self::estimatePrepMinutes($order);
                 $order->estimated_ready_at = $now->copy()->addMinutes($prepMinutes);
@@ -142,8 +143,8 @@ class PrepTimeEstimator
                 : self::estimatePrepMinutes($order);
         }
 
-        if ($status === 'ready' && $order->ready_at) {
-            $now = $order->ready_at;
+        if ($status === 'ready') {
+            $now = $order->ready_at ?? $order->updated_at ?? $now;
         }
 
         $elapsed = max(0, (int) $startedAt->diffInMinutes($now));

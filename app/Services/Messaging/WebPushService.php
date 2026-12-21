@@ -12,9 +12,9 @@ class WebPushService
 {
     public function quiet(ManagerAlertPreference $prefs): bool
     {
-        $start = $prefs->quiet_hours_start;
-        $end = $prefs->quiet_hours_end;
-        $t = now()->format('H:i:s');
+        $start = $prefs->quiet_hours_start ? substr((string) $prefs->quiet_hours_start, 0, 5) : null;
+        $end = $prefs->quiet_hours_end ? substr((string) $prefs->quiet_hours_end, 0, 5) : null;
+        $t = now()->format('H:i');
         if (! $start || ! $end || $start === $end) {
             return false;
         }

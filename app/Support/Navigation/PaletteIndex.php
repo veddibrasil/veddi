@@ -45,6 +45,34 @@ class PaletteIndex
             $entries[] = ['label' => 'Importar cardápio', 'url' => route('admin.products.import')];
         }
 
+        if (\App\Support\CompanyFeature::enabled('delivery', $company->id)
+            && $user->canAccessDashboard($company)
+            && $user->hasPermission('orders.update', $company)
+            && $user->canReachModule($company, 'delivery')) {
+            $entries[] = ['label' => 'Despacho', 'url' => route('admin.delivery.dispatch')];
+        }
+
+        if (\App\Support\CompanyFeature::enabled('reviews', $company->id)
+            && $user->canAccessDashboard($company)
+            && $user->hasPermission('orders.view', $company)) {
+            $entries[] = ['label' => 'Avaliações', 'url' => route('admin.reviews.index')];
+        }
+
+        if (\App\Support\CompanyFeature::enabled('manager', $company->id)
+            && $user->canAccessDashboard($company)
+            && $user->hasPermission('orders.view', $company)) {
+            $entries[] = ['label' => 'App do gestor', 'url' => route('manager.home')];
+        }
+
+        if (\App\Support\CompanyFeature::enabled('kds', $company->id)
+            && $user->hasPermission('orders.update', $company)
+            && $user->roleForCompany($company) !== 'entrega') {
+            $role = $user->roleForCompany($company);
+            foreach (in_array($role, ['cozinha', 'bar'], true) ? [$role] : ['cozinha', 'bar'] as $station) {
+                $entries[] = ['label' => 'TV · '.ucfirst($station), 'url' => route('admin.orders.kds', $station)];
+            }
+        }
+
         return $entries;
     }
 }

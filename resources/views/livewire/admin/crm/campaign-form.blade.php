@@ -1,4 +1,7 @@
 <div class="space-y-6">
+    @if($editable)
+        <x-admin.unsaved-guard :save="['save','send']" :ignore="['segments','minOrders','inactiveDays','activeDays']" />
+    @endif
     <x-admin.page-header
         :title="$isAutomation ? 'Texto da automação' : ($campaignId ? ($editable ? 'Editar campanha' : 'Campanha enviada') : 'Nova campanha')"
         description="Texto simples: escreva como numa mensagem. Linha em branco separa parágrafos; o botão do cardápio entra sozinho no fim."
@@ -45,22 +48,33 @@
                         <span class="num font-semibold">{{ $this->audienceCount }}</span>
                         {{ $this->audienceCount === 1 ? 'cliente aceita' : 'clientes aceitam' }} e-mail neste público.
                     </div>
+                    @if($this->audienceCount > (int) config('crm.max_recipients_per_campaign', 5000))
+                        <p role="status" class="text-xs text-amber-800 dark:text-amber-300">
+                            O limite por campanha é de {{ number_format((int) config('crm.max_recipients_per_campaign', 5000), 0, ',', '.') }} envios. Refine os filtros para segmentar melhor.
+                        </p>
+                    @endif
                 </x-admin.form-card>
             @endunless
 
             @if($editable)
                 <div class="flex flex-col gap-2">
-                    <flux:button type="submit" variant="{{ $isAutomation ? 'primary' : 'filled' }}">{{ $isAutomation ? 'Salvar texto' : 'Salvar rascunho' }}</flux:button>
-                    <flux:button type="button" wire:click="sendTest" icon="paper-airplane">Enviar prévia para mim</flux:button>
+                    <x-admin.button type="submit" :variant="$isAutomation ? 'primary' : 'outline'" wire:loading.attr="disabled" wire:target="save">{{ $isAutomation ? 'Salvar texto' : 'Salvar rascunho' }}</x-admin.button>
+                    <flux:button type="button" wire:click="sendTest" wire:loading.attr="disabled" wire:target="sendTest" icon="paper-airplane">
+                        <span wire:loading.remove wire:target="sendTest">Enviar prévia para mim</span>
+                        <span wire:loading wire:target="sendTest">Enviando prévia…</span>
+                    </flux:button>
                     @unless($isAutomation)
-                        <flux:button
+                        <x-admin.button
                             type="button"
-                            variant="primary"
                             wire:click="send"
                             wire:confirm="Enviar agora para os clientes deste público? Não dá para desfazer."
                             wire:loading.attr="disabled"
                             wire:target="send"
-                        >Enviar campanha</flux:button>
+                            :disabled="$this->audienceCount === 0"
+                        >Enviar campanha</x-admin.button>
+                        @if($this->audienceCount === 0)
+                            <p class="text-xs text-neutral-600 dark:text-neutral-400">O envio fica liberado quando houver ao menos 1 cliente com consentimento neste público.</p>
+                        @endif
                     @endunless
                 </div>
             @endif

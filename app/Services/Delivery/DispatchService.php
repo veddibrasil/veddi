@@ -5,12 +5,15 @@ namespace App\Services\Delivery;
 use App\Enums\OrderChannel;
 use App\Events\DeliveryAssigned;
 use App\Events\OrderStatusUpdated;
+use App\Exceptions\Food99ApiException;
 use App\Exceptions\IfoodApiException;
+use App\Exceptions\KeetaApiException;
 use App\Models\Address;
 use App\Models\Branch;
 use App\Models\DeliveryDriver;
 use App\Models\DeliveryRun;
 use App\Models\DeliveryRunStop;
+use App\Models\ExternalDelivery;
 use App\Models\Order;
 use App\Services\Food99\Food99OrderActionService;
 use App\Services\Ifood\IfoodOrderActionService;
@@ -39,9 +42,17 @@ class DispatchService
         return Order::withoutGlobalScopes()
             ->where('company_id', $branch->company_id)
             ->where('branch_id', $branch->id)
-            ->where('order_type', 'delivery')
+            ->deliveryOnly()
             ->where('status', 'ready')
-            ->with('deliveryAddressRecord')
+            ->whereNotIn('id', DeliveryRunStop::withoutGlobalScopes()
+                ->where('company_id', $branch->company_id)
+                ->whereIn('status', DeliveryRunStop::OPEN_STATUSES)
+                ->select('order_id'))
+            ->whereNotIn('id', ExternalDelivery::withoutGlobalScopes()
+                ->where('company_id', $branch->company_id)
+                ->whereIn('status', ExternalDelivery::ACTIVE_STATUSES)
+                ->select('order_id'))
+            ->with(['deliveryAddressRecord', 'customer.addressRecord'])
             ->oldest('ready_at')
             ->oldest('id');
     }
@@ -65,10 +76,11 @@ class DispatchService
         $radius = (float) config('delivery.radius_km', 2) * 1000;
 
         foreach ($candidates as $first) {
+            $firstAddr = $this->orderAddress($first);
             $group = $candidates->filter(fn (Order $other) => $other->id !== $first->id
                 && $first->ready_at && $other->ready_at
                 && abs($first->ready_at->diffInSeconds($other->ready_at)) < 600
-                && ($this->distance($first->deliveryAddressRecord, $other->deliveryAddressRecord) ?? PHP_INT_MAX) <= $radius);
+                && ($this->distance($firstAddr, $this->orderAddress($other)) ?? PHP_INT_MAX) <= $radius);
 
             if ($group->isNotEmpty()) {
                 return $group->take(self::MAX_STOPS - 1)->prepend($first)->pluck('id')->values()->all();
@@ -135,8 +147,9 @@ class DispatchService
             $sequence = 0;
 
             foreach ($this->nearestNeighbourRoute($point, $orders) as $order) {
-                $distance = $this->distance($point, $order->deliveryAddressRecord);
-                $point = $order->deliveryAddressRecord;
+                $orderAddr = $this->orderAddress($order);
+                $distance = $this->distance($point, $orderAddr);
+                $point = $orderAddr;
                 $meters += $distance ?? 0;
 
                 DeliveryRunStop::create([
@@ -239,8 +252,8 @@ class DispatchService
                 throw ValidationException::withMessages(['stop' => 'O pedido mudou de etapa na loja. Fale com o despacho.']);
             }
 
-            // Código da loja é opcional; quando digitado, precisa bater. Na 99Food o código é o da 99.
-            if ($order->channel !== OrderChannel::Food99->value && filled($code) && ! hash_equals((string) $stop->confirmation_code, (string) $code)) {
+            // Código da loja é opcional; quando digitado, precisa bater. Em marketplace o código pertence à plataforma.
+            if (! $order->isMarketplaceOrder() && filled($code) && ! hash_equals((string) $stop->confirmation_code, (string) $code)) {
                 throw ValidationException::withMessages(['code' => 'Código de confirmação não confere.']);
             }
 
@@ -257,9 +270,9 @@ class DispatchService
      * Ocorrência tratada pela loja. `$requeue` devolve o pedido próprio a "Pronto" para sair em outra
      * rota; marketplace é tratado na tela do pedido (a API dele não volta etapa).
      */
-    public function resolveFailure(Branch $branch, int $stopId, bool $requeue, ?int $userId = null): void
+    public function resolveFailure(Branch $branch, int $stopId, bool $requeue, ?int $userId = null): bool
     {
-        DB::transaction(function () use ($branch, $stopId, $requeue, $userId) {
+        return DB::transaction(function () use ($branch, $stopId, $requeue, $userId) {
             $stop = DeliveryRunStop::withoutGlobalScopes()
                 ->where('company_id', $branch->company_id)
                 ->where('status', 'failed')
@@ -275,6 +288,8 @@ class DispatchService
                 throw ValidationException::withMessages(['stop' => 'Esta ocorrência já foi tratada.']);
             }
 
+            $requeued = false;
+
             if ($requeue) {
                 $order = Order::withoutGlobalScopes()
                     ->where('company_id', $branch->company_id)
@@ -288,10 +303,13 @@ class DispatchService
 
                 if ($order->status === 'out_for_delivery') {
                     $this->transition($order, 'ready', $userId);
+                    $requeued = true;
                 }
             }
 
             $stop->update(['resolved_at' => now()]);
+
+            return $requeued;
         });
     }
 
@@ -303,13 +321,18 @@ class DispatchService
         $remaining = $orders->values();
 
         while ($remaining->isNotEmpty()) {
-            $next = $remaining->sortBy(fn (Order $order) => $this->distance($point, $order->deliveryAddressRecord) ?? PHP_INT_MAX)->first();
+            $next = $remaining->sortBy(fn (Order $order) => $this->distance($point, $this->orderAddress($order)) ?? PHP_INT_MAX)->first();
             $route->push($next);
-            $point = $next->deliveryAddressRecord;
+            $point = $this->orderAddress($next);
             $remaining = $remaining->reject(fn (Order $order) => $order->is($next))->values();
         }
 
         return $route;
+    }
+
+    private function orderAddress(Order $order): ?Address
+    {
+        return $order->deliveryAddressRecord ?? $order->customer?->addressRecord;
     }
 
     private function stopFee(DeliveryDriver $driver, ?int $meters): int
@@ -346,11 +369,11 @@ class DispatchService
             OrderChannel::Food99->value => app(Food99OrderActionService::class)->markDelivered($order, $userId, $code),
             OrderChannel::Keeta->value => app(KeetaOrderActionService::class)->markDelivered($order, $userId),
             default => $this->transition($order, 'delivered', $userId),
-        });
+        }, 'stop');
     }
 
     /** Falha da API do marketplace vira mensagem na tela e desfaz o romaneio (transação). */
-    private function callMarketplace(Closure $action): void
+    private function callMarketplace(Closure $action, string $errorKey = 'ids'): void
     {
         try {
             $action();
@@ -359,8 +382,10 @@ class DispatchService
         } catch (Throwable $e) {
             report($e);
 
-            throw ValidationException::withMessages(['ids' => match (true) {
+            throw ValidationException::withMessages([$errorKey => match (true) {
                 $e instanceof IfoodApiException => IfoodApiException::messageFor($e),
+                $e instanceof Food99ApiException => Food99ApiException::messageFor($e),
+                $e instanceof KeetaApiException => KeetaApiException::messageFor($e),
                 $e instanceof RuntimeException => $e->getMessage(),
                 default => 'O marketplace não respondeu. Tente de novo em instantes.',
             }]);

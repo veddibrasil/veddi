@@ -12,9 +12,10 @@
 
         {{-- O navegador só libera som depois de um toque na página: avisa antes de chegar pedido. --}}
         <button x-show="!audioReady" x-cloak x-on:click="enableAudio()" type="button" data-testid="order-alarm-sound-off"
-                class="fixed top-16 left-1/2 lg:left-[calc(50%+8.5rem)] z-[60] w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full bg-yellow-300 px-3 py-0.5 text-xs font-semibold text-neutral-900 shadow hover:bg-yellow-400">
-            <span class="sm:hidden">Ativar som</span>
-            <span class="max-sm:hidden">Som dos pedidos desligado: toque aqui para ativar</span>
+                aria-label="Ativar som dos pedidos" title="Ativar som dos pedidos"
+                class="inline-flex size-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-amber-100 text-xs font-semibold text-amber-950 hover:bg-amber-200 lg:w-auto lg:px-3">
+            <flux:icon.speaker-x-mark class="size-5" />
+            <span class="hidden lg:inline">Ativar som</span>
         </button>
 
         @if ($awaitingOrders->isNotEmpty())

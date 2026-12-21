@@ -23,7 +23,8 @@ class OperationalAlertsService
             ->orWhere(fn ($q) => $q->where('status', 'out_for_delivery')->where('estimated_delivery_at', '<', now())))->count();
         $hourly = fn ($rows) => $rows->groupBy(fn ($o) => (int) $o->created_at->format('H'))->map->sum('total');
         $revenue = $sales->sum('total');
-        $previous = $last->sum('total');
+        $cutoffLastWeek = now()->subWeek();
+        $previous = $last->filter(fn ($o) => $o->created_at <= $cutoffLastWeek)->sum('total');
         $mix = $sales->groupBy($channel)->map->sum('total')->sortDesc();
         $hours = $hourly($sales);
         $comparison = $hourly($last);
@@ -41,7 +42,7 @@ class OperationalAlertsService
     {
         $alerts = [];
         foreach ($shift['pending'] as $channel => $n) {
-            $alerts[] = ["$n aguardando aceite · $channel", 'admin.orders.index'];
+            $alerts[] = ["$n aguardando aceite · $channel", 'admin.orders.index', ['status' => 'awaiting_acceptance']];
         }
         $scope = fn ($query) => $query->where('company_id', $company->id)->when($branch, fn ($q) => $q->where('branch_id', $branch));
         if ($company->canUseFiscalNotes() && $user->hasPermission('fiscal.view', $company)) {
@@ -50,21 +51,21 @@ class OperationalAlertsService
             }
             $n = $scope(FiscalNote::query())->whereIn('status', ['rejected', 'error'])->where('created_at', '>=', now()->subDays(30))->count();
             if ($n) {
-                $alerts[] = ["$n notas com rejeição ou erro", 'admin.fiscal.control'];
+                $alerts[] = [$n === 1 ? '1 nota com rejeição ou erro' : "$n notas com rejeição ou erro", 'admin.fiscal.control'];
             }
         }
         if ($company->canUseKiosk() && $user->isCompanyAdmin($company)) {
             $offline = $scope(Kiosk::query())->where('status', Kiosk::STATUS_ACTIVE)->get()->reject->isOnline()->count();
             if ($offline) {
-                $alerts[] = ["$offline totens sem conexão", 'admin.kiosks.index'];
+                $alerts[] = [$offline === 1 ? '1 totem sem conexão' : "$offline totens sem conexão", 'admin.kiosks.index'];
             }
         }
         if ($user->isCompanyAdmin($company) && ! app()->environment('production') && WhatsAppConnection::where('company_id', $company->id)->where('status', 'error')->exists()) {
             $alerts[] = ['WhatsApp com erro', 'admin.settings.whatsapp'];
         }
-        if ((! $branch || $branch === $user->lockedBranchId($company)) && ($user->isCompanyAdmin($company) || $user->hasPermission('pdv.card_terminal_reconcile', $company))) {
+        if ($company->pdv_module_enabled && (! $branch || $branch === $user->lockedBranchId($company)) && ($user->isCompanyAdmin($company) || $user->hasPermission('pdv.card_terminal_reconcile', $company))) {
             if ($pending = PendingReconciliationCount::for($company, $user)) {
-                $alerts[] = ["$pending cobranças de maquininha para conciliar", 'admin.pdv.card-reconcile'];
+                $alerts[] = [$pending === 1 ? '1 cobrança de maquininha para conciliar' : "$pending cobranças de maquininha para conciliar", 'admin.pdv.card-reconcile'];
             }
         }
 

@@ -17,9 +17,12 @@
                         <p class="text-sm font-semibold text-gray-800 truncate">{{ $suggestion->name }}</p>
                         <p class="text-xs text-gray-500">R$ {{ number_format((float) $suggestion->effective_price, 2, ',', '.') }}</p>
                     </div>
-                    <button type="button" wire:click="addUpsellProduct({{ $suggestion->id }})" wire:loading.attr="disabled"
+                    <button type="button" wire:click="addUpsellProduct({{ $suggestion->id }})" wire:loading.attr="disabled" wire:target="addUpsellProduct({{ $suggestion->id }})"
                         aria-label="Adicionar {{ $suggestion->name }} ao pedido"
-                        class="w-11 h-11 shrink-0 rounded-full mc-bg-primary-light font-bold text-lg mc-text-primary flex items-center justify-center">+</button>
+                        class="w-11 h-11 shrink-0 rounded-full mc-bg-primary-light font-bold text-lg mc-text-primary flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--mc-primary)] disabled:opacity-50">
+                        <span wire:loading.remove wire:target="addUpsellProduct({{ $suggestion->id }})">+</span>
+                        <span wire:loading wire:target="addUpsellProduct({{ $suggestion->id }})" class="text-xs">…</span>
+                    </button>
                 </div>
             @endforeach
         </div>

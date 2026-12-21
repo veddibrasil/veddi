@@ -85,7 +85,7 @@ class TableQrOrderService
             ->first();
         $company = Company::find($table->company_id);
 
-        if (! $branch || ! $company || ! $branch->table_qr_enabled || ! self::enabledFor($company) || ! $branch->hasModule('pdv')) {
+        if (! $branch || ! $company || ! $company->active || ! $branch->table_qr_enabled || ! self::enabledFor($company) || ! $branch->hasModule('pdv')) {
             return null;
         }
 
@@ -166,6 +166,10 @@ class TableQrOrderService
                 'name' => $product->name,
                 'description' => $product->description ? trim(strip_tags((string) $product->description)) : null,
                 'price' => (float) $product->effective_price,
+                'is_variant' => (bool) $product->is_variant,
+                'min_price' => $product->is_variant && $product->optionGroups->isNotEmpty()
+                    ? (float) $this->optionPricing->minimumUnitPrice($product)
+                    : (float) $product->effective_price,
                 'image_url' => $product->image_url,
                 'groups' => $product->optionGroups->values()->map(function ($group, int $index) use ($product) {
                     $variantPrice = $product->is_variant && $index === 0;
@@ -176,11 +180,13 @@ class TableQrOrderService
                         'max' => (int) $group->total_qty,
                         'min' => (int) $group->min_qty,
                         'fixed' => (bool) $group->fixed,
+                        'allow_skip' => (bool) $group->allow_skip,
                         'options' => $group->options->map(fn ($option) => [
                             'id' => $option->id,
                             'name' => $option->name,
                             'price' => ($variantPrice || ! $group->fixed) ? (float) $option->additional_price : 0.0,
                             'max' => $option->max_qty !== null ? (int) $option->max_qty : null,
+                            'default' => (int) ($option->default_qty ?? 0),
                         ])->values()->all(),
                     ];
                 })->all(),
@@ -262,7 +268,9 @@ class TableQrOrderService
             ->where('company_id', $table->company_id)
             ->where('restaurant_table_id', $table->id)
             ->where('session_hash', $sessionHash)
-            ->whereIn('status', [TableQrRequest::STATUS_PENDING, TableQrRequest::STATUS_PROCESSING])
+            ->where(fn (Builder $q) => $q
+                ->where(fn (Builder $p) => $p->where('status', TableQrRequest::STATUS_PENDING)->where('created_at', '>=', now()->subHours(6)))
+                ->orWhere(fn (Builder $p) => $p->where('status', TableQrRequest::STATUS_PROCESSING)->where('updated_at', '>=', now()->subMinutes(5))))
             ->exists();
 
         if ($hasPending) {
@@ -403,10 +411,13 @@ class TableQrOrderService
     {
         $items = (array) $request->items;
 
-        $tab = $this->targetTab($table, $request);
+        [$order, $opened] = DB::transaction(function () use ($table, $request, $items) {
+            // Trava a mesa para evitar abrir duas comandas paralelas no mesmo instante.
+            RestaurantTable::query()->whereKey($table->id)->lockForUpdate()->first();
 
-        if ($tab) {
-            DB::transaction(function () use ($tab, $table, $items) {
+            $tab = $this->targetTab($table, $request);
+
+            if ($tab) {
                 foreach ($items as $line) {
                     $product = $this->sellable($table, (int) $line['product_id']);
 
@@ -416,28 +427,24 @@ class TableQrOrderService
 
                     $this->orders->addOrIncrementItem($tab, $product, (array) ($line['options'] ?? []), (int) $line['qty'], $line['notes'] ?? null);
                 }
-            });
 
-            return [$tab->fresh(), false];
-        }
-
-        $cart = [];
-        foreach ($items as $index => $line) {
-            if (! $this->sellable($table, (int) $line['product_id'])) {
-                throw new OrderPlacementException('Um dos itens ficou indisponível: chame o garçom.');
+                return [$tab->fresh(), false];
             }
 
-            $cart[$line['product_id'].'_qr'.$index] = [
-                'product_id' => (int) $line['product_id'],
-                'qty' => (int) $line['qty'],
-                'options' => (array) ($line['options'] ?? []),
-                'notes' => $line['notes'] ?? null,
-            ];
-        }
+            $cart = [];
+            foreach ($items as $index => $line) {
+                if (! $this->sellable($table, (int) $line['product_id'])) {
+                    throw new OrderPlacementException('Um dos itens ficou indisponível: chame o garçom.');
+                }
 
-        // createOrder + marcação da comanda na mesma transação (o SyncOrderSuppliesJob nunca lê
-        // a comanda pela metade), como no PDV.
-        $order = DB::transaction(function () use ($table, $request, $cart) {
+                $cart[$line['product_id'].'_qr'.$index] = [
+                    'product_id' => (int) $line['product_id'],
+                    'qty' => (int) $line['qty'],
+                    'options' => (array) ($line['options'] ?? []),
+                    'notes' => $line['notes'] ?? null,
+                ];
+            }
+
             $order = $this->orders->createOrder(
                 customerId: $this->guestCustomerId((int) $table->company_id),
                 branchId: (int) $table->branch_id,
@@ -455,13 +462,15 @@ class TableQrOrderService
                 'restaurant_table_id' => $table->id,
             ]);
 
-            return $order;
+            return [$order, true];
         });
 
-        // Taxa de serviço/couvert da filial sai do recálculo, como na comanda aberta pelo PDV.
-        $this->orders->applyManualDiscountToOrder($order, 0.0);
+        if ($opened) {
+            // Taxa de serviço/couvert da filial sai do recálculo, como na comanda aberta pelo PDV.
+            $this->orders->applyManualDiscountToOrder($order, 0.0);
+        }
 
-        return [$order->fresh(), true];
+        return [$order->fresh(), $opened];
     }
 
     /** Comanda que recebe o pedido: a que esta pessoa já usou na mesa, senão a mais recente da mesa. */

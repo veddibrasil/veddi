@@ -286,7 +286,9 @@ class OrderChat extends Component
         }
 
         app(\App\Services\Chat\RememberedDevice::class)->restore($currentCompanyId);
-        $this->funnelHash = bin2hex(random_bytes(32));
+        $funnelSessionKey = "chat_funnel_hash.{$currentCompanyId}";
+        $this->funnelHash = session($funnelSessionKey) ?: bin2hex(random_bytes(32));
+        session([$funnelSessionKey => $this->funnelHash]);
         $savedState = session('chat_state');
         if ($savedState && ($savedState['securityVersion'] ?? null) !== 2) {
             $savedState = array_intersect_key($savedState, array_flip(['companyId', 'cart', 'selectedBranchId']));
@@ -352,6 +354,9 @@ class OrderChat extends Component
         $result = app(\App\Services\Chat\RepeatOrderService::class)->cart($this->companyId, $this->selectedBranchId);
         $this->cart = $result['cart'];
         $this->repeatWarnings = $result['warnings'];
+        if ($this->cart !== []) {
+            $this->step = 'CART_REVIEW';
+        }
         $this->saveToSession();
     }
 

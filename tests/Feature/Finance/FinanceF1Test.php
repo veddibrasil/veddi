@@ -319,3 +319,20 @@ it('fornecedor guarda Pix e categoria padrão só com o módulo e só de categor
         ->call('save');
     expect(Supplier::withoutGlobalScopes()->where('name', 'Outra Ltda')->value('default_category_id'))->toBeNull();
 });
+
+it('filtra vencimentos de hoje e limpa datas mantendo a filial selecionada', function () {
+    $w = f1World();
+    $this->actingAs($w['admin']);
+    app()->instance('current.company', $w['company']);
+
+    Livewire::test(Entries::class, ['direction' => 'out'])
+        ->set('branchFilter', (string) $w['branch']->id)
+        ->call('dueToday')
+        ->assertSet('dueFrom', today()->toDateString())
+        ->assertSet('dueTo', today()->toDateString())
+        ->assertSet('statusFilter', 'open')
+        ->call('resetFilters')
+        ->assertSet('dueFrom', '')
+        ->assertSet('dueTo', '')
+        ->assertSet('branchFilter', (string) $w['branch']->id);
+});

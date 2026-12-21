@@ -4,6 +4,7 @@ namespace App\Livewire\SuperAdmin\Announcements;
 
 use App\Livewire\SuperAdmin\Concerns\RequiresSuperAdmin;
 use App\Models\PlatformAnnouncement;
+use App\Services\Company\AddonModulePricing;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
@@ -11,6 +12,17 @@ use Livewire\Component;
 class Form extends Component
 {
     use RequiresSuperAdmin;
+
+    public const ROLE_OPTIONS = [
+        'company_admin' => 'Administrador',
+        'branch_manager' => 'Gerente',
+        'caixa' => 'Caixa',
+        'cozinha' => 'Cozinha',
+        'bar' => 'Bar',
+        'garcom' => 'Garçom',
+        'entrega' => 'Entrega',
+        'contador' => 'Contador',
+    ];
 
     public ?PlatformAnnouncement $announcement = null;
 
@@ -52,9 +64,11 @@ class Form extends Component
             'summary' => ['required', 'string', 'max:300'],
             'body_markdown' => ['required', 'string', 'max:20000'],
             'category' => ['required', Rule::in(array_keys(PlatformAnnouncement::CATEGORIES))],
-            'help_url' => ['nullable', 'url', 'max:500'],
+            'help_url' => ['nullable', 'url:http,https', 'max:500'],
             'target_roles' => ['array'],
+            'target_roles.*' => [Rule::in(array_keys(self::ROLE_OPTIONS))],
             'target_modules' => ['array'],
+            'target_modules.*' => [Rule::in(array_keys(AddonModulePricing::MODULES))],
             'publishNow' => ['boolean'],
         ]);
 
@@ -86,7 +100,7 @@ class Form extends Component
 
     public function render()
     {
-        return view('livewire.super-admin.announcements.form')
+        return view('livewire.super-admin.announcements.form', ['moduleOptions' => AddonModulePricing::MODULES])
             ->layout('layouts.app', ['title' => $this->announcement ? 'Editar novidade' : 'Nova novidade']);
     }
 }

@@ -615,7 +615,15 @@ trait HasPaymentFlow
         }
 
         $order = $this->findOwnOrder();
-        if ($order?->status !== 'out_for_delivery' || ! $order->branch?->hasModule('delivery')) {
+        if ($order?->status !== 'out_for_delivery') {
+            return null;
+        }
+
+        $branch = \App\Models\Branch::withoutGlobalScopes()
+            ->where('company_id', $order->company_id)
+            ->find($order->branch_id);
+
+        if (! $branch?->hasModule('delivery')) {
             return null;
         }
 
@@ -639,18 +647,38 @@ trait HasPaymentFlow
             return null;
         }
 
-        $driver = $run->status === 'in_progress'
-            ? \App\Models\DeliveryDriver::withoutGlobalScopes()
-                ->where('company_id', $order->company_id)
-                ->where('branch_id', $order->branch_id)
-                ->where('last_location_at', '>=', now()->subMinute())
-                ->find($run->driver_id)
-            : null;
+        $firstOpenStopId = \App\Models\DeliveryRunStop::withoutGlobalScopes()
+            ->where('company_id', $order->company_id)
+            ->where('delivery_run_id', $run->id)
+            ->whereIn('status', \App\Models\DeliveryRunStop::OPEN_STATUSES)
+            ->orderBy('sequence')
+            ->value('id');
+        $isNextStop = $firstOpenStopId === $stop->id;
+
+        $driver = \App\Models\DeliveryDriver::withoutGlobalScopes()
+            ->where('company_id', $order->company_id)
+            ->where('branch_id', $order->branch_id)
+            ->find($run->driver_id);
+
+        $hasLivePoint = $isNextStop
+            && $run->status === 'in_progress'
+            && $driver
+            && $driver->last_location_at?->gte(now()->subMinute())
+            && $driver->last_lat !== null
+            && $driver->last_lng !== null;
+
+        $code = ($order->isMarketplaceOrder() || ! $driver?->user_id) ? null : $stop->confirmation_code;
+        $arrived = $isNextStop ? $stop->arrived_at : null;
+        $point = $hasLivePoint ? $driver->last_lat.','.$driver->last_lng : null;
+
+        if ($code === null && $arrived === null && $point === null) {
+            return null;
+        }
 
         return [
-            'code' => $order->isMarketplaceOrder() ? null : $stop->confirmation_code,
-            'arrived' => $stop->arrived_at,
-            'point' => $driver ? $driver->last_lat.','.$driver->last_lng : null,
+            'code' => $code,
+            'arrived' => $arrived,
+            'point' => $point,
         ];
     }
 
@@ -662,8 +690,17 @@ trait HasPaymentFlow
         }
 
         $order = $this->findOwnOrder();
+        if ($order?->status !== 'delivered') {
+            return null;
+        }
 
-        return $order?->status === 'delivered' && $order->branch?->reviews_enabled
+        $branch = \App\Models\Branch::withoutGlobalScopes()
+            ->where('company_id', $order->company_id)
+            ->find($order->branch_id);
+        $deliveredAt = $order->delivered_at ?? $order->updated_at;
+
+        return $branch?->reviews_enabled
+            && (! $deliveredAt || $deliveredAt->copy()->addDays(7)->isFuture())
             ? \App\Livewire\Chat\Review::link($order)
             : null;
     }

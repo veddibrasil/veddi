@@ -71,10 +71,19 @@ class DriverSettlementService
 
         if ($settlement && $settlement->net_cents > 0) {
             // Falha no financeiro (mês fechado, módulo desligado) nunca desfaz o acerto.
-            rescue(fn () => $this->postPayable($driver, $settlement, $userId));
+            try {
+                $this->postPayable($driver, $settlement, $userId);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('delivery.settlement_finance_failed', [
+                    'company_id' => $driver->company_id,
+                    'branch_id' => $driver->branch_id,
+                    'settlement_id' => $settlement->id,
+                    'error' => class_basename($e),
+                ]);
+            }
         }
 
-        return $settlement;
+        return $settlement?->fresh();
     }
 
     private function postPayable(DeliveryDriver $driver, DeliveryDriverSettlement $settlement, ?int $userId): void
@@ -86,12 +95,15 @@ class DriverSettlementService
             return;
         }
 
+        $financeSetup = app(FinanceSetupService::class);
+        $financeSetup->ensure($company);
+
         $entry = app(FinanceLedger::class)->createEntry($company, [
             'direction' => 'out',
             'description' => 'Acerto de entregas #'.$settlement->id,
             'counterparty_name' => $driver->name,
             'branch_id' => $driver->branch_id,
-            'category_id' => app(FinanceSetupService::class)->categoryId($company->id, 'fees.delivery'),
+            'category_id' => $financeSetup->categoryId($company->id, 'fees.delivery'),
             'amount' => $settlement->net_cents,
             'competence_date' => today(),
             'source_type' => 'driver_settlement',

@@ -807,6 +807,7 @@ class BillingSettings extends Component
 
                 $trialMeta[$module] = [
                     'ends_at' => $trialEnd?->format('d/m/Y'),
+                    'days_left' => $trialEnd ? max(0, (int) ceil(now()->floatDiffInDays($trialEnd, false))) : null,
                     'can_trial' => $trialService->canStartTrial($company, $branch, $module),
                 ];
             }

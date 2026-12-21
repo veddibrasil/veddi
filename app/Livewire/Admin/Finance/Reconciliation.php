@@ -353,7 +353,14 @@ class Reconciliation extends Component
         }
 
         $result = app(\App\Services\Finance\Bank\OpenFinanceSyncService::class)->syncConnection($conn);
-        session()->flash('status', "Open Finance sincronizado: {$result['imported']} novo(s) lançamento(s), {$result['auto_reconciled']} conciliado(s).");
+        match ($result['status']) {
+            'ok' => session()->flash('status', $result['imported'] === 0
+                ? 'Extrato do banco sincronizado: nenhum lançamento novo.'
+                : "Extrato do banco sincronizado: {$result['imported']} lançamento(s) novo(s), {$result['auto_reconciled']} conciliado(s) sozinho(s)."),
+            'expired' => session()->flash('error', 'O consentimento com o banco venceu. Renove a conexão para voltar a receber o extrato.'),
+            'disabled' => session()->flash('error', 'O extrato automático não está liberado para esta empresa.'),
+            default => session()->flash('error', 'Não foi possível buscar o extrato agora. Tente de novo em alguns minutos ou importe o arquivo.'),
+        };
     }
 
     public function revokeOpenFinance(int $connectionId): void
@@ -363,8 +370,12 @@ class Reconciliation extends Component
             ->where('company_id', app('current.company')->id)
             ->findOrFail($connectionId);
 
-        app(\App\Services\Finance\Bank\OpenFinanceSyncService::class)->revoke($conn);
-        session()->flash('status', 'Conexão Open Finance revogada.');
+        try {
+            app(\App\Services\Finance\Bank\OpenFinanceSyncService::class)->revoke($conn);
+            session()->flash('status', 'Conexão com o banco encerrada. Os lançamentos já importados continuam aqui.');
+        } catch (\Throwable) {
+            session()->flash('error', 'Não foi possível encerrar a conexão agora. Tente de novo em alguns minutos.');
+        }
     }
 
     public function render()

@@ -163,6 +163,9 @@
                                     @if ($kioskName)
                                         <p class="text-xs font-medium text-blue-600 dark:text-blue-400">Totem: {{ $kioskName }}</p>
                                     @endif
+                                    @if ($terminal->status === 'active' && $terminal->external_terminal_id && config('pdv.pix_nfc_enabled', true))
+                                        <p class="text-xs text-neutral-600 dark:text-neutral-400">Pix por aproximação exige adquirente e Smart POS compatíveis.</p>
+                                    @endif
                                     @if ($terminal->status === 'active')
                                         <p class="text-xs text-neutral-500 dark:text-neutral-400">
                                             {{ $terminal->last_operation_at ? 'Última operação: '.$terminal->last_operation_at->format('d/m H:i') : 'Nenhuma operação registrada ainda' }}
@@ -179,9 +182,16 @@
                                     @if ($terminal->status === 'active' && $terminal->external_terminal_id)
                                         <flux:button size="sm" wire:click="testPrint({{ $terminal->id }})" wire:loading.attr="disabled" wire:target="testPrint({{ $terminal->id }})">Testar impressão</flux:button>
                                         @if (config('pdv.pix_nfc_enabled', true))
-                                            <flux:button size="sm" variant="ghost" wire:click="togglePixNfc({{ $terminal->id }})" title="Requer suporte da adquirente e terminal Smart POS">
-                                                {{ $terminal->pix_nfc_enabled ? 'Pix NFC: ligado' : 'Pix NFC: desligado' }}
-                                            </flux:button>
+                                            <button type="button" role="switch" aria-checked="{{ $terminal->pix_nfc_enabled ? 'true' : 'false' }}"
+                                                wire:click="togglePixNfc({{ $terminal->id }})" wire:loading.attr="disabled" wire:target="togglePixNfc({{ $terminal->id }})"
+                                                aria-describedby="nfc-hint-{{ $terminal->id }}"
+                                                class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-neutral-300 px-3 text-sm font-medium text-neutral-800 hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:min-h-8 dark:border-zinc-600 dark:text-neutral-100 dark:hover:bg-zinc-800">
+                                                <span class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors {{ $terminal->pix_nfc_enabled ? 'bg-emerald-600' : 'bg-neutral-400 dark:bg-zinc-600' }}" aria-hidden="true">
+                                                    <span class="absolute left-0.5 size-4 rounded-full bg-white transition-transform {{ $terminal->pix_nfc_enabled ? 'translate-x-4' : '' }}"></span>
+                                                </span>
+                                                Pix por aproximação (NFC)
+                                            </button>
+                                            <span id="nfc-hint-{{ $terminal->id }}" class="sr-only">Requer adquirente e maquininha Smart POS compatíveis. Se o terminal não suportar, o Pix segue pelo QR Code.</span>
                                         @endif
                                     @endif
                                     @if ($kioskName)

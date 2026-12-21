@@ -39,7 +39,10 @@ class CustomerConsentService
                 ->first();
 
             if ($suppression) {
-                if ($source !== 'resubscribe' || $suppression->reason !== 'unsubscribe') {
+                $canClear = ($source === 'resubscribe' && $suppression->reason === 'unsubscribe')
+                    || ($source === 'manual' && $suppression->reason === 'manual');
+
+                if (! $canClear) {
                     throw new RuntimeException($suppression->reason === 'unsubscribe'
                         ? 'O cliente pediu para sair. Só ele pode voltar, pelo link do último e-mail.'
                         : 'Este e-mail foi bloqueado por falha de entrega ou reclamação.');
@@ -83,11 +86,20 @@ class CustomerConsentService
 
     public function isSuppressed(Customer $customer): bool
     {
+        return $this->suppressionReason($customer) !== null;
+    }
+
+    public function suppressionReason(Customer $customer): ?string
+    {
         $email = CustomerEmailSuppression::normalize((string) $customer->email);
 
-        return $email !== '' && CustomerEmailSuppression::query()
+        if ($email === '') {
+            return null;
+        }
+
+        return CustomerEmailSuppression::query()
             ->where('company_id', $customer->company_id)
             ->where('email', $email)
-            ->exists();
+            ->value('reason');
     }
 }

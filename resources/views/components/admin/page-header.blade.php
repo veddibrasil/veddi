@@ -23,7 +23,7 @@
                 {{ $badge ?? '' }}
             </div>
             @if (filled($description))
-                <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">{{ $description }}</p>
+                <p data-page-description class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">{{ $description }}</p>
             @endif
         </div>
     </div>

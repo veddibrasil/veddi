@@ -2,6 +2,7 @@
 
 namespace App\Services\Ai\Tools;
 
+use App\Models\Branch;
 use App\Models\Company;
 use App\Models\User;
 use App\Services\Finance\ChannelProfitabilityService;
@@ -17,7 +18,7 @@ class FinanceSnapshotTool extends ReportTool
         abort_unless(
             $company->hasFinanceModule()
                 && $user->hasPermission('finance.reports', $company)
-                && $company->branches()->whereKey($branch)->withModule('finance')->exists(),
+                && Branch::withoutGlobalScopes()->where('company_id', $company->id)->whereKey($branch)->withModule('finance')->exists(),
             403,
         );
 
@@ -25,9 +26,26 @@ class FinanceSnapshotTool extends ReportTool
         $to = LaravelCarbon::instance($until)->subSecond();
         $report = app(FinanceReportService::class);
 
+        $dreLabels = [
+            'gross_revenue' => 'Receita bruta',
+            'deductions' => 'Deduções',
+            'net_revenue' => 'Receita líquida',
+            'cmv' => 'CMV',
+            'gross_profit' => 'Lucro bruto',
+            'variable_expenses' => 'Despesas variáveis',
+            'contribution_margin' => 'Margem de contribuição',
+            'fixed_expenses' => 'Despesas fixas',
+            'operating_result' => 'Resultado operacional',
+            'ebitda' => 'EBITDA',
+            'result_before_tax' => 'Resultado antes de impostos',
+            'taxes' => 'Impostos',
+            'net_result' => 'Resultado líquido',
+        ];
+
         $data = [];
         foreach ($report->dre($company, $from, $to, branchId: $branch)['subtotals'] as $key => $value) {
-            $data["DRE $key (centavos)"] = $value;
+            $label = $dreLabels[$key] ?? $key;
+            $data["DRE · {$label} (centavos)"] = $value;
         }
 
         $data['Saldo final (centavos)'] = $report->cashFlow($company, $from, $to, branchId: $branch)['closing'];

@@ -44,7 +44,11 @@ class CrmUnsubscribeController extends Controller
         }
 
         if ($request->input('action') === 'resubscribe') {
-            $consent->optIn($customer, 'resubscribe');
+            try {
+                $consent->optIn($customer, 'resubscribe');
+            } catch (\RuntimeException $e) {
+                return redirect()->to($request->fullUrl())->with('crm_preferences_error', $e->getMessage());
+            }
 
             return redirect()->to($request->fullUrl())->with('crm_preferences', 'resubscribed');
         }

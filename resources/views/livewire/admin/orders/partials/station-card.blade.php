@@ -154,9 +154,12 @@
             </button>
             @if ($canDispatch)
                 <button wire:click="updateOrderStatus({{ $order->id }}, 'out_for_delivery')"
+                        @if (! $marketplace && $order->status === 'preparing')
+                            wire:confirm="O pedido {{ $order->displayNumber() }} ainda não foi marcado como pronto. Confirmar saída antecipada?"
+                        @endif
                         wire:loading.attr="disabled" wire:target="updateOrderStatus({{ $order->id }}, 'out_for_delivery')"
                         class="flex-1 py-3.5 text-sm font-bold text-white bg-violet-600 hover:bg-violet-700 active:bg-violet-800 disabled:opacity-50 transition-colors border-l border-white/30">
-                    Saiu para entrega
+                    {{ ! $marketplace && $order->status === 'preparing' ? 'Saída antecipada' : 'Saiu para entrega' }}
                 </button>
             @endif
         </div>

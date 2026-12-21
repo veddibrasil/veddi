@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
  * Avaliação do pedido (N5): link assinado de 7 dias, uma avaliação por pedido entregue.
@@ -26,6 +27,10 @@ class Review extends Component
     #[Locked]
     public string $token;
 
+    /** Fixado no mount para não quebrar morphing do Livewire em POST /livewire/update. */
+    #[Locked]
+    public bool $standalone = false;
+
     public array $tags = [];
 
     public array $ratings = [];
@@ -34,11 +39,17 @@ class Review extends Component
 
     public ?int $deliveryRating = null;
 
+    /** Link vencido, alterado ou de pedido sem avaliação aberta: mostra aviso próprio em vez do 403 de login. */
+    #[Locked]
+    public bool $unavailable = false;
+
     public const TAGS = OrderReview::TAGS;
 
     public static function link(Order $order, string $channel = 'tracking'): string
     {
-        return URL::temporarySignedRoute('reviews.rate', now()->addDays(7), [
+        $expiresAt = ($order->delivered_at ?? $order->updated_at ?? now())->copy()->addDays(7);
+
+        return URL::temporarySignedRoute('reviews.rate', $expiresAt, [
             'token' => $order->id,
             'company' => $order->company_id,
             'channel' => $channel,
@@ -47,8 +58,19 @@ class Review extends Component
 
     public function mount(string $token): void
     {
-        $this->token = request()->routeIs('reviews.rate') ? request()->fullUrl() : $token;
-        $this->order();
+        $this->standalone = request()->routeIs('reviews.rate');
+        $this->token = $this->standalone ? request()->fullUrl() : $token;
+
+        try {
+            $this->order();
+        } catch (HttpExceptionInterface $e) {
+            // Cliente com link velho não tem login: o 403 padrão pede "Fazer login" e confunde.
+            if (! $this->standalone || ! in_array($e->getStatusCode(), [403, 404], true)) {
+                throw $e;
+            }
+
+            $this->unavailable = true;
+        }
     }
 
     public function rate(int $rating): void
@@ -106,7 +128,7 @@ class Review extends Component
                 CompanyNotification::create([
                     'company_id' => $companyId,
                     'type' => 'negative_review',
-                    'is_admin_only' => true,
+                    'is_admin_only' => false,
                     'title' => 'Avaliação precisa de atenção',
                     'subtitle' => 'Nota '.$rating.' de 5 no pedido '.$order->displayNumber(),
                     'link' => route('admin.reviews.index'),
@@ -128,7 +150,10 @@ class Review extends Component
             ->firstOrFail();
 
         if (! $review->google_redirect_clicked_at) {
-            $review->update(['google_redirect_clicked_at' => now()]);
+            OrderReview::withoutGlobalScopes()
+                ->where('company_id', $order->company_id)
+                ->whereKey($review->id)
+                ->update(['google_redirect_clicked_at' => now()]);
         }
 
         return redirect()->away($order->branch->google_review_url);
@@ -136,14 +161,23 @@ class Review extends Component
 
     public function render()
     {
+        if ($this->unavailable) {
+            return view('livewire.chat.review', ['order' => null, 'review' => null, 'standalone' => true, 'unavailable' => true])
+                ->layout('layouts.operations', ['title' => 'Avaliar pedido', 'light' => true]);
+        }
+
         $order = $this->order();
         $review = OrderReview::withoutGlobalScopes()
             ->where('company_id', $order->company_id)
             ->where('order_id', $order->id)
             ->first();
 
-        return view('livewire.chat.review', ['order' => $order, 'review' => $review])
-            ->layout('layouts.operations', ['title' => 'Avaliar pedido']);
+        return view('livewire.chat.review', [
+            'order' => $order,
+            'review' => $review,
+            'standalone' => $this->standalone,
+            'unavailable' => false,
+        ])->layout('layouts.operations', ['title' => 'Avaliar pedido', 'light' => true]);
     }
 
     private function order(): Order
@@ -158,7 +192,11 @@ class Review extends Component
         $order = Order::withoutGlobalScopes()
             ->where('company_id', $companyId)
             ->where('status', 'delivered')
-            ->with(['items', 'branch'])
+            ->with([
+                'items' => fn ($q) => $q->withoutGlobalScopes(),
+                'branch' => fn ($q) => $q->withoutGlobalScopes(),
+                'company:id,name',
+            ])
             ->findOrFail($match[1]);
 
         abort_unless((int) $order->branch?->company_id === $companyId && $order->branch->reviews_enabled, 403);

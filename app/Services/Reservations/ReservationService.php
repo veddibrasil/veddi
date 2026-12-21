@@ -183,6 +183,49 @@ class ReservationService
         return $entry->refresh();
     }
 
+    /** Tira a pessoa da fila (desistiu ou foi removida) e fecha o buraco que ela deixou. */
+    public function removeWaitlistEntry(TableWaitlistEntry $entry): TableWaitlistEntry
+    {
+        DB::transaction(function () use ($entry) {
+            $entry->update(['status' => 'cancelled']);
+            $this->compactWaitlist((int) $entry->company_id, (int) $entry->branch_id);
+        });
+
+        return $entry->refresh();
+    }
+
+    /**
+     * Renumera a fila aberta da filial (1, 2, 3...) pela ordem de chegada e refaz a estimativa de espera,
+     * para a posição mostrada ao cliente não ficar com buracos depois de alguém sentar ou desistir.
+     */
+    public function compactWaitlist(int $companyId, int $branchId): void
+    {
+        $open = TableWaitlistEntry::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->where('branch_id', $branchId)
+            ->whereIn('status', TableWaitlistEntry::OPEN_STATUSES)
+            ->orderBy('position')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($open->values() as $index => $row) {
+            $position = $index + 1;
+            $estimate = max(10, $position * 10);
+
+            if ((int) $row->position !== $position || (int) $row->estimated_wait_minutes !== $estimate) {
+                $row->update(['position' => $position, 'estimated_wait_minutes' => $estimate]);
+            }
+        }
+    }
+
+    /** Reserva ainda não sentada que já passou da tolerância de atraso da filial. */
+    public function isPastHold(TableReservation $reservation, BranchReservationSetting $settings): bool
+    {
+        return in_array($reservation->status, ['pending', 'confirmed'], true)
+            && $reservation->reserved_for !== null
+            && $reservation->reserved_for->copy()->addMinutes((int) $settings->hold_minutes)->isPast();
+    }
+
     public function seatWaitlistEntry(
         TableWaitlistEntry $entry,
         ?RestaurantTable $table = null,
@@ -204,6 +247,8 @@ class ReservationService
             if ($openTab && $table) {
                 $tab = $this->findOrOpenTab($table, $entry->guest_name, $attendantId);
             }
+
+            $this->compactWaitlist((int) $entry->company_id, (int) $entry->branch_id);
 
             return ['entry' => $entry->refresh(), 'tab' => $tab];
         });

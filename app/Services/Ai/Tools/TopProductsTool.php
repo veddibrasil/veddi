@@ -17,12 +17,17 @@ class TopProductsTool extends ReportTool
     {
         abort_unless($user->hasPermission('orders.report', $company), 403);
 
-        $rows = collect(app(MenuEngineeringService::class)->analyze($company->id, $branch, $from, $until)['items']);
+        $analysis = app(MenuEngineeringService::class)->analyze($company->id, $branch, $from, $until);
+        $rows = collect($analysis['items'])->merge($analysis['without_cost']);
 
         $data = [];
         foreach ($rows->sortByDesc('quantity')->take(10) as $row) {
             $data[$row['name'].' · unidades'] = $row['quantity'];
-            $data[$row['name'].' · margem (centavos)'] = $row['margin_cents'];
+            if (array_key_exists('margin_cents', $row)) {
+                $data[$row['name'].' · margem (centavos)'] = $row['margin_cents'];
+            } else {
+                $data[$row['name'].' · receita (centavos)'] = $row['revenue_cents'];
+            }
         }
 
         [$beforeFrom, $beforeUntil] = $this->previous($from, $until);
@@ -31,6 +36,7 @@ class TopProductsTool extends ReportTool
 
         $stopped = Product::withoutGlobalScopes()
             ->where('company_id', $company->id)
+            ->whereNull('deleted_at')
             ->whereIn('id', OrderItem::whereIn('order_id', $before->select('id'))->select('product_id'))
             ->whereNotIn('id', OrderItem::whereIn('order_id', $now->select('id'))->whereNotNull('product_id')->select('product_id'))
             ->limit(10)

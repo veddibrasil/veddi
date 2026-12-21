@@ -381,6 +381,8 @@ class Entries extends Component
             'lines.*.qty' => ['required', 'numeric', 'min:0.001'],
             'lines.*.factor' => ['required', 'numeric', 'min:0.001', 'max:1000000'],
             'lines.*.unit_cost' => ['required', 'numeric', 'min:0'],
+            'lines.*.lot_code' => ['nullable', 'string', 'max:64'],
+            'lines.*.expires_at' => ['nullable', 'date'],
         ];
     }
 
@@ -396,6 +398,8 @@ class Entries extends Component
             'lines.*.factor.min' => 'O fator deve ser maior que zero.',
             'lines.*.unit_cost.required' => 'Informe o custo unitário.',
             'lines.*.unit_cost.min' => 'O custo não pode ser negativo.',
+            'lines.*.lot_code.max' => 'O lote aceita até 64 caracteres.',
+            'lines.*.expires_at.date' => 'Informe uma data de validade válida.',
         ];
     }
 
@@ -455,6 +459,8 @@ class Entries extends Component
                 'base_unit' => $l->stock_item_id ? ($l->stockItem?->unit ?? 'un') : 'un',
                 'factor' => (string) $l->purchase_unit_factor,
                 'unit_cost' => (string) $l->unit_cost,
+                'lot_code' => $l->lot_code ?? '',
+                'expires_at' => $l->expires_at?->toDateString() ?? '',
             ];
         })->values()->toArray();
 
@@ -498,6 +504,8 @@ class Entries extends Component
             'factor' => (string) $factor,
             'unit_cost' => $lastCost !== null ? (string) round($lastCost, 2) : '',
             'last_unit_cost' => $lastCost !== null ? round($lastCost, 2) : null,
+            'lot_code' => '',
+            'expires_at' => '',
         ];
     }
 
@@ -1016,6 +1024,19 @@ class Entries extends Component
             return;
         }
 
+        if ($missing = $this->firstLineMissingLot()) {
+            $line = $this->lines[$missing['index']] ?? [];
+            if (trim((string) ($line['lot_code'] ?? '')) === '') {
+                $this->addError("lines.{$missing['index']}.lot_code", 'Informe o lote.');
+            }
+            if (empty($line['expires_at'])) {
+                $this->addError("lines.{$missing['index']}.expires_at", 'Informe a validade.');
+            }
+            session()->flash('error', "O insumo '{$missing['name']}' controla validade: informe lote e validade antes de lançar a entrada.");
+
+            return;
+        }
+
         $entry = $this->persistDraft();
         try {
             app(StockEntryService::class)->post($entry);
@@ -1029,6 +1050,37 @@ class Entries extends Component
         $this->editingId = null;
         $this->lines = [];
         session()->flash('status', 'Entrada salva e lançada com sucesso.');
+    }
+
+    /**
+     * Insumos com controle de validade exigem lote e data (o lançamento falharia no servidor).
+     *
+     * @return array{index: int, name: string}|null
+     */
+    private function firstLineMissingLot(): ?array
+    {
+        if (! config('stock.fefo_enabled', true)) {
+            return null;
+        }
+
+        $ids = collect($this->lines)->pluck('stock_item_id')->filter()->map(fn ($id) => (int) $id)->unique()->all();
+        if ($ids === []) {
+            return null;
+        }
+
+        $tracked = StockItem::where('company_id', app('current.company')->id)
+            ->whereIn('id', $ids)
+            ->where('track_expiration', true)
+            ->pluck('name', 'id');
+
+        foreach ($this->lines as $i => $l) {
+            $id = (int) ($l['stock_item_id'] ?? 0);
+            if ($tracked->has($id) && (trim((string) ($l['lot_code'] ?? '')) === '' || empty($l['expires_at']))) {
+                return ['index' => (int) $i, 'name' => (string) $tracked[$id]];
+            }
+        }
+
+        return null;
     }
 
     private function persistDraft(): StockEntry
@@ -1126,6 +1178,8 @@ class Entries extends Component
                 'quantity' => (float) $l['qty'],
                 'checked_quantity' => (float) ($l['checked_qty'] ?? 0),
                 'unit_cost' => (float) $l['unit_cost'],
+                'lot_code' => ! empty($l['lot_code']) ? mb_substr(trim((string) $l['lot_code']), 0, 64) : null,
+                'expires_at' => ! empty($l['expires_at']) ? $l['expires_at'] : null,
             ]);
 
             // Backfill automático de barcode no insumo quando a linha de NF-e tem cEAN válido e o item ainda não possui código.
@@ -1360,7 +1414,7 @@ class Entries extends Component
         $items = StockItem::where('company_id', app('current.company')->id)
             ->where('active', true)
             ->orderBy('name')
-            ->get(['id', 'name', 'unit', 'purchase_unit_name', 'purchase_unit_factor', 'default_supplier_id']);
+            ->get(['id', 'name', 'unit', 'purchase_unit_name', 'purchase_unit_factor', 'default_supplier_id', 'track_expiration']);
 
         if ($supplierId !== null) {
             return $items->sortBy(fn ($i) => [$i->default_supplier_id === $supplierId ? 0 : 1, mb_strtolower($i->name)])->values();

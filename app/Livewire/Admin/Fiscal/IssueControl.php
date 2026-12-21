@@ -108,6 +108,9 @@ class IssueControl extends Component
     public bool $canFixProducts = false;
 
     #[Locked]
+    public bool $canFiscalSettings = false;
+
+    #[Locked]
     public bool $canIssue = false;
 
     /** branch_manager fica preso à própria filial (mesmo bind de CheckCompanyRole). */
@@ -116,6 +119,8 @@ class IssueControl extends Component
 
     public function mount(): void
     {
+        abort_unless(app()->bound('current.company'), 403);
+
         $company = app('current.company');
         $user = auth()->user();
 
@@ -123,6 +128,7 @@ class IssueControl extends Component
         abort_unless($user->hasPermission('fiscal.view', $company), 403);
 
         $this->canIssue = $user->hasPermission('fiscal.issue', $company);
+        $this->canFiscalSettings = $user->isSuperAdmin() || $user->hasPermission('fiscal.settings', $company);
         $this->canFixProducts = $this->canIssue && \App\Support\Fiscal\FiscalCorrectionLinks::canEditProducts($user, $company);
 
         if (app()->bound('current.branch')) {
@@ -344,7 +350,14 @@ class IssueControl extends Component
             return;
         }
 
+        $this->dateFrom = now()->subDays(30)->toDateString();
+        $this->dateTo = now()->toDateString();
         $this->situationFilter = 'failed';
+        $this->channelFilter = '';
+        $this->paymentFilter = '';
+        $this->modelFilter = '';
+        $this->search = '';
+        $this->resetPage();
         $this->selected = array_map('strval', array_slice($group['order_ids'], 0, self::MAX_BATCH));
     }
 
@@ -365,6 +378,7 @@ class IssueControl extends Component
             ->get();
 
         $authorized = 0;
+        $failed = 0;
         foreach ($notes as $note) {
             try {
                 $updated = $fiscalService->reconcile($note);
@@ -372,11 +386,18 @@ class IssueControl extends Component
                     $authorized++;
                 }
             } catch (\Throwable) {
-                // Reconciliação individual segue para as demais notas do grupo.
+                $failed++;
             }
         }
 
-        session()->flash('status', "Sincronização concluída em {$notes->count()} nota(s): {$authorized} já autorizada(s) na SEFAZ.");
+        if ($failed > 0 && $authorized === 0) {
+            session()->flash('error', "Não foi possível consultar {$failed} de {$notes->count()} nota(s) na Focus NFe. Tente novamente em instantes.");
+
+            return;
+        }
+
+        $suffix = $failed > 0 ? " ({$failed} com erro de comunicação.)" : '';
+        session()->flash('status', "Sincronização concluída em {$notes->count()} nota(s): {$authorized} já autorizada(s) na SEFAZ.{$suffix}");
     }
 
     /** @return array<int, array<string, mixed>> */

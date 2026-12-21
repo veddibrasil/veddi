@@ -6,6 +6,7 @@ use App\Models\AiConversation;
 use App\Models\AiMessage;
 use App\Models\Branch;
 use App\Services\Ai\Assistant as Reports;
+use App\Services\Ai\Tools\BriefingTool;
 use App\Support\CompanyFeature;
 use Illuminate\Support\Collection;
 use Livewire\Component;
@@ -20,7 +21,12 @@ class Assistant extends Component
     public string $question = '';
 
     public const PROMPTS = [
-        'vendas' => 'Quanto vendi hoje?',
+        'prioridades' => 'O que preciso fazer agora?',
+        'rede' => 'Quanto vendeu cada filial este mês?',
+        'ajuda' => 'Como usar o sistema?',
+        'impressao' => 'Por que minha impressora não funciona?',
+        'funcionamento' => 'Minha loja está aberta agora?',
+        'vendas' => 'Relatório de vendas dos últimos 7 dias',
         'operacao' => 'Como foi o preparo ontem?',
         'produtos' => 'Quais produtos pararam de vender este mês?',
         'custos' => 'Como está o CMV este mês?',
@@ -28,30 +34,44 @@ class Assistant extends Component
         'retencao' => 'Quantos clientes voltaram este mês?',
     ];
 
-    public function mount(): void
+    public function mount(?int $initialBranch = null): void
     {
-        $this->branch = (int) ($this->branches()->first()?->id ?? 0);
+        $this->branch = $initialBranch ?? 0;
     }
 
     public function ask(Reports $reports): void
     {
+        $this->open = true;
         $this->validate(['question' => 'required|string|max:500'], ['question.required' => 'Digite uma pergunta.']);
 
-        $branch = $this->branches()->firstWhere('id', $this->branch);
+        $branches = $this->branches();
+        $branch = $branches->firstWhere('id', $this->branch);
         abort_unless($branch, 403);
 
         $reports->ask($this->company(), auth()->user(), $branch, $this->question);
         $this->reset('question');
+        $this->dispatch('ai-message-added');
     }
 
-    public function usePrompt(string $topic): void
+    /** Sugestão é uma pergunta completa: um toque envia, sem exigir um segundo passo. */
+    public function usePrompt(string $topic, Reports $reports): void
     {
         $this->question = self::PROMPTS[$topic] ?? '';
+
+        if ($this->question === '') {
+            return;
+        }
+
+        $this->ask($reports);
     }
 
     public function render(Reports $reports)
     {
         $company = $this->company();
+        if (! $this->open) {
+            return view('livewire.admin.assistant');
+        }
+
         $user = auth()->user();
         $branches = $this->branches();
         $branch = $branches->firstWhere('id', $this->branch);
@@ -70,7 +90,29 @@ class Assistant extends Component
                 ->reverse()
             : collect();
 
+        $briefing = $branch ? app(BriefingTool::class)
+            ->run($user, $company, $branch->id, today(), now()) : null;
+
+        $links = ['Vendas › Pedidos' => 'admin.orders.index'];
+        if ($user->hasPermission('orders.report', $company)) {
+            $links['Relatórios › Relatório de pedidos'] = 'admin.orders.report';
+        }
+        if (! $user->isBranchScoped($company) || $user->isBranchManager($company)) {
+            foreach (['products' => 'Produtos', 'categories' => 'Categorias', 'coupons' => 'Cupons'] as $module => $label) {
+                if ($user->hasPermission($module.'.view', $company)) {
+                    $links['Cardápio › '.$label] = 'admin.'.$module.'.index';
+                }
+            }
+        }
+        if (in_array('retencao', $allowed, true)) {
+            $links['Vendas › Clientes'] = 'admin.crm.customers';
+        }
+
         return view('livewire.admin.assistant', [
+            'guideLinks' => $links,
+            'briefing' => $briefing,
+            'canReport' => $user->hasPermission('orders.report', $company),
+            'canCompare' => $branches->count() > 1 && in_array('rede', $allowed, true),
             'branches' => $branches,
             'messages' => $messages,
             'allowed' => $allowed,
@@ -81,6 +123,8 @@ class Assistant extends Component
 
     private function company()
     {
+        abort_unless(app()->bound('current.company'), 403);
+
         $company = app('current.company');
         $user = auth()->user();
 
@@ -99,10 +143,16 @@ class Assistant extends Component
     {
         $company = $this->company();
 
-        return $company->branches()
+        $branches = $company->branches()
             ->where('active', true)
             ->when(auth()->user()->lockedBranchId($company), fn ($q, $id) => $q->whereKey($id))
             ->orderBy('name')
             ->get();
+
+        if ($this->branch === 0) {
+            $this->branch = (int) ($branches->first()?->id ?? 0);
+        }
+
+        return $branches;
     }
 }

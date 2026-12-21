@@ -97,12 +97,22 @@
                             <flux:sidebar.item icon="truck" :href="route('admin.orders.index')" :current="request()->routeIs('admin.orders.*')" wire:navigate>
                                 Minhas entregas
                             </flux:sidebar.item>
+                            @if($company && \App\Support\CompanyFeature::enabled('delivery', $company->id) && $user->canReachModule($company, 'delivery') && \App\Models\DeliveryDriver::withoutGlobalScopes()->where('company_id', $company->id)->where('user_id', $user->id)->where('active', true)->exists())
+                                <flux:sidebar.item icon="device-phone-mobile" :href="route('driver.home')" :current="request()->routeIs('driver.home')">
+                                    App do entregador
+                                </flux:sidebar.item>
+                            @endif
                         </flux:sidebar.group>
                     @elseif($isStationOnly)
                         <flux:sidebar.group heading="Minha fila" expandable :expanded="true">
-                            <flux:sidebar.item icon="fire" :href="route('admin.orders.index')" :current="request()->routeIs('admin.orders.*')" wire:navigate>
+                            <flux:sidebar.item icon="fire" :href="route('admin.orders.index')" :current="request()->routeIs('admin.orders.index')" wire:navigate>
                                 Pedidos
                             </flux:sidebar.item>
+                            @if($company && \App\Support\CompanyFeature::enabled('kds', $company->id) && $can('orders.update'))
+                                <flux:sidebar.item icon="tv" :href="route('admin.orders.kds', $roleSlug)" :current="request()->routeIs('admin.orders.kds')">
+                                    Modo TV ({{ ucfirst($roleSlug) }})
+                                </flux:sidebar.item>
+                            @endif
                         </flux:sidebar.group>
                         @if($can('pdv.sell') && $company?->pdv_module_enabled)
                             <flux:sidebar.group heading="PDV" expandable :expanded="true">
@@ -163,6 +173,8 @@
                         $showKiosks = $showSettings && $company?->canUseKiosk();
                         $showWhatsApp = $showSettings && ! app()->environment('production');
                         $showReservations = $can('orders.view') && $canAdminOrManagerRoutes && \App\Support\CompanyFeature::enabled('reservations', $company->id);
+                        $showDispatch = $company && \App\Support\CompanyFeature::enabled('delivery', $company->id) && $canDashboard && $can('orders.update') && $user->canReachModule($company, 'delivery');
+                        $showReviews = $company && \App\Support\CompanyFeature::enabled('reviews', $company->id) && $canDashboard && $can('orders.view');
 
                         // Financeiro: um item para o módulo (as seções ficam em abas dentro das telas, como no Estoque)
                         // mais os itens de cobrança. Com o módulo a Carteira só redireciona para os Recebíveis, então sai da lista.
@@ -226,11 +238,21 @@
 
                     {{-- Vendas = o que se faz todo dia (atender, receber, reservar). Regra de todos os grupos: só o da tela atual nasce aberto
                          (no Dashboard, o de Vendas), então a sidebar cabe na tela em qualquer página. --}}
-                    @if($can('orders.view') || $showCrm || $showReservations)
-                        <flux:sidebar.group heading="Vendas" expandable :expanded="request()->routeIs('admin.dashboard', 'admin.orders.index', 'admin.orders.show', 'admin.crm.*', 'admin.reservations.*') || (! $canDashboard && ! $showPdv)">
+                    @if($can('orders.view') || $showDispatch || $showReviews || $showCrm || $showReservations)
+                        <flux:sidebar.group heading="Vendas" expandable :expanded="request()->routeIs('admin.dashboard', 'admin.orders.index', 'admin.orders.show', 'admin.delivery.*', 'admin.reviews.*', 'admin.crm.*', 'admin.reservations.*') || (! $canDashboard && ! $showPdv)">
                             @if($can('orders.view'))
                                 <flux:sidebar.item icon="list-bullet" :href="route('admin.orders.index')" :current="request()->routeIs('admin.orders.index') || request()->routeIs('admin.orders.show')" wire:navigate>
                                     Pedidos
+                                </flux:sidebar.item>
+                            @endif
+                            @if($showDispatch)
+                                <flux:sidebar.item icon="truck" :href="route('admin.delivery.dispatch')" :current="request()->routeIs('admin.delivery.*')" wire:navigate>
+                                    Despacho
+                                </flux:sidebar.item>
+                            @endif
+                            @if($showReviews)
+                                <flux:sidebar.item icon="star" :href="route('admin.reviews.index')" :current="request()->routeIs('admin.reviews.*')" wire:navigate>
+                                    Avaliações
                                 </flux:sidebar.item>
                             @endif
                             @if($showCrm)
@@ -435,7 +457,12 @@
 
         <x-admin.palette-index :entries="$paletteEntries" />
 
-        <x-admin.topbar :company="$company" :user="$user" :show-order-notifications="$showOrderNotifications" />
+        @php
+            $showAssistant = request()->routeIs('admin.*') && !request()->routeIs('admin.pdv*')
+                && $company && $user?->canAccessDashboard($company) && $can('orders.view')
+                && \App\Support\CompanyFeature::enabled('ai', $company->id);
+        @endphp
+        <x-admin.topbar :show-assistant="$showAssistant" :company="$company" :user="$user" :show-order-notifications="$showOrderNotifications" />
 
         {{ $slot }}
 
@@ -443,7 +470,10 @@
             {{-- Caixa e telas do PDV ficam sem sino, toasts ou alarme de pedidos. --}}
             @if($showOrderNotifications)
                 <livewire:admin.notifications />
-                <livewire:admin.order-acceptance-alarm />
+            @endif
+            {{-- O dashboard monta o assistente em _today com a filial selecionada. --}}
+            @if($showAssistant && !request()->routeIs('admin.dashboard'))
+                <livewire:admin.assistant />
             @endif
             <livewire:admin.profile-modal />
         @endauth

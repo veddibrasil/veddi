@@ -30,8 +30,10 @@ class CustomerAudienceResolver
                 $sub->select(DB::raw(1))
                     ->from('customer_email_suppressions as ces')
                     ->where('ces.company_id', $companyId)
-                    ->whereRaw('ces.email = LOWER(customers.email)');
+                    ->whereRaw('ces.email = LOWER(TRIM(customers.email))');
             });
+
+        CustomerProfileService::excludeMarketplaceOnly($query, $companyId);
 
         $segments = array_values(array_intersect(
             array_map('strval', (array) ($filter['segments'] ?? [])),

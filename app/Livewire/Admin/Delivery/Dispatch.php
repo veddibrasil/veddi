@@ -16,6 +16,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
@@ -38,6 +39,7 @@ class Dispatch extends Component
 
     public array $form = [];
 
+    #[Locked]
     public ?int $editingDriverId = null;
 
     public function mount(): void
@@ -47,13 +49,43 @@ class Dispatch extends Component
 
         $branches = $this->branches();
         if (! $branches->contains('id', $this->branchId)) {
-            $this->branchId = (int) ($branches->first()?->id ?? 0);
+            $this->branchId = $this->defaultBranchId($branches);
         }
+    }
+
+    /** Última filial usada nesta sessão; senão a que tem rota na rua; senão a primeira. */
+    private function defaultBranchId(Collection $branches): int
+    {
+        $remembered = (int) session('dispatch.branch_id', 0);
+        if ($branches->contains('id', $remembered)) {
+            return $remembered;
+        }
+
+        $busiest = DeliveryRun::whereIn('branch_id', $branches->pluck('id'))
+            ->whereIn('status', DeliveryRun::OPEN_STATUSES)
+            ->selectRaw('branch_id, count(*) as total')
+            ->groupBy('branch_id')
+            ->orderByDesc('total')
+            ->value('branch_id');
+
+        return (int) ($busiest ?: ($branches->first()?->id ?? 0));
+    }
+
+    public function getListeners(): array
+    {
+        if (! app()->bound('current.company')) {
+            return [];
+        }
+
+        return [
+            'echo-private:orders.'.app('current.company')->id.',OrderStatusUpdated' => '$refresh',
+        ];
     }
 
     public function updatedBranchId(): void
     {
-        $this->reset('driverId', 'ids', 'advances', 'editingDriverId');
+        session(['dispatch.branch_id' => $this->branchId]);
+        $this->reset('driverId', 'ids', 'advances', 'editingDriverId', 'externalQuote', 'externalQuoteOrderId');
         $this->resetForm();
         $this->resetErrorBag();
     }
@@ -86,12 +118,36 @@ class Dispatch extends Component
     {
         $driver = $this->drivers()->whereNull('user_id')->findOrFail($driverId);
         $service->advanceStop($driver, $stopId, 'delivered', userId: auth()->id());
+
+        $stop = DeliveryRunStop::withoutGlobalScopes()
+            ->where('company_id', $driver->company_id)
+            ->find($stopId);
+
+        session()->flash('status', $stop?->status === 'failed'
+            ? 'Pedido cancelado registrado como ocorrência.'
+            : 'Entrega confirmada.');
+    }
+
+    /** Entregador avulso (sem app): o despacho registra ocorrência quando não houve entrega. */
+    public function failStop(int $driverId, int $stopId, DispatchService $service): void
+    {
+        $driver = $this->drivers()->whereNull('user_id')->findOrFail($driverId);
+        $service->advanceStop($driver, $stopId, 'failed', 'Não entregue (registrado pelo despacho).', userId: auth()->id());
+        session()->flash('status', 'Ocorrência registrada. Trate ou devolva à fila abaixo.');
+    }
+
+    /** Contingência administrativa: libera entregador com app travado em rota (ex.: sem bateria/sinal). */
+    public function forceFailStop(int $driverId, int $stopId, DispatchService $service): void
+    {
+        $driver = $this->drivers()->whereNotNull('user_id')->findOrFail($driverId);
+        $service->advanceStop($driver, $stopId, 'failed', 'Encerrada pelo despacho (contingência).', userId: auth()->id());
+        session()->flash('status', 'Parada encerrada por contingência. Trate ou devolva à fila abaixo.');
     }
 
     public function resolveFailure(int $stopId, bool $requeue, DispatchService $service): void
     {
-        $service->resolveFailure($this->branch(), $stopId, $requeue, auth()->id());
-        session()->flash('status', $requeue ? 'Pedido devolvido para a fila de prontos.' : 'Ocorrência marcada como tratada.');
+        $requeued = $service->resolveFailure($this->branch(), $stopId, $requeue, auth()->id());
+        session()->flash('status', $requeued ? 'Pedido devolvido para a fila de prontos.' : 'Ocorrência marcada como tratada.');
     }
 
     public function saveDriver(): void
@@ -100,18 +156,23 @@ class Dispatch extends Component
 
         $data = $this->validate([
             'form.name' => ['required', 'string', 'max:100'],
-            'form.phone' => ['required', 'regex:/^[0-9+ ()-]{8,22}$/'],
+            'form.phone' => ['required', 'string', 'max:22'],
             'form.vehicle_type' => ['required', Rule::in(array_keys(DeliveryDriver::VEHICLES))],
             'form.user_id' => ['nullable', 'integer'],
             'form.payout_model' => ['required', Rule::in(array_keys(DeliveryDriver::PAYOUT_MODELS))],
             'form.payout_fixed' => ['nullable', 'string', 'max:12'],
             'form.payout_per_delivery' => ['nullable', 'string', 'max:12'],
             'form.payout_per_km' => ['nullable', 'string', 'max:12'],
-        ], [
-            'form.phone.regex' => 'Informe o telefone com DDD, só números.',
-        ], [
+        ], [], [
             'form.name' => 'nome', 'form.phone' => 'telefone',
         ])['form'];
+
+        $phoneDigits = preg_replace('/\D/', '', (string) $data['phone']);
+        if (strlen($phoneDigits) < 10 || strlen($phoneDigits) > 13) {
+            $this->addError('form.phone', 'Informe o telefone com DDD (10 ou 11 dígitos).');
+
+            return;
+        }
 
         $userId = $data['user_id'] ? (int) $data['user_id'] : null;
         if ($userId && ! $this->entregaUsers()->contains('id', $userId)) {
@@ -129,8 +190,19 @@ class Dispatch extends Component
             return;
         }
 
-        $amounts = [];
-        foreach (['payout_fixed', 'payout_per_delivery', 'payout_per_km'] as $field) {
+        $activeFields = match ($data['payout_model']) {
+            'shift_fixed' => ['payout_fixed'],
+            'per_delivery' => ['payout_per_delivery'],
+            'per_km' => ['payout_per_km'],
+            default => ['payout_fixed', 'payout_per_delivery', 'payout_per_km'],
+        };
+
+        $amounts = [
+            'payout_fixed_cents' => 0,
+            'payout_per_delivery_cents' => 0,
+            'payout_per_km_cents' => 0,
+        ];
+        foreach ($activeFields as $field) {
             try {
                 $amounts[$field.'_cents'] = max(0, Money::toCents($data[$field] ?: 0));
             } catch (InvalidArgumentException) {
@@ -149,7 +221,13 @@ class Dispatch extends Component
         ] + $amounts;
 
         if ($this->editingDriverId) {
-            $this->drivers()->findOrFail($this->editingDriverId)->update($attributes);
+            $driver = $this->drivers()->findOrFail($this->editingDriverId);
+            if ($driver->status === 'on_route' && $driver->user_id !== $userId) {
+                $this->addError('form.user_id', 'Conclua a rota atual antes de trocar o usuário do app deste entregador.');
+
+                return;
+            }
+            $driver->update($attributes);
             session()->flash('status', 'Entregador atualizado.');
         } else {
             DeliveryDriver::create($attributes + [
@@ -168,6 +246,7 @@ class Dispatch extends Component
     public function editDriver(int $id): void
     {
         $driver = $this->drivers()->findOrFail($id);
+        $this->resetErrorBag();
         $this->editingDriverId = $driver->id;
         $this->form = [
             'name' => $driver->name,
@@ -179,6 +258,7 @@ class Dispatch extends Component
             'payout_per_delivery' => $this->reais($driver->payout_per_delivery_cents),
             'payout_per_km' => $this->reais($driver->payout_per_km_cents),
         ];
+        $this->dispatch('scroll-to-driver-form');
     }
 
     public function cancelEdit(): void
@@ -228,6 +308,17 @@ class Dispatch extends Component
         }
 
         unset($this->advances[$driverId]);
+
+        $company = app('current.company');
+        $branch = $this->branch();
+        $expectsFinance = $company->hasFinanceModule() && $branch->hasModule('finance');
+
+        if ($expectsFinance && $settlement->net_cents > 0 && ! $settlement->finance_entry_id) {
+            session()->flash('error', 'Acerto de '.$driver->name.' fechado ('.Money::format($settlement->net_cents).'), mas não foi possível lançar no Financeiro (verifique se o mês está fechado).');
+
+            return;
+        }
+
         session()->flash('status', 'Acerto de '.$driver->name.' fechado: '.Money::format($settlement->net_cents).' a pagar.');
     }
 
@@ -242,11 +333,13 @@ class Dispatch extends Component
         }
 
         $orders = $service->readyOrders($branch);
+        $readyIds = $orders->pluck('id')->map(fn ($id) => (string) $id)->all();
+        $this->ids = array_values(array_intersect(array_map('strval', $this->ids), $readyIds));
         $drivers = $this->drivers()->with('user:id,name')->orderByDesc('active')->orderBy('name')->get();
 
         $openRuns = DeliveryRun::where('branch_id', $branch->id)
             ->whereIn('status', DeliveryRun::OPEN_STATUSES)
-            ->with('stops.order')
+            ->with(['stops.order.deliveryAddressRecord', 'stops.order.customer.addressRecord'])
             ->oldest('dispatched_at')
             ->get();
 
@@ -255,6 +348,7 @@ class Dispatch extends Component
             ->whereIn('delivery_run_id', DeliveryRun::where('branch_id', $branch->id)->select('id'))
             ->with(['order', 'run.driver:id,name'])
             ->latest('updated_at')
+            ->limit(50)
             ->get();
 
         $pending = DeliveryRun::where('branch_id', $branch->id)
@@ -271,6 +365,8 @@ class Dispatch extends Component
             ->limit(10)
             ->get();
 
+        $hasFinanceModule = app('current.company')->hasFinanceModule() && $branch->hasModule('finance');
+
         return view('livewire.admin.delivery.dispatch', [
             'branch' => $branch,
             'branches' => $branches,
@@ -282,6 +378,17 @@ class Dispatch extends Component
             'settlements' => $settlements,
             'users' => $this->entregaUsers(),
             'canSuggest' => count($service->suggest($orders)) > 1,
+            'hasFinanceModule' => $hasFinanceModule,
+            'externalEnabled' => \App\Services\Delivery\ExternalDeliveryService::enabledFor((int) $branch->company_id),
+            'externalDeliveries' => \App\Models\ExternalDelivery::withoutGlobalScopes()
+                ->where('company_id', $branch->company_id)
+                ->where('branch_id', $branch->id)
+                ->whereIn('status', \App\Models\ExternalDelivery::ACTIVE_STATUSES)
+                ->with('order')
+                ->latest('id')
+                ->limit(20)
+                ->get(),
+            'canManageBilling' => auth()->user()->isCompanyAdmin(app('current.company')),
         ])->layout('layouts.app', ['title' => 'Despacho']);
     }
 
@@ -291,9 +398,17 @@ class Dispatch extends Component
     }
 
     /** Cotação aberta de entrega sob demanda (N3 fase 2). */
+    #[Locked]
     public ?array $externalQuote = null;
 
+    #[Locked]
     public ?int $externalQuoteOrderId = null;
+
+    public function cancelExternalQuote(): void
+    {
+        $this->externalQuote = null;
+        $this->externalQuoteOrderId = null;
+    }
 
     public function quoteExternalDelivery(int $orderId, \App\Services\Delivery\ExternalDeliveryService $service): void
     {
@@ -302,10 +417,22 @@ class Dispatch extends Component
         $order = \App\Models\Order::withoutGlobalScopes()
             ->where('company_id', $branch->company_id)
             ->where('branch_id', $branch->id)
-            ->findOrFail($orderId);
+            ->where('status', 'ready')
+            ->where('order_type', 'delivery')
+            ->find($orderId);
 
-        $this->externalQuote = $service->quote($order);
-        $this->externalQuoteOrderId = $order->id;
+        if (! $order) {
+            $this->addError('ids', 'Este pedido não está mais pronto para entrega.');
+
+            return;
+        }
+
+        try {
+            $this->externalQuote = $service->quote($order);
+            $this->externalQuoteOrderId = $order->id;
+        } catch (\RuntimeException) {
+            $this->addError('ids', 'Não foi possível cotar o entregador parceiro agora. Tente de novo ou use um entregador próprio.');
+        }
     }
 
     public function confirmExternalDelivery(\App\Services\Delivery\ExternalDeliveryService $service): void
@@ -321,14 +448,35 @@ class Dispatch extends Component
             ->where('branch_id', $branch->id)
             ->findOrFail($this->externalQuoteOrderId);
 
-        $service->request($order, (string) $this->externalQuote['quote_id'], (int) $this->externalQuote['fee_cents']);
+        try {
+            $service->request($order, (string) $this->externalQuote['quote_id'], (int) $this->externalQuote['fee_cents']);
+        } catch (\RuntimeException) {
+            $this->addError('ids', 'O parceiro não aceitou a solicitação. Faça uma nova cotação ou use um entregador próprio.');
+
+            return;
+        }
         $this->externalQuote = null;
         $this->externalQuoteOrderId = null;
         session()->flash('status', "Entregador parceiro solicitado para o pedido {$order->displayNumber()}.");
     }
 
+    public function cancelExternalDelivery(int $id, \App\Services\Delivery\ExternalDeliveryService $service): void
+    {
+        $this->authorizeScreen();
+        $branch = $this->branch();
+        $delivery = \App\Models\ExternalDelivery::withoutGlobalScopes()
+            ->where('company_id', $branch->company_id)
+            ->where('branch_id', $branch->id)
+            ->findOrFail($id);
+
+        $service->cancel($delivery);
+        session()->flash('status', 'Entrega parceira cancelada. Se o pedido ainda estiver na rua, trate-o em Pedidos.');
+    }
+
     private function authorizeScreen(): void
     {
+        abort_unless(app()->bound('current.company'), 403);
+
         $company = app('current.company');
         $user = auth()->user();
 

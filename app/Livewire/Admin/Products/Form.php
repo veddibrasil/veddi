@@ -52,6 +52,9 @@ class Form extends Component
     #[Locked]
     public ?string $returnTo = null;
 
+    #[Locked]
+    public array $listFilters = [];
+
     // Sem #[Locked]: o select de empresa do super admin grava aqui. Para os demais papéis o
     // valor é ignorado; o escopo vem de targetCompanyId().
     public ?int $company_id = null;
@@ -382,6 +385,10 @@ class Form extends Component
 
         $this->branchManagerBranchId = app()->bound('current.company')
             ? $user->lockedBranchId(app('current.company')) : null;
+
+        $this->listFilters = array_filter(request()->only([
+            'search', 'categoryFilter', 'companyFilter', 'activeFilter', 'sort', 'page',
+        ]), 'is_string');
 
         $this->returnTo = \App\Support\Fiscal\FiscalCorrectionLinks::safeReturnPath(request()->query('voltar'));
 
@@ -878,13 +885,43 @@ class Form extends Component
     #[\Livewire\Attributes\Locked]
     public array $taxPreview = [];
 
+    public ?string $taxNotice = null;
+
+    public function updatedName(): void
+    {
+        $this->taxPreview = [];
+    }
+
+    public function updatedBarcode(): void
+    {
+        $this->taxPreview = [];
+    }
+
+    public function updatedProductCategoryId(): void
+    {
+        $this->taxPreview = [];
+    }
+
+    public function dismissTaxPreview(): void
+    {
+        $this->taxPreview = [];
+    }
+
     /** Sugere NCM/CFOP/CST pelo GTIN, histórico de notas ou catálogo; nada muda até confirmar. */
     public function suggestTax(\App\Services\Fiscal\TaxSuggestionService $service): void
     {
         $company = $this->authorizeTaxSuggestion();
         $this->taxPreview = [];
+        $this->taxNotice = null;
+
+        if (! filled($this->name) && ! filled($this->barcode)) {
+            $this->addError('tax', 'Preencha o nome do produto ou o código de barras antes de pedir sugestão.');
+
+            return;
+        }
 
         $config = $company->fiscalConfigs()
+            ->whereNotNull('crt')
             ->when(auth()->user()->lockedBranchId($company), fn ($q, $id) => $q->where('branch_id', $id))
             ->orderBy('id')
             ->first();
@@ -903,6 +940,18 @@ class Form extends Component
             return;
         }
 
+        $changes = array_filter(
+            $result->fields,
+            fn ($value, $key) => ($this->fiscalData[$key] ?? null) !== $value,
+            ARRAY_FILTER_USE_BOTH,
+        );
+
+        if ($changes === []) {
+            $this->taxNotice = 'Os dados fiscais preenchidos já correspondem à sugestão.';
+
+            return;
+        }
+
         $this->taxPreview[] = ['name' => $this->name, 'current' => $this->fiscalData] + (array) $result;
     }
 
@@ -910,16 +959,21 @@ class Form extends Component
     public function confirmTax(): void
     {
         $this->authorizeTaxSuggestion();
+        if ($this->taxPreview === []) {
+            return;
+        }
 
         foreach ($this->taxPreview as $preview) {
             $this->fiscalData = array_replace($this->fiscalData, $preview['fields']);
         }
 
         $this->taxPreview = [];
+        $this->taxNotice = 'Sugestão aplicada aos campos fiscais abaixo. Clique em Salvar para gravar no produto.';
     }
 
     private function authorizeTaxSuggestion(): \App\Models\Company
     {
+        abort_unless(app()->bound('current.company'), 403);
         $company = app('current.company');
 
         abort_unless(
@@ -1367,7 +1421,7 @@ class Form extends Component
             return;
         }
 
-        $this->redirect(route('admin.products.index'));
+        $this->redirect(route('admin.products.index', $this->listFilters));
     }
 
     /**

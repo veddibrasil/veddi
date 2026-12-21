@@ -26,7 +26,11 @@ function matrixRoutes(array $ids): array
         ->filter(fn ($r) => in_array('GET', $r->methods(), true) && str_starts_with($r->uri(), 'admin/') && $r->getName())
         ->reject(fn ($r) => preg_match('#^admin/(login|logout|two-factor|forgot|reset|email|user/|register|confirm|sem-acesso)#', $r->uri()) || str_ends_with($r->getName(), '.callback'))
         ->mapWithKeys(function ($r) use ($ids) {
-            $uri = str_replace(['{order}', '{branch}', '{product}'], [$ids['order'], $ids['branch'], $ids['product']], $r->uri());
+            $uri = str_replace(
+                ['{order}', '{branch}', '{product}', '{customer}'],
+                [$ids['order'], $ids['branch'], $ids['product'], $ids['customer']],
+                $r->uri(),
+            );
             $uri = str_replace('/{station?}', '', $uri);
 
             return str_contains($uri, '{') ? [] : [$r->getName() => '/'.$uri];
@@ -105,7 +109,7 @@ test('papel só abre as telas que tem; todas as outras respondem 403', function 
     $leaks = [];
     $blocked = [];
 
-    foreach (matrixRoutes(['order' => $w['order']->id, 'branch' => $w['branch']->id, 'product' => $w['product']->id]) as $name => $uri) {
+    foreach (matrixRoutes(['order' => $w['order']->id, 'branch' => $w['branch']->id, 'product' => $w['product']->id, 'customer' => $w['customer']->id]) as $name => $uri) {
         $status = $this->actingAs($user)->get($uri)->getStatusCode();
 
         if (in_array($name, $allowed, true)) {
@@ -126,7 +130,7 @@ test('company_admin não recebe 403 nas telas do painel', function () {
     $admin = matrixUser($w['company'], $w['branch'], 'company_admin');
 
     $forbidden = [];
-    foreach (matrixRoutes(['order' => $w['order']->id, 'branch' => $w['branch']->id, 'product' => $w['product']->id]) as $name => $uri) {
+    foreach (matrixRoutes(['order' => $w['order']->id, 'branch' => $w['branch']->id, 'product' => $w['product']->id, 'customer' => $w['customer']->id]) as $name => $uri) {
         if ($this->actingAs($admin)->get($uri)->getStatusCode() === 403) {
             $forbidden[] = $name;
         }
@@ -138,7 +142,7 @@ test('company_admin não recebe 403 nas telas do painel', function () {
 test('visitante sem login é mandado ao login em toda tela do painel', function () {
     $w = matrixWorld();
 
-    foreach (matrixRoutes(['order' => $w['order']->id, 'branch' => $w['branch']->id, 'product' => $w['product']->id]) as $name => $uri) {
+    foreach (matrixRoutes(['order' => $w['order']->id, 'branch' => $w['branch']->id, 'product' => $w['product']->id, 'customer' => $w['customer']->id]) as $name => $uri) {
         $response = $this->get($uri);
         expect($response->isRedirect())->toBeTrue("{$name} abriu sem login")
             ->and($response->headers->get('Location'))->toContain('/login');

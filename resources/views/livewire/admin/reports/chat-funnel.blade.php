@@ -24,14 +24,15 @@
                     <span class="text-neutral-600 dark:text-neutral-300">{{ $value }} @if($previous) <span class="text-neutral-500 dark:text-neutral-400">· {{ number_format(100*$value/$previous,1,',','.') }}% da etapa anterior</span> @endif</span>
                 </div>
                 <div class="mt-1 h-2 overflow-hidden rounded-full bg-neutral-100 dark:bg-zinc-700">
-                    <div class="h-full rounded-full bg-brand-600" style="width:{{ min(100,100*$value/max(1,$days->sum('visits'))) }}%"></div>
+                    <div class="h-full rounded-full bg-brand-600 dark:bg-brand-400" style="width:{{ min(100,100*$value/max(1,$days->sum('visits'))) }}%"></div>
                 </div>
             </div>
             @php($previous = $value)
         @endforeach
     </section>
 
-    <x-admin.stat-card label="Carrinhos sem pedido há mais de 30 minutos" :value="'R$ '.number_format($days->sum('abandoned')/100,2,',','.')" hint="Valor que ficou parado no carrinho no período." />
+    @php($abandonedCount = (int) $days->sum('abandoned_count'))
+    <x-admin.stat-card label="Carrinhos sem pedido há mais de 30 minutos" :value="'R$ '.number_format($days->sum('abandoned')/100,2,',','.')" :hint="$abandonedCount > 0 ? $abandonedCount.' carrinho(s) parado(s) no período.' : 'Valor que ficou parado no carrinho no período.'" />
 
     <div class="overflow-x-auto rounded-xl border bg-white dark:border-zinc-700 dark:bg-zinc-800">
         @if($days->isEmpty())

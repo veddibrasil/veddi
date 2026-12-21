@@ -5,6 +5,7 @@ namespace App\Livewire\Admin\Branches;
 use App\Models\Branch;
 use App\Models\RestaurantTable;
 use App\Services\Pdv\TableQrOrderService;
+use App\Support\Pdv\FloorMapLayout;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -202,6 +203,45 @@ class RestaurantTables extends Component
     }
 
     /**
+     * Salva o layout inteiro do editor do mapa (posição, formato, zona e lugares), só das mesas desta filial.
+     *
+     * @param  array<int, array{id: int, pos_x: int, pos_y: int, shape?: string, zone?: ?string, capacity?: int}>  $items
+     */
+    public function saveMapLayout(array $items): void
+    {
+        $this->authorizeSave();
+        abort_unless(config('pdv.floor_map_enabled', true), 404);
+
+        $allowedIds = $this->branch->restaurantTables()->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $saved = 0;
+
+        foreach (array_slice($items, 0, 500) as $item) {
+            $id = (int) ($item['id'] ?? 0);
+            if (! in_array($id, $allowedIds, true)) {
+                continue;
+            }
+
+            $shape = in_array($item['shape'] ?? null, ['square', 'round', 'rect'], true) ? $item['shape'] : 'square';
+            $zone = is_string($item['zone'] ?? null) ? mb_substr(trim($item['zone']), 0, 60) : '';
+
+            RestaurantTable::query()
+                ->where('company_id', $this->branch->company_id)
+                ->where('branch_id', $this->branch->id)
+                ->whereKey($id)
+                ->update([
+                    'pos_x' => FloorMapLayout::clamp($item['pos_x'] ?? 0),
+                    'pos_y' => FloorMapLayout::clamp($item['pos_y'] ?? 0),
+                    'shape' => $shape,
+                    'zone' => $zone !== '' ? $zone : null,
+                    'capacity' => max(1, min(50, (int) ($item['capacity'] ?? 4))),
+                ]);
+            $saved++;
+        }
+
+        session()->flash('status', $saved === 1 ? 'Layout do mapa do salão salvo (1 mesa).' : "Layout do mapa do salão salvo ({$saved} mesas).");
+    }
+
+    /**
      * canSave vem do mount e só desenha a tela; quem grava é reconferido aqui (permissão do
      * papel e filial do gerente), sem confiar no estado que volta do navegador.
      */
@@ -223,6 +263,27 @@ class RestaurantTables extends Component
                 && $user->canAccessBranch($company, $this->branch->id),
             403
         );
+    }
+
+    /** @return array{items: list<array<string, mixed>>, width: int, height: int, positioned: bool} */
+    public function getMapProperty(): array
+    {
+        $tables = $this->tables->where('active', true)->values();
+        $layout = FloorMapLayout::arrange($tables);
+        $byId = $tables->keyBy('id');
+
+        $layout['items'] = array_map(function (array $i) use ($byId) {
+            $t = $byId[$i['id']];
+
+            return $i + [
+                'number' => (string) $t->number,
+                'zone' => (string) ($t->zone ?? ''),
+                'capacity' => (int) ($t->capacity ?: 4),
+                'shape' => in_array($t->shape, ['square', 'round', 'rect'], true) ? $t->shape : 'square',
+            ];
+        }, $layout['items']);
+
+        return $layout;
     }
 
     public function getTablesProperty()

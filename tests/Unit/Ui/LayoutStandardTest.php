@@ -59,6 +59,8 @@ test('o título da tela vem do x-admin.page-header, não de um h1 solto', functi
         $found['livewire/admin/pdv/tab-terminal.blade.php'],
         $found['livewire/admin/pdv/selector.blade.php'],
         $found['livewire/admin/pdv/_terminal-header.blade.php'],
+        $found['livewire/public/purchase-quote-form.blade.php'], // página pública do fornecedor, sem painel
+        $found['livewire/public/reservations.blade.php'], // página pública de reservas, sem painel
     );
 
     expect($found)->toBe([]);
@@ -74,6 +76,7 @@ test('toda tabela vira lista no celular com table-stack', function () {
     // Ficam em colunas de propósito, não são listagem de registros:
     unset(
         $found['livewire/admin/reports/_heatmap.blade.php'], // matriz dia × hora, rola na horizontal
+        $found['livewire/admin/team/schedules.blade.php'], // mapa de calor de demanda (dia × hora) dentro da tela de escalas
         $found['livewire/super-admin/permissions/index.blade.php'], // matriz permissão × papel, 1ª coluna fixa
         $found['livewire/admin/users/permissions.blade.php'], // 2 colunas no celular, já cabe
         $found['livewire/super-admin/permissions/user-permissions.blade.php'], // idem

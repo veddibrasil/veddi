@@ -25,10 +25,9 @@
                 <p class="mt-1 text-xs text-neutral-600 dark:text-neutral-400">Assine para a loja não ser suspensa no fim do teste.</p>
             </div>
 
-            <a href="{{ route('admin.billing') }}"
-               class="shrink-0 inline-flex items-center gap-1.5 text-xs font-bold text-white px-4 py-2 rounded-lg transition-colors whitespace-nowrap bg-[#7A00A3] hover:bg-[#5c0079]">
-                <flux:icon.rocket-launch class="size-4" aria-hidden="true" /> Assinar agora
-            </a>
+            <x-admin.button :href="route('admin.billing')" icon="rocket-launch" wire:navigate>
+                Assinar agora
+            </x-admin.button>
         </div>
     @endif
 
@@ -156,7 +155,11 @@
                         </div>
                     </a>
                 @empty
-                    <p class="px-4 py-6 text-sm text-neutral-500 dark:text-neutral-400 text-center">Nenhum pedido hoje.</p>
+                    <div class="p-4">
+                        <x-admin.empty-state icon="clipboard-document-list" title="Nenhum pedido hoje">
+                            Assim que um pedido entrar em qualquer canal, ele aparece aqui em tempo real.
+                        </x-admin.empty-state>
+                    </div>
                 @endforelse
             </div>
         </div>
@@ -179,13 +182,10 @@
                         {{ isset($currentCompany) ? $currentCompany->name : config('app.name') }}
                     </h2>
                     @if(isset($currentCompany) && $currentCompany->tagline)
-                        <p class="text-white/70 text-sm mt-0.5">{{ $currentCompany->tagline }}</p>
+                        <p class="text-white/90 text-sm mt-0.5">{{ $currentCompany->tagline }}</p>
                     @endif
                     @if(isset($currentCompany) && $currentCompany->plan)
-                        <span class="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full mt-1
-                            {{ ($currentCompany->isPro() || $currentCompany->isVeddi()) ? 'bg-brand-400/30 text-brand-200' :
-                               ($currentCompany->isEssencial() ? 'bg-purple-300/30 text-purple-100' :
-                               'bg-white/20 text-white/80') }}">
+                        <span class="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-0.5 rounded-full mt-1 bg-black/25 text-white">
                             <flux:icon :name="($currentCompany->isPro() || $currentCompany->isVeddi()) ? 'star' : 'cube'" class="size-3.5" aria-hidden="true" />
                             Plano {{ $currentCompany->plan->label() }}
                         </span>
@@ -261,18 +261,9 @@
                         {{ url('/') }}/{{ $currentCompany->slug ?? '' }}
                     </p>
                 </div>
-                <a
-                    href="{{ url('/' . ($currentCompany->slug ?? '')) }}"
-                    target="_blank"
-                    class="shrink-0 inline-flex items-center gap-1.5 text-xs font-bold text-white px-4 py-2 rounded-lg transition-colors"
-                    style="background: #7A00A3;"
-                    onmouseover="this.style.background='#5c0079'" onmouseout="this.style.background='#7A00A3'"
-                >
+                <x-admin.button :href="url('/' . ($currentCompany->slug ?? ''))" target="_blank" rel="noopener noreferrer" icon:trailing="arrow-top-right-on-square">
                     Abrir chat de pedidos
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                    </svg>
-                </a>
+                </x-admin.button>
             </div>
         </div>
     </div>

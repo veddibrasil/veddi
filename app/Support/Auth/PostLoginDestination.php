@@ -127,7 +127,28 @@ class PostLoginDestination
 
         return match ($routeName) {
             'admin.orders.index', 'admin.orders.show' => $user->hasPermission('orders.view', $company),
+            'admin.orders.kds' => \App\Support\CompanyFeature::enabled('kds', $company->id)
+                && $user->hasPermission('orders.update', $company)
+                && $roleSlug !== 'entrega'
+                && (! in_array($roleSlug, ['cozinha', 'bar'], true) || ($route->parameter('station') ?? 'cozinha') === $roleSlug),
             'admin.orders.report' => $user->hasPermission('orders.report', $company),
+            'admin.reviews.index' => \App\Support\CompanyFeature::enabled('reviews', $company->id)
+                && $user->hasPermission('orders.view', $company),
+            'admin.delivery.dispatch' => \App\Support\CompanyFeature::enabled('delivery', $company->id)
+                && $user->canAccessDashboard($company)
+                && $user->canReachModule($company, 'delivery')
+                && $user->hasPermission('orders.update', $company),
+            'manager.home' => \App\Support\CompanyFeature::enabled('manager', $company->id)
+                && $user->canAccessDashboard($company)
+                && $user->hasPermission('orders.view', $company),
+            'driver.home' => \App\Support\CompanyFeature::enabled('delivery', $company->id)
+                && $roleSlug === 'entrega'
+                && $user->canReachModule($company, 'delivery')
+                && \App\Models\DeliveryDriver::withoutGlobalScopes()
+                    ->where('company_id', $company->id)
+                    ->where('user_id', $user->id)
+                    ->where('active', true)
+                    ->exists(),
             'admin.kiosks.counter' => ! in_array($roleSlug, ['cozinha', 'bar', 'entrega'], true)
                 && $user->hasPermission('orders.update', $company),
             'admin.categories.index' => $user->hasPermission('categories.view', $company),

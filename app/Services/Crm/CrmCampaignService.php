@@ -59,6 +59,12 @@ class CrmCampaignService
 
         $this->assertReady($campaign);
 
+        $audienceQuery = $this->audience->query((int) $campaign->company_id, (array) $campaign->segment_filter);
+
+        if (! (clone $audienceQuery)->exists()) {
+            throw new RuntimeException('Nenhum cliente do público aceita e-mail agora.');
+        }
+
         $claimed = CrmCampaign::whereKey($campaign->id)
             ->where('status', self::STATUS_DRAFT)
             ->update(['status' => self::STATUS_SENDING, 'sent_at' => now(), 'updated_at' => now()]);
@@ -68,8 +74,7 @@ class CrmCampaignService
         }
 
         $campaign->refresh();
-        $query = $this->audience->query((int) $campaign->company_id, (array) $campaign->segment_filter);
-        $queued = $this->enqueue($campaign, $query, (int) config('crm.max_recipients_per_campaign', 5000));
+        $queued = $this->enqueue($campaign, $audienceQuery, (int) config('crm.max_recipients_per_campaign', 5000));
 
         $this->finishIfDone($campaign);
 
@@ -151,6 +156,7 @@ class CrmCampaignService
 
         $sendable = in_array($campaign->status, [self::STATUS_SENDING, self::STATUS_ACTIVE], true)
             && $company
+            && $company->active
             && CrmAccess::enabledFor($company)
             && $customer
             && $this->audience->stillEligible($customer);

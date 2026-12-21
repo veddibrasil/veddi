@@ -600,6 +600,7 @@ class Losses extends Component
                 ->get(['products.id', 'products.name', 'branch_product.quantity'])
             : collect();
 
+        // Lotes dentro da janela de aviso de cada insumo (`expiration_alert_days`, padrão 7) ou já vencidos.
         $expiringLots = config('stock.fefo_enabled', true)
             ? \App\Models\StockItemLot::query()
                 ->with(['stockItem', 'branch'])
@@ -607,10 +608,17 @@ class Losses extends Component
                 ->when($effectiveBranchId, fn ($q) => $q->where('branch_id', $effectiveBranchId))
                 ->whereIn('status', [\App\Models\StockItemLot::STATUS_OPEN, \App\Models\StockItemLot::STATUS_EXPIRED])
                 ->where('remaining_quantity', '>', 0)
-                ->whereDate('expires_at', '<=', now()->addDays(14)->toDateString())
+                ->whereDate('expires_at', '<=', now()->addDays(365)->toDateString())
                 ->orderBy('expires_at')
-                ->limit(30)
+                ->limit(300)
                 ->get()
+                ->filter(function (\App\Models\StockItemLot $lot) {
+                    $days = max(1, (int) ($lot->stockItem?->expiration_alert_days ?: 7));
+
+                    return $lot->expires_at->lte(now()->addDays($days)->endOfDay());
+                })
+                ->take(30)
+                ->values()
             : collect();
 
         return view('livewire.admin.stock.losses', [

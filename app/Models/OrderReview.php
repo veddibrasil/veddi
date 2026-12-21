@@ -41,4 +41,9 @@ class OrderReview extends Model
     {
         return $this->hasMany(OrderReviewItem::class);
     }
+
+    public function repliedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'replied_by');
+    }
 }

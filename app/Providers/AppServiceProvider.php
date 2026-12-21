@@ -150,7 +150,7 @@ class AppServiceProvider extends ServiceProvider
             if ($payment->status === 'pending' && $payment->pix_copy_paste && $payment->isDirty('pix_copy_paste')) {
                 \Illuminate\Support\Facades\DB::afterCommit(function () use ($payment) {
                     rescue(function () use ($payment) {
-                        $order = $payment->order;
+                        $order = \App\Models\Order::withoutGlobalScopes()->find($payment->order_id);
                         if ($order && app(\App\Services\Messaging\WhatsAppService::class)->shouldNotify($order, 'awaiting_payment')) {
                             \App\Jobs\SendWhatsAppOrderNotificationJob::dispatch($order->id, 'awaiting_payment');
                         }
@@ -196,6 +196,10 @@ class AppServiceProvider extends ServiceProvider
         Order::observe(\App\Observers\OrderFiscalObserver::class);
         \App\Models\Payment::observe(\App\Observers\PaymentFiscalObserver::class);
         Product::observe(ProductObserver::class);
+        // Vitrine pública em cache: qualquer mudança que ela mostra descarta a cópia da empresa.
+        foreach ([Product::class, \App\Models\ProductCategory::class, Branch::class, Company::class, \App\Models\DeliveryNeighborhood::class, \App\Models\OrderReview::class] as $storefrontModel) {
+            $storefrontModel::observe(\App\Observers\PublicStoreCacheObserver::class);
+        }
         Branch::observe(KeetaBranchObserver::class);
         Company::observe(KeetaCompanyObserver::class);
         // Webhooks da API de pedidos (sistema externo de WhatsApp); cada observer sai cedo com a API desligada.

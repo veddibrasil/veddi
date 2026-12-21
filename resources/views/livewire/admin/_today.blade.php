@@ -3,10 +3,10 @@
         <h2 class="mr-auto text-lg font-semibold">Hoje, {{ now()->translatedFormat('D d/m') }}</h2>
         <div class="flex flex-wrap items-center gap-2">
             @if (\App\Support\CompanyFeature::enabled('manager', $companyId) && auth()->user()->hasPermission('orders.view', app('current.company')))
-                <flux:button size="sm" variant="ghost" icon="device-phone-mobile" href="{{ route('manager.home') }}">App do gestor</flux:button>
+                <flux:button size="sm" variant="ghost" class="max-sm:min-h-11" icon="device-phone-mobile" href="{{ route('manager.home') }}">App do gestor</flux:button>
             @endif
             @if (\App\Support\CompanyFeature::enabled('ai', $companyId) && auth()->user()->hasPermission('orders.view', app('current.company')))
-                <livewire:admin.assistant :key="'veddi-ia'" />
+                <livewire:admin.assistant :initial-branch="$branchId" :key="'veddi-ia-'.($branchId ?: 'all')" />
             @endif
             @if ($units->count() > 1)
                 <div class="w-full min-w-0 sm:w-56">
@@ -47,8 +47,9 @@
                 Precisa de você agora
             </h2>
             <div class="mt-2 divide-y divide-neutral-100 dark:divide-zinc-700">
-                @foreach($alerts as [$text,$route])
-                    <a href="{{ route($route) }}" wire:navigate
+                @foreach($alerts as $alert)
+                    @php([$text, $route, $params] = [$alert[0], $alert[1], $alert[2] ?? []])
+                    <a href="{{ route($route, $params) }}" wire:navigate
                        class="-mx-2 flex min-h-11 items-center justify-between gap-3 rounded-lg px-2 py-2 text-sm text-neutral-700 transition-colors hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:text-neutral-200 dark:hover:bg-zinc-700/50">
                         <span class="min-w-0">{{ $text }}</span>
                         <span class="inline-flex shrink-0 items-center gap-1 font-semibold text-brand-600 dark:text-brand-400">Abrir <flux:icon.arrow-right class="size-4" aria-hidden="true" /></span>
@@ -63,7 +64,7 @@
                 <h2 class="text-base font-semibold text-neutral-800 dark:text-neutral-100">Vendas por hora</h2>
                 <p class="flex items-center gap-3 text-xs text-neutral-500 dark:text-neutral-400">
                     <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-sm bg-brand-600 dark:bg-brand-400" aria-hidden="true"></span>Hoje</span>
-                    <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-sm bg-neutral-400" aria-hidden="true"></span>Mesmo dia da semana anterior</span>
+                    <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-sm bg-neutral-500 dark:bg-neutral-400" aria-hidden="true"></span>Mesmo dia da semana anterior</span>
                 </p>
             </div>
             @if ($shift['hours']->sum() > 0 || $shift['comparison']->sum() > 0)
@@ -73,9 +74,9 @@
                         @php($a = $shift['hours']->get($h,0))
                         @php($b = $shift['comparison']->get($h,0))
                         <div class="flex flex-1 items-end gap-px" title="{{ $h }}h · R$ {{ number_format($a,2,',','.') }} vs. R$ {{ number_format($b,2,',','.') }}">
-                            <span class="sr-only">{{ $h }}h, hoje {{ $a }}, antes {{ $b }}</span>
+                            <span class="sr-only">{{ $h }}h, hoje R$ {{ number_format($a,2,',','.') }}, semana passada R$ {{ number_format($b,2,',','.') }}</span>
                             <div class="w-1/2 rounded-t-sm bg-brand-600 dark:bg-brand-400" style="height:{{ 100*$a/$peak }}%"></div>
-                            <div class="w-1/2 rounded-t-sm bg-neutral-400" style="height:{{ 100*$b/$peak }}%"></div>
+                            <div class="w-1/2 rounded-t-sm bg-neutral-500 dark:bg-neutral-400" style="height:{{ 100*$b/$peak }}%"></div>
                         </div>
                     @endforeach
                 </div>

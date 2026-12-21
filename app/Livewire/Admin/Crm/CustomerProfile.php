@@ -47,10 +47,11 @@ class CustomerProfile extends Component
             return;
         }
 
-        // Consentimento vale para o endereço: trocar o e-mail zera o aceite anterior.
+        // Consentimento vale para o endereço: trocar o e-mail zera o aceite e o opt-out anterior.
         DB::table('customers')->where('id', $customer->id)->where('company_id', $company->id)->update([
             'email' => $email !== '' ? $email : null,
             'email_marketing_opt_in_at' => null,
+            'email_marketing_opt_out_at' => null,
             'email_marketing_opt_in_source' => null,
             'updated_at' => now(),
         ]);
@@ -87,7 +88,7 @@ class CustomerProfile extends Component
         $company = $this->crmCompany('crm.manage');
         $customer = $this->findCustomer($company->id, $this->customerId);
 
-        app(CustomerConsentService::class)->optOut($customer, 'unsubscribe');
+        app(CustomerConsentService::class)->optOut($customer, 'manual');
         session()->flash('status', 'O cliente não vai mais receber e-mails da loja.');
     }
 
@@ -95,22 +96,28 @@ class CustomerProfile extends Component
     {
         $company = $this->crmCompany('crm.view');
         $customer = $this->findCustomer($company->id, $this->customerId);
+        $consent = app(CustomerConsentService::class);
+        $suppressionReason = $consent->suppressionReason($customer);
 
         return view('livewire.admin.crm.customer-profile', [
             'customer' => $customer,
             'profile' => app(CustomerProfileService::class)->profile($customer),
             'segments' => CustomerProfileService::SEGMENTS,
-            'suppressed' => app(CustomerConsentService::class)->isSuppressed($customer),
+            'suppressed' => $suppressionReason !== null && $suppressionReason !== 'manual',
+            'suppressionReason' => $suppressionReason,
             'canManage' => $this->canCrm('crm.manage', $company),
         ])->layout('layouts.app', ['title' => $customer->name ?: 'Cliente']);
     }
 
     private function findCustomer(int $companyId, int $id): Customer
     {
-        $customer = Customer::withoutGlobalScopes()
-            ->where('company_id', $companyId)
-            ->where('phone', '!=', 'pdv-guest')
-            ->find($id);
+        $query = Customer::withoutGlobalScopes()
+            ->where('customers.company_id', $companyId)
+            ->where('customers.phone', '!=', 'pdv-guest');
+
+        CustomerProfileService::excludeMarketplaceOnly($query, $companyId);
+
+        $customer = $query->find($id);
 
         abort_unless($customer, 404);
 

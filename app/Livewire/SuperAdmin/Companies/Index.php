@@ -19,6 +19,9 @@ class Index extends Component
     use WithPagination;
 
     #[Url]
+    public string $activeFilter = '';
+
+    #[Url]
     public string $search = '';
 
     #[Url]
@@ -54,10 +57,10 @@ class Index extends Component
         $this->deletingId = null;
     }
 
-    public function toggleActive(int $companyId): void
+    public function setActive(int $companyId, bool $active): void
     {
         $company = Company::withoutGlobalScope(CompanyScope::class)->findOrFail($companyId);
-        $company->update(['active' => ! $company->active]);
+        $company->update(['active' => $active]);
     }
 
     public function delete(): void
@@ -100,10 +103,22 @@ class Index extends Component
         session()->flash('status', 'Empresa excluída.');
     }
 
+    public function updatingActiveFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function clearFilters(): void
+    {
+        $this->reset('activeFilter', 'search', 'planFilter', 'missingModule');
+        $this->resetPage();
+    }
+
     public function render()
     {
         $moduleColumn = AddonModulePricing::MODULES[$this->missingModule]['column'] ?? null;
         $companies = Company::withoutGlobalScope(CompanyScope::class)
+            ->when(in_array($this->activeFilter, ['active', 'inactive'], true), fn ($q) => $q->where('active', $this->activeFilter === 'active'))
             ->when($this->search, fn ($q) => $q->where('name', 'like', "%{$this->search}%"))
             ->when(in_array($this->planFilter, Plan::values(), true), fn ($q) => $q->where('plan', $this->planFilter))
             ->when($moduleColumn, function ($q) use ($moduleColumn) {

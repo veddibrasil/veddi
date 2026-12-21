@@ -90,7 +90,9 @@ class CompanyCommercialInsights
 
             foreach ($modules as $key => $module) {
                 // Financeiro só entra na conversa quando a plataforma liberou o módulo para a empresa.
-                if($key==='delivery'&& !\App\Support\CompanyFeature::enabled('delivery',$company->id))continue;
+                if ($key === 'delivery' && ! \App\Support\CompanyFeature::enabled('delivery', $company->id)) {
+                    continue;
+                }
                 if ($module['enabled'] || ($key === 'waiter' && ! $company->pdv_module_enabled) || ($key === 'finance' && ! $company->canUseFinance())) {
                     continue;
                 }
@@ -100,7 +102,7 @@ class CompanyCommercialInsights
                     'fiscal' => ["{$usage['recent_orders']} pedidos confirmados nos últimos 30 dias e módulo Fiscal não contratado. Confirmar como a emissão é feita hoje.", 'emitir documentos fiscais na rotina de vendas', 'Explorar'],
                     'kiosk' => ["{$usage['recent_orders']} pedidos confirmados nos últimos 30 dias e módulo Totem não contratado. Confirmar se há fila no balcão nos horários de pico.", 'deixar o cliente pedir e pagar sozinho no totem, sem fila no caixa', 'Explorar'],
                     'stock' => ["{$usage['recent_orders']} pedidos confirmados nos últimos 30 dias e módulo Estoque Geral não contratado. Grátis ao contratar PDV + Nota Fiscal.", 'controlar insumos, fichas técnicas, perdas e custo real (CMV)', 'Explorar'],
-                    'delivery'=>['Entregas próprias não contratadas.','agrupar pedidos e fechar turnos dos entregadores','Explorar'],
+                    'delivery' => ['Entregas próprias não contratadas.', 'agrupar pedidos e fechar turnos dos entregadores', 'Explorar'],
                     'finance' => ["{$usage['recent_orders']} pedidos confirmados nos últimos 30 dias e módulo Financeiro não contratado. Confirmar como contas a pagar, recebíveis e DRE são controlados hoje.", 'controlar contas a pagar e a receber, conciliação e resultado do mês', 'Explorar'],
                     'waiter' => ["PDV ativo, {$usage['tables']} mesa(s) ativa(s) e {$usage['pdv_orders']} pedido(s) de PDV nos últimos 30 dias. Confirmar a rotina do salão.", 'registrar pedidos pelo garçom e organizar o atendimento das mesas', $usage['tables'] > 0 ? 'Alta' : 'Explorar'],
                 };

@@ -16,6 +16,7 @@ use App\Support\Money;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
@@ -105,6 +106,8 @@ class ServiceChargeDistributionService
         CarbonInterface $periodEnd,
         ?int $cashSessionId = null,
     ): ServiceChargeSettlement {
+        $this->assertNoClosedOverlap($branch->company_id, $branch->id, $periodStart, $periodEnd);
+
         $preview = $this->preview($branch, $periodStart, $periodEnd, $cashSessionId);
 
         return DB::transaction(function () use ($branch, $periodStart, $periodEnd, $cashSessionId, $preview) {
@@ -137,18 +140,53 @@ class ServiceChargeDistributionService
         });
     }
 
-    public function adjustLine(ServiceChargeSettlementLine $line, int $adjustedCents, string $reason): ServiceChargeSettlementLine
+    /**
+     * Ajuste manual (diferença em centavos, positiva ou negativa) sobre o valor calculado da linha.
+     * Só em rascunho; o valor final nunca fica abaixo de zero e todo ajuste exige motivo.
+     */
+    public function adjustLine(ServiceChargeSettlementLine $line, int $deltaCents, string $reason): ServiceChargeSettlementLine
     {
         if ($line->settlement?->status !== 'draft') {
             throw new \DomainException('Somente acertos em rascunho podem ser ajustados.');
         }
 
+        $reason = trim($reason);
+
+        if ($deltaCents !== 0 && $reason === '') {
+            throw ValidationException::withMessages(['adjustReason' => 'Informe o motivo do ajuste.']);
+        }
+
+        if ((int) $line->amount_cents + $deltaCents < 0) {
+            throw ValidationException::withMessages([
+                'adjustAmount' => 'O ajuste não pode deixar o valor da pessoa abaixo de zero.',
+            ]);
+        }
+
         $line->update([
-            'adjusted_cents' => $adjustedCents,
-            'adjustment_reason' => mb_substr(trim($reason), 0, 255),
+            'adjusted_cents' => $deltaCents,
+            'adjustment_reason' => $deltaCents === 0 ? null : mb_substr($reason, 0, 255),
         ]);
 
         return $line->refresh();
+    }
+
+    /** A mesma taxa de serviço não pode ser repartida duas vezes: períodos de acertos fechados não se sobrepõem. */
+    private function assertNoClosedOverlap(int $companyId, int $branchId, CarbonInterface $start, CarbonInterface $end, ?int $ignoreId = null): void
+    {
+        $overlap = ServiceChargeSettlement::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->where('branch_id', $branchId)
+            ->where('status', 'closed')
+            ->when($ignoreId !== null, fn ($q) => $q->where('id', '!=', $ignoreId))
+            ->where('period_start', '<=', $end)
+            ->where('period_end', '>=', $start)
+            ->first();
+
+        if ($overlap) {
+            throw ValidationException::withMessages([
+                'periodStart' => 'Este período cruza com o acerto já fechado de '.$overlap->period_start->format('d/m H:i').' a '.$overlap->period_end->format('d/m H:i').'. Ajuste as datas para não repartir a mesma taxa duas vezes.',
+            ]);
+        }
     }
 
     public function closeSettlement(ServiceChargeSettlement $settlement, User $closer, bool $postToFinance = false): ServiceChargeSettlement
@@ -161,6 +199,8 @@ class ServiceChargeDistributionService
             if ($locked->status === 'closed') {
                 return;
             }
+
+            $this->assertNoClosedOverlap($locked->company_id, $locked->branch_id, $locked->period_start, $locked->period_end, $locked->id);
 
             $locked->update([
                 'status' => 'closed',

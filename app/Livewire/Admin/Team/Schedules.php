@@ -43,6 +43,25 @@ class Schedules extends Component
         $this->shiftDate = now()->toDateString();
     }
 
+    public function updatedWeekStart(): void
+    {
+        try {
+            $this->weekStart = Carbon::parse($this->weekStart)->startOfWeek()->toDateString();
+        } catch (\Throwable) {
+            $this->weekStart = now()->startOfWeek()->toDateString();
+        }
+    }
+
+    public function shiftWeek(int $weeks): void
+    {
+        $this->weekStart = Carbon::parse($this->weekStart)->addWeeks($weeks)->startOfWeek()->toDateString();
+    }
+
+    public function thisWeek(): void
+    {
+        $this->weekStart = now()->startOfWeek()->toDateString();
+    }
+
     public function addShift(ShiftScheduleService $service): void
     {
         $this->authorizeManage();
@@ -81,7 +100,7 @@ class Schedules extends Component
         session()->flash('status', 'Escala removida.');
     }
 
-    public function checkIn(int $userId, ShiftScheduleService $service): void
+    public function checkIn(int $userId, ShiftScheduleService $service, ?int $shiftId = null): void
     {
         $this->authorizeManage();
         $company = app('current.company');
@@ -89,7 +108,7 @@ class Schedules extends Component
         abort_unless($branch, 404);
 
         $user = $company->users()->whereKey($userId)->firstOrFail();
-        $service->checkIn($branch, $user, auth()->id());
+        $service->checkIn($branch, $user, auth()->id(), $shiftId);
         session()->flash('status', "Check-in registrado para {$user->name}.");
     }
 
@@ -150,6 +169,8 @@ class Schedules extends Component
         $heatmap = $branch ? $forecast->heatmapFor($branch) : null;
 
         return view('livewire.admin.team.schedules', [
+            'weekFrom' => $start,
+            'weekTo' => $end,
             'branches' => $branches,
             'branch' => $branch,
             'members' => $members,

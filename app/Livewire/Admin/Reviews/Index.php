@@ -24,6 +24,12 @@ class Index extends Component
     #[Url]
     public bool $pending = false;
 
+    #[Url(as: 'nota')]
+    public string $ratingFilter = '';
+
+    #[Url(as: 'filial')]
+    public int $branchFilter = 0;
+
     #[Url]
     public int $days = 30;
 
@@ -33,9 +39,25 @@ class Index extends Component
     {
         $this->reviews();
         $this->days = array_key_exists($this->days, self::PERIODS) ? $this->days : 30;
+        if (! in_array($this->ratingFilter, ['', 'low', 'high'], true)) {
+            $this->ratingFilter = '';
+        }
     }
 
     public function updatedPending(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedRatingFilter(): void
+    {
+        if (! in_array($this->ratingFilter, ['', 'low', 'high'], true)) {
+            $this->ratingFilter = '';
+        }
+        $this->resetPage();
+    }
+
+    public function updatedBranchFilter(): void
     {
         $this->resetPage();
     }
@@ -46,27 +68,58 @@ class Index extends Component
         $this->resetPage();
     }
 
+    public function resetFilters(): void
+    {
+        $this->days = 30;
+        $this->pending = false;
+        $this->ratingFilter = '';
+        $this->branchFilter = 0;
+        $this->resetPage();
+    }
+
     public function respond(int $id): void
     {
-        abort_unless(auth()->user()->hasPermission('orders.update', app('current.company')), 403);
+        abort_unless(app()->bound('current.company') && auth()->user()->hasPermission('orders.update', app('current.company')), 403);
 
         $this->validate(
             ["reply.$id" => 'required|string|max:1500'],
             ["reply.$id.required" => 'Escreva a tratativa antes de registrar.'],
         );
 
-        $this->reviews()->findOrFail($id)->update([
-            'manager_reply' => trim($this->reply[$id]),
-            'replied_by' => auth()->id(),
-            'replied_at' => now(),
-        ]);
+        $updated = $this->reviews()
+            ->whereKey($id)
+            ->whereNull('replied_at')
+            ->update([
+                'manager_reply' => trim($this->reply[$id]),
+                'replied_by' => auth()->id(),
+                'replied_at' => now(),
+            ]);
+
+        if ($updated) {
+            session()->flash('status', 'Tratativa registrada.');
+        } else {
+            session()->flash('error', 'Esta avaliação já recebeu tratativa.');
+        }
 
         unset($this->reply[$id]);
     }
 
     public function render()
     {
-        $period = $this->reviews()->where('created_at', '>=', now()->subDays($this->days)->startOfDay());
+        $company = app('current.company');
+        $user = auth()->user();
+        $lockedBranchId = $user->lockedBranchId($company);
+        $branches = $lockedBranchId
+            ? collect()
+            : Branch::where('company_id', $company->id)->where('active', true)->orderBy('name')->get(['id', 'name']);
+
+        $validBranchFilter = (! $lockedBranchId && $this->branchFilter > 0 && $branches->contains('id', $this->branchFilter))
+            ? $this->branchFilter
+            : 0;
+
+        $period = $this->reviews()
+            ->when($validBranchFilter, fn ($q) => $q->where('branch_id', $validBranchFilter))
+            ->where('created_at', '>=', now()->subDays($this->days)->startOfDay());
 
         $counts = (clone $period)->groupBy('rating')->selectRaw('rating, count(*) as n')->pluck('n', 'rating');
         $total = (int) $counts->sum();
@@ -82,7 +135,9 @@ class Index extends Component
 
         $reviews = (clone $period)
             ->when($this->pending, fn ($q) => $q->whereNull('replied_at'))
-            ->with('order')
+            ->when($this->ratingFilter === 'low', fn ($q) => $q->where('rating', '<=', 2))
+            ->when($this->ratingFilter === 'high', fn ($q) => $q->where('rating', '>=', 4))
+            ->with(['order', 'branch:id,name', 'repliedBy:id,name'])
             ->latest()
             ->paginate(15);
 
@@ -93,12 +148,16 @@ class Index extends Component
             'nps' => $nps,
             'rankings' => $rankings,
             'reviews' => $reviews,
-            'canReply' => auth()->user()->hasPermission('orders.update', app('current.company')),
+            'branches' => $branches,
+            'hasActiveFilters' => $this->pending || $this->days !== 30 || $this->ratingFilter !== '' || $validBranchFilter > 0,
+            'canReply' => $user->hasPermission('orders.update', $company),
         ])->layout('layouts.app', ['title' => 'Avaliações']);
     }
 
     private function reviews(): Builder
     {
+        abort_unless(app()->bound('current.company'), 403);
+
         $company = app('current.company');
         $user = auth()->user();
 
@@ -119,7 +178,8 @@ class Index extends Component
             ->get()
             ->keyBy($column);
 
-        $names = $model::where('company_id', app('current.company')->id)->whereKey($scores->keys())->pluck('name', 'id');
+        $nameQuery = method_exists($model, 'withTrashed') ? $model::withTrashed() : $model::query();
+        $names = $nameQuery->where('company_id', app('current.company')->id)->whereKey($scores->keys())->pluck('name', 'id');
 
         return $scores->map(fn ($row, $id) => ($names[$id] ?? 'Indisponível').' · '.number_format((float) $row->score, 1, ',', '.').' ('.$row->n.')');
     }

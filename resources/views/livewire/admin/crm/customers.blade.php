@@ -8,6 +8,13 @@
         'at_risk' => 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
         'lost' => 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300',
     ];
+    $segmentHints = [
+        'champion' => config('crm.rfm.champion_min_orders', 5).'+ pedidos recentes',
+        'returning' => '2 a '.((int) config('crm.rfm.champion_min_orders', 5) - 1).' pedidos recentes',
+        'new' => '1 pedido recente',
+        'at_risk' => 'Sem pedir há >'.config('crm.rfm.at_risk_after_days', 45).' dias',
+        'lost' => 'Sem pedir há >'.config('crm.rfm.lost_after_days', 90).' dias',
+    ];
 @endphp
 
 <div class="space-y-6">
@@ -17,10 +24,10 @@
     >
         <x-slot:actions>
             @if($canManage)
-                <flux:button wire:click="refreshSegments" icon="arrow-path" wire:loading.attr="disabled" wire:target="refreshSegments">Atualizar segmentos</flux:button>
+                <x-admin.button variant="outline" wire:click="refreshSegments" icon="arrow-path" wire:loading.attr="disabled" wire:target="refreshSegments">Atualizar segmentos</x-admin.button>
             @endif
             @if($canCampaigns)
-                <flux:button :href="route('admin.crm.campaigns')" wire:navigate variant="primary" icon="envelope">Campanhas</flux:button>
+                <x-admin.button :href="route('admin.crm.campaigns')" wire:navigate icon="envelope">Campanhas</x-admin.button>
             @endif
         </x-slot:actions>
     </x-admin.page-header>
@@ -28,25 +35,7 @@
     <x-admin.flash-status />
     <x-admin.flash-error />
 
-    <x-admin.alert variant="info" icon="information-circle" heading="Clientes de iFood, 99Food e Keeta ficam de fora">
-        O cliente do marketplace é da plataforma, e o contrato não permite usar os dados dele para marketing da loja. E-mail só vai para quem autorizou ({{ $consentCount }} {{ $consentCount === 1 ? 'cliente' : 'clientes' }} hoje).
-    </x-admin.alert>
-
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        @foreach($segments as $key => $label)
-            <button
-                type="button"
-                wire:click="toggleSegment('{{ $key }}')"
-                aria-pressed="{{ $segment === $key ? 'true' : 'false' }}"
-                class="rounded-xl border bg-white p-4 text-left shadow-sm transition-colors hover:border-brand-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 dark:border-zinc-700 dark:bg-zinc-800 {{ $segment === $key ? 'border-brand-500 ring-1 ring-brand-500' : '' }}"
-            >
-                <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-semibold {{ $segmentStyles[$key] }}">{{ $label }}</span>
-                <p class="mt-2 text-2xl font-bold num text-neutral-800 dark:text-neutral-100">{{ number_format($segmentCounts[$key] ?? 0, 0, ',', '.') }}</p>
-            </button>
-        @endforeach
-    </div>
-
-    <x-admin.filter-card cols="sm:grid-cols-2 lg:grid-cols-3" :count="$customers->total()">
+    <x-admin.filter-card :clearable="$search !== '' || $segment !== '' || $consent !== ''" cols="sm:grid-cols-2 lg:grid-cols-3" :count="$customers->total()">
         <flux:input wire:model.live.debounce.400ms="search" label="Buscar" placeholder="Nome, e-mail ou telefone" icon="magnifying-glass" />
         <flux:select wire:model.live="segment" label="Segmento">
             <option value="">Todos</option>
@@ -60,6 +49,28 @@
             @endforeach
         </flux:select>
     </x-admin.filter-card>
+
+    <p class="text-sm text-neutral-600 dark:text-neutral-300">
+        Clientes de iFood, 99Food e Keeta ficam de fora. E-mail só para quem autorizou ({{ $consentCount }} hoje).
+    </p>
+    <details class="rounded-xl border px-4 dark:border-zinc-700">
+        <summary class="cursor-pointer py-3 font-medium">Ver segmentos</summary>
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            @foreach($segments as $key => $label)
+                <button
+                    type="button"
+                    wire:click="toggleSegment('{{ $key }}')"
+                    aria-pressed="{{ $segment === $key ? 'true' : 'false' }}"
+                    class="rounded-xl border bg-white p-4 text-left shadow-sm transition-colors hover:border-brand-300 focus-visible:outline-2 focus-visible:outline-brand-500 last:max-sm:col-span-2 dark:border-zinc-700 dark:bg-zinc-800 {{ $segment === $key ? 'border-brand-500 ring-1 ring-brand-500' : '' }}"
+                >
+                    <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-semibold {{ $segmentStyles[$key] }}">{{ $label }}</span>
+                    <p class="mt-2 text-2xl font-bold num text-neutral-800 dark:text-neutral-100">{{ number_format($segmentCounts[$key] ?? 0, 0, ',', '.') }}</p>
+                    <p class="mt-0.5 text-xs text-neutral-600 dark:text-neutral-400">{{ $segmentHints[$key] ?? '' }}</p>
+                </button>
+            @endforeach
+        </div>
+
+    </details>
 
     @if($customers->isEmpty())
         <x-admin.empty-state title="Nenhum cliente encontrado" icon="users">
@@ -91,19 +102,21 @@
                                 @if($customer->rfm_segment && isset($segments[$customer->rfm_segment]))
                                     <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-semibold {{ $segmentStyles[$customer->rfm_segment] }}">{{ $segments[$customer->rfm_segment] }}</span>
                                 @else
-                                    <span class="text-xs text-neutral-400">Sem pedido próprio</span>
+                                    <span class="text-xs text-neutral-600 dark:text-neutral-400">Sem pedido próprio</span>
                                 @endif
                             </td>
                             <td data-label="Pedidos" class="px-3 py-2 text-right num">{{ (int) $customer->orders_count_cached }}</td>
                             <td data-label="Total gasto" class="px-3 py-2 text-right num">{{ Money::format((int) $customer->total_spent_cents_cached) }}</td>
                             <td data-label="Último pedido" class="px-3 py-2">{{ $customer->last_order_at?->format('d/m/Y') ?? '—' }}</td>
                             <td data-label="E-mail" class="px-3 py-2">
-                                @if($customer->canReceiveEmailMarketing())
+                                @php($normalizedEmail = \App\Models\CustomerEmailSuppression::normalize((string) $customer->email))
+                                @php($isSuppressed = $normalizedEmail !== '' && isset($suppressedEmails[$normalizedEmail]))
+                                @if($customer->canReceiveEmailMarketing() && ! $isSuppressed)
                                     <span class="inline-flex rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-800 dark:bg-green-900/40 dark:text-green-300">Aceita</span>
-                                @elseif($customer->email_marketing_opt_out_at)
+                                @elseif($customer->email_marketing_opt_out_at || $isSuppressed)
                                     <span class="inline-flex rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-semibold text-neutral-600 dark:bg-zinc-700 dark:text-neutral-300">Saiu</span>
                                 @else
-                                    <span class="text-xs text-neutral-400">—</span>
+                                    <span class="text-xs text-neutral-600 dark:text-neutral-400">—</span>
                                 @endif
                             </td>
                         </tr>

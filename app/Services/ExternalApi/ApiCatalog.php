@@ -8,12 +8,12 @@ use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\ProductOptionGroup;
 use App\Services\Order\CartOptionPricing;
+use App\Support\Catalog\PriceContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use App\Support\Catalog\PriceContext;
 
 /**
  * Cardápio para o sistema externo de WhatsApp (API e MCP). Mesma régua do chat público: produto

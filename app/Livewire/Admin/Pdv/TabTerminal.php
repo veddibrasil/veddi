@@ -28,11 +28,18 @@ use App\Support\Modules\ModuleAccess;
 use App\Support\MoneyInput;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 /** Mesa/comanda. Venda direta/balcão fica em {@see Terminal}. */
 class TabTerminal extends Component
 {
+    #[On('table-qr-approved')]
+    public function onTableQrApproved(): void
+    {
+        // Re-renderiza imediatamente o mapa de mesas após aprovação do pedido pelo QR.
+    }
+
     use \App\Livewire\Concerns\AppliesChannelPricing;
     use HasBranchContext;
     use HasCashSession;

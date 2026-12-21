@@ -66,8 +66,18 @@ class Quotes extends Component
             'expiresInDays' => ['required', 'integer', 'min:1', 'max:30'],
             'selectedSupplierIds' => ['required', 'array', 'min:1'],
             'quoteLines' => ['required', 'array', 'min:1'],
-            'quoteLines.*.stock_item_id' => ['required', 'integer'],
+            'quoteLines.*.stock_item_id' => ['required', 'integer', 'distinct'],
             'quoteLines.*.quantity' => ['required', 'numeric', 'min:0.001'],
+        ], [
+            'title.required' => 'Dê um título para a cotação.',
+            'expiresInDays.min' => 'A cotação precisa ficar aberta por pelo menos 1 dia.',
+            'expiresInDays.max' => 'A cotação pode ficar aberta por no máximo 30 dias.',
+            'selectedSupplierIds.required' => 'Escolha ao menos um fornecedor para receber o link.',
+            'selectedSupplierIds.min' => 'Escolha ao menos um fornecedor para receber o link.',
+            'quoteLines.*.stock_item_id.required' => 'Escolha o insumo.',
+            'quoteLines.*.stock_item_id.distinct' => 'Este insumo já está na lista.',
+            'quoteLines.*.quantity.required' => 'Informe a quantidade.',
+            'quoteLines.*.quantity.min' => 'A quantidade deve ser maior que zero.',
         ]);
 
         $items = array_map(fn (array $l) => [
@@ -90,17 +100,77 @@ class Quotes extends Component
         session()->flash('status', "Cotação '{$quote->title}' criada com links exclusivos para cada fornecedor.");
     }
 
+    public function selectQuote(int $quoteId): void
+    {
+        $this->selectedQuoteId = $this->findQuote($quoteId)->id;
+    }
+
+    /** Cada insumo vai para o fornecedor de menor preço (pode gerar mais de uma entrada). */
     public function convertBestToEntries(int $quoteId, PurchaseQuoteService $service): void
     {
         $this->authorize('supplies.receive');
+
+        $this->runConversion($this->findQuote($quoteId), $service, []);
+    }
+
+    /** Todos os insumos que o fornecedor escolhido respondeu como disponíveis vão para uma entrada só dele. */
+    public function convertToSupplier(int $quoteId, int $inviteId, PurchaseQuoteService $service): void
+    {
+        $this->authorize('supplies.receive');
+
+        $quote = $this->findQuote($quoteId)->load('invites.responses', 'items');
+        $invite = $quote->invites->firstWhere('id', $inviteId);
+        abort_unless($invite, 404);
+
+        $map = [];
+        foreach ($quote->items as $item) {
+            $resp = $invite->responses->firstWhere('quote_item_id', $item->id);
+            if ($resp && $resp->available && $resp->unit_price_cents > 0) {
+                $map[$item->id] = $invite->id;
+            }
+        }
+
+        if ($map === []) {
+            session()->flash('error', 'Este fornecedor ainda não enviou preços para os itens da cotação.');
+
+            return;
+        }
+
+        $this->runConversion($quote, $service, $map);
+    }
+
+    private function runConversion(PurchaseQuote $quote, PurchaseQuoteService $service, array $map): void
+    {
+        if ($quote->status === 'converted') {
+            session()->flash('error', 'Esta cotação já virou entrada de estoque.');
+
+            return;
+        }
+
+        try {
+            $entries = $service->convertToDraftEntries($quote, $map);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            session()->flash('error', collect($e->errors())->flatten()->first() ?: 'Não foi possível gerar as entradas.');
+
+            return;
+        }
+
+        $this->selectedQuoteId = $quote->id;
+        session()->flash('drafts_link', true);
+        session()->flash('status', count($entries) === 1
+            ? 'Entrada em rascunho gerada. Confira os valores e lance em Entradas quando a mercadoria chegar.'
+            : count($entries).' entradas em rascunho geradas (uma por fornecedor). Confira os valores e lance em Entradas quando a mercadoria chegar.');
+    }
+
+    private function findQuote(int $quoteId): PurchaseQuote
+    {
         $company = app('current.company');
+        $locked = auth()->user()?->lockedBranchId($company);
 
-        $quote = PurchaseQuote::query()
+        return PurchaseQuote::query()
             ->where('company_id', $company->id)
+            ->when($locked !== null, fn ($q) => $q->where('branch_id', $locked))
             ->findOrFail($quoteId);
-
-        $entries = $service->convertToDraftEntries($quote);
-        session()->flash('status', count($entries).' rascunho(s) de entrada gerado(s) a partir dos menores preços.');
     }
 
     private function resolveBranch(): ?Branch
@@ -133,6 +203,7 @@ class Quotes extends Component
         $comparison = $activeQuote ? $service->compare($activeQuote) : null;
 
         return view('livewire.admin.stock.quotes', [
+            'company' => $company,
             'branches' => $branches,
             'suppliers' => Supplier::where('company_id', $company->id)->orderBy('name')->get(['id', 'name', 'phone']),
             'stockItems' => StockItem::where('company_id', $company->id)->active()->orderBy('name')->get(['id', 'name', 'unit']),

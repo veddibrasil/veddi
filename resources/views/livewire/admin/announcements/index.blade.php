@@ -1,7 +1,7 @@
 <div class="space-y-6">
     <x-admin.page-header
         title="Novidades"
-        subtitle="Atualizações recentes, melhorias e avisos fiscais do Veddi."
+        description="Atualizações recentes, melhorias e avisos fiscais do Veddi."
     >
         <x-slot:actions>
             @if ($announcements->isNotEmpty())
@@ -24,13 +24,13 @@
                             {{ \App\Models\PlatformAnnouncement::CATEGORIES[$item->category] ?? $item->category }}
                         </span>
                         @if (! $isRead)
-                            <span class="ml-1 inline-flex rounded-full bg-brand-100 px-2 py-0.5 text-xs font-medium text-brand-700">Nova</span>
+                            <span class="ml-1 inline-flex rounded-full bg-brand-100 px-2 py-0.5 text-xs font-medium text-brand-800 dark:bg-brand-900/50 dark:text-brand-200">Nova</span>
                         @endif
                         <h2 class="mt-2 text-lg font-semibold">{{ $item->title }}</h2>
-                        <p class="text-xs text-zinc-500">{{ $item->published_at?->format('d/m/Y') }}</p>
+                        <p class="text-xs text-zinc-600 dark:text-zinc-400">{{ $item->published_at?->format('d/m/Y') }}</p>
                     </div>
                     @if (! $isRead)
-                        <flux:button size="sm" variant="ghost" wire:click="markRead({{ $item->id }})">
+                        <flux:button size="sm" variant="ghost" class="max-sm:min-h-11" wire:click="markRead({{ $item->id }})">
                             Marcar como lida
                         </flux:button>
                     @endif
@@ -42,15 +42,15 @@
 
                 @if ($item->help_url)
                     <div class="mt-3">
-                        <a href="{{ $item->help_url }}" target="_blank" rel="noopener noreferrer" class="text-sm font-medium text-brand-600 hover:underline">
+                        <a href="{{ $item->help_url }}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center text-sm font-medium text-brand-700 hover:underline sm:min-h-0 dark:text-brand-300">
                             Ver documentação
                         </a>
                     </div>
                 @endif
             </article>
         @empty
-            <div class="rounded-xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900">
-                Nenhuma novidade publicada no momento.
+            <div class="rounded-xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-600 dark:border-zinc-800 dark:text-zinc-400 dark:bg-zinc-900">
+                Nenhuma novidade publicada no momento. Quando a equipe do Veddi publicar melhorias e avisos, eles aparecem aqui.
             </div>
         @endforelse
     </div>

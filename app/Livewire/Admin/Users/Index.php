@@ -29,6 +29,12 @@ class Index extends Component
     private const WAITER_MODULE_MESSAGE = 'Módulo Garçom não habilitado. Adicione essa funcionalidade ao módulo PDV em Configurações > Faturamento antes de atribuir esse tipo de usuário.';
 
     #[Url]
+    public string $roleFilter = '';
+
+    #[Url]
+    public string $branchFilter = '';
+
+    #[Url]
     public string $search = '';
 
     // Formulário de criação de usuário
@@ -286,11 +292,30 @@ class Index extends Component
         session()->flash('status', $message);
     }
 
+    public function updatingRoleFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingBranchFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function clearFilters(): void
+    {
+        $this->reset('roleFilter', 'branchFilter', 'search');
+        $this->resetPage();
+    }
+
     public function render()
     {
         $company = app('current.company');
 
-        $users = User::whereHas('companies', fn ($q) => $q->where('companies.id', $company->id))
+        $users = User::whereHas('companies', fn ($q) => $q->where('companies.id', $company->id)
+            ->when($this->roleFilter !== '', fn ($q) => $q->where('company_user.role', $this->roleFilter))
+            ->when($this->branchFilter !== '', fn ($q) => $q->where('company_user.branch_id', (int) $this->branchFilter))
+        )
             // Agrupado: um orWhere solto escapava do whereHas da empresa (User não tem escopo global).
             ->when($this->search, fn ($q) => $q->where(fn ($s) => $s->where('name', 'like', "%{$this->search}%")
                 ->orWhere('email', 'like', "%{$this->search}%")
@@ -302,7 +327,14 @@ class Index extends Component
         $roles = Role::forCompany($company)->with('permissions')->orderBy('is_system', 'desc')->orderBy('name')->get();
         $branches = Branch::orderBy('name')->get();
 
+        $removing = $this->canManage && $this->removingUserId
+            ? User::whereHas('companies', fn ($q) => $q->where('companies.id', $company->id))
+                ->withCount('companies')->find($this->removingUserId)
+            : null;
+
         return view('livewire.admin.users.index', [
+            'removing' => $removing,
+            'deleteAccount' => auth()->user()->isSuperAdmin() || $removing?->companies_count === 1,
             'users' => $users,
             'roles' => $roles,
             'branches' => $branches,

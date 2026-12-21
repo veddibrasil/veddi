@@ -31,9 +31,14 @@ class CmvAndLossesTool extends ReportTool
         }
 
         $data['Itens abaixo do mínimo'] = BranchStockItem::withoutGlobalScopes()
-            ->where('company_id', $company->id)
-            ->where('branch_id', $branch)
-            ->whereColumn('quantity', '<=', 'min_quantity')
+            ->join('stock_items', 'stock_items.id', '=', 'branch_stock_item.stock_item_id')
+            ->where('branch_stock_item.company_id', $company->id)
+            ->where('branch_stock_item.branch_id', $branch)
+            ->where('stock_items.active', true)
+            ->whereNull('stock_items.deleted_at')
+            ->where(fn ($q) => $q
+                ->where('branch_stock_item.quantity', '<', 0)
+                ->orWhere(fn ($min) => $min->where('branch_stock_item.min_quantity', '>', 0)->whereColumn('branch_stock_item.quantity', '<=', 'branch_stock_item.min_quantity')))
             ->count();
 
         return $data;

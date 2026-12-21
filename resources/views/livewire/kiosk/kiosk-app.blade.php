@@ -212,11 +212,12 @@
                     @php($missing = [])
                     @foreach ($sheet['groups'] as $group)
                         @php($picked = array_sum($selections[$group['id']] ?? []))
-                        @if (! $group['fixed'] && $group['min'] > 0 && ! $group['allow_skip'] && $picked < $group['min']) @php($missing[] = $group['name']) @endif
+                        @if (! $group['fixed'] && $group['min'] > 0 && ! $group['allow_skip'] && $picked < $group['min']) @php($missing[$group['id']] = $group['min'] - $picked) @endif
                         @foreach ($group['options'] as $option)
                             @php($extra += (float) $option['price'] * (int) ($selections[$group['id']][$option['id']] ?? 0))
                         @endforeach
                     @endforeach
+                    @php($firstMissing = collect($sheet['groups'])->first(fn ($group) => isset($missing[$group['id']])))
                     <div class="k-scrim" wire:key="sheet-{{ $sheet['id'] }}">
                         <div class="k-sheet" role="dialog" aria-modal="true" aria-label="{{ $sheet['name'] }}">
                             <div class="hd">
@@ -236,7 +237,12 @@
                                             <span class="tag {{ $required ? 'req' : '' }}">
                                                 @if ($group['fixed']) Incluso
                                                 @elseif ($group['max'] === 1) Escolha 1 · {{ $required ? 'obrigatório' : 'opcional' }}
-                                                @else Até {{ $group['max'] }} · {{ $required ? 'obrigatório' : 'opcional' }}
+                                                @elseif ($required && $group['min'] === $group['max']) Escolha {{ $group['min'] }}
+                                                @elseif ($required) Escolha de {{ $group['min'] }} a {{ $group['max'] }}
+                                                @else Até {{ $group['max'] }} · opcional
+                                                @endif
+                                                @if (isset($missing[$group['id']]))
+                                                    · {{ $missing[$group['id']] === 1 ? 'Falta 1' : 'Faltam '.$missing[$group['id']] }}
                                                 @endif
                                             </span>
                                         </h3>
@@ -272,7 +278,7 @@
                                     <b aria-live="polite">{{ $sheetQty }}</b>
                                     <button type="button" aria-label="Mais uma unidade" wire:click="adjustSheetQty(1)">+</button>
                                 </div>
-                                <div style="flex:1;text-align:center"><div class="why" role="status">{{ $missing !== [] ? 'Falta escolher: '.implode(', ', $missing) : '' }}</div></div>
+                                <div style="flex:1;text-align:center"><div class="why" role="status">{{ $firstMissing ? 'Falta escolher: '.$firstMissing['name'] : '' }}</div></div>
                                 <button type="button" class="k-btn pri" wire:click="confirmSheet" @disabled($missing !== [])>Adicionar · {{ $money(($sheet['price'] + $extra) * $sheetQty) }}</button>
                             </div>
                         </div>

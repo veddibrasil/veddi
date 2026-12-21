@@ -11,7 +11,7 @@
     ];
 @endphp
 
-<div class="space-y-6">
+<div class="space-y-6" @if($campaigns->contains('status', 'sending')) wire:poll.5s.visible @endif>
     <x-admin.page-header
         title="Campanhas"
         description="E-mails para os clientes que autorizaram receber novidades da loja."
@@ -19,7 +19,7 @@
         back-label="Voltar para Clientes"
     >
         <x-slot:actions>
-            <flux:button :href="route('admin.crm.campaigns.create')" wire:navigate variant="primary" icon="plus">Nova campanha</flux:button>
+            <x-admin.button :href="route('admin.crm.campaigns.create')" wire:navigate icon="plus">Nova campanha</x-admin.button>
         </x-slot:actions>
     </x-admin.page-header>
 
@@ -49,7 +49,7 @@
                     </p>
                     <div class="flex flex-wrap gap-2">
                         <flux:button size="sm" :href="route('admin.crm.campaigns.edit', $automation->id)" wire:navigate>Editar texto</flux:button>
-                        <flux:button size="sm" wire:click="toggleAutomation({{ $automation->id }})" :variant="$automation->status === 'active' ? 'ghost' : 'primary'">
+                        <flux:button size="sm" wire:click="toggleAutomation({{ $automation->id }})" wire:loading.attr="disabled" wire:target="toggleAutomation({{ $automation->id }})" :variant="$automation->status === 'active' ? 'ghost' : 'primary'">
                             {{ $automation->status === 'active' ? 'Pausar' : 'Ligar' }}
                         </flux:button>
                     </div>
@@ -64,6 +64,9 @@
         @if($campaigns->isEmpty())
             <x-admin.empty-state title="Nenhuma campanha ainda" icon="envelope">
                 Escolha um segmento (por exemplo "Em risco") e mande uma novidade ou promoção.
+                <x-slot:action>
+                    <x-admin.button :href="route('admin.crm.campaigns.create')" wire:navigate icon="plus">Nova campanha</x-admin.button>
+                </x-slot:action>
             </x-admin.empty-state>
         @else
             <div class="overflow-x-auto rounded-xl border bg-white dark:border-zinc-700 dark:bg-zinc-800">
@@ -93,7 +96,7 @@
                                 <td data-label="Falhas" class="px-3 py-2 text-right num">{{ $campaign->failed_count }}</td>
                                 <td data-label="Pedidos (7 dias)" class="px-3 py-2 text-right num">{{ $campaign->attributed_orders_count }}</td>
                                 <td data-label="Receita" class="px-3 py-2 text-right num">{{ Money::format((int) $campaign->attributed_revenue_cents) }}</td>
-                                <td class="px-3 py-2 text-right">
+                                <td data-label="Ações" class="px-3 py-2 text-right">
                                     <div class="flex justify-end gap-2">
                                         <flux:button size="sm" :href="route('admin.crm.campaigns.edit', $campaign->id)" wire:navigate>{{ $campaign->status === 'draft' ? 'Editar' : 'Ver' }}</flux:button>
                                         @if($campaign->status === 'draft')

@@ -3,13 +3,13 @@
     {{-- ── Header ── --}}
     <div>
         <p class="text-xs font-semibold uppercase tracking-widest text-[#7A00A3] mb-2">{{ config('plans.trial_days') }} dias grátis, sem cartão</p>
-        <h2 class="text-2xl lg:text-3xl font-extrabold text-zinc-900 leading-tight" style="font-family: 'Montserrat', sans-serif;">
+        <h1 class="text-2xl lg:text-3xl font-extrabold text-zinc-900 leading-tight" style="font-family: 'Montserrat', sans-serif;">
             @if($currentStep === 1) Dados da empresa
             @elseif($currentStep === 2) Sua primeira filial
             @elseif($currentStep === 3) Sua conta de acesso
             @else Seu plano
             @endif
-        </h2>
+        </h1>
         <p class="mt-1 text-sm text-zinc-500">
             @if($currentStep === 1) Como sua empresa será identificada na plataforma.
             @elseif($currentStep === 2) Você pode adicionar mais filiais depois.
@@ -174,14 +174,22 @@
             {{-- Medidor de força calculado no navegador: a senha só vai ao servidor no "Continuar". --}}
             <div x-data="{
                 get pw() { return $wire.userPassword || '' },
-                get hasMin() { return this.pw.length >= 8 },
-                get hasLetter() { return /[a-zA-Z]/.test(this.pw) },
-                get hasNumber() { return /[0-9]/.test(this.pw) },
-                get hasSpecial() { return /[\W_]/.test(this.pw) },
+                get remaining() { return Math.max(0, 8 - Array.from(this.pw).length) },
+                get hasMin() { return this.remaining === 0 },
+                get hasLetter() { return /\p{L}/u.test(this.pw) },
+                get hasNumber() { return /\p{N}/u.test(this.pw) },
+                get hasSpecial() { return /[\p{P}\p{S}]/u.test(this.pw) },
                 get strength() {
                     if (this.pw.length === 0) return 0
-                    let score = [this.hasMin, this.hasLetter, this.hasNumber, this.hasSpecial].filter(Boolean).length
-                    return score <= 2 ? 1 : (score === 3 ? 2 : 3)
+                    if (!this.hasMin || !this.hasLetter || !this.hasNumber) return 1
+                    return this.hasSpecial ? 3 : 2
+                },
+                get feedback() {
+                    if (this.remaining > 1) return 'Faltam ' + this.remaining + ' caracteres'
+                    if (this.remaining === 1) return 'Falta 1 caractere'
+                    if (!this.hasLetter) return 'Inclua uma letra'
+                    if (!this.hasNumber) return 'Inclua um número'
+                    return this.hasSpecial ? 'Senha forte' : 'Senha média'
                 },
             }">
                 <flux:input
@@ -205,7 +213,7 @@
                     </div>
                     <p class="mt-1 text-xs font-medium"
                         :class="strength === 1 ? 'text-red-500' : (strength === 2 ? 'text-amber-500' : 'text-green-600')"
-                        x-text="strength === 1 ? 'Senha fraca' : (strength === 2 ? 'Senha média' : 'Senha forte')"></p>
+                        role="status" x-text="feedback"></p>
 
                     {{-- Checklist --}}
                     <ul class="mt-2.5 space-y-1">
@@ -213,7 +221,7 @@
                             ['hasMin',     '8 caracteres no mínimo'],
                             ['hasLetter',  'Contém letras'],
                             ['hasNumber',  'Contém números'],
-                            ['hasSpecial', 'Contém caractere especial'],
+                            ['hasSpecial', 'Caractere especial (opcional)'],
                         ] as [$check, $label])
                             <li class="flex items-center gap-2 text-xs" :class="{{ $check }} ? 'text-green-600' : 'text-zinc-400'">
                                 <svg x-show="{{ $check }}" class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor">
@@ -345,16 +353,16 @@
             </div>
 
             {{-- Termos de Responsabilidade --}}
-            <label class="flex items-start gap-3 cursor-pointer">
-                <input type="checkbox" x-model="termsAccepted" class="mt-0.5 accent-[#7A00A3] shrink-0">
+            <div class="flex items-start gap-3">
+                <input type="checkbox" id="terms-accepted" x-model="termsAccepted" class="mt-0.5 accent-[#7A00A3] shrink-0">
                 <span class="text-sm text-zinc-600">
-                    Li e aceito os
+                    <label for="terms-accepted" class="cursor-pointer">Li e aceito os <span class="sr-only">Termos de Responsabilidade</span></label>
                     <button type="button" x-on:click.prevent="showTerms = true"
                             class="text-[#7A00A3] hover:underline font-medium">
                         Termos de Responsabilidade
                     </button>
                 </span>
-            </label>
+            </div>
             <p x-show="! termsAccepted" class="-mt-4 pl-7 text-xs text-zinc-500">Marque o aceite para liberar o botão de criar conta.</p>
             @error('termsAccepted') <p class="text-xs text-red-600" role="alert">{{ $message }}</p> @enderror
 
@@ -415,6 +423,9 @@
 {{-- Modal de Termos de Responsabilidade --}}
 <div
     x-show="showTerms"
+    role="dialog" aria-modal="true" aria-labelledby="terms-title"
+    x-trap.inert.noscroll="showTerms"
+    @keydown.escape.stop.prevent="showTerms = false"
     x-transition:enter="transition ease-out duration-300"
     x-transition:enter-start="opacity-0"
     x-transition:enter-end="opacity-100"
@@ -431,8 +442,8 @@
             class="relative w-full max-w-2xl transform rounded-2xl bg-white shadow-2xl transition-all"
         >
             <div class="flex items-center justify-between p-6 border-b border-zinc-100">
-                <h2 class="text-xl font-extrabold text-zinc-900" style="font-family: 'Montserrat', sans-serif;">Termos de Responsabilidade</h2>
-                <button @click="showTerms = false" class="rounded-lg p-1.5 text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition-colors">
+                <h2 id="terms-title" class="text-xl font-extrabold text-zinc-900" style="font-family: 'Montserrat', sans-serif;">Termos de Responsabilidade</h2>
+                <button type="button" aria-label="Fechar termos" @click="showTerms = false" class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-1.5 text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition-colors">
                     <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
                     </svg>

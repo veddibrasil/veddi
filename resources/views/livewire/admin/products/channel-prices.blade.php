@@ -1,4 +1,5 @@
 <div class="space-y-6">
+    <x-admin.unsaved-guard :save="['saveRules','saveOverride','saveSchedule']" :ignore="['branchScope','tab','productSearch','overrideChannel','overrideMode']" />
     <x-admin.page-header
         title="Preços por canal"
         description="Defina quanto cada produto custa em cada canal e crie preços por horário (Happy Hour)."
@@ -8,7 +9,7 @@
 
     <x-admin.flash-status />
 
-    <x-admin.form-card padding="p-4 space-y-3">
+    <x-admin.form-card padding="p-4 space-y-3" data-unsaved-ignore>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <flux:select wire:model.live="branchScope" label="Valer para" :disabled="(bool) $lockedBranchId">
                 @unless($lockedBranchId)
@@ -33,7 +34,7 @@
     @if($tab === 'rules')
         <section id="tabpanel-rules" role="tabpanel" aria-labelledby="tab-rules" class="space-y-4">
             <p class="text-sm text-neutral-600 dark:text-neutral-400">
-                Acréscimo sobre o preço do produto em cada canal. Exemplo: +18% no iFood, terminando em ,90. Deixe em branco para usar o preço normal.
+                Acréscimo ou desconto (%) sobre o preço base em cada canal. Exemplo: 18 no iFood, terminando em ,90. Deixe em branco para usar o preço normal (ou promoção individual do produto). Nos marketplaces, o novo preço vai para o app após sincronizar o cardápio.
             </p>
             <div class="overflow-x-auto rounded-xl border bg-white dark:border-zinc-700 dark:bg-zinc-800">
                 <table class="table-stack min-w-full divide-y divide-neutral-200 text-sm dark:divide-zinc-700">
@@ -159,11 +160,12 @@
                                 <li wire:key="override-{{ $override->id }}" class="flex items-center justify-between gap-3 py-2">
                                     <span>
                                         <span class="font-medium text-neutral-800 dark:text-neutral-100">{{ $channels[$override->channel] ?? $override->channel }}</span>
-                                        <span class="block text-xs text-neutral-500 dark:text-neutral-400">
+                                        <span class="block text-xs text-neutral-600 dark:text-neutral-400">
+                                            @php($ovVal = (float) $override->value)
                                             {{ $override->branch?->name ?? 'Todas as filiais' }} ·
-                                            @if($override->mode === 'fixed') R$ {{ number_format((float) $override->value, 2, ',', '.') }}
-                                            @elseif($override->mode === 'markup_pct') +{{ number_format((float) $override->value, 2, ',', '.') }}%
-                                            @else +R$ {{ number_format((float) $override->value, 2, ',', '.') }}
+                                            @if($override->mode === 'fixed') R$ {{ number_format($ovVal, 2, ',', '.') }}
+                                            @elseif($override->mode === 'markup_pct') {{ $ovVal >= 0 ? '+' : '−' }}{{ number_format(abs($ovVal), 2, ',', '.') }}%
+                                            @else {{ $ovVal >= 0 ? '+' : '−' }}R$ {{ number_format(abs($ovVal), 2, ',', '.') }}
                                             @endif
                                         </span>
                                     </span>
@@ -258,6 +260,9 @@
             @if($schedules->isEmpty() && ! $showScheduleForm)
                 <x-admin.empty-state title="Nenhum Happy Hour criado" icon="clock">
                     Crie um preço especial por dia e horário, por exemplo chopp com 30% de desconto de segunda a sexta, das 17h às 19h.
+                    <x-slot:action>
+                        <x-admin.button wire:click="newSchedule" icon="plus">Criar Happy Hour</x-admin.button>
+                    </x-slot:action>
                 </x-admin.empty-state>
             @elseif($schedules->isNotEmpty())
                 <ul class="divide-y divide-neutral-200 rounded-xl border bg-white dark:divide-zinc-700 dark:border-zinc-700 dark:bg-zinc-800">

@@ -102,6 +102,10 @@ class ChannelPrices extends Component
     {
         $branchId = $this->scopeBranchId();
         $companyId = $this->companyId();
+        $this->resetErrorBag();
+
+        $parsed = [];
+        $hasError = false;
 
         foreach (ProductPriceResolver::CHANNELS as $channel) {
             $row = $this->rules[$channel] ?? ['markup_pct' => '', 'round_to' => 'none', 'active' => false];
@@ -110,25 +114,47 @@ class ChannelPrices extends Component
 
             if ($pct !== null && ($pct < -90 || $pct > 300)) {
                 $this->addError("rules.{$channel}.markup_pct", 'Use um percentual entre -90% e 300%.');
-
-                return;
-            }
-
-            $existing = ChannelPriceRule::query()->where('channel', $channel)
-                ->where(fn ($q) => $branchId ? $q->where('branch_id', $branchId) : $q->whereNull('branch_id'))
-                ->first();
-
-            if ($pct === null || (float) $pct === 0.0) {
-                $existing?->delete();
+                $hasError = true;
 
                 continue;
             }
 
-            ChannelPriceRule::query()->updateOrCreate(
-                ['id' => $existing?->id],
-                ['company_id' => $companyId, 'branch_id' => $branchId, 'channel' => $channel, 'markup_pct' => round($pct, 2), 'round_to' => $round, 'active' => (bool) ($row['active'] ?? true)],
-            );
+            $parsed[$channel] = [
+                'pct' => $pct,
+                'round' => $round,
+                'active' => (bool) ($row['active'] ?? true),
+            ];
         }
+
+        if ($hasError) {
+            return;
+        }
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($parsed, $branchId, $companyId) {
+            foreach ($parsed as $channel => $entry) {
+                $existing = ChannelPriceRule::query()->where('channel', $channel)
+                    ->where(fn ($q) => $branchId ? $q->where('branch_id', $branchId) : $q->whereNull('branch_id'))
+                    ->first();
+
+                if ($entry['pct'] === null || (float) $entry['pct'] === 0.0) {
+                    $existing?->delete();
+
+                    continue;
+                }
+
+                ChannelPriceRule::query()->updateOrCreate(
+                    ['id' => $existing?->id],
+                    [
+                        'company_id' => $companyId,
+                        'branch_id' => $branchId,
+                        'channel' => $channel,
+                        'markup_pct' => round($entry['pct'], 2),
+                        'round_to' => $entry['round'],
+                        'active' => $entry['active'],
+                    ],
+                );
+            }
+        });
 
         $this->loadRules();
         session()->flash('status', 'Regras por canal salvas');
@@ -207,6 +233,7 @@ class ChannelPrices extends Component
         $this->scheduleEnd = substr((string) $schedule->ends_at, 0, 5);
         $this->scheduleChannels = array_values((array) $schedule->channels);
         $this->branchScope = (string) ($schedule->branch_id ?? '');
+        $this->loadRules();
         $this->scheduleItems = $schedule->items->map(fn (PriceScheduleItem $item) => [
             'product_id' => (string) $item->product_id,
             'promo_type' => $item->promo_type,

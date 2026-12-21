@@ -129,6 +129,7 @@ Schedule::job(new \App\Jobs\VindiReconciliationJob)
 Schedule::job(new \App\Jobs\ComputeBranchProductPairingsJob)
     ->name('compute-branch-product-pairings')
     ->dailyAt('03:30')
+    ->when(fn () => (bool) config('catalog.upsell.enabled'))
     ->withoutOverlapping()
     ->onOneServer();
 

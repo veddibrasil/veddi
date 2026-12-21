@@ -47,10 +47,10 @@
 
             {{-- Headline --}}
             <div class="mt-16 flex-1">
-                <h1 class="text-4xl xl:text-5xl font-extrabold text-white leading-tight" style="font-family: 'Montserrat', sans-serif;">
+                <p class="text-4xl xl:text-5xl font-extrabold text-white leading-tight" style="font-family: 'Montserrat', sans-serif;">
                     Seu negócio<br/>
                     <span style="color: #f0abfc;">online em<br/>minutos.</span>
-                </h1>
+                </p>
                 <p class="mt-5 text-lg text-purple-200 leading-relaxed max-w-xs">
                     Configure sua loja, receba pedidos e gerencie tudo em um só lugar.
                 </p>

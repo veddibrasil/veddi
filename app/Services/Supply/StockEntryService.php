@@ -427,6 +427,8 @@ class StockEntryService
                     'purchase_unit_factor' => $line->purchase_unit_factor,
                     'quantity' => $line->quantity,
                     'unit_cost' => $line->unit_cost,
+                    'lot_code' => $line->lot_code,
+                    'expires_at' => $line->expires_at?->toDateString(),
                 ]);
             }
 

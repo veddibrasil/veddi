@@ -116,20 +116,27 @@ class Templates extends Component
     #[\Livewire\Attributes\Locked]
     public array $taxPreview = [];
 
+    /** @var array<int, string> IDs selecionados pelo usuário dentro de */
+    public array $taxSelectedIds = [];
+
+    public ?string $taxNotice = null;
+
     /** Sugere a tributação de até 20 produtos sem NCM; nada grava até confirmar. */
     public function suggestTax(\App\Services\Fiscal\TaxSuggestionService $service): void
     {
         $company = $this->authorizeTaxSuggestion();
         $this->taxPreview = [];
+        $this->taxSelectedIds = [];
+        $this->taxNotice = null;
 
-        $config = $company->fiscalConfigs()->orderBy('id')->first();
+        $config = $company->fiscalConfigs()->whereNotNull('crt')->orderBy('id')->first();
         if (! $config) {
             $this->addError('tax', 'Configure a tributação da filial em Fiscal → Configuração.');
 
             return;
         }
 
-        $products = $this->productsQuery()
+        $products = $this->productsQuery(ignoreFilters: true)
             ->with('category')
             ->where(fn ($q) => $q->whereNull('fiscal_data->ncm')->orWhere('fiscal_data->ncm', ''))
             ->limit(20)
@@ -137,32 +144,86 @@ class Templates extends Component
 
         foreach ($products as $product) {
             if ($result = $service->suggest($product->name, $product->barcode, $product->category?->name, $config)) {
-                $this->taxPreview[$product->id] = ['name' => $product->name, 'current' => $product->fiscal_data ?? []] + (array) $result;
+                $current = $product->fiscal_data ?? [];
+                $fields = array_filter(
+                    $result->fields,
+                    fn ($value, $key) => ! \App\Support\Fiscal\ProductFiscalProfile::filled($current[$key] ?? null),
+                    ARRAY_FILTER_USE_BOTH,
+                );
+                if ($fields !== []) {
+                    $this->taxPreview[$product->id] = [
+                        'name' => $product->name,
+                        'current' => $current,
+                        'fields' => $fields,
+                        'confidence' => $result->confidence,
+                        'source' => $result->source,
+                        'reason' => $result->reason,
+                    ];
+                }
             }
         }
 
         if (! $this->taxPreview) {
             $this->addError('tax', 'Sem correspondência fiscal para sugerir.');
+
+            return;
         }
+
+        // Correspondência fraca (só nome/categoria) nunca vem marcada: ex. combo com refrigerante no nome.
+        $this->taxSelectedIds = array_map('strval', array_keys(array_filter(
+            $this->taxPreview,
+            fn (array $row) => ($row['confidence'] ?? 'low') !== 'low',
+        )));
     }
 
-    /** Grava as sugestões; produto alterado por outra pessoa no meio do caminho fica de fora. */
+    public function dismissTaxPreview(): void
+    {
+        $this->taxPreview = [];
+        $this->taxSelectedIds = [];
+    }
+
+    /** Grava as sugestões marcadas; produto alterado ou removido no meio do caminho fica de fora. */
     public function confirmTax(): void
     {
         $company = $this->authorizeTaxSuggestion();
-        $saved = 0;
-
-        foreach ($this->taxPreview as $id => $preview) {
-            $product = \App\Models\Product::where('company_id', $company->id)->findOrFail($id);
-
-            if (($product->fiscal_data ?? []) == $preview['current']) {
-                $product->update(['fiscal_data' => array_replace($preview['current'], $preview['fields'])]);
-                $saved++;
-            }
+        if ($this->taxPreview === []) {
+            return;
         }
 
-        $skipped = count($this->taxPreview) - $saved;
+        $selectedKeys = array_flip(array_map('intval', $this->taxSelectedIds));
+        $toSave = $selectedKeys === []
+            ? []
+            : array_intersect_key($this->taxPreview, $selectedKeys);
+
+        if ($toSave === []) {
+            $this->addError('tax', 'Marque ao menos um produto da prévia para salvar.');
+
+            return;
+        }
+
+        $total = count($toSave);
+
+        $saved = \Illuminate\Support\Facades\DB::transaction(function () use ($company, $toSave): int {
+            $count = 0;
+
+            foreach ($toSave as $id => $preview) {
+                $product = \App\Models\Product::where('company_id', $company->id)->lockForUpdate()->find($id);
+                if (! $product) {
+                    continue;
+                }
+
+                if (($product->fiscal_data ?? []) == $preview['current']) {
+                    $product->update(['fiscal_data' => array_replace($preview['current'], $preview['fields'])]);
+                    $count++;
+                }
+            }
+
+            return $count;
+        });
+
+        $skipped = $total - $saved;
         $this->taxPreview = [];
+        $this->taxSelectedIds = [];
         session()->flash('status', $saved.' produto(s) atualizado(s).'.($skipped ? " $skipped mudaram enquanto você revisava e ficaram de fora." : ''));
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Services\Ai\Tools;
 
+use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Order;
 use App\Models\User;
@@ -22,7 +23,7 @@ abstract class ReportTool
                 && $user->canAccessDashboard($company)
                 && $user->hasPermission('orders.view', $company)
                 && $user->canAccessBranch($company, $branch)
-                && $company->branches()->whereKey($branch)->exists(),
+                && Branch::withoutGlobalScopes()->where('company_id', $company->id)->whereKey($branch)->exists(),
             403,
         );
 

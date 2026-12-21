@@ -800,3 +800,188 @@ test('M-Fin-2 importa extrato Open Finance sem duplicar e notifica consentimento
     expect($sync->notifyExpiringConsents())->toBe(1)
         ->and($sync->notifyExpiringConsents())->toBe(0);
 });
+
+// ---------------------------------------------------------------------------
+// Revisão UX/fluxo da Onda 4 (estoque, cardápio IA, Open Finance, trial)
+// ---------------------------------------------------------------------------
+test('cotação: fornecedor que não cobre todos os itens nunca vira o "menor total"', function () {
+    ['company' => $company, 'branch' => $branch, 'admin' => $admin] = w4World();
+
+    $a = StockItem::create(['company_id' => $company->id, 'name' => 'Carne', 'kind' => 'ingredient', 'unit' => 'kg', 'active' => true]);
+    $b = StockItem::create(['company_id' => $company->id, 'name' => 'Queijo', 'kind' => 'ingredient', 'unit' => 'kg', 'active' => true]);
+    $supA = Supplier::create(['company_id' => $company->id, 'name' => 'So Carne']);
+    $supB = Supplier::create(['company_id' => $company->id, 'name' => 'Completo']);
+
+    $svc = app(PurchaseQuoteService::class);
+    $quote = $svc->createQuote($branch, 'Mix', [['stock_item_id' => $a->id, 'quantity' => 10], ['stock_item_id' => $b->id, 'quantity' => 4]], [$supA->id, $supB->id], now()->addDays(2), $admin->id);
+    $invA = $quote->invites->firstWhere('supplier_id', $supA->id);
+    $invB = $quote->invites->firstWhere('supplier_id', $supB->id);
+    [$qa, $qb] = [$quote->items->firstWhere('stock_item_id', $a->id), $quote->items->firstWhere('stock_item_id', $b->id)];
+
+    $svc->submitResponse($invA, [$qa->id => ['unit_price_cents' => 2000, 'available' => true], $qb->id => ['unit_price_cents' => 0, 'available' => false]]);
+    $svc->submitResponse($invB, [$qa->id => ['unit_price_cents' => 2200, 'available' => true], $qb->id => ['unit_price_cents' => 4000, 'available' => true]]);
+
+    $cmp = $svc->compare($quote->fresh());
+
+    expect($cmp['totals_by_invite'][$invA->id])->toBeLessThan($cmp['totals_by_invite'][$invB->id])
+        ->and($cmp['coverage_by_invite'][$invA->id])->toBe(1)
+        ->and($cmp['coverage_by_invite'][$invB->id])->toBe(2)
+        ->and($cmp['best_invite_id'])->toBe($invB->id)
+        ->and(CompanyNotification::where('company_id', $company->id)->where('type', 'stock_quote_response')->count())->toBe(2);
+});
+
+test('cotação pública exige preço para item marcado como disponível', function () {
+    ['company' => $company, 'branch' => $branch, 'admin' => $admin] = w4World();
+    $item = StockItem::create(['company_id' => $company->id, 'name' => 'Farinha', 'kind' => 'ingredient', 'unit' => 'kg', 'active' => true]);
+    $sup = Supplier::create(['company_id' => $company->id, 'name' => 'Fornecedor A']);
+    $quote = app(PurchaseQuoteService::class)->createQuote($branch, 'Semanal', [['stock_item_id' => $item->id, 'quantity' => 5]], [$sup->id], now()->addDays(2), $admin->id);
+    $invite = $quote->invites->first();
+    $qi = $quote->items->first();
+
+    Livewire\Livewire::test(App\Livewire\Public\PurchaseQuoteForm::class, ['token' => basename($invite->publicUrl())])
+        ->set("available.{$qi->id}", true)
+        ->set("prices.{$qi->id}", '')
+        ->call('submit')
+        ->assertHasErrors(["prices.{$qi->id}"]);
+
+    expect($invite->fresh()->responded_at)->toBeNull();
+});
+
+test('importação de cardápio: aplicar duas vezes não duplica produtos e extração vazia vira erro claro', function () {
+    ['company' => $company, 'admin' => $admin] = w4World();
+
+    $job = MenuImportJob::create([
+        'company_id' => $company->id, 'user_id' => $admin->id,
+        'source_type' => 'text', 'source_ref' => 'menu-imports/x.txt',
+        'status' => MenuImportJob::STATUS_READY_FOR_REVIEW,
+        'extracted_payload' => ['categories' => []],
+    ]);
+    $rows = [['selected' => true, 'category' => 'Lanches', 'name' => 'X-Salada', 'price' => 20]];
+
+    $applier = app(MenuImportApplierService::class);
+    $applier->apply($company, $job->fresh(), $rows);
+    expect(fn () => $applier->apply($company, $job->fresh(), $rows))->toThrow(ValidationException::class);
+    expect(Product::where('company_id', $company->id)->where('name', 'X-Salada')->count())->toBe(1);
+
+    $empty = new class implements MenuImportAiProviderInterface
+    {
+        public function extract(string $sourceType, string $sourceRef, ?string $rawContent = null): array
+        {
+            return ['categories' => []];
+        }
+    };
+    $job2 = MenuImportJob::create([
+        'company_id' => $company->id, 'user_id' => $admin->id,
+        'source_type' => 'image', 'source_ref' => 'menu-imports/y.png', 'status' => MenuImportJob::STATUS_QUEUED,
+    ]);
+    (new ExtractMenuWithAiJob($job2->id))->handle($empty, app(App\Services\ExternalApi\WebhookUrlGuard::class));
+
+    expect($job2->fresh()->status)->toBe(MenuImportJob::STATUS_FAILED)
+        ->and($job2->fresh()->error_message)->toContain('Não encontramos itens');
+});
+
+test('importação de cardápio: redirect para endereço interno é recusado (SSRF)', function () {
+    ['company' => $company, 'admin' => $admin] = w4World();
+    config(['external_api.webhooks.allow_private_hosts' => false]);
+
+    $guard = new class extends App\Services\ExternalApi\WebhookUrlGuard
+    {
+        protected function resolve(string $host): array
+        {
+            return $host === 'cardapio.example' ? ['93.184.216.34'] : ['10.0.0.5'];
+        }
+    };
+    Illuminate\Support\Facades\Http::fake(['cardapio.example/*' => Illuminate\Support\Facades\Http::response('', 302, ['Location' => 'https://interno.example/admin'])]);
+
+    $job = MenuImportJob::create([
+        'company_id' => $company->id, 'user_id' => $admin->id,
+        'source_type' => 'url', 'source_ref' => 'https://cardapio.example/menu', 'status' => MenuImportJob::STATUS_QUEUED,
+    ]);
+    (new ExtractMenuWithAiJob($job->id))->handle(app(MenuImportAiProviderInterface::class), $guard);
+
+    expect($job->fresh()->status)->toBe(MenuImportJob::STATUS_FAILED)
+        ->and($job->fresh()->error_message)->toContain('interno');
+    Illuminate\Support\Facades\Http::assertNotSent(fn ($r) => str_contains($r->url(), 'interno.example'));
+});
+
+test('Open Finance: webhook sem identificador não dispara sync e falha do provedor marca a conexão com erro', function () {
+    ['company' => $company] = w4World();
+    app(FinanceSetupService::class)->ensure($company);
+    $account = FinanceAccount::withoutGlobalScopes()->create(['company_id' => $company->id, 'name' => 'Banco', 'type' => 'bank', 'active' => true]);
+    $conn = BankOpenFinanceConnection::create([
+        'company_id' => $company->id, 'finance_account_id' => $account->id, 'provider' => 'pluggy',
+        'external_item_id' => 'item-1', 'external_account_id' => 'acc-1', 'status' => BankOpenFinanceConnection::STATUS_ACTIVE,
+    ]);
+
+    Illuminate\Support\Facades\Queue::fake();
+    $this->postJson('/webhooks/open-finance/pluggy', ['event' => 'transactions/created'])
+        ->assertOk()->assertJson(['status' => 'ignored', 'matched' => 0]);
+    Illuminate\Support\Facades\Queue::assertNothingPushed();
+
+    $failing = new class implements OpenFinanceProviderInterface
+    {
+        public function name(): string
+        {
+            return 'pluggy';
+        }
+
+        public function createConnectToken(Company $company, FinanceAccount $account): array
+        {
+            return ['connect_token' => 't', 'expires_at' => null];
+        }
+
+        public function listAccounts(string $externalItemId): array
+        {
+            return [];
+        }
+
+        public function fetchTransactions(string $externalAccountId, Carbon\CarbonInterface $from, Carbon\CarbonInterface $to): array
+        {
+            throw new RuntimeException('HTTP 500');
+        }
+
+        public function revokeConnection(string $externalItemId): void {}
+
+        public function parseWebhook(Request $request): array
+        {
+            return ['event_type' => 'x', 'external_item_id' => null, 'external_account_id' => null];
+        }
+    };
+    app()->instance(OpenFinanceProviderInterface::class, $failing);
+
+    $result = app(OpenFinanceSyncService::class)->syncConnection($conn);
+    expect($result['status'])->toBe('error')
+        ->and($conn->fresh()->status)->toBe(BankOpenFinanceConnection::STATUS_LOGIN_ERROR);
+});
+
+test('x-admin.alert aceita type como apelido de variant', function () {
+    $html = Illuminate\Support\Facades\Blade::render('<x-admin.alert type="success">Feito</x-admin.alert>');
+
+    expect($html)->toContain('Feito')->toContain('green-50');
+});
+
+test('FEFO: rascunho guarda lote e validade, e lançar sem eles é barrado para insumo rastreado', function () {
+    ['company' => $company, 'branch' => $branch, 'admin' => $admin] = w4World();
+    config(['stock.fefo_enabled' => true]);
+    $item = StockItem::create([
+        'company_id' => $company->id, 'name' => 'Queijo', 'kind' => 'ingredient', 'unit' => 'kg', 'active' => true,
+        'track_expiration' => true, 'expiration_alert_days' => 7,
+    ]);
+
+    $component = Livewire\Livewire::actingAs($admin)->test(App\Livewire\Admin\Stock\Entries::class)
+        ->call('openCreate')
+        ->set('form_branch_id', (string) $branch->id)
+        ->call('addLine', $item->id)
+        ->set('lines.0.qty', '3')
+        ->set('lines.0.unit_cost', '10');
+
+    $component->call('saveAndPost')->assertHasErrors(['lines.0.lot_code', 'lines.0.expires_at']);
+
+    $component->set('lines.0.lot_code', 'L-77')->set('lines.0.expires_at', now()->addDays(20)->toDateString())->call('saveDraft');
+
+    $entry = StockEntry::withoutGlobalScopes()->where('company_id', $company->id)->latest('id')->first();
+    $line = $entry->lines()->first();
+
+    expect($line->lot_code)->toBe('L-77')
+        ->and($line->expires_at?->toDateString())->toBe(now()->addDays(20)->toDateString());
+});

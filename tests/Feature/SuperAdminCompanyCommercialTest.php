@@ -108,7 +108,7 @@ test('pendencias e falta de uso priorizam acompanhamento em vez de venda', funct
 ]);
 
 test('modulos respeitam contratacao dependencia do PDV e precos configurados', function () {
-    config(['waiter.addon_monthly_price' => 135]);
+    config(['waiter.addon_monthly_price' => 135, 'delivery.enabled' => false]);
     $company = commercialCompany(['plan' => 'pro', 'pdv_module_enabled' => true, 'fiscal_notes_enabled' => true, 'kiosk_module_enabled' => true]);
     $order = commercialOrder($company, ['order_type' => 'pdv']);
     RestaurantTable::create(['company_id' => $company->id, 'branch_id' => $order->branch_id, 'number' => '1', 'active' => true]);
@@ -128,6 +128,15 @@ test('modulos respeitam contratacao dependencia do PDV e precos configurados', f
         'Apresentar Módulo Estoque Geral',
     ]);
 });
+
+test('apresenta entregas próprias apenas quando a empresa participa do piloto', function (bool $included) {
+    $company = commercialCompany();
+    commercialOrder($company);
+    config(['delivery.enabled' => true, 'delivery.company_ids' => [$included ? $company->id : $company->id + 1]]);
+
+    $insights = app(CompanyCommercialInsights::class)->forCompany($company);
+    expect(in_array('Apresentar Entregas próprias', array_column($insights['opportunities'], 'title'), true))->toBe($included);
+})->with([true, false]);
 
 test('comparacao de periodos e cache mantem os dados isolados mesmo com outro tenant no contexto', function () {
     $company = commercialCompany(['plan' => 'pro']);
@@ -198,4 +207,22 @@ test('usuario comum nao acessa oportunidades do superadmin', function () {
     $company = commercialCompany();
     $this->actingAs(User::factory()->create())
         ->get(route('superadmin.companies.show', $company))->assertForbidden();
+});
+
+test('ativação da empresa é explícita, idempotente e independente da situação contratual', function () {
+    $company = commercialCompany();
+    Livewire::actingAs(User::factory()->create(['is_super_admin' => true]))
+        ->test(Index::class)
+        ->assertSee('Inativar')
+        ->call('setActive', $company->id, false)
+        ->call('setActive', $company->id, false)
+        ->set('activeFilter', 'active')
+        ->assertDontSee($company->name)
+        ->set('activeFilter', 'inactive')
+        ->assertSee($company->name)
+        ->call('clearFilters')
+        ->assertSet('activeFilter', '');
+
+    expect((bool) $company->refresh()->active)->toBeFalse()
+        ->and($company->status)->toBe('ACTIVE');
 });

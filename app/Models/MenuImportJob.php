@@ -28,13 +28,21 @@ class MenuImportJob extends Model
         'status',
         'extracted_payload',
         'error_message',
+        'ai_called_at',
         'applied_at',
     ];
 
     protected $casts = [
         'extracted_payload' => 'array',
         'applied_at' => 'datetime',
+        'ai_called_at' => 'datetime',
     ];
+
+    /** Importações que contam na cota diária: as que não falharam ou que já chegaram à IA (têm custo). */
+    public function scopeCountsTowardDailyLimit($query)
+    {
+        return $query->where(fn ($q) => $q->where('status', '!=', self::STATUS_FAILED)->orWhereNotNull('ai_called_at'));
+    }
 
     public function user(): BelongsTo
     {

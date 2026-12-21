@@ -20,7 +20,7 @@
         </div>
     @endif
 
-    <x-admin.filter-card :count="$companies->total()" cols="sm:grid-cols-3">
+    <x-admin.filter-card :clearable="$activeFilter !== '' || $search !== '' || $planFilter !== '' || $missingModule !== ''" :count="$companies->total()" cols="sm:grid-cols-2 lg:grid-cols-4">
         <flux:input wire:model.live.debounce.300ms="search" label="Buscar empresa" placeholder="Nome da empresa" />
         <flux:select wire:model.live="planFilter" label="Plano">
             <option value="">Todos os planos</option>
@@ -33,6 +33,11 @@
             @foreach(\App\Services\Company\AddonModulePricing::MODULES as $key => $module)
                 <option value="{{ $key }}">Sem {{ $module['label'] }}</option>
             @endforeach
+        </flux:select>
+        <flux:select wire:model.live="activeFilter" label="Ativação">
+            <option value="">Todas</option>
+            <option value="active">Ativa</option>
+            <option value="inactive">Inativa</option>
         </flux:select>
     </x-admin.filter-card>
 
@@ -93,10 +98,10 @@
                             <p class="whitespace-nowrap text-xs text-neutral-500 dark:text-neutral-400">{{ $company->confirmed_orders_this_month }} confirmados/mês</p>
                         </td>
                         <td data-label="Status" class="px-4 py-3 text-center">
-                            <button wire:click="toggleActive({{ $company->id }})"
+                            <span
                                 class="tap-icon px-2 py-0.5 rounded-full text-xs font-medium {{ $company->active ? 'bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-400' : 'bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-400' }}">
                                 {{ $company->active ? 'Ativa' : 'Inativa' }}
-                            </button>
+                            </span>
                             @if($company->status !== 'ACTIVE')
                                 <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{{ $company->statusLabel() }}</p>
                             @endif
@@ -104,10 +109,13 @@
                         <td class="px-4 py-3 text-right">
                             <a href="{{ route('superadmin.companies.show', $company) }}"
                                 class="tap text-neutral-500 hover:text-neutral-700 text-xs font-medium mr-3 dark:text-neutral-400 dark:hover:text-neutral-200">Detalhes e oportunidades</a>
-                            <a href="{{ route('superadmin.companies.edit', $company) }}"
-                                class="tap text-brand-600 hover:text-brand-800 text-xs font-medium mr-3 dark:text-brand-400 dark:hover:text-brand-300">Editar</a>
-                            <button wire:click="confirmDelete({{ $company->id }})"
-                                class="tap text-red-600 hover:text-red-700 text-xs dark:text-red-400 dark:hover:text-red-300">Excluir</button>
+                            <x-admin.row-menu label="Mais ações de {{ $company->name }}">
+                                <flux:menu.item icon="pencil" :href="route('superadmin.companies.edit', $company)">Editar</flux:menu.item>
+                                <flux:menu.item wire:click="setActive({{ $company->id }}, {{ $company->active ? 'false' : 'true' }})"
+                                    wire:confirm="{{ $company->active ? 'Inativar' : 'Ativar' }} a empresa {{ $company->name }}? A empresa ficará {{ $company->active ? 'inativa' : 'ativa' }} na plataforma."
+                                    wire:loading.attr="disabled">{{ $company->active ? 'Inativar' : 'Ativar' }}</flux:menu.item>
+                                <flux:menu.item icon="trash" variant="danger" wire:click="confirmDelete({{ $company->id }})">Excluir</flux:menu.item>
+                            </x-admin.row-menu>
                         </td>
                     </tr>
                 @empty

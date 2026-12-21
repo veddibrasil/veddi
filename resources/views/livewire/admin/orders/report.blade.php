@@ -14,7 +14,7 @@
                     wire:loading.attr="disabled"
                     wire:target="exportCsv"
                     class="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-lg border border-neutral-300 text-neutral-700 hover:bg-neutral-50 transition-colors dark:border-zinc-600 dark:text-neutral-300 dark:hover:bg-zinc-700">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
                 </svg>
                 <span wire:loading.remove wire:target="exportCsv">Exportar CSV</span>
@@ -31,19 +31,20 @@
                 'order_type'     => $orderType,
             ])) }}"
                target="_blank"
+               rel="noopener noreferrer"
                class="inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-lg bg-brand-500 text-white hover:bg-brand-600 transition-colors">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/>
                 </svg>
                 Exportar PDF
             </a>
         </x-slot:actions>
     </x-admin.page-header>
-    <details class="rounded-xl border p-4">
-        <summary class="cursor-pointer font-semibold">Tempos médios dos pedidos</summary>
-        <p class="my-2 text-sm">Aceite do chat e tempos registrados. Cada estação e produto considera o preparo total dos pedidos em que aparece.</p>
+    <details class="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm dark:border-zinc-700 dark:bg-zinc-800">
+        <summary class="cursor-pointer font-semibold text-neutral-800 dark:text-neutral-100">Tempos médios dos pedidos</summary>
+        <p class="my-2 text-sm text-neutral-600 dark:text-neutral-300">Aceite do chat e tempos registrados. Cada estação e produto considera o preparo total dos pedidos em que aparece.</p>
         @foreach($durations as $label=>$minutes)
-            <div class="flex justify-between gap-3 py-1 text-sm"><span>{{ $label }}</span><strong class="tabular-nums">{{ is_null($minutes) ? '—' : number_format($minutes,1,',','.').' min' }}</strong></div>
+            <div class="flex justify-between gap-3 py-1 text-sm text-neutral-700 dark:text-neutral-200"><span>{{ $label }}</span><strong class="tabular-nums">{{ is_null($minutes) ? '—' : number_format($minutes,1,',','.').' min' }}</strong></div>
         @endforeach
     </details>
 
@@ -54,9 +55,11 @@
             <flux:select.option value="">Todos</flux:select.option>
             <flux:select.option value="pending">Pendente</flux:select.option>
             <flux:select.option value="awaiting_payment">Aguardando pagamento</flux:select.option>
+            <flux:select.option value="scheduled">Agendado</flux:select.option>
             <flux:select.option value="paid">Pago</flux:select.option>
             <flux:select.option value="preparing">Preparando</flux:select.option>
             <flux:select.option value="ready">Pronto</flux:select.option>
+            <flux:select.option value="out_for_delivery">A caminho</flux:select.option>
             <flux:select.option value="delivered">Entregue</flux:select.option>
             <flux:select.option value="cancelled">Cancelado</flux:select.option>
             <flux:select.option value="refunded">Reembolsado</flux:select.option>
@@ -110,53 +113,51 @@
     @endif
 
     {{-- Orders Table --}}
-    <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
-
-        <div class="hidden lg:grid grid-cols-[1.5fr_1.5fr_1fr_1fr_0.8fr_0.8fr_1fr_0.8fr]
-                    items-center px-4 py-2 border-b bg-neutral-50 gap-4
-                    dark:bg-zinc-700/50 dark:border-zinc-700">
-            <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Número</span>
-            <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Cliente</span>
-            <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Filial</span>
-            <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Data</span>
-            <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Pagamento</span>
-            <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Tipo</span>
-            <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide">Status</span>
-            <span class="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wide text-right">Total</span>
-        </div>
-
-        @php
-            $reportCompany = app()->bound('current.company') ? app('current.company') : null;
-            $canViewOrderDetail = auth()->user()?->isSuperAdmin() || ($reportCompany && auth()->user()?->hasPermission('orders.view', $reportCompany));
-        @endphp
-        <div class="divide-y dark:divide-zinc-700">
-            @forelse ($orders as $order)
-                <{{ $canViewOrderDetail ? 'a' : 'div' }} @if($canViewOrderDetail) href="{{ route('admin.orders.show', $order) }}" @endif
-                    class="flex flex-col lg:grid lg:grid-cols-[1.5fr_1.5fr_1fr_1fr_0.8fr_0.8fr_1fr_0.8fr]
-                           items-start lg:items-center px-4 py-3 gap-2 lg:gap-4
-                           hover:bg-neutral-50 transition-colors dark:hover:bg-zinc-700/50">
-
-                    <p class="font-mono font-semibold text-sm text-neutral-800 dark:text-neutral-100">{{ $order->order_number }}</p>
-                    <p class="text-sm text-neutral-700 dark:text-neutral-300">{{ $order->customer->name ?? '—' }}</p>
-                    <p class="text-sm text-neutral-600 dark:text-neutral-400">{{ $order->branch->name ?? '—' }}</p>
-                    <p class="text-xs text-neutral-500 dark:text-neutral-400">{{ $order->created_at->format('d/m/Y H:i') }}</p>
-                    <p class="text-xs text-neutral-600 dark:text-neutral-300">
-                        {{ \App\Support\Orders\OrderFulfillment::methodName($order->payment_method) }}
-                    </p>
-                    <p class="text-xs text-neutral-600 dark:text-neutral-300">
-                        {{ \App\Support\Orders\OrderFulfillment::for($order)->label() }}
-                    </p>
-                    <x-admin.order-status :order="$order" />
-                    <p class="font-bold text-sm text-neutral-800 dark:text-neutral-100 lg:text-right">
-                        R$ {{ number_format($order->total, 2, ',', '.') }}
-                    </p>
-                </{{ $canViewOrderDetail ? 'a' : 'div' }}>
-            @empty
-                <div class="px-4 py-12 text-center">
-                    <p class="text-sm text-neutral-500 dark:text-neutral-400">Nenhum pedido encontrado para o período selecionado.</p>
-                </div>
-            @endforelse
-        </div>
+    @php
+        $reportCompany = app()->bound('current.company') ? app('current.company') : null;
+        $canViewOrderDetail = auth()->user()?->isSuperAdmin() || ($reportCompany && auth()->user()?->hasPermission('orders.view', $reportCompany));
+    @endphp
+    <div class="overflow-x-auto bg-white border rounded-xl shadow-sm dark:bg-zinc-800 dark:border-zinc-700">
+        @if ($orders->isEmpty())
+            <x-admin.empty-state icon="clipboard-document-list" title="Nenhum pedido encontrado">
+                Ajuste as datas, a filial ou os filtros para ver os pedidos do período.
+            </x-admin.empty-state>
+        @else
+            <table class="table-stack min-w-full divide-y divide-neutral-200 text-sm dark:divide-zinc-700">
+                <thead class="bg-neutral-50 dark:bg-zinc-700/50">
+                    <tr class="text-left text-xs font-medium uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+                        <th class="px-4 py-2.5">Número</th>
+                        <th class="px-4 py-2.5">Cliente</th>
+                        <th class="px-4 py-2.5">Filial</th>
+                        <th class="px-4 py-2.5">Data</th>
+                        <th class="px-4 py-2.5">Pagamento</th>
+                        <th class="px-4 py-2.5">Tipo</th>
+                        <th class="px-4 py-2.5">Status</th>
+                        <th class="px-4 py-2.5 text-right">Total</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-neutral-200 dark:divide-zinc-700">
+                    @foreach ($orders as $order)
+                        <tr wire:key="report-order-{{ $order->id }}" class="hover:bg-neutral-50 transition-colors dark:hover:bg-zinc-700/50">
+                            <td data-label="Número" class="px-4 py-3 font-mono font-semibold text-neutral-800 dark:text-neutral-100">
+                                @if($canViewOrderDetail)
+                                    <a href="{{ route('admin.orders.show', $order) }}" class="tap inline-flex items-center hover:underline">{{ $order->order_number }}</a>
+                                @else
+                                    {{ $order->order_number }}
+                                @endif
+                            </td>
+                            <td data-label="Cliente" class="px-4 py-3 text-neutral-700 dark:text-neutral-300">{{ $order->customer->name ?? '—' }}</td>
+                            <td data-label="Filial" class="px-4 py-3 text-neutral-600 dark:text-neutral-400">{{ $order->branch->name ?? '—' }}</td>
+                            <td data-label="Data" class="px-4 py-3 text-xs text-neutral-600 dark:text-neutral-400 whitespace-nowrap num">{{ $order->created_at->format('d/m/Y H:i') }}</td>
+                            <td data-label="Pagamento" class="px-4 py-3 text-xs text-neutral-600 dark:text-neutral-300">{{ \App\Support\Orders\OrderFulfillment::methodName($order->payment_method) }}</td>
+                            <td data-label="Tipo" class="px-4 py-3 text-xs text-neutral-600 dark:text-neutral-300">{{ \App\Support\Orders\OrderFulfillment::for($order)->label() }}</td>
+                            <td data-label="Status" class="px-4 py-3"><x-admin.order-status :order="$order" /></td>
+                            <td data-label="Total" class="px-4 py-3 font-bold text-neutral-800 dark:text-neutral-100 text-right whitespace-nowrap num">R$ {{ number_format($order->total, 2, ',', '.') }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        @endif
     </div>
 
     @if ($orders->hasPages())

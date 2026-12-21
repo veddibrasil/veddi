@@ -1,35 +1,55 @@
 <div class="space-y-4"
     x-data="{}"
     x-init="$watch(() => $wire.deletingId, val => val ? $flux.modal('confirm-delete-product').show() : $flux.modal('confirm-delete-product').close())">
+    @php
+        $listFilters = array_filter([
+            'search' => $search,
+            'categoryFilter' => $categoryFilter,
+            'activeFilter' => $activeFilter,
+            'companyFilter' => $companyFilter,
+            'sort' => $sort === 'menu' ? null : $sort,
+            'page' => $products->currentPage() > 1 ? $products->currentPage() : null,
+        ], fn ($value) => filled($value));
+    @endphp
     <x-admin.page-header title="Produtos" description="Itens do cardápio, com preço e disponibilidade.">
         <x-slot:actions>
             @if (auth()->user()?->canPauseProducts(app('current.company')))
-                <flux:button :href="route('admin.products.pauses')" wire:navigate variant="outline" icon="pause-circle">
-                    Pausar produtos
+                <flux:button :href="route('admin.products.pauses')" wire:navigate variant="outline" icon="pause-circle" class="max-sm:!px-2">
+                    <span>Pausar<span class="max-sm:sr-only"> produtos</span></span>
                 </flux:button>
             @endif
-            @if($canUpdate && $canReorder)
-                <flux:button :variant="$reorderMode ? 'primary' : 'outline'" wire:click="toggleReorderMode">
-                    {{ $reorderMode ? 'Concluir reordenação' : 'Reordenar' }}
-                </flux:button>
-            @endif
-            @if($canUpdate)
-                <flux:button :href="route('admin.products.bulk-edit')" wire:navigate variant="outline" icon="table-cells">
-                    Edição em massa
-                </flux:button>
-                @if(\App\Services\Catalog\ProductPriceResolver::enabledForCompany(app('current.company')))
-                    <flux:button :href="route('admin.products.channel-prices')" wire:navigate variant="outline" icon="currency-dollar">
-                        Preços por canal
-                    </flux:button>
+            @if($reorderMode)
+                <x-admin.button wire:click="toggleReorderMode">Concluir reordenação</x-admin.button>
+            @else
+                @if($canCreate)
+                    <x-admin.button icon="plus" class="max-sm:!px-2" :href="route('admin.products.create', $listFilters)">Novo produto</x-admin.button>
                 @endif
-            @endif
-            @if($canCreate && config('ai.menu_import_enabled', true))
-                <flux:button :href="route('admin.products.import')" wire:navigate variant="outline" icon="sparkles">
-                    Importar cardápio
-                </flux:button>
-            @endif
-            @if($canCreate)
-                <x-admin.button icon="plus" :href="route('admin.products.create')">Novo produto</x-admin.button>
+                @php
+                    $canImport = $canCreate && config('ai.menu_import_enabled', true);
+                    $emptyCatalog = ! $products->total() && $search === '' && ! $categoryFilter && ! $activeFilter;
+                @endphp
+                @if ($canImport && $emptyCatalog)
+                    <flux:button :href="route('admin.products.import')" wire:navigate icon="sparkles">Importar cardápio</flux:button>
+                @endif
+                @if ($canUpdate || ($canImport && ! $emptyCatalog))
+                    <flux:dropdown align="end">
+                        <flux:button variant="ghost" icon="ellipsis-horizontal" aria-label="Mais ações de produtos" title="Mais ações" class="max-sm:!size-11" />
+                        <flux:menu>
+                            @if ($canUpdate && $canReorder)
+                                <flux:menu.item wire:click="toggleReorderMode">Reordenar</flux:menu.item>
+                            @endif
+                            @if ($canUpdate)
+                                <flux:menu.item :href="route('admin.products.bulk-edit')" wire:navigate>Edição em massa</flux:menu.item>
+                                @if (\App\Services\Catalog\ProductPriceResolver::enabledForCompany(app('current.company')))
+                                    <flux:menu.item :href="route('admin.products.channel-prices')" wire:navigate>Preços por canal</flux:menu.item>
+                                @endif
+                            @endif
+                            @if ($canImport && ! $emptyCatalog)
+                                <flux:menu.item :href="route('admin.products.import')" wire:navigate>Importar cardápio</flux:menu.item>
+                            @endif
+                        </flux:menu>
+                    </flux:dropdown>
+                @endif
             @endif
         </x-slot:actions>
     </x-admin.page-header>
@@ -112,7 +132,7 @@
             </div>
         </div>
     @else
-    <x-admin.filter-card :count="$products->total()" :cols="$isSuperAdmin ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'">
+    <x-admin.filter-card :clearable="$products->isNotEmpty() && ($activeFilter !== '' || $search !== '' || $categoryFilter !== '' || $sort !== 'menu')" :count="$products->total()" :cols="$isSuperAdmin ? 'sm:grid-cols-2' : 'grid-cols-1'">
         <flux:input wire:model.live.debounce.300ms="search" label="Buscar produto" placeholder="Nome do produto" />
         @if($isSuperAdmin)
             <flux:select wire:model.live="companyFilter" label="Empresa">
@@ -122,18 +142,39 @@
                 @endforeach
             </flux:select>
         @endif
-        <flux:select wire:model.live="categoryFilter" label="Categoria">
-            <flux:select.option value="">Todas as categorias</flux:select.option>
-            @foreach ($categories as $cat)
-                <flux:select.option value="{{ $cat->id }}">{{ $cat->name }}</flux:select.option>
-            @endforeach
-        </flux:select>
-        <flux:select wire:model.live="sort" label="Ordenar por">
-            <flux:select.option value="menu">Cardápio</flux:select.option>
-            <flux:select.option value="price_desc">Maior preço</flux:select.option>
-            <flux:select.option value="price_asc">Menor preço</flux:select.option>
-            <flux:select.option value="created_desc">Mais recentes</flux:select.option>
-        </flux:select>
+        <details class="col-span-full rounded-lg border border-zinc-200 px-3 dark:border-zinc-700" x-data x-init="$el.open = window.innerWidth >= 768 || @js((bool) ($categoryFilter || $activeFilter || $sort !== 'menu'))">
+            @php
+                $criteria = collect([
+                    $categories->firstWhere('id', $categoryFilter)?->name,
+                    ['active' => 'Ativo', 'inactive' => 'Inativo'][$activeFilter] ?? null,
+                    ['price_desc' => 'Maior preço', 'price_asc' => 'Menor preço', 'created_desc' => 'Mais recentes'][$sort] ?? null,
+                ])->filter(fn ($value) => filled($value));
+            @endphp
+            <summary class="cursor-pointer py-3 text-sm font-medium">Filtros e ordenação ({{ $criteria->count() }})
+                @if ($criteria->isNotEmpty())
+                    <span class="break-words font-normal">· {{ $criteria->implode(' · ') }}</span>
+                @endif
+            </summary>
+            <div class="grid gap-3 pb-4 sm:grid-cols-2 lg:grid-cols-3">
+                <flux:select wire:model.live="categoryFilter" label="Categoria">
+                    <flux:select.option value="">Todas as categorias</flux:select.option>
+                    @foreach ($categories as $cat)
+                        <flux:select.option value="{{ $cat->id }}">{{ $cat->name }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+                <flux:select wire:model.live="sort" label="Ordenar por">
+                    <flux:select.option value="menu">Cardápio</flux:select.option>
+                    <flux:select.option value="price_desc">Maior preço</flux:select.option>
+                    <flux:select.option value="price_asc">Menor preço</flux:select.option>
+                    <flux:select.option value="created_desc">Mais recentes</flux:select.option>
+                </flux:select>
+                <flux:select wire:model.live="activeFilter" label="Ativação">
+                    <option value="">Todos</option>
+                    <option value="active">Ativo</option>
+                    <option value="inactive">Inativo</option>
+                </flux:select>
+            </div>
+        </details>
     </x-admin.filter-card>
 
     <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
@@ -185,7 +226,7 @@
                     </div>
                     <div class="sm:w-36 flex items-center justify-end gap-1 shrink-0">
                         @if ($canUpdate)
-                            <x-admin.row-action icon="pencil-square" tip="Editar" aria-label="Editar {{ $product->name }}" :href="route('admin.products.edit', $product)" />
+                            <x-admin.row-action icon="pencil-square" tip="Editar" aria-label="Editar {{ $product->name }}" :href="route('admin.products.edit', [$product, ...$listFilters])" />
                         @endif
                         @if ($canManageRecipe || $canViewStock || $canDelete)
                             <x-admin.row-menu label="Mais ações de {{ $product->name }}">
@@ -204,18 +245,18 @@
                     </div>
                 </div>
             @empty
-                @if ($search || $categoryFilter)
+                @if ($search !== '' || $categoryFilter || $activeFilter)
                     <x-admin.empty-state icon="magnifying-glass" title="Nenhum produto encontrado">
                         Tente remover os filtros aplicados.
                         <x-slot:action>
-                            <flux:button variant="outline" :href="route('admin.products.index')" wire:navigate>Limpar filtros</flux:button>
+                            <flux:button variant="outline" wire:click="clearFilters">Limpar filtros</flux:button>
                         </x-slot:action>
                     </x-admin.empty-state>
                 @elseif ($canCreate)
                     <x-admin.empty-state icon="shopping-bag" title="Nenhum produto cadastrado">
                         O cardápio começa por aqui: cadastre o primeiro item com preço.
                         <x-slot:action>
-                            <x-admin.button icon="plus" :href="route('admin.products.create')">Cadastrar produto</x-admin.button>
+                            <x-admin.button icon="plus" class="max-sm:!px-2" :href="route('admin.products.create')">Cadastrar produto</x-admin.button>
                         </x-slot:action>
                     </x-admin.empty-state>
                 @else

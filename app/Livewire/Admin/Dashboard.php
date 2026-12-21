@@ -25,8 +25,9 @@ class Dashboard extends Component
         // A rota deixa passar o tipo criado pela empresa; papel operacional nunca entra.
         abort_unless($user?->isSuperAdmin() || ($company && $user?->canAccessDashboard($company)), 403);
 
+        $this->companyId = $company?->id ?? 0;
+
         if ($company && ! $user?->isSuperAdmin() && $user?->isCompanyAdmin($company) && $user?->hasPermission('company.settings', $company)) {
-            $this->companyId = $company->id;
             $this->availableBalance = app(BalanceService::class)->calculateBalance($company)['available_balance'];
 
             // Primeiro acesso de empresa nova: leva ao guia uma única vez.
@@ -84,10 +85,11 @@ class Dashboard extends Component
                     $branchId = (int) $this->branchFilter;
                 }
             }
+            $todayDate = today()->toDateString();
             $cacheKey = match (true) {
-                $branchId !== null => "dashboard:branch:{$branchId}",
-                $company !== null => "dashboard:company:{$company->id}",
-                default => 'dashboard:global',
+                $branchId !== null => "dashboard:branch:{$branchId}:{$todayDate}",
+                $company !== null => "dashboard:company:{$company->id}:{$todayDate}",
+                default => "dashboard:global:{$todayDate}",
             };
 
             [$todayOrders, $todayRevenue, $pendingOrders, $totalOrders] = Cache::remember(
@@ -102,7 +104,11 @@ class Dashboard extends Component
                         $query->where('company_id', $company->id);
                     }
 
-                    $todayOrders = (clone $query)->excludingStaffConsumption()->whereDate('created_at', today())->get();
+                    $todayOrders = (clone $query)
+                        ->with('customer:id,name')
+                        ->excludingStaffConsumption()
+                        ->whereDate('created_at', today())
+                        ->get();
 
                     return [
                         $todayOrders,
@@ -118,10 +124,12 @@ class Dashboard extends Component
             $service = app(\App\Services\Admin\OperationalAlertsService::class);
             $shift = Cache::remember($cacheKey.':shift:'.today()->toDateString(), 60, fn () => $service->shift($company, $branchId, $todayOrders));
             $alerts = $service->alerts($company, $user, $branchId, $shift);
- if(\App\Support\CompanyFeature::enabled('reviews',$company->id) && $can('orders.view')){
- $negative=\App\Models\OrderReview::where('company_id',$company->id)->when($branchId,fn($q)=>$q->where('branch_id',$branchId))->where('rating','<=',2)->whereNull('replied_at')->count();
- if($negative)$alerts[]=["$negative avaliações negativas sem resposta",'admin.reviews.index'];
- }
+            if (\App\Support\CompanyFeature::enabled('reviews', $company->id) && $can('orders.view')) {
+                $negative = \App\Models\OrderReview::where('company_id', $company->id)->when($branchId, fn ($q) => $q->where('branch_id', $branchId))->where('rating', '<=', 2)->whereNull('replied_at')->count();
+                if ($negative) {
+                    $alerts[] = ["$negative avaliações negativas sem resposta", 'admin.reviews.index'];
+                }
+            }
         }
 
         // Comparativo de filiais: só com 2+ filiais ativas e para quem enxerga a rede inteira.
@@ -170,13 +178,13 @@ class Dashboard extends Component
         }
 
         $canViewStockShopping = $canViewStock && ($isSuperAdmin || $user?->hasPermission('supplies.view', $company));
-        if ($canViewStockShopping && $stockAlerts['negative'] > 0) {
-            $alerts[] = [$stockAlerts['negative'].' itens com estoque negativo', 'admin.stock.shopping'];
+        $canViewStockCounts = $canViewStock && ($isSuperAdmin || $user?->hasPermission('supplies.view', $company) || $user?->hasPermission('supplies.count', $company));
+        if ($canViewStockCounts && ($stockAlerts['negative'] ?? 0) > 0) {
+            $alerts[] = [$stockAlerts['negative'].' itens com estoque negativo', 'admin.stock.counts'];
         }
-        if ($canViewStockShopping && $stockAlerts['low'] > 0) {
+        if ($canViewStockShopping && ($stockAlerts['low'] ?? 0) > 0) {
             $alerts[] = [$stockAlerts['low'].' itens no mínimo ou abaixo dele', 'admin.stock.shopping'];
         }
-        $canViewStockCounts = $canViewStock && ($isSuperAdmin || $user?->hasPermission('supplies.view', $company) || $user?->hasPermission('supplies.count', $company));
 
         return view('livewire.admin.dashboard', compact(
             'branchId', 'units', 'shift', 'alerts', 'todayOrders', 'todayRevenue', 'pendingOrders', 'totalOrders', 'isCaixa',

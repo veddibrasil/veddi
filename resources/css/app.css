@@ -94,7 +94,7 @@ select:focus[data-flux-control] {
 }
 
 /* ─── Veddi — Dark mode: fundo azul escuro ───────────────────────────────── */
-.dark body, body.dark {
+.dark body:not(.ops-body), body.dark:not(.ops-body) {
     background-color: #0f1926 !important;
 }
 
