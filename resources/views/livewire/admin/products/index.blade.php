@@ -23,6 +23,11 @@
                     </flux:button>
                 @endif
             @endif
+            @if($canCreate && config('ai.menu_import_enabled', true))
+                <flux:button :href="route('admin.products.import')" wire:navigate variant="outline" icon="sparkles">
+                    Importar cardápio
+                </flux:button>
+            @endif
             @if($canCreate)
                 <x-admin.button icon="plus" :href="route('admin.products.create')">Novo produto</x-admin.button>
             @endif

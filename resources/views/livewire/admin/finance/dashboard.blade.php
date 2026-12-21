@@ -7,7 +7,7 @@
         <x-admin.alert variant="warning">
             {{ $missingFees }} {{ $missingFees === 1 ? 'recebível está' : 'recebíveis estão' }} sem taxa cadastrada, então o líquido aparece sem desconto.
             @if ($canManage)
-                <a href="{{ route('admin.finance.settings') }}" wire:navigate class="font-medium underline">Cadastrar taxas e repasses</a>
+                <a href="{{ route('admin.finance.settings') }}" wire:navigate class="font-semibold hover:underline">Cadastrar taxas e repasses →</a>
             @endif
         </x-admin.alert>
     @endif

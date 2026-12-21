@@ -268,19 +268,70 @@
                     {{-- Grid de Mesas com status rico (sem elementos interativos aninhados) --}}
                     @if ($this->filteredTables->isNotEmpty())
                         <section aria-label="Mapa de mesas">
-                            <div class="flex items-center justify-between mb-2">
+                            <div class="flex items-center justify-between mb-2 gap-2 flex-wrap">
                                 <p class="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-neutral-600 dark:text-neutral-300">
                                     <flux:icon.table-cells class="size-3.5 text-brand-600 dark:text-brand-400" />
                                     Mesas ({{ $this->filteredTables->count() }})
                                 </p>
-                                <div class="hidden sm:flex items-center gap-3 text-[11px] text-neutral-500 dark:text-neutral-400">
-                                    <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full bg-neutral-300 dark:bg-zinc-600"></span> Livre</span>
-                                    <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full bg-amber-500"></span> Ocupada</span>
-                                    <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full bg-emerald-500"></span> Na produção</span>
-                                    <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full bg-violet-500"></span> Conta pedida</span>
+                                <div class="flex items-center gap-3">
+                                    @if (config('pdv.floor_map_enabled', true))
+                                        <div class="inline-flex rounded-lg border border-neutral-200 p-0.5 text-xs dark:border-zinc-700">
+                                            <button type="button" wire:click="$set('tableViewMode', 'list')" class="rounded px-2 py-0.5 {{ $tableViewMode === 'list' ? 'bg-brand-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">Grade</button>
+                                            <button type="button" wire:click="$set('tableViewMode', 'map')" class="rounded px-2 py-0.5 {{ $tableViewMode === 'map' ? 'bg-brand-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">Mapa</button>
+                                        </div>
+                                    @endif
+                                    <div class="hidden sm:flex items-center gap-3 text-[11px] text-neutral-500 dark:text-neutral-400">
+                                        <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full bg-neutral-300 dark:bg-zinc-600"></span> Livre</span>
+                                        <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full bg-amber-500"></span> Ocupada</span>
+                                        <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full bg-emerald-500"></span> Na produção</span>
+                                        <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full bg-violet-500"></span> Conta pedida</span>
+                                    </div>
                                 </div>
                             </div>
 
+                            @if ($tableViewMode === 'map' && config('pdv.floor_map_enabled', true))
+                                <div class="space-y-4">
+                                    @foreach ($this->filteredTables->groupBy(fn ($t) => $t->zone ?: 'Salão') as $zoneName => $zoneTables)
+                                        <div class="rounded-xl border border-neutral-200 bg-neutral-50/70 p-3 dark:border-zinc-700 dark:bg-zinc-900/40">
+                                            <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-500">{{ $zoneName }}</p>
+                                            <div class="flex flex-wrap gap-3">
+                                                @foreach ($zoneTables as $table)
+                                                    @php
+                                                        $tableTabs = $tabsByTable->get($table->id, collect());
+                                                        $tableOpenCount = $tableTabs->count();
+                                                        $tableBalance = (float) $tableTabs->sum(fn ($tab) => $tab->tabBalance());
+                                                        $hasBillRequested = $tableTabs->contains(fn ($t) => $t->bill_requested_at !== null);
+                                                        $oldestTab = $tableTabs->sortBy('created_at')->first();
+                                                        $idleOver30 = $tableOpenCount > 0 && $oldestTab && $oldestTab->updated_at->lt(now()->subMinutes(30));
+                                                        $mapTone = match (true) {
+                                                            $hasBillRequested => 'border-violet-500 bg-violet-50 dark:bg-violet-950/30',
+                                                            $idleOver30 => 'border-amber-500 bg-amber-50 dark:bg-amber-950/30',
+                                                            $tableOpenCount > 0 => 'border-brand-500 bg-brand-50 dark:bg-brand-900/25',
+                                                            default => 'border-neutral-300 bg-white dark:border-zinc-700 dark:bg-zinc-800',
+                                                        };
+                                                    @endphp
+                                                    <button
+                                                        type="button"
+                                                        wire:click="openTableCard({{ $table->id }})"
+                                                        class="flex min-w-28 flex-col items-center justify-center border-2 p-3 text-center transition hover:shadow {{ $table->shape === 'round' ? 'rounded-full' : 'rounded-xl' }} {{ $mapTone }}"
+                                                    >
+                                                        <span class="text-sm font-bold">Mesa {{ $table->number }}</span>
+                                                        <span class="text-[11px] text-neutral-500">{{ $table->capacity ?: 4 }} lug.</span>
+                                                        @if ($tableOpenCount > 0)
+                                                            <span class="num mt-1 text-xs font-semibold">R$ {{ number_format($tableBalance, 2, ',', '.') }}</span>
+                                                            @if ($oldestTab)
+                                                                <span class="text-[10px] text-neutral-500">{{ $oldestTab->created_at->diffForHumans(short: true) }}</span>
+                                                            @endif
+                                                        @else
+                                                            <span class="mt-1 text-[11px] text-neutral-400">Livre</span>
+                                                        @endif
+                                                    </button>
+                                                @endforeach
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @else
                             <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-3">
                                 @foreach ($this->filteredTables as $table)
                                     @php
@@ -404,6 +455,7 @@
                                     </div>
                                 @endforeach
                             </div>
+                            @endif
                         </section>
                     @elseif ($this->branchUsesRegisteredTables)
                         <div class="rounded-xl border border-dashed border-neutral-300 dark:border-zinc-700 py-12 text-center space-y-2">

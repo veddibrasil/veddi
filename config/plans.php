@@ -14,6 +14,11 @@ return [
     // Dias de teste grátis (sem cartão) no cadastro. Chave de topo: não é um plano.
     'trial_days' => (int) env('PLAN_TRIAL_DAYS', 7),
 
+    // Teste grátis por módulo na filial (M-Plat-2, onda 4; decisão D5: expira sem cobrar).
+    'module_trial_enabled' => (bool) env('MODULE_TRIAL_ENABLED', true),
+    'module_trial_days' => (int) env('MODULE_TRIAL_DAYS', 14),
+    'module_trial_auto_convert' => (bool) env('MODULE_TRIAL_AUTO_CONVERT', false),
+
     // Único plano à venda: 1 filial na mensalidade, cada filial ativa a mais soma extra_branch_price.
     'veddi' => [
         'monthly_price' => (float) env('PLAN_VEDDI_PRICE', 99.00),

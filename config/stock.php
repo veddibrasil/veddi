@@ -20,4 +20,9 @@ return [
     'gtin_lookup_enabled' => (bool) env('STOCK_GTIN_LOOKUP_ENABLED', true),
     'cosmos_token' => (string) env('COSMOS_API_TOKEN', ''),
     'gtin_timeout_seconds' => (int) env('STOCK_GTIN_TIMEOUT_SECONDS', 2),
+
+    // Onda 4: validade/FEFO (M-Est-1), cotações (M-Est-2) e previsão de consumo (M-Est-3).
+    'fefo_enabled' => (bool) env('STOCK_FEFO_ENABLED', true),
+    'quotes_enabled' => (bool) env('STOCK_QUOTES_ENABLED', true),
+    'forecast_enabled' => (bool) env('STOCK_FORECAST_ENABLED', true),
 ];

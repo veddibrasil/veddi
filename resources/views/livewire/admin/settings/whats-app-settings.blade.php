@@ -159,7 +159,7 @@
                 @endif
 
                 @if($canManage)
-                    <button type="button" wire:click="confirmDisconnect" class="text-xs text-neutral-500 underline hover:text-red-600 dark:text-neutral-400">
+                    <button type="button" wire:click="confirmDisconnect" class="inline-flex min-h-8 items-center text-xs font-medium text-neutral-600 hover:text-red-600 hover:underline dark:text-neutral-400 max-sm:min-h-11">
                         Cancelar conexão
                     </button>
                 @endif
@@ -211,7 +211,7 @@
 
                     {{-- Com erro ou travada: dá para encerrar a conexão sem reconectar. --}}
                     @if($hasProblem)
-                        <button type="button" wire:click="confirmDisconnect" class="text-xs text-neutral-500 underline hover:text-red-600 dark:text-neutral-400">
+                        <button type="button" wire:click="confirmDisconnect" class="inline-flex min-h-8 items-center text-xs font-medium text-neutral-600 hover:text-red-600 hover:underline dark:text-neutral-400 max-sm:min-h-11">
                             {{ $connection->connected_at ? 'Desconectar' : 'Cancelar conexão' }}
                         </button>
                     @endif

@@ -5,7 +5,7 @@
 <div class="rounded-xl border border-neutral-200 bg-white p-3 space-y-2 dark:bg-zinc-800 dark:border-zinc-700">
     <p class="text-sm font-medium text-neutral-800 dark:text-neutral-100">Dados fiscais{{ filled($recipient['document'] ?? '') ? ' · '.($recipientIsCompany ? ($recipient['name'] ?? $recipient['document']) : $recipient['document']) : ' · Consumidor sem identificação' }}</p>
     <p class="text-xs text-neutral-500">CPF e CNPJ identificam o comprador. O documento fiscal depende da operação e da configuração da loja.</p>
-    <button type="button" wire:click="openFiscalRecipient" class="text-sm text-blue-600 underline">Alterar dados fiscais</button>
+    <button type="button" wire:click="openFiscalRecipient" class="inline-flex min-h-8 items-center text-sm font-medium text-brand-600 hover:underline dark:text-brand-400 max-sm:min-h-11">Alterar dados fiscais</button>
     @if($showFiscalRecipient)
         <div class="space-y-3 border-t pt-3 dark:border-zinc-700">
             <flux:input wire:model.live.debounce.300ms="fiscalRecipientDraft.document" label="CPF ou CNPJ na nota" maxlength="18" />

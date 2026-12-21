@@ -15,4 +15,8 @@ return [
     'key' => env('VEDDI_AI_KEY'),
     'input_micros' => env('VEDDI_AI_INPUT_MICROS', 0),
     'output_micros' => env('VEDDI_AI_OUTPUT_MICROS', 0),
+    // Importar cardápio por foto, PDF ou link (M-Card-3, onda 4).
+    'menu_import_enabled' => (bool) env('MENU_IMPORT_AI_ENABLED', true),
+    'menu_import_company_ids' => array_values(array_filter(array_map('intval', explode(',', (string) env('MENU_IMPORT_AI_COMPANY_IDS', ''))))),
+    'menu_import_daily_limit' => (int) env('MENU_IMPORT_DAILY_LIMIT', 3),
 ];

@@ -13,4 +13,9 @@ return [
         ))),
     ],
 
+    // Onda 4: mapa do salão (M-PDV-1), rateio de taxa de serviço (M-PDV-2), Pix NFC (M-PDV-3).
+    'floor_map_enabled' => (bool) env('PDV_FLOOR_MAP_ENABLED', true),
+    'service_charge_split_enabled' => (bool) env('PDV_SERVICE_CHARGE_SPLIT_ENABLED', true),
+    'pix_nfc_enabled' => (bool) env('PDV_PIX_NFC_ENABLED', true),
+
 ];

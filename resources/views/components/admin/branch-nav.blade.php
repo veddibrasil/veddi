@@ -1,27 +1,14 @@
 @props(['branch', 'current'])
 
 @php
-    // Maquininha, taxa de serviço e mesas só têm efeito no PDV; a impressora também imprime o pedido aceito.
-    $showPdv = $branch->hasModule('pdv');
-
-    $items = [
-        'edit' => ['Dados e horários', route('admin.branches.edit', $branch), 'pencil-square'],
-        'delivery' => ['Entrega', route('admin.branches.delivery', $branch), 'truck'],
-        'payments' => ['Pagamentos', route('admin.branches.payments', $branch), 'credit-card'],
-        'pauses' => ['Pausas e feriados', route('admin.branches.pauses', $branch), 'calendar-days'],
-        'printer' => ['Impressoras', route('admin.branches.printer', $branch), 'printer'],
-    ];
+    // As mesmas seções entram na busca do painel (BranchSections); a sidebar só leva a "Filiais".
+    $items = [];
+    foreach (\App\Support\Navigation\BranchSections::items($branch) as $section => $item) {
+        $items[$section] = [$item['label'], route('admin.branches.'.$section, $branch), $item['icon']];
+    }
 
     // Mesmo rótulo da sidebar: quem só enxerga a própria filial (gerente) não tem uma "lista de filiais".
     $listLabel = $branch->company && auth()->user()?->isBranchScoped($branch->company) ? 'Minha filial' : 'Filiais';
-
-    if ($showPdv) {
-        if (auth()->user()?->isCompanyAdmin($branch->company)) {
-            $items['card-terminals'] = ['Maquininhas', route('admin.branches.card-terminals', $branch), 'credit-card'];
-        }
-        $items['service-charges'] = ['Taxa de serviço e couvert', route('admin.branches.service-charges', $branch), 'currency-dollar'];
-        $items['tables'] = ['Mesas e comandas', route('admin.branches.tables', $branch), 'table-cells'];
-    }
 @endphp
 
 <div data-setup-hide class="space-y-2">

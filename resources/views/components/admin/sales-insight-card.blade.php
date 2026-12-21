@@ -6,7 +6,7 @@
         default => ['label' => 'Ideia', 'classes' => 'border-blue-200 dark:border-blue-900/60', 'badge' => 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'],
     };
 @endphp
-<article class="min-w-0 rounded-lg border p-4 {{ $priority['classes'] }}" data-sales-insight="{{ $insight->type }}">
+<article class="min-w-0 rounded-xl border bg-white p-4 shadow-sm dark:bg-zinc-800 {{ $priority['classes'] }}" data-sales-insight="{{ $insight->type }}">
     <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium {{ $priority['badge'] }}">{{ $priority['label'] }}</span>
     <h3 class="mt-2 break-words text-sm font-semibold text-neutral-800 dark:text-neutral-100">{{ $insight->title }}</h3>
     <p class="mt-1 break-words text-sm text-neutral-600 dark:text-neutral-300">{{ $insight->message }}</p>

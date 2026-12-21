@@ -43,6 +43,7 @@ final class DefaultChartOfAccounts
                 ['key' => 'fees.gateway', 'name' => 'Taxas de Pix/cartão online'],
                 ['key' => 'fees.marketplace', 'name' => 'Comissões de marketplace'],
                 ['key' => 'fees.delivery', 'name' => 'Entregadores terceirizados'],
+                ['key' => 'fees.external_delivery', 'name' => 'Entrega sob demanda (parceiros)'],
                 ['key' => 'fees.service_passthrough', 'name' => 'Taxa de serviço repassada'],
             ]],
             ['key' => 'personnel', 'name' => 'Pessoal', 'direction' => 'out', 'group' => 'personnel', 'children' => [
@@ -51,6 +52,7 @@ final class DefaultChartOfAccounts
                 ['key' => 'personnel.benefits', 'name' => 'Benefícios'],
                 ['key' => 'personnel.prolabore', 'name' => 'Pró-labore'],
                 ['key' => 'personnel.extras', 'name' => 'Extras/freelancers'],
+                ['key' => 'personnel.tips', 'name' => 'Rateio de gorjetas e taxa de serviço'],
             ]],
             ['key' => 'occupancy', 'name' => 'Ocupação', 'direction' => 'out', 'group' => 'occupancy', 'children' => [
                 ['key' => 'occupancy.rent', 'name' => 'Aluguel'],

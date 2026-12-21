@@ -25,7 +25,7 @@
                         @endif
                     </p>
                 </div>
-                <a href="{{ route('admin.billing') }}" class="inline-flex min-h-8 w-fit items-center text-sm font-semibold underline max-sm:min-h-11">Ver assinatura</a>
+                <a href="{{ route('admin.billing') }}" class="inline-flex min-h-8 w-fit items-center text-sm font-semibold text-brand-600 hover:underline max-sm:min-h-11 dark:text-brand-400">Ver assinatura →</a>
             </div>
 
             @if ($this->awaitingActivation)
@@ -178,6 +178,11 @@
                                     </span>
                                     @if ($terminal->status === 'active' && $terminal->external_terminal_id)
                                         <flux:button size="sm" wire:click="testPrint({{ $terminal->id }})" wire:loading.attr="disabled" wire:target="testPrint({{ $terminal->id }})">Testar impressão</flux:button>
+                                        @if (config('pdv.pix_nfc_enabled', true))
+                                            <flux:button size="sm" variant="ghost" wire:click="togglePixNfc({{ $terminal->id }})" title="Requer suporte da adquirente e terminal Smart POS">
+                                                {{ $terminal->pix_nfc_enabled ? 'Pix NFC: ligado' : 'Pix NFC: desligado' }}
+                                            </flux:button>
+                                        @endif
                                     @endif
                                     @if ($kioskName)
                                         <flux:button size="sm" wire:click="releaseFromKiosk({{ $terminal->id }})" wire:loading.attr="disabled"

@@ -194,4 +194,36 @@
             </table>
         </div>
     </div>
+
+    @if(isset($healthSnapshots) && $healthSnapshots->isNotEmpty())
+        <div class="rounded-xl border border-neutral-200 bg-white dark:border-zinc-700 dark:bg-zinc-800">
+            <div class="border-b border-neutral-200 px-5 py-3 dark:border-zinc-700">
+                <h2 class="text-sm font-semibold text-neutral-800 dark:text-neutral-100">Histórico de saúde e risco de churn</h2>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="table-stack w-full text-sm">
+                    <thead class="bg-neutral-50 text-neutral-500 text-xs uppercase tracking-wide dark:bg-zinc-700/50 dark:text-neutral-400">
+                        <tr>
+                            <th class="px-4 py-2 text-left">Data</th>
+                            <th class="px-4 py-2 text-left">Score</th>
+                            <th class="px-4 py-2 text-left">Pedidos 7d</th>
+                            <th class="px-4 py-2 text-left">Sinais</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
+                        @foreach($healthSnapshots as $snap)
+                            <tr>
+                                <td data-label="Data" class="px-4 py-2">{{ $snap->snapshot_date?->format('d/m/Y') }}</td>
+                                <td data-label="Score" class="px-4 py-2 num font-semibold">{{ $snap->score }}/100 ({{ $snap->risk_level }})</td>
+                                <td data-label="Pedidos 7d" class="px-4 py-2 num">{{ $snap->orders_last_7d }}</td>
+                                <td data-label="Sinais" class="px-4 py-2 text-xs text-neutral-600 dark:text-neutral-300">
+                                    {{ collect($snap->signals)->pluck('message')->implode(' · ') ?: 'Sem alertas' }}
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endif
 </div>

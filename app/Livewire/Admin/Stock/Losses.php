@@ -90,6 +90,20 @@ class Losses extends Component
         $this->resetPage();
     }
 
+    public function discardExpiringLot(int $lotId): void
+    {
+        abort_unless($this->canLoss, 403);
+        $company = app('current.company');
+        $lot = \App\Models\StockItemLot::query()
+            ->where('company_id', $company->id)
+            ->findOrFail($lotId);
+
+        abort_unless(auth()->user()->canAccessBranch($company, (int) $lot->branch_id), 403);
+
+        app(\App\Services\Supply\StockLotService::class)->discardLot($lot, auth()->id());
+        session()->flash('status', "Lote {$lot->lot_code} descartado e baixado como perda.");
+    }
+
     public function resetFilters(): void
     {
         $this->branchFilter = null;
@@ -586,8 +600,22 @@ class Losses extends Component
                 ->get(['products.id', 'products.name', 'branch_product.quantity'])
             : collect();
 
+        $expiringLots = config('stock.fefo_enabled', true)
+            ? \App\Models\StockItemLot::query()
+                ->with(['stockItem', 'branch'])
+                ->where('company_id', $company->id)
+                ->when($effectiveBranchId, fn ($q) => $q->where('branch_id', $effectiveBranchId))
+                ->whereIn('status', [\App\Models\StockItemLot::STATUS_OPEN, \App\Models\StockItemLot::STATUS_EXPIRED])
+                ->where('remaining_quantity', '>', 0)
+                ->whereDate('expires_at', '<=', now()->addDays(14)->toDateString())
+                ->orderBy('expires_at')
+                ->limit(30)
+                ->get()
+            : collect();
+
         return view('livewire.admin.stock.losses', [
             'movements' => $movements,
+            'expiringLots' => $expiringLots,
             'branches' => $this->branches(),
             'stockItems' => $stockItems,
             'resaleProducts' => $resaleProducts,

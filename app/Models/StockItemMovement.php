@@ -39,6 +39,7 @@ class StockItemMovement extends Model
         'order_id',
         'stock_entry_id',
         'stock_count_id',
+        'stock_item_lot_id',
         'user_id',
         'reason',
         'notes',

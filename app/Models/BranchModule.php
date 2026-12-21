@@ -15,12 +15,31 @@ class BranchModule extends Model
 {
     use BelongsToCompany;
 
-    protected $fillable = ['company_id', 'branch_id', 'module', 'complimentary', 'enabled_at'];
+    protected $fillable = [
+        'company_id',
+        'branch_id',
+        'module',
+        'complimentary',
+        'enabled_at',
+        'trial_ends_at',
+        'trial_converted_at',
+        'trial_notice_sent_at',
+    ];
 
     protected $casts = [
         'complimentary' => 'boolean',
         'enabled_at' => 'datetime',
+        'trial_ends_at' => 'datetime',
+        'trial_converted_at' => 'datetime',
+        'trial_notice_sent_at' => 'datetime',
     ];
+
+    public function isOnActiveTrial(): bool
+    {
+        return $this->trial_ends_at !== null
+            && $this->trial_converted_at === null
+            && $this->trial_ends_at->isFuture();
+    }
 
     protected static function booted(): void
     {

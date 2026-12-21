@@ -638,6 +638,19 @@ class CardTerminalSettings extends Component
         unset($this->terminals, $this->linkedTerminalsCount, $this->billedCount);
     }
 
+    public function togglePixNfc(int $terminalId): void
+    {
+        $this->authorizeCompanyAdmin();
+        abort_unless(config('pdv.pix_nfc_enabled', true), 404);
+
+        $terminal = $this->terminalQuery()->findOrFail($terminalId);
+        $terminal->update(['pix_nfc_enabled' => ! $terminal->pix_nfc_enabled]);
+        unset($this->terminals);
+        $this->flash = $terminal->pix_nfc_enabled
+            ? "Pix por aproximação (NFC) habilitado em {$terminal->name}."
+            : "Pix por aproximação (NFC) desabilitado em {$terminal->name}.";
+    }
+
     /** Inativa e tira da fatura; se a assinatura não puder ser atualizada, nada muda. */
     private function release(PaymentTerminal $terminal): bool
     {

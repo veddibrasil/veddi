@@ -13,6 +13,11 @@ class RestaurantTable extends Model
         'branch_id',
         'number',
         'active',
+        'zone',
+        'capacity',
+        'pos_x',
+        'pos_y',
+        'shape',
     ];
 
     /** O token do QR abre o cardápio da mesa sem login: só sai pela tela de Mesas e comandas. */
@@ -20,6 +25,9 @@ class RestaurantTable extends Model
 
     protected $casts = [
         'active' => 'boolean',
+        'capacity' => 'integer',
+        'pos_x' => 'integer',
+        'pos_y' => 'integer',
     ];
 
     public function branch(): BelongsTo

@@ -427,3 +427,35 @@ Schedule::command('ai:send-daily-digest')
     ->dailyAt('08:00')
     ->withoutOverlapping()
     ->onOneServer();
+
+// Onda 4 (M-Plat-1): saúde das empresas e risco de churn.
+Schedule::job(new \App\Jobs\ComputeCompanyHealthJob)
+    ->name('compute-company-health')
+    ->dailyAt('06:00')
+    ->when(fn () => (bool) config('platform.health_enabled', true))
+    ->withoutOverlapping()
+    ->onOneServer();
+
+// Onda 4 (M-Plat-2): avisos D-3 e encerramento D0 dos testes grátis de módulos (D5: expira sem cobrar).
+Schedule::command('billing:process-module-trials')
+    ->name('billing-process-module-trials')
+    ->dailyAt('07:00')
+    ->when(fn () => (bool) config('plans.module_trial_enabled', true))
+    ->withoutOverlapping()
+    ->onOneServer();
+
+// Onda 4 (M-Est-1): alertas de lotes vencendo ou vencidos (FEFO).
+Schedule::command('stock:check-expiring-lots')
+    ->name('stock-check-expiring-lots')
+    ->dailyAt('07:30')
+    ->when(fn () => (bool) config('stock.enabled') && (bool) config('stock.fefo_enabled', true))
+    ->withoutOverlapping()
+    ->onOneServer();
+
+// Onda 4 (M-Fin-2): sincronização automática de extratos Open Finance (2x ao dia).
+Schedule::job(new \App\Jobs\SyncOpenFinanceTransactionsJob)
+    ->name('sync-open-finance-transactions')
+    ->twiceDaily(6, 18)
+    ->when(fn () => (bool) config('finance.enabled') && (bool) config('finance.open_finance_enabled', true))
+    ->withoutOverlapping()
+    ->onOneServer();

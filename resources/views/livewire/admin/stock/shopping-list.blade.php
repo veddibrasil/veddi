@@ -2,6 +2,11 @@
 
     <x-admin.page-header title="Lista de compras" description="Itens abaixo do mínimo e quanto comprar.">
         <x-slot:actions>
+            @if (! $disabled && config('stock.quotes_enabled', true))
+                <flux:button variant="ghost" :href="route('admin.stock.quotes')" wire:navigate>
+                    Cotações
+                </flux:button>
+            @endif
             @if (! $disabled && $canReceive)
                 <flux:button variant="ghost" icon="inbox-arrow-down" :href="route('admin.stock.entries')" wire:navigate>
                     Ir para Entradas
@@ -47,6 +52,57 @@
                     </flux:select>
                 </div>
             </section>
+        @endif
+
+        @if (config('stock.forecast_enabled', true))
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-3 dark:border-zinc-700 dark:bg-zinc-800">
+                <div class="flex items-center gap-2">
+                    <flux:button size="sm" :variant="$suggestionMode === 'min' ? 'primary' : 'ghost'" wire:click="$set('suggestionMode', 'min')">
+                        Por mínimo/par
+                    </flux:button>
+                    <flux:button size="sm" :variant="$suggestionMode === 'forecast' ? 'primary' : 'ghost'" wire:click="$set('suggestionMode', 'forecast')">
+                        Por previsão de consumo
+                    </flux:button>
+                </div>
+                @if ($suggestionMode === 'forecast')
+                    <div class="flex items-center gap-2 text-sm">
+                        <span>Cobertura:</span>
+                        <flux:input wire:model.live="forecastDays" type="number" min="1" max="30" class="w-20" />
+                        <span>dias</span>
+                    </div>
+                @endif
+            </div>
+        @endif
+
+        @if ($suggestionMode === 'forecast' && config('stock.forecast_enabled', true))
+            <div class="overflow-hidden rounded-xl border bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-800">
+                <table class="table-stack w-full text-left text-sm">
+                    <thead class="border-b bg-neutral-50 text-xs uppercase text-neutral-500 dark:border-zinc-700 dark:bg-zinc-900/40">
+                        <tr>
+                            <th class="px-4 py-2.5">Insumo</th>
+                            <th class="px-4 py-2.5">Saldo atual</th>
+                            <th class="px-4 py-2.5">Previsto ({{ $forecastDays }}d)</th>
+                            <th class="px-4 py-2.5">Sugestão de compra</th>
+                            <th class="px-4 py-2.5">Memória de cálculo</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y dark:divide-zinc-700">
+                        @forelse ($forecastItems ?? [] as $row)
+                            <tr>
+                                <td class="px-4 py-2.5 font-medium" data-label="Insumo">{{ $row['name'] }}</td>
+                                <td class="px-4 py-2.5 num" data-label="Saldo atual">{{ number_format($row['current_qty'], 2, ',', '.') }} {{ $row['unit'] }}</td>
+                                <td class="px-4 py-2.5 num" data-label="Previsto">{{ number_format($row['projected_consumption'], 2, ',', '.') }} {{ $row['unit'] }}</td>
+                                <td class="px-4 py-2.5 num font-semibold text-brand-700 dark:text-brand-300" data-label="Sugestão">
+                                    {{ number_format($row['suggested_buy_purchase'], 2, ',', '.') }} {{ $row['purchase_unit_name'] }}
+                                </td>
+                                <td class="px-4 py-2.5 text-xs text-neutral-500" data-label="Memória">{{ $row['explanation'] }}</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="5" class="px-4 py-6 text-center text-neutral-500">Nenhum insumo encontrado para previsão.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
         @endif
 
         @if ($supplyGroups->isEmpty() && $productItems->isEmpty())

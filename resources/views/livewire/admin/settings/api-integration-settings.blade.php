@@ -166,7 +166,7 @@
                                 <td data-label="Evento" class="py-2 pr-4 font-mono">{{ $delivery->event }}</td>
                                 <td data-label="Pedido" class="py-2 pr-4">
                                     @if($delivery->order_id)
-                                        <a href="{{ route('admin.orders.show', $delivery->order_id) }}" class="underline" wire:navigate>#{{ $delivery->order_id }}</a>
+                                        <a href="{{ route('admin.orders.show', $delivery->order_id) }}" class="font-medium text-brand-600 hover:underline dark:text-brand-400" wire:navigate>#{{ $delivery->order_id }}</a>
                                     @else
                                         —
                                     @endif

@@ -20,6 +20,12 @@ class ShoppingList extends Component
     #[Url(as: 'branch')]
     public ?int $branchFilter = null;
 
+    /** Modo de sugestão: 'min' (mínimo/par) ou 'forecast' (previsão 8 semanas, M-Est-3). */
+    #[Url(as: 'modo')]
+    public string $suggestionMode = 'min';
+
+    public int $forecastDays = 7;
+
     /** Quantidades editáveis pelo usuário: ['supply:{id}' => qty, 'product:{id}' => qty] */
     public array $quantities = [];
 
@@ -462,6 +468,18 @@ class ShoppingList extends Component
                 ->get(['id', 'name', 'phone'])
             : collect();
 
+        $forecastItems = collect();
+        if ($this->suggestionMode === 'forecast' && config('stock.forecast_enabled', true)) {
+            $branches = $this->branches();
+            $lockedBranchId = auth()->user()?->lockedBranchId($company);
+            $forecastBranchId = $lockedBranchId ?? $this->branchFilter ?? $branches->first()?->id;
+            $forecastBranch = $forecastBranchId ? $branches->firstWhere('id', $forecastBranchId) : null;
+            if ($forecastBranch) {
+                $forecastItems = app(\App\Services\Supply\ConsumptionForecastService::class)
+                    ->forecastForBranch($forecastBranch, max(1, min(30, $this->forecastDays)));
+            }
+        }
+
         return view('livewire.admin.stock.shopping-list', [
             'disabled' => false,
             'isCompanyAdmin' => $isCompanyAdmin,
@@ -469,6 +487,7 @@ class ShoppingList extends Component
             'canManageSuppliers' => $canManageSuppliers,
             'supplyGroups' => $supplyGroups,
             'productItems' => $productItems,
+            'forecastItems' => $forecastItems,
             'branches' => $this->branches(),
             'suppliers' => $suppliers,
         ])->layout('layouts.app', ['title' => 'Lista de compras']);

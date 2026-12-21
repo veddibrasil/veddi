@@ -63,7 +63,7 @@
                     <span class="text-sm font-semibold text-neutral-700 dark:text-neutral-200">E-mail {{ $i + 1 }}</span>
                     <div class="flex items-center gap-2">
                         @if($stepCampaign)
-                            <a href="{{ route('superadmin.marketing.campaigns.show', $stepCampaign) }}" wire:navigate class="text-xs text-neutral-500 underline dark:text-neutral-400">
+                            <a href="{{ route('superadmin.marketing.campaigns.show', $stepCampaign) }}" wire:navigate class="text-xs text-neutral-500 hover:text-brand-600 hover:underline dark:text-neutral-400">
                                 {{ $stepCampaign->sent_count }} enviados · {{ number_format($stepCampaign->rate('opened_count'), 1, ',', '.') }}% abertura
                             </a>
                         @endif

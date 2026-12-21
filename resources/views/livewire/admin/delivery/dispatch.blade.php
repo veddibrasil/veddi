@@ -110,7 +110,7 @@
                         @foreach ($failures as $stop)
                             <div class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm dark:border-red-800 dark:bg-red-900/20" data-test="failed-stop">
                                 <p>
-                                    <a class="font-medium underline" href="{{ route('admin.orders.show', $stop->order_id) }}" wire:navigate>{{ $this->orderLabel($stop->order) }}</a>
+                                    <a class="font-medium text-brand-600 underline-offset-2 hover:underline dark:text-brand-400" href="{{ route('admin.orders.show', $stop->order_id) }}" wire:navigate>{{ $this->orderLabel($stop->order) }}</a>
                                     · {{ $stop->run?->driver?->name }}
                                 </p>
                                 <p class="text-neutral-700 dark:text-neutral-300">{{ $stop->failure_reason ?: 'Sem motivo informado.' }}</p>
@@ -210,7 +210,7 @@
                         <option value="{{ $value }}">{{ $label }}</option>
                     @endforeach
                 </flux:select>
-                <flux:select label="Usuário do app" wire:model="form.user_id" description="Papel Entrega desta filial">
+                <flux:select label="Usuário do app (papel Entrega)" wire:model="form.user_id">
                     <option value="">Sem app (avulso)</option>
                     @foreach ($users as $u)
                         <option value="{{ $u->id }}">{{ $u->name }}</option>
@@ -238,5 +238,19 @@
                 </div>
             </form>
         </x-admin.form-card>
+    @endif
+
+    @if ($externalQuote && $externalQuoteOrderId)
+        <div class="rounded-xl border border-brand-300 bg-brand-50/60 p-4 flex flex-wrap items-center justify-between gap-3 dark:border-brand-700 dark:bg-brand-950/30">
+            <div class="text-sm">
+                <strong>Cotação de entrega parceira (Pedido #{{ $externalQuoteOrderId }}):</strong>
+                <span class="num font-semibold">R$ {{ number_format(($externalQuote['fee_cents'] ?? 0) / 100, 2, ',', '.') }}</span>
+                · Coleta em {{ $externalQuote['eta_pickup_minutes'] ?? 10 }} min · Entrega em {{ $externalQuote['eta_delivery_minutes'] ?? 30 }} min
+            </div>
+            <div class="flex gap-2">
+                <flux:button size="sm" variant="ghost" wire:click="$set('externalQuote', null)">Cancelar</flux:button>
+                <flux:button size="sm" variant="primary" wire:click="confirmExternalDelivery">Chamar entregador parceiro</flux:button>
+            </div>
+        </div>
     @endif
 </div>

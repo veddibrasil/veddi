@@ -6,7 +6,7 @@
     <span class="sr-only" role="status" x-text="saved ? 'Preferências de impressão salvas.' : ''"></span>
 
     <dialog x-ref="panel" aria-labelledby="printer-panel-title" x-on:close="destroy()"
-            class="fixed inset-0 m-auto max-h-[90dvh] w-[min(28rem,94vw)] overflow-y-auto rounded-2xl bg-white p-0 text-neutral-900 shadow-xl backdrop:bg-black/50 dark:bg-zinc-900 dark:text-white">
+            class="fixed inset-0 m-auto max-h-[90dvh] w-[min(28rem,94vw)] overflow-y-auto rounded-2xl bg-white p-0 text-neutral-900 shadow-xl backdrop:bg-black/50 dark:border dark:border-[#1e2f4f] dark:bg-[#131f30] dark:text-white">
         <div class="flex items-center justify-between border-b border-neutral-200 px-5 py-4 dark:border-zinc-700">
             <h2 id="printer-panel-title" class="text-lg font-semibold">Impressão neste computador</h2>
             <flux:button type="button" size="sm" variant="ghost" icon="x-mark" aria-label="Fechar" x-on:click="$refs.panel.close()" />
@@ -46,7 +46,7 @@
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <h3 class="font-semibold" x-text="branch.name"></h3>
                         <template x-if="branch.settingsUrl">
-                            <a class="text-xs font-medium underline underline-offset-4" :href="branch.settingsUrl" target="_blank" rel="noopener">Configurar impressoras da filial</a>
+                            <a class="text-xs font-medium text-brand-600 hover:underline underline-offset-4 dark:text-brand-400" :href="branch.settingsUrl" target="_blank" rel="noopener">Configurar impressoras da filial</a>
                         </template>
                     </div>
                     <p x-show="!branch.printers.length">Nenhuma impressora ativa para esta tela. Peça ao administrador para configurar a filial.</p>

@@ -15,6 +15,6 @@
 @if ($show)
     <div role="status" class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-200">
         <span>Sua loja ainda não está pronta para vender.</span>
-        <a href="{{ route('admin.setup') }}" class="font-semibold underline">Continuar configuração</a>
+        <a href="{{ route('admin.setup') }}" class="inline-flex min-h-11 items-center font-semibold hover:underline">Continuar configuração →</a>
     </div>
 @endif

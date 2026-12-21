@@ -126,6 +126,7 @@ class Company extends Model
         'delivery_module_enabled',
         'finance_module_enabled',
         'finance_settings',
+        'public_store_enabled',
     ];
 
     protected $attributes = [
@@ -133,10 +134,12 @@ class Company extends Model
         'status' => 'ACTIVE',
         'pix_fee_absorbed_by_company' => true,
         'card_fee_absorbed_by_company' => true,
+        'public_store_enabled' => true,
     ];
 
     protected $casts = [
         'active' => 'boolean',
+        'public_store_enabled' => 'boolean',
         'setup_state' => 'array',
         'pix_fee_absorbed_by_company' => 'boolean',
         'card_fee_absorbed_by_company' => 'boolean',
@@ -147,7 +150,7 @@ class Company extends Model
         'kiosk_module_enabled' => 'boolean',
         'stock_module_enabled' => 'boolean',
         'stock_module_enabled_at' => 'datetime',
-        'delivery_module_enabled'=>'boolean',
+        'delivery_module_enabled' => 'boolean',
         'finance_module_enabled' => 'boolean',
         'finance_settings' => 'array',
         'kiosk_max_units' => 'integer',

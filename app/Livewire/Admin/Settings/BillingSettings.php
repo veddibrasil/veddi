@@ -209,7 +209,7 @@ class BillingSettings extends Component
         'waiter' => 'Módulo Garçom cancelado.',
         'kiosk' => 'Módulo Totem cancelado. Os totens da filial foram desativados.',
         'stock' => 'Módulo Estoque Geral cancelado. O histórico permanece salvo.',
-        'delivery'=>'Entregas canceladas. O histórico foi preservado.',
+        'delivery' => 'Entregas canceladas. O histórico foi preservado.',
         'finance' => 'Módulo Financeiro cancelado. O histórico permanece salvo, mas o financeiro deixa de receber lançamentos.',
     ];
 
@@ -768,7 +768,7 @@ class BillingSettings extends Component
 
     private function moduleBranch(Company $company, string $module, int $branchId): Branch
     {
-        abort_if($module==='delivery'&& !\App\Support\CompanyFeature::enabled('delivery',$company->id),403);
+        abort_if($module === 'delivery' && ! \App\Support\CompanyFeature::enabled('delivery', $company->id), 403);
         abort_unless(array_key_exists($module, AddonModulePricing::MODULES), 404);
 
         return Branch::withoutGlobalScopes()
@@ -782,16 +782,21 @@ class BillingSettings extends Component
     {
         $access = app(ModuleAccess::class);
         $access->flush();
+        $trialService = app(\App\Services\Company\ModuleTrialService::class);
 
-        $this->moduleBranches = $access->activeBranches($company)->map(function (Branch $branch) use ($access, $company) {
+        $this->moduleBranches = $access->activeBranches($company)->map(function (Branch $branch) use ($access, $company, $trialService) {
             $contracted = $access->modulesOf($branch->id);
+            $activeTrials = $access->activeTrialsOf($branch->id);
             $states = [];
+            $trialMeta = [];
 
             foreach (array_keys(AddonModulePricing::MODULES) as $module) {
                 $complimentary = $contracted[$module] ?? null;
                 $included = $module === 'stock' && ModuleAccess::stockIncluded($contracted);
+                $trialEnd = $activeTrials[$module] ?? null;
 
                 $states[$module] = match (true) {
+                    $trialEnd !== null => 'trial',
                     $included && $company->stock_module_enabled => 'included',
                     $included => 'included_off',
                     $complimentary === true => 'complimentary',
@@ -799,12 +804,18 @@ class BillingSettings extends Component
                     $module === 'waiter' && ! array_key_exists('pdv', $contracted) => 'needs_pdv',
                     default => 'off',
                 };
+
+                $trialMeta[$module] = [
+                    'ends_at' => $trialEnd?->format('d/m/Y'),
+                    'can_trial' => $trialService->canStartTrial($company, $branch, $module),
+                ];
             }
 
             return [
                 'id' => $branch->id,
                 'name' => $branch->name,
                 'modules' => $states,
+                'trials' => $trialMeta,
                 'terminals' => PaymentTerminal::withoutGlobalScopes()->where('company_id', $company->id)
                     ->where('branch_id', $branch->id)->licensed()->count(),
                 'billed_terminals' => AddonModulePricing::billableTerminalCount($company, $branch->id),
@@ -813,6 +824,37 @@ class BillingSettings extends Component
 
         $this->combinedMonthlyAmount = ($company->plan?->monthlyPrice() ?? 0.0)
             + AddonModulePricing::extraFor($company)['amount'];
+    }
+
+    public function startModuleTrial(string $module, int $branchId): void
+    {
+        $company = app('current.company');
+        $branch = Branch::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('active', true)
+            ->findOrFail($branchId);
+
+        try {
+            app(\App\Services\Company\ModuleTrialService::class)->startTrial($company, $branch, $module);
+            $this->refreshModules($company->fresh());
+            $label = AddonModulePricing::MODULES[$module]['label'] ?? $module;
+            $days = (int) config('plans.module_trial_days', 14);
+            session()->flash('status', "Teste grátis de {$days} dias ativado para {$label} em {$branch->name}. Nenhuma cobrança será feita automaticamente.");
+        } catch (\InvalidArgumentException $e) {
+            $this->moduleError = $e->getMessage();
+        }
+    }
+
+    public function cancelModuleTrial(string $module, int $branchId): void
+    {
+        $company = app('current.company');
+        $branch = Branch::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->findOrFail($branchId);
+
+        app(\App\Services\Company\ModuleTrialService::class)->cancelTrial($company, $branch, $module);
+        $this->refreshModules($company->fresh());
+        session()->flash('status', 'Teste grátis cancelado sem cobrança.');
     }
 
     public function openCardUpdate(SubscriptionBillingService $billing): void

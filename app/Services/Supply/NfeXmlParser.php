@@ -199,6 +199,13 @@ class NfeXmlParser
             $lineTotal = $vProd - $vDesc + $vFrete + $vSeg + $vOutro + $vIPI + $vICMSST + $vFCPST + $vIPIDevol;
             $unitCost = $qty > 0 ? round($lineTotal / $qty, 6) : 0.0;
 
+            // M-Est-1: lê rastreabilidade (<rastro>: nLote e dVal) quando presente no XML da NF-e.
+            $lotCode = $this->nodeText($detXpath, $det, './/nfe:prod/nfe:rastro/nfe:nLote')
+                ?: $this->nodeText($detXpath, $det, './/prod/rastro/nLote');
+            $expiresAt = $this->nodeText($detXpath, $det, './/nfe:prod/nfe:rastro/nfe:dVal')
+                ?: $this->nodeText($detXpath, $det, './/prod/rastro/dVal');
+            $expiresAt = preg_match('/^\d{4}-\d{2}-\d{2}$/', substr($expiresAt, 0, 10)) ? substr($expiresAt, 0, 10) : null;
+
             $items[] = [
                 'supplier_code' => (string) $code,
                 'supplier_name' => (string) $name,
@@ -207,6 +214,8 @@ class NfeXmlParser
                 'quantity' => $qty,
                 'unit_cost' => $unitCost,
                 'line_total' => round($lineTotal, 2),
+                'lot_code' => $lotCode !== '' ? mb_substr($lotCode, 0, 64) : null,
+                'expires_at' => $expiresAt,
             ];
         }
 

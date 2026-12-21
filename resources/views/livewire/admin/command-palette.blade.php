@@ -1,7 +1,8 @@
 <div x-data="{
     pages: [], term: '', index: 0,
     open() {
-        this.pages = Array.from(document.querySelectorAll('[data-flux-sidebar] a[href]'))
+        // O índice escondido (abas de módulo, seções de filial) vem primeiro: o rótulo com o caminho vence o da sidebar.
+        this.pages = Array.from(document.querySelectorAll('[data-palette-index] a[href], [data-flux-sidebar] a[href]'))
             .filter(a => a.textContent.trim() && a.origin === location.origin)
             .map(a => ({label:a.textContent.trim(), href:a.href}))
             .filter((p,i,all) => all.findIndex(q => q.href === p.href) === i)
@@ -23,7 +24,7 @@
         <span class="truncate max-sm:sr-only">Buscar telas, pedidos e produtos</span>
         <kbd class="ms-auto shrink-0 rounded border border-zinc-200 px-1.5 font-sans text-xs text-zinc-500 max-sm:hidden dark:border-white/15 dark:text-zinc-400" x-text="/Mac|iP(hone|ad)/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'">Ctrl K</kbd>
     </button>
-    <dialog x-ref="dialog" aria-label="Buscar no painel" class="m-auto w-full max-w-lg rounded-xl bg-white p-4 text-neutral-900 backdrop:bg-black/50 dark:bg-zinc-900 dark:text-white"
+    <dialog x-ref="dialog" aria-label="Buscar no painel" class="m-auto w-full max-w-lg rounded-xl border border-neutral-200 bg-white p-4 text-neutral-900 shadow-xl backdrop:bg-black/50 dark:border-[#1e2f4f] dark:bg-[#131f30] dark:text-white"
         wire:ignore.self @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)"
         @keydown.enter.prevent="$refs.dialog.querySelectorAll('a')[index]?.click()" @click.self="$el.close()">
         <div class="flex gap-3">

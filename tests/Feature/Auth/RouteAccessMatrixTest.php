@@ -1,15 +1,6 @@
 <?php
 
-use App\Models\Branch;
-use App\Models\Company;
-use App\Models\Customer;
-use App\Models\Order;
-use App\Models\Product;
-use App\Models\ProductCategory;
 use App\Models\Role;
-use App\Models\User;
-use App\Services\Company\UserPermissionService;
-use Database\Seeders\PermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -44,24 +35,28 @@ function matrixRoutes(array $ids): array
 }
 
 dataset('papeis e telas permitidas', function () {
-    $orders = ['admin.reviews.index','admin.orders.index', 'admin.orders.receipt', 'admin.orders.show', 'admin.pdv.fiscal-note-status'];
+    $orders = ['admin.reviews.index', 'admin.orders.index', 'admin.orders.receipt', 'admin.orders.show', 'admin.pdv.fiscal-note-status'];
 
     return [
         'branch_manager' => ['branch_manager', [
+            'admin.announcements.index',
             'admin.delivery.dispatch',
+            'admin.reservations.index',
             'admin.orders.kds',
             'admin.dashboard', ...$orders, 'admin.reports.chat-funnel', 'admin.orders.report', 'admin.orders.report.pdf', 'admin.orders.fiscal-receipt',
             'admin.stock.index', 'admin.stock.products', 'admin.stock.suppliers', 'admin.stock.coverage',
-            'admin.stock.entries', 'admin.stock.counts', 'admin.stock.losses', 'admin.stock.movements', 'admin.stock.shopping', 'admin.stock.cost-reports',
+            'admin.stock.entries', 'admin.stock.counts', 'admin.stock.losses', 'admin.stock.movements', 'admin.stock.shopping', 'admin.stock.quotes', 'admin.stock.cost-reports',
             'admin.kiosks.counter', 'admin.categories.index', 'admin.finance.dashboard', 'admin.finance.payables', 'admin.finance.receivables', 'admin.finance.sales-receivables', 'admin.finance.accounts', 'admin.finance.reconciliation', 'admin.finance.dre', 'admin.finance.cash-flow', 'admin.finance.channel-results',
-            'admin.products.index', 'admin.products.create', 'admin.products.edit', 'admin.products.bulk-edit', 'admin.products.channel-prices', 'admin.reports.menu-engineering', 'admin.products.recipe',
+            'admin.products.index', 'admin.products.create', 'admin.products.import', 'admin.products.edit', 'admin.products.bulk-edit', 'admin.products.channel-prices', 'admin.reports.menu-engineering', 'admin.products.recipe',
             'admin.fiscal.templates', 'admin.fiscal.control', 'admin.fiscal.notes',
             'admin.branches.index', 'admin.branches.edit', 'admin.branches.delivery',
             'admin.branches.payments', 'admin.branches.printer', 'admin.branches.service-charges',
             'admin.branches.tables', 'admin.branches.tables.qr', 'admin.branches.pauses',
+            'admin.pdv.service-charges',
             'admin.pdv.qz-certificate', 'admin.pdv.print.receipt', 'admin.pdv.print.fiscal-note', 'admin.print-jobs.index',
         ]],
         'cozinha' => ['cozinha', [
+            'admin.announcements.index',
             'admin.orders.kds',
             ...$orders, 'admin.orders.fiscal-receipt', 'admin.products.pauses',
             'admin.stock.counts', 'admin.stock.losses',
@@ -69,13 +64,15 @@ dataset('papeis e telas permitidas', function () {
             'admin.pdv.print.receipt', 'admin.pdv.print.fiscal-note', 'admin.print-jobs.index',
         ]],
         'caixa' => ['caixa', [
+            'admin.announcements.index',
             'admin.orders.kds',
             ...$orders, 'admin.orders.fiscal-receipt', 'admin.products.pauses', 'admin.kiosks.counter',
             'admin.stock.movements',
-            'admin.pdv', 'admin.pdv.checkout', 'admin.pdv.tabs', 'admin.pdv.report', 'admin.pdv.qz-certificate',
+            'admin.pdv', 'admin.pdv.checkout', 'admin.pdv.tabs', 'admin.pdv.report', 'admin.pdv.service-charges', 'admin.pdv.qz-certificate',
             'admin.pdv.print.receipt', 'admin.pdv.print.fiscal-note', 'admin.print-jobs.index',
         ]],
         'bar' => ['bar', [
+            'admin.announcements.index',
             'admin.orders.kds',
             ...$orders, 'admin.orders.fiscal-receipt', 'admin.products.pauses',
             'admin.stock.counts', 'admin.stock.losses',
@@ -83,12 +80,14 @@ dataset('papeis e telas permitidas', function () {
             'admin.pdv.print.receipt', 'admin.pdv.print.fiscal-note', 'admin.print-jobs.index',
         ]],
         'entrega' => ['entrega', [
+            'admin.announcements.index',
             ...$orders, 'admin.orders.fiscal-receipt', 'admin.pdv.qz-certificate',
             'admin.pdv.print.receipt', 'admin.pdv.print.fiscal-note',
         ]],
-        'garcom' => ['garcom', ['admin.pdv', 'admin.pdv.tabs', 'admin.pdv.qz-certificate']],
+        'garcom' => ['garcom', ['admin.announcements.index', 'admin.pdv', 'admin.pdv.tabs', 'admin.pdv.qz-certificate']],
         // Contador: financeiro em leitura e notas fiscais; nada de pedidos, clientes, cardápio ou PDV.
         'contador' => ['contador', [
+            'admin.announcements.index',
             'admin.finance.dashboard', 'admin.finance.payables', 'admin.finance.receivables', 'admin.finance.sales-receivables',
             'admin.finance.accounts', 'admin.finance.dre', 'admin.finance.cash-flow', 'admin.finance.channel-results', 'admin.finance.taxes', 'admin.finance.accountant',
             'admin.fiscal.control', 'admin.fiscal.notes',

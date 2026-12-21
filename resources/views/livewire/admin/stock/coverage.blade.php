@@ -14,7 +14,7 @@
         <div class="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-lg text-sm dark:bg-amber-900/20 dark:border-amber-800 dark:text-amber-200">
             O módulo de estoque de insumos está desligado. Ative para editar fichas técnicas nos produtos.
             @if ($isCompanyAdmin)
-                <a href="{{ route('admin.stock.settings') }}" wire:navigate class="font-medium underline ml-1">Ir para Ajustes →</a>
+                <a href="{{ route('admin.stock.settings') }}" wire:navigate class="font-semibold hover:underline ml-1">Ir para Ajustes →</a>
             @endif
         </div>
     @endif

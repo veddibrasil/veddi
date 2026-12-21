@@ -295,17 +295,25 @@ class SupplyStockService
             ]);
         }
 
-        StockItemMovement::withoutGlobalScopes()->create([
-            'company_id' => $order->company_id,
-            'branch_id' => $order->branch_id,
-            'stock_item_id' => $stockItemId,
-            'type' => $type,
-            'quantity' => $quantity,
-            'quantity_after' => null, // nulo em venda (§3.2)
-            'unit_cost' => $avgCost,
-            'order_id' => $order->id,
-            'user_id' => null,
-        ]);
+        // M-Est-1: insumo com validade ativada consome/estorna por lote FEFO.
+        $lotService = app(StockLotService::class);
+        $handledByFefo = $type === StockItemMovement::TYPE_SALE
+            ? $lotService->consumeFefo($order->company_id, $order->branch_id, $stockItemId, abs($quantity), $order->id, $avgCost)
+            : $lotService->restoreFefo($order->company_id, $order->branch_id, $stockItemId, abs($quantity), $order->id, $avgCost);
+
+        if (! $handledByFefo) {
+            StockItemMovement::withoutGlobalScopes()->create([
+                'company_id' => $order->company_id,
+                'branch_id' => $order->branch_id,
+                'stock_item_id' => $stockItemId,
+                'type' => $type,
+                'quantity' => $quantity,
+                'quantity_after' => null, // nulo em venda (§3.2)
+                'unit_cost' => $avgCost,
+                'order_id' => $order->id,
+                'user_id' => null,
+            ]);
+        }
 
         Log::channel('stock')->debug('Supply movement', [
             'order_id' => $order->id,

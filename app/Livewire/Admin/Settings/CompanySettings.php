@@ -51,6 +51,8 @@ class CompanySettings extends Component
 
     public bool $pdvManualDiscountEnabled = true;
 
+    public bool $publicStoreEnabled = true;
+
     public string $pdvCardDetailsMode = 'basic';
 
     public array $chat_highlights = [];
@@ -84,6 +86,7 @@ class CompanySettings extends Component
         $this->pixFeeAbsorbedByCompany = (bool) $company->pix_fee_absorbed_by_company;
         $this->cardFeeAbsorbedByCompany = (bool) $company->card_fee_absorbed_by_company;
         $this->pdvManualDiscountEnabled = (bool) $company->pdv_manual_discount_enabled;
+        $this->publicStoreEnabled = (bool) $company->public_store_enabled;
         $this->pdvCardDetailsMode = $company->pdv_card_details_mode ?: 'basic';
     }
 
@@ -107,6 +110,7 @@ class CompanySettings extends Component
             'pixFeeAbsorbedByCompany' => ['boolean'],
             'cardFeeAbsorbedByCompany' => ['boolean'],
             'pdvManualDiscountEnabled' => ['boolean'],
+            'publicStoreEnabled' => ['boolean'],
             'pdvCardDetailsMode' => ['required', 'in:basic,brand,full'],
             'schedulingEnabled' => ['boolean'],
             'chatAcceptanceEnabled' => ['boolean'],
@@ -154,6 +158,7 @@ class CompanySettings extends Component
         $data['pix_fee_absorbed_by_company'] = $this->pixFeeAbsorbedByCompany;
         $data['card_fee_absorbed_by_company'] = $this->cardFeeAbsorbedByCompany;
         $data['pdv_manual_discount_enabled'] = $this->pdvManualDiscountEnabled;
+        $data['public_store_enabled'] = $this->publicStoreEnabled;
         $data['pdv_card_details_mode'] = $this->pdvCardDetailsMode;
         $data['schedule_min_advance_minutes'] = $this->schedulingEnabled
             ? ($this->scheduleMinAdvanceMinutes ?: 60)

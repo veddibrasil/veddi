@@ -83,7 +83,7 @@ function stockNavWorld(bool $stockEnabled = true): array
     ];
 }
 
-test('sidebar mostra todas as seções permitidas do estoque em um menu expansível', function () {
+test('sidebar tem um item só de Estoque e a busca acha todas as seções permitidas', function () {
     $w = stockNavWorld(stockEnabled: true);
 
     $html = $this->actingAs($w['admin'])
@@ -91,28 +91,16 @@ test('sidebar mostra todas as seções permitidas do estoque em um menu expansí
         ->assertOk()
         ->getContent();
 
-    // Extrai apenas o bloco da sidebar para validar a quantidade de links /admin/stock.
+    // Só o primeiro link do módulo fica na sidebar; as demais seções são abas dentro da tela.
     preg_match('#<ui-sidebar.*?</ui-sidebar>#s', $html, $sidebarMatch);
     $sidebar = $sidebarMatch[0] ?? $html;
+    expect(substr_count($sidebar, '/admin/stock'))->toBe(1);
+    expect($sidebar)->toContain('href="'.route('admin.stock.index').'"')->not->toContain('data-sidebar-submenu');
 
+    // Busca (Ctrl+K): todas as seções, com o caminho "Estoque › ...".
+    preg_match('#<div hidden[^>]*data-palette-index>(.*?)</div>#s', $html, $index);
     foreach (StockNavigation::tabs($w['admin'], $w['company']) as $tab) {
-        expect($sidebar)->toContain(route($tab['route']));
-    }
-    expect($sidebar)->toContain('<ui-disclosure')->toContain('data-flux-sidebar-group');
-
-    $document = new DOMDocument;
-    @$document->loadHTML($sidebar);
-    $xpath = new DOMXPath($document);
-    foreach ([
-        'suppliers' => 'catalog',
-        'entries' => 'purchases',
-        'counts' => 'control',
-        'cost-reports' => 'reports',
-    ] as $section => $group) {
-        $submenu = $xpath->query('//ui-disclosure[@data-sidebar-submenu="stock-'.$group.'"]')->item(0);
-        expect($submenu)->not->toBeNull();
-        expect($submenu->hasAttribute('open'))->toBeFalse();
-        expect($xpath->query('.//a[@href="'.route('admin.stock.'.$section).'"]', $submenu)->length)->toBe(1);
+        expect($index[1])->toContain('href="'.route($tab['route']).'"')->toContain('Estoque › '.$tab['label']);
     }
 
     // Na pagina interna, as abas contêm todas as 10 secoes operacionais (incluindo Produtos revenda).

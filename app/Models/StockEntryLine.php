@@ -20,6 +20,8 @@ class StockEntryLine extends Model
         'quantity',
         'checked_quantity',
         'unit_cost',
+        'lot_code',
+        'expires_at',
     ];
 
     protected $casts = [
@@ -27,6 +29,7 @@ class StockEntryLine extends Model
         'quantity' => 'decimal:3',
         'checked_quantity' => 'decimal:3',
         'unit_cost' => 'decimal:6',
+        'expires_at' => 'date',
     ];
 
     public function stockEntry(): BelongsTo

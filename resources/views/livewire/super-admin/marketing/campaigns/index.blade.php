@@ -31,7 +31,7 @@
                     Campanha <strong>{{ $finished->name }}</strong> falhou: {{ $finished->last_error }}
                 @endif
             </span>
-            <a href="{{ route('superadmin.marketing.campaigns.show', $finished->id) }}" wire:navigate class="font-medium underline">Ver relatório</a>
+            <a href="{{ route('superadmin.marketing.campaigns.show', $finished->id) }}" wire:navigate class="font-semibold hover:underline">Ver relatório →</a>
         </div>
     @endforeach
 

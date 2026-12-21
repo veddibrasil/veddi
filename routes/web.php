@@ -109,6 +109,18 @@ Route::post('/webhooks/email', EmailProviderWebhookController::class)
     ->middleware('throttle:600,1')
     ->name('webhook.email');
 
+// --- Webhook entrega terceirizada (N3 fase 2, onda 4 — coberto por webhooks/*) ---
+Route::post('/webhooks/delivery/{provider}', \App\Http\Controllers\ExternalDeliveryWebhookController::class)
+    ->where('provider', '[a-z0-9_\-]{2,30}')
+    ->middleware('throttle:600,1')
+    ->name('webhook.delivery');
+
+// --- Webhook Open Finance (M-Fin-2, onda 4 — coberto por webhooks/*) ---
+Route::post('/webhooks/open-finance/{provider}', \App\Http\Controllers\OpenFinanceWebhookController::class)
+    ->where('provider', '[a-z0-9_\-]{2,30}')
+    ->middleware('throttle:300,1')
+    ->name('webhook.open-finance');
+
 // --- E-mail marketing: links públicos assinados por destinatário (sem login) ---
 // POST do descadastro é o One-Click (List-Unsubscribe-Post), fora do CSRF em bootstrap/app.php.
 Route::get('/email/u/{recipient}', [MarketingUnsubscribeController::class, 'show'])
@@ -193,14 +205,29 @@ Route::get('/m/{token}', \App\Livewire\Table\TableOrder::class)
 Route::get('/admin/convite-contador/{user}', \App\Http\Controllers\Finance\AccountantInvitationController::class)
     ->whereNumber('user')->middleware('throttle:20,1')->name('finance.accountant.invite');
 
-Route::get('/{appScope}/{asset}',\App\Http\Controllers\OperationsPwaController::class)
- ->whereIn('appScope',['gestor','entregador'])->whereIn('asset',['manifest.webmanifest','sw.js','offline.html']);
-Route::middleware(['auth','verified','company.active'])->group(function(){
- Route::get('/entregador',\App\Livewire\Driver::class)->name('driver.home');
- Route::post('/entregador/location',\App\Http\Controllers\DriverLocationController::class)->middleware('throttle:6,1');
- Route::get('/gestor',\App\Livewire\Manager::class)->name('manager.home');
+Route::get('/{appScope}/{asset}', \App\Http\Controllers\OperationsPwaController::class)
+    ->whereIn('appScope', ['gestor', 'entregador'])->whereIn('asset', ['manifest.webmanifest', 'sw.js', 'offline.html']);
+Route::middleware(['auth', 'verified', 'company.active'])->group(function () {
+    Route::get('/entregador', \App\Livewire\Driver::class)->name('driver.home');
+    Route::post('/entregador/location', \App\Http\Controllers\DriverLocationController::class)->middleware('throttle:6,1');
+    Route::get('/gestor', \App\Livewire\Manager::class)->name('manager.home');
 });
-Route::get('/avaliar/{token}',\App\Livewire\Chat\Review::class)->middleware(['signed','throttle:30,1'])->name('reviews.rate');
+Route::get('/avaliar/{token}', \App\Livewire\Chat\Review::class)->middleware(['signed', 'throttle:30,1'])->name('reviews.rate');
+
+// --- Onda 4: rotas públicas (antes de /{company} — slugs reservados em ReservedSlug) ---
+Route::get('/sitemap-lojas.xml', [\App\Http\Controllers\PublicStoreController::class, 'sitemap'])
+    ->middleware('throttle:60,1')
+    ->name('public.store.sitemap');
+Route::get('/loja/{company}', [\App\Http\Controllers\PublicStoreController::class, 'show'])
+    ->middleware('throttle:120,1')
+    ->name('public.store');
+Route::get('/cotacao/{token}', \App\Livewire\Public\PurchaseQuoteForm::class)
+    ->where('token', '[A-Za-z0-9]{20,64}')
+    ->middleware('throttle:60,1')
+    ->name('purchase-quotes.public');
+Route::get('/{company}/reservas', \App\Livewire\Public\Reservations::class)
+    ->middleware('throttle:60,1')
+    ->name('public.reservations');
 
 Route::get('/{company}/acompanhar', \App\Livewire\Chat\OrderChat::class)->name('chat.tracking');
 Route::get('/{company}', \App\Livewire\Chat\OrderChat::class)->name('chat.company');
@@ -235,10 +262,14 @@ Route::middleware(['auth', 'verified', 'company.active'])
     ->name('admin.')
     ->group(function () {
 
+        // Central de novidades (M-Plat-3, onda 4): acessível aos papéis operacionais e administrativos.
+        Route::get('/novidades', \App\Livewire\Admin\Announcements\Index::class)->name('announcements.index');
+
         // Dashboard é do painel administrativo: company_admin + branch_manager (e tipo da empresa com
         // orders.view, conferido no mount). Cozinha, caixa, bar, entrega e garçom abrem a própria tela.
         Route::middleware('company.role:company_admin,branch_manager')->group(function () {
-            Route::get('/delivery/dispatch',\App\Livewire\Admin\Delivery\Dispatch::class)->name('delivery.dispatch');
+            Route::get('/delivery/dispatch', \App\Livewire\Admin\Delivery\Dispatch::class)->name('delivery.dispatch');
+            Route::get('/reservations', \App\Livewire\Admin\Reservations\Index::class)->name('reservations.index');
             Route::get('/dashboard', \App\Livewire\Admin\Dashboard::class)->name('dashboard');
         });
 
@@ -264,6 +295,7 @@ Route::middleware(['auth', 'verified', 'company.active'])
             Route::get('/categories', \App\Livewire\Admin\Categories\Index::class)->name('categories.index');
 
             Route::get('/products', \App\Livewire\Admin\Products\Index::class)->name('products.index');
+            Route::get('/products/import', \App\Livewire\Admin\Products\Import::class)->name('products.import');
             Route::get('/products/bulk-edit', \App\Livewire\Admin\Products\BulkEdit::class)->name('products.bulk-edit');
             Route::get('/products/channel-prices', \App\Livewire\Admin\Products\ChannelPrices::class)->name('products.channel-prices');
             // Engenharia de cardápio (M-Card-1): orders.report conferido no mount.
@@ -286,6 +318,7 @@ Route::middleware(['auth', 'verified', 'company.active'])
                 Route::get('/stock/entries', \App\Livewire\Admin\Stock\Entries::class)->name('stock.entries');
                 // E3: lista de compras (supplies.view verificado no mount)
                 Route::get('/stock/comprar', \App\Livewire\Admin\Stock\ShoppingList::class)->name('stock.shopping');
+                Route::get('/stock/cotacoes', \App\Livewire\Admin\Stock\Quotes::class)->name('stock.quotes');
                 Route::get('/stock/relatorios', \App\Livewire\Admin\Stock\CostReports::class)->name('stock.cost-reports');
             });
         });
@@ -359,6 +392,7 @@ Route::middleware(['auth', 'verified', 'company.active'])
 
             Route::get('/users', \App\Livewire\Admin\Users\Index::class)->name('users.index');
             Route::get('/users/{user}/permissions', \App\Livewire\Admin\Users\Permissions::class)->name('users.permissions');
+            Route::get('/team/schedules', \App\Livewire\Admin\Team\Schedules::class)->name('team.schedules');
 
         });
 
@@ -383,6 +417,7 @@ Route::middleware(['auth', 'verified', 'company.active'])
         Route::get('/pdv/impressao', \App\Livewire\Admin\Pdv\Terminal::class)->name('pdv.checkout');
         Route::get('/pdv/comandas', \App\Livewire\Admin\Pdv\TabTerminal::class)->name('pdv.tabs');
         Route::get('/pdv/report', \App\Livewire\Admin\Pdv\Report::class)->name('pdv.report');
+        Route::get('/pdv/service-charges', \App\Livewire\Admin\Pdv\ServiceChargeSettlements::class)->name('pdv.service-charges');
         Route::get('/pdv/conciliacao-maquininha', \App\Livewire\Admin\Pdv\CardChargeReconciliation::class)->name('pdv.card-reconcile');
         Route::get('/pdv/cash-sessions/{cashSession}/print', \App\Http\Controllers\Admin\Pdv\CashClosingReportController::class)->name('pdv.cash-session.print');
         Route::get('/pdv/print/receipt/{order}/{station?}', [\App\Http\Controllers\Admin\Pdv\PrintPayloadController::class, 'receipt'])->name('pdv.print.receipt');
@@ -415,6 +450,10 @@ Route::middleware(['auth', 'verified', 'super.admin'])
         Route::get('/permissions', \App\Livewire\SuperAdmin\Permissions\Index::class)->name('permissions.index');
         Route::get('/whatsapp', \App\Livewire\SuperAdmin\WhatsApp\Connections::class)->name('whatsapp.index');
         Route::get('/integracoes', \App\Livewire\SuperAdmin\Integrations\Connections::class)->name('integrations.index');
+        Route::get('/health', \App\Livewire\SuperAdmin\Health\Index::class)->name('health.index');
+        Route::get('/announcements', \App\Livewire\SuperAdmin\Announcements\Index::class)->name('announcements.index');
+        Route::get('/announcements/create', \App\Livewire\SuperAdmin\Announcements\Form::class)->name('announcements.create');
+        Route::get('/announcements/{announcement}/edit', \App\Livewire\SuperAdmin\Announcements\Form::class)->name('announcements.edit');
 
         // E-mail marketing (público: usuários das empresas; nunca clientes finais dos restaurantes)
         Route::prefix('marketing')->name('marketing.')->group(function () {

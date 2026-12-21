@@ -23,11 +23,15 @@ class StockItem extends Model
         'barcode',
         'default_supplier_id',
         'active',
+        'track_expiration',
+        'expiration_alert_days',
     ];
 
     protected $casts = [
         'purchase_unit_factor' => 'decimal:3',
         'active' => 'boolean',
+        'track_expiration' => 'boolean',
+        'expiration_alert_days' => 'integer',
     ];
 
     public function scopeActive($query)

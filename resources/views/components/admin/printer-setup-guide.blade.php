@@ -5,7 +5,7 @@
         <li>
             <strong>Instale no computador que vai imprimir.</strong>
             <a href="https://qz.io/download/" target="_blank" rel="noopener noreferrer"
-               class="font-semibold text-amber-800 underline underline-offset-2 max-sm:inline-block max-sm:py-3 dark:text-amber-300">Baixe o QZ Tray</a>
+               class="font-semibold text-amber-800 hover:underline underline-offset-2 max-sm:inline-block max-sm:py-3 dark:text-amber-300">Baixe o QZ Tray</a>
             e abra o programa. Depois de reiniciar o computador, confira se o ícone aparece perto do relógio ou na barra de menus.
         </li>
         <li>
@@ -64,7 +64,7 @@
             <ol class="list-decimal space-y-2 pl-5">
                 <li>
                     <a href="{{ route('admin.pdv.qz-certificate') }}" target="_blank" rel="noopener" download="override.crt"
-                       class="font-semibold text-amber-800 underline underline-offset-2 max-sm:inline-block max-sm:py-3 dark:text-amber-300">Baixar certificado da Veddi</a>
+                       class="font-semibold text-amber-800 hover:underline underline-offset-2 max-sm:inline-block max-sm:py-3 dark:text-amber-300">Baixar certificado da Veddi</a>
                     neste computador. Use apenas o arquivo obtido neste painel.
                 </li>
                 <li>Encerre o QZ Tray pelo menu do ícone e copie <code>override.crt</code> para a pasta de instalação.

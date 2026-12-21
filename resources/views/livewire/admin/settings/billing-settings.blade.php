@@ -30,7 +30,7 @@
     $selected = $selectedModule ? $modules[$selectedModule] : null;
     $selectedBranch = collect($moduleBranches)->firstWhere('id', $selectedBranchId);
     $selectedBranchName = $selectedBranch['name'] ?? '';
-    $hasModules = collect($moduleBranches)->contains(fn (array $branch) => array_intersect($branch['modules'], ['active', 'complimentary', 'included']) !== []);
+    $hasModules = collect($moduleBranches)->contains(fn (array $branch) => array_intersect($branch['modules'], ['active', 'complimentary', 'included', 'trial']) !== []);
 @endphp
 
     <x-admin.page-header title="Assinatura" description="Seu plano, os módulos contratados e o cartão da cobrança." />
@@ -125,7 +125,7 @@
         @if($status === 'PENDING_PAYMENT')
             <div class="bg-yellow-50 border border-yellow-200 rounded-lg px-4 py-3 text-sm text-yellow-800 dark:bg-yellow-900/20 dark:border-yellow-700/50 dark:text-yellow-300">
                 @if($awaitingActivation && $activationInvoiceUrl)
-                    Sua taxa de ativação está pendente. <a href="{{ $activationInvoiceUrl }}" target="_blank" rel="noopener" class="font-semibold underline">Abrir a cobrança</a>. A conta é ativada assim que o pagamento for confirmado.
+                    Sua taxa de ativação está pendente. <a href="{{ $activationInvoiceUrl }}" target="_blank" rel="noopener" class="font-semibold hover:underline">Abrir a cobrança →</a>. A conta é ativada assim que o pagamento for confirmado.
                 @elseif($awaitingActivation)
                     Sua loja está suspensa até o primeiro pagamento. Pague abaixo com cartão de crédito.
                 @else
@@ -246,11 +246,25 @@
 
             <ul class="divide-y divide-zinc-100 dark:divide-zinc-700">
                 @forelse($moduleBranches as $branch)
-                    @php $state = $branch['modules'][$key]; @endphp
+                    @php
+                        $state = $branch['modules'][$key];
+                        $trialMeta = $branch['trials'][$key] ?? ['ends_at' => null, 'can_trial' => false];
+                    @endphp
                     <li wire:key="modulo-{{ $key }}-{{ $branch['id'] }}" class="flex items-center justify-between flex-wrap gap-3 py-3">
                         <span class="text-sm font-medium text-neutral-700 dark:text-neutral-200">{{ $branch['name'] }}</span>
                         <div class="flex items-center flex-wrap gap-3">
-                            @if(in_array($state, ['active', 'complimentary', 'included'], true))
+                            @if($state === 'trial')
+                                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-semibold bg-brand-100 text-brand-700 dark:bg-brand-900/40 dark:text-brand-300">
+                                    Teste grátis até {{ $trialMeta['ends_at'] }}
+                                </span>
+                                @if($info['open'])
+                                    <a href="{{ $info['open'] }}" wire:navigate class="tap text-sm text-[#7A00A3] hover:underline dark:text-purple-300">{{ $info['open_label'] }}</a>
+                                @endif
+                                <button type="button" wire:click="cancelModuleTrial('{{ $key }}', {{ $branch['id'] }})"
+                                        class="tap text-sm text-neutral-600 hover:text-red-500 dark:text-neutral-400 dark:hover:text-red-400 transition-colors">
+                                    Cancelar teste
+                                </button>
+                            @elseif(in_array($state, ['active', 'complimentary', 'included'], true))
                                 <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-semibold bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400">
                                     <span class="w-1.5 h-1.5 rounded-full bg-green-500" aria-hidden="true"></span>
                                     {{ ['active' => 'Ativo', 'complimentary' => 'Ativo · Cortesia', 'included' => 'Ativo · Incluso (PDV + Fiscal)'][$state] }}
@@ -269,6 +283,12 @@
                             @else
                                 @if($state === 'included_off')
                                     <span class="text-sm font-semibold text-emerald-700 dark:text-emerald-400">Grátis com PDV + Fiscal</span>
+                                @elseif($trialMeta['can_trial'])
+                                    <flux:button size="sm" variant="ghost"
+                                                 wire:click="startModuleTrial('{{ $key }}', {{ $branch['id'] }})"
+                                                 wire:loading.attr="disabled">
+                                        Testar grátis por {{ (int) config('plans.module_trial_days', 14) }} dias
+                                    </flux:button>
                                 @endif
                                 <flux:button size="sm" variant="primary"
                                              wire:click="confirmModuleActivation('{{ $key }}', {{ $branch['id'] }})"
@@ -441,7 +461,7 @@
                                             <span class="text-xs text-neutral-600 dark:text-neutral-400">Cobrança automática no cartão</span>
                                         @elseif(in_array($payment['status'], ['PENDING', 'OVERDUE']) && !empty($payment['invoiceUrl']))
                                             <a href="{{ $payment['invoiceUrl'] }}" target="_blank" rel="noopener"
-                                               class="text-xs font-medium text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300 underline underline-offset-2">
+                                               class="text-xs font-medium text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300 hover:underline underline-offset-2">
                                                 Pagar
                                             </a>
                                         @else

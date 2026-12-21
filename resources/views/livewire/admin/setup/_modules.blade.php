@@ -124,7 +124,7 @@
             ['Relatórios', route('admin.orders.report', ['origem' => 'guia', 'passo' => $step]), 'Vendas por período, com exportação. Exemplo: quanto entrou na sexta à noite.'],
         ] as [$name, $href, $text])
             <div>
-                <dt><a href="{{ $href }}" class="font-semibold text-purple-700 underline dark:text-purple-300">{{ $name }}</a></dt>
+                <dt><a href="{{ $href }}" class="font-semibold text-purple-700 hover:underline dark:text-purple-300">{{ $name }}</a></dt>
                 <dd class="text-neutral-600 dark:text-neutral-400">{{ $text }}</dd>
             </div>
         @endforeach

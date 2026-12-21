@@ -31,7 +31,7 @@
         @if (! empty($request->images))
             <div class="flex flex-wrap gap-2 text-sm">
                 @foreach ($request->images as $url)
-                    <a href="{{ $url }}" target="_blank" rel="noopener noreferrer" class="text-brand-700 underline dark:text-brand-400">Foto {{ $loop->iteration }}</a>
+                    <a href="{{ $url }}" target="_blank" rel="noopener noreferrer" class="text-brand-700 hover:underline dark:text-brand-400">Foto {{ $loop->iteration }}</a>
                 @endforeach
             </div>
         @endif

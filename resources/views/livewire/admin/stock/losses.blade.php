@@ -318,4 +318,41 @@
             </div>
         </flux:modal>
     @endif
+
+    @if (isset($expiringLots) && $expiringLots->isNotEmpty())
+        <div class="overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900">
+            <div class="border-b border-zinc-200 px-4 py-3 text-sm font-semibold dark:border-zinc-700">Lotes vencendo em breve ou vencidos (FEFO)</div>
+            <table class="table-stack w-full text-left text-sm">
+                <thead class="bg-zinc-50 text-xs uppercase text-zinc-500 dark:bg-zinc-800/50">
+                    <tr>
+                        <th class="px-4 py-2">Insumo / Lote</th>
+                        <th class="px-4 py-2">Validade</th>
+                        <th class="px-4 py-2">Saldo</th>
+                        <th class="px-4 py-2 text-right">Ação</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
+                    @foreach ($expiringLots as $lot)
+                        <tr>
+                            <td class="px-4 py-2" data-label="Insumo / Lote">
+                                <span class="font-medium">{{ $lot->stockItem?->name }}</span>
+                                <span class="text-xs text-zinc-500">· Lote {{ $lot->lot_code }}</span>
+                            </td>
+                            <td class="px-4 py-2 num {{ $lot->expires_at->isPast() ? 'font-semibold text-red-600' : 'text-amber-700' }}" data-label="Validade">
+                                {{ $lot->expires_at->format('d/m/Y') }}
+                            </td>
+                            <td class="px-4 py-2 num" data-label="Saldo">{{ number_format((float) $lot->remaining_quantity, 2, ',', '.') }} {{ $lot->stockItem?->unit }}</td>
+                            <td class="px-4 py-2 text-right" data-label="Ação">
+                                @if ($canLoss)
+                                    <flux:button size="xs" variant="danger" wire:click="discardExpiringLot({{ $lot->id }})" wire:confirm="Descartar todo o saldo restante deste lote como perda?">
+                                        Descartar lote
+                                    </flux:button>
+                                @endif
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
 </div>

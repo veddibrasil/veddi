@@ -51,10 +51,10 @@
             @if ($order->customer?->name)
                 <p class="text-sm text-slate-400">{{ \Illuminate\Support\Str::of($order->customer->name)->before(' ') }}</p>
             @endif
-            <div class="flex flex-wrap gap-5">
-                <a class="py-3 font-medium text-brand-200 underline" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query={{ rawurlencode($address) }}">Abrir no Maps</a>
+            <div class="flex flex-wrap gap-3">
+                <a class="inline-flex min-h-12 items-center gap-2 rounded-xl border border-slate-600 px-4 font-medium text-brand-100 hover:bg-slate-800" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query={{ rawurlencode($address) }}">Abrir no Maps</a>
                 @if ($phone = preg_replace('/\D/', '', $order->customer?->phone ?? ''))
-                    <a class="py-3 font-medium text-brand-200 underline" href="tel:{{ $phone }}">Ligar · •••• {{ substr($phone, -4) }}</a>
+                    <a class="inline-flex min-h-12 items-center gap-2 rounded-xl border border-slate-600 px-4 font-medium text-brand-100 hover:bg-slate-800" href="tel:{{ $phone }}">Ligar · •••• {{ substr($phone, -4) }}</a>
                 @endif
             </div>
 

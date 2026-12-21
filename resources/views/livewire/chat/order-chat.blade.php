@@ -1090,7 +1090,7 @@
             @if ($previous = $this->repeatableOrder)
                 <div class="rounded-xl border p-3 text-sm">
                     Último pedido #{{ $previous->order_number }} · R$ {{ number_format($previous->total, 2, ',', '.') }}
-                    <button class="block font-semibold underline" wire:click="repeatOrder" wire:loading.attr="disabled">Repetir pedido</button>
+                    <button class="mt-1 block min-h-11 font-semibold text-brand-600 hover:underline" wire:click="repeatOrder" wire:loading.attr="disabled">Repetir pedido</button>
                 </div>
             @endif
             @foreach ($repeatWarnings as $warning)
@@ -1678,7 +1678,7 @@
                 @endphp
                 @if ($restrictedPaymentMethod && ! array_intersect($availableMethods, $couponChoices))
                     <p class="text-sm text-amber-700 text-center" role="alert">O pagamento exigido pelo cupom não está disponível nesta modalidade.</p>
-                    <button wire:click="removeCoupon" class="w-full min-h-11 text-sm font-semibold text-gray-700 underline">Remover cupom para continuar</button>
+                    <button wire:click="removeCoupon" class="w-full min-h-11 rounded-lg border border-gray-300 text-sm font-semibold text-gray-700 hover:bg-gray-50">Remover cupom para continuar</button>
                 @elseif (empty($availableMethods))
                     <p class="text-sm text-gray-600 text-center" role="alert">Nenhuma forma de pagamento disponível para esta modalidade. Volte e escolha outra opção.</p>
                 @endif

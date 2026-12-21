@@ -999,7 +999,7 @@
                                         class="w-full text-sm bg-red-100 text-red-700 hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400 dark:hover:bg-red-900/50 px-4 py-2 rounded-lg transition-colors">
                                     Não foi devolvido
                                 </button>
-                                <button type="button" wire:click="$refresh" class="text-xs text-neutral-600 underline dark:text-neutral-400">
+                                <button type="button" wire:click="$refresh" class="inline-flex min-h-8 items-center text-xs font-medium text-neutral-600 hover:text-brand-600 hover:underline dark:text-neutral-400 max-sm:min-h-11">
                                     Verificar de novo
                                 </button>
                             </div>

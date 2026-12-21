@@ -23,7 +23,7 @@
 <h1 class="mr-auto text-3xl font-bold">{{ ucfirst($userStation) }} · {{ $orders->count() }} pedidos</h1>
 <button class="min-h-14 rounded-xl bg-slate-800 px-6" @click="muted=!muted;beep()" x-text="muted?'Ativar e testar som':'Silenciar'"></button>
 <button class="min-h-14 rounded-xl bg-slate-800 px-6" @click="document.fullscreenElement?document.exitFullscreen():$el.closest('main').requestFullscreen()">Tela cheia</button>
-<a href="{{ route('admin.orders.index') }}" class="p-4 underline">Sair do modo TV</a>
+<a href="{{ route('admin.orders.index') }}" class="inline-flex min-h-14 items-center rounded-xl bg-slate-800 px-6 hover:bg-slate-700">Sair do modo TV</a>
 </header>
 <div x-ref="grid" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 min-[1900px]:grid-cols-5">
 @forelse($orders as $order)

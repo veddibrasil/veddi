@@ -267,6 +267,10 @@ class CardTerminalPaymentService
         // Pix não parcela: o campo é opcional na API, então nem vai.
         if ($details->type === CardPaymentDetails::TYPE_PIX) {
             unset($payload['parcelas']);
+
+            if ($terminal->pix_nfc_enabled && config('pdv.pix_nfc_enabled', true)) {
+                $payload['opcoes']['pixPorAproximacao'] = true;
+            }
         }
 
         return $payload;

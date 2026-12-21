@@ -71,9 +71,8 @@ dataset('telas do menu', [
     ['admin.categories.index', 'Categorias'],
     ['admin.products.index', 'Produtos'],
     ['admin.coupons.index', 'Cupons'],
-    // No menu a tela é o item "Itens" do grupo "Estoque"; o título da tela e da aba seguem "Estoque".
-    ['admin.stock.index', 'Estoque', 'Itens'],
-    ['admin.stock.cost-reports', 'Relatórios de custo'],
+    // O menu tem um item só ("Estoque"); as seções viram abas dentro da tela (testadas abaixo).
+    ['admin.stock.index', 'Estoque'],
     ['admin.fiscal.control', 'Controle de notas'],
     ['admin.fiscal.notes', 'Notas Fiscais'],
     ['admin.fiscal.templates', 'Tributação em lote'],
@@ -135,17 +134,23 @@ test('aba do estoque e tela que ela abre têm o mesmo nome', function (string $r
     ['admin.stock.cost-reports', 'Relatórios de custo'],
 ]);
 
-test('relatórios ficam no grupo Hoje do menu', function () {
+test('todos os relatórios ficam num grupo só, separado da operação de vendas', function () {
     [, $admin] = menuWorld();
 
     $xpath = menuXpath($this->actingAs($admin)->get(route('admin.dashboard'))->getContent());
+    $groupOf = fn (string $route) => $xpath->query('ancestor::*[@data-flux-sidebar-group][1]', $xpath->query('//*[@data-flux-sidebar]//a[@href="'.route($route).'"]')->item(0))->item(0);
 
-    foreach (['admin.orders.index', 'admin.orders.report', 'admin.reports.sold-items', 'admin.reports.chat-funnel'] as $route) {
-        $link = $xpath->query('//*[@data-flux-sidebar]//a[@href="'.route($route).'"]')->item(0);
-        $group = $xpath->query('ancestor::*[@data-flux-sidebar-group][1]', $link)->item(0);
-
-        expect($group?->textContent)->toContain('Relatório de pedidos')->toContain('Itens vendidos');
+    $reports = $groupOf('admin.orders.report');
+    expect($reports->textContent)->toContain('Relatórios')
+        ->toContain('Relatório de pedidos')->toContain('Relatório PDV')->toContain('Itens vendidos')->toContain('Funil do chat');
+    foreach (['admin.pdv.report', 'admin.reports.sold-items', 'admin.reports.chat-funnel'] as $route) {
+        expect($groupOf($route)->isSameNode($reports))->toBeTrue();
     }
+
+    // Pedidos é o dia a dia (grupo Vendas, aberto); os relatórios nascem fechados até alguém procurar.
+    $sales = $groupOf('admin.orders.index');
+    expect($sales->textContent)->toContain('Vendas')->not->toContain('Relatório de pedidos');
+    expect($sales->hasAttribute('open'))->toBeTrue()->and($reports->hasAttribute('open'))->toBeFalse();
 });
 
 test('a tela de totens leva à fila do caixa', function () {

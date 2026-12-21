@@ -64,9 +64,9 @@
             <div class="mt-3 bg-green-50 border border-green-200 text-green-700 px-3 py-2 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
                 Estoque ligado — <strong>incluso gratuitamente</strong> com PDV + Nota Fiscal. Os pedidos novos registrarão o consumo de insumos.
                 @if ($stockItems->isEmpty())
-                    <a href="{{ route('admin.stock.index') }}" wire:navigate class="font-medium underline ml-1">Cadastrar insumos primeiro →</a>
+                    <a href="{{ route('admin.stock.index') }}" wire:navigate class="font-semibold hover:underline ml-1">Cadastrar insumos primeiro →</a>
                 @else
-                    <a href="{{ route('admin.stock.counts') }}" wire:navigate class="font-medium underline ml-1">Abrir contagem inicial →</a>
+                    <a href="{{ route('admin.stock.counts') }}" wire:navigate class="font-semibold hover:underline ml-1">Abrir contagem inicial →</a>
                 @endif
             </div>
         @elseif ($stockIncludedByBundle)
@@ -77,15 +77,15 @@
             <div class="mt-3 bg-green-50 border border-green-200 text-green-700 px-3 py-2 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
                 Estoque ligado (Módulo R$ {{ number_format($stockAddonAmount, 2, ',', '.') }}/mês). Os pedidos novos registrarão o consumo de insumos.
                 @if ($stockItems->isEmpty())
-                    <a href="{{ route('admin.stock.index') }}" wire:navigate class="font-medium underline ml-1">Cadastrar insumos primeiro →</a>
+                    <a href="{{ route('admin.stock.index') }}" wire:navigate class="font-semibold hover:underline ml-1">Cadastrar insumos primeiro →</a>
                 @else
-                    <a href="{{ route('admin.stock.counts') }}" wire:navigate class="font-medium underline ml-1">Abrir contagem inicial →</a>
+                    <a href="{{ route('admin.stock.counts') }}" wire:navigate class="font-semibold hover:underline ml-1">Abrir contagem inicial →</a>
                 @endif
             </div>
         @else
             <div class="mt-3 bg-amber-50 border border-amber-200 text-amber-800 px-3 py-2 rounded-lg text-sm dark:bg-amber-900/20 dark:border-amber-700 dark:text-amber-300">
                 Módulo Estoque Geral disponível por <strong>R$ {{ number_format($stockAddonAmount, 2, ',', '.') }}/mês</strong> avulso, ou <strong>grátis ao contratar PDV + Nota Fiscal</strong>.
-                <a href="{{ route('admin.billing') }}#modulo-stock" wire:navigate class="font-medium underline ml-1">Ver em Assinatura →</a>
+                <a href="{{ route('admin.billing') }}#modulo-stock" wire:navigate class="font-semibold hover:underline ml-1">Ver em Assinatura →</a>
             </div>
         @endif
     </div>
@@ -202,7 +202,7 @@
             <p class="text-center py-8 px-4 text-sm text-neutral-600 dark:text-neutral-400">
                 @if (app('current.company')?->canUseFiscalNotes())
                     Nenhuma configuração fiscal da Focus NFe cadastrada.
-                    <a href="{{ route('admin.fiscal.config') }}" wire:navigate class="text-brand-600 underline dark:text-brand-400 ml-1">Configurar dados fiscais →</a>
+                    <a href="{{ route('admin.fiscal.config') }}" wire:navigate class="font-semibold text-brand-600 hover:underline dark:text-brand-400 ml-1">Configurar dados fiscais →</a>
                 @else
                     Importação automática requer o módulo de Nota Fiscal (Focus NFe). Você pode continuar importando XMLs manualmente em
                     <a href="{{ route('admin.stock.entries') }}" wire:navigate class="text-brand-600 underline dark:text-brand-400">Entradas → Importar XML NF-e</a>.

@@ -118,7 +118,7 @@ class SalesSuggestions extends Component
             return '<div class="hidden"></div>';
         }
 
-        return '<div role="status" class="rounded-xl border border-neutral-200 p-4 text-sm text-neutral-500 dark:border-zinc-700 dark:text-neutral-400">Carregando sugestões de vendas…</div>';
+        return '<div role="status" class="rounded-xl border border-neutral-200 bg-white p-4 text-sm shadow-sm text-neutral-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-neutral-400">Carregando sugestões de vendas…</div>';
     }
 
     public function render()

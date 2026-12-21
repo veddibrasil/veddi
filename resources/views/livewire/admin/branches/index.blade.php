@@ -24,7 +24,7 @@
                         <p class="mt-1.5 text-xs text-neutral-600 dark:text-neutral-400">
                             Limite de {{ $branchLimit }} filial(ais) do plano atingido.
                             {{ app('current.company')->isVeddi() ? 'Assine o plano para criar mais filiais.' : 'No plano VEDDI não há limite de filiais.' }}
-                            <a href="{{ route('admin.billing') }}" class="inline-block py-2 font-bold text-brand-700 hover:text-brand-800 underline underline-offset-2 dark:text-brand-400 dark:hover:text-brand-300">Ver planos →</a>
+                            <a href="{{ route('admin.billing') }}" class="inline-block py-2 font-bold text-brand-700 hover:text-brand-800 hover:underline underline-offset-2 dark:text-brand-400 dark:hover:text-brand-300">Ver planos →</a>
                         </p>
                     </div>
                 @endif

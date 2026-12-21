@@ -19,7 +19,7 @@
         @if ($branch->company && auth()->user()->isCompanyAdmin($branch->company))
             <p class="text-sm text-neutral-600 dark:text-neutral-400">
                 Módulos (PDV, Nota Fiscal, Garçom, Totem e Estoque) são contratados por filial.
-                <a href="{{ route('admin.billing') }}" wire:navigate class="font-semibold underline">Gerenciar em Assinatura</a>
+                <a href="{{ route('admin.billing') }}" wire:navigate class="font-semibold text-brand-600 hover:underline dark:text-brand-400">Gerenciar em Assinatura →</a>
             </p>
         @endif
     @endif
@@ -34,7 +34,7 @@
                 Para criar mais filiais, mude para o plano VEDDI, sem limite de filiais.
             @endif
             @if (app()->bound('current.company') && auth()->user()?->isCompanyAdmin(app('current.company')))
-                <a href="{{ route('admin.billing') }}" wire:navigate class="font-semibold underline max-sm:inline-block max-sm:py-3">Ver planos</a>
+                <a href="{{ route('admin.billing') }}" wire:navigate class="font-semibold hover:underline max-sm:inline-block max-sm:py-3">Ver planos →</a>
             @else
                 Peça ao administrador da empresa.
             @endif

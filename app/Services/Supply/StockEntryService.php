@@ -87,10 +87,13 @@ class StockEntryService
 
         $pivot->update(['quantity' => $newQty, 'avg_cost' => round($newAvg, 6)]);
 
+        $lot = app(StockLotService::class)->registerFromEntryLine($branch, $line, $qtyBase, $unitCostBase);
+
         StockItemMovement::create([
             'company_id' => $branch->company_id,
             'branch_id' => $branch->id,
             'stock_item_id' => $line->stock_item_id,
+            'stock_item_lot_id' => $lot?->id,
             'type' => StockItemMovement::TYPE_PURCHASE,
             'quantity' => $qtyBase,
             'quantity_after' => $newQty,
@@ -197,6 +200,8 @@ class StockEntryService
             : $currentAvg;
 
         $pivot->update(['quantity' => $newQty, 'avg_cost' => round($newAvg, 6)]);
+
+        app(StockLotService::class)->reverseForEntryLine($line);
 
         StockItemMovement::create([
             'company_id' => $branch->company_id,
@@ -360,6 +365,8 @@ class StockEntryService
                     'purchase_unit_factor' => $purchaseUnitFactor,
                     'quantity' => $item['quantity'],
                     'unit_cost' => $item['unit_cost'],
+                    'lot_code' => $item['lot_code'] ?? null,
+                    'expires_at' => $item['expires_at'] ?? null,
                 ]);
 
                 // Persiste o vínculo para próximas notas.

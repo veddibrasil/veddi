@@ -42,6 +42,7 @@ class PaymentTerminal extends Model
         'identification_reference',
         'print_customer_receipt',
         'print_store_receipt',
+        'pix_nfc_enabled',
         'last_operation_at',
     ];
 
@@ -49,6 +50,7 @@ class PaymentTerminal extends Model
         'billing_exempt' => 'boolean',
         'print_customer_receipt' => 'boolean',
         'print_store_receipt' => 'boolean',
+        'pix_nfc_enabled' => 'boolean',
         'last_operation_at' => 'datetime',
     ];
 

@@ -332,6 +332,41 @@ class Reconciliation extends Component
         }
     }
 
+    public function syncOpenFinance(): void
+    {
+        $this->guard();
+        $account = $this->accounts()->firstWhere('id', (int) $this->accountId);
+        if (! $account) {
+            return;
+        }
+
+        $conn = \App\Models\BankOpenFinanceConnection::query()
+            ->where('company_id', app('current.company')->id)
+            ->where('finance_account_id', $account->id)
+            ->where('status', \App\Models\BankOpenFinanceConnection::STATUS_ACTIVE)
+            ->first();
+
+        if (! $conn) {
+            session()->flash('error', 'Nenhuma conexão Open Finance ativa nesta conta.');
+
+            return;
+        }
+
+        $result = app(\App\Services\Finance\Bank\OpenFinanceSyncService::class)->syncConnection($conn);
+        session()->flash('status', "Open Finance sincronizado: {$result['imported']} novo(s) lançamento(s), {$result['auto_reconciled']} conciliado(s).");
+    }
+
+    public function revokeOpenFinance(int $connectionId): void
+    {
+        $this->guard();
+        $conn = \App\Models\BankOpenFinanceConnection::query()
+            ->where('company_id', app('current.company')->id)
+            ->findOrFail($connectionId);
+
+        app(\App\Services\Finance\Bank\OpenFinanceSyncService::class)->revoke($conn);
+        session()->flash('status', 'Conexão Open Finance revogada.');
+    }
+
     public function render()
     {
         $accounts = $this->accounts();
@@ -361,6 +396,13 @@ class Reconciliation extends Component
             'counts' => $counts,
             'categories' => FinanceCategory::query()->where('active', true)->orderBy('name')->get(['id', 'name', 'direction']),
             'lastImport' => $account ? BankStatementImport::query()->where('account_id', $account->id)->latest('id')->first() : null,
+            'openFinanceConnection' => ($account && \App\Services\Finance\Bank\OpenFinanceSyncService::enabledFor(app('current.company')->id))
+                ? \App\Models\BankOpenFinanceConnection::query()
+                    ->where('company_id', app('current.company')->id)
+                    ->where('finance_account_id', $account->id)
+                    ->latest('id')
+                    ->first()
+                : null,
             'canCreateRule' => auth()->user()->hasPermission('finance.settings', app('current.company')),
             'quickDirection' => $this->quickId ? (BankTransaction::query()->find($this->quickId)?->amountCents() > 0 ? 'in' : 'out') : null,
             'money' => fn (int $c) => Money::format($c),

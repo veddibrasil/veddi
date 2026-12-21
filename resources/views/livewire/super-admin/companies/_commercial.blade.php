@@ -25,7 +25,7 @@
                 @if($nextAction['monthlyIncrease'] !== null)
                     <p class="mt-3 text-sm font-medium text-amber-900 dark:text-amber-200">Adicional mensal potencial: R$ {{ number_format($nextAction['monthlyIncrease'], 2, ',', '.') }}</p>
                 @endif
-                <a href="#commercial-messages" class="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-brand-900 underline underline-offset-4 dark:text-brand-200">Ver mensagem sugerida</a>
+                <a href="#commercial-messages" class="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-brand-900 hover:underline underline-offset-4 dark:text-brand-200">Ver mensagem sugerida →</a>
             @else
                 <h3 class="text-lg font-semibold text-neutral-900 dark:text-neutral-100">Acompanhar relacionamento</h3>
                 <p class="mt-2 text-sm text-neutral-700 dark:text-neutral-300">A empresa está no {{ $plan?->label() }} com todos os módulos ativos. Aproveite o contato para revisar resultados e necessidades da operação.</p>

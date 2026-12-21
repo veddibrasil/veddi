@@ -389,7 +389,7 @@ test('filial não salva sem CEP e UF, usados na cobrança de pedido de retirada'
     expect(Branch::where('name', 'Filial Sem CEP')->exists())->toBeFalse();
 });
 
-test('sidebar expõe configurações por filial apenas da empresa e filial permitidas', function () {
+test('sidebar não lista cada filial: seções ficam nas abas da tela e na busca, só da filial permitida', function () {
     $company = bnCompany();
     $own = bnBranch($company, 'Filial Própria');
     $neighbor = bnBranch($company, 'Filial Vizinha');
@@ -402,20 +402,28 @@ test('sidebar expõe configurações por filial apenas da empresa e filial permi
     preg_match('#<ui-sidebar.*?</ui-sidebar>#s', $html, $match);
     $sidebar = $match[0];
 
-    foreach (['edit', 'delivery', 'payments', 'pauses', 'printer'] as $section) {
-        expect($sidebar)->toContain(route('admin.branches.'.$section, $own));
-    }
-    expect($sidebar)->not->toContain(route('admin.branches.edit', $neighbor))
-        ->not->toContain(route('admin.branches.edit', $foreign))
+    // Sidebar: um link ("Minha filial"), sem subgrupo por filial nem atalho de criação.
+    expect($sidebar)->toContain('href="'.route('admin.branches.index').'"')
+        ->not->toContain(route('admin.branches.edit', $own))
         ->not->toContain(route('admin.branches.create'));
     $document = new DOMDocument;
     @$document->loadHTML($sidebar);
     $xpath = new DOMXPath($document);
-    expect($xpath->query('//ui-disclosure[@data-sidebar-branch="'.$own->id.'"][@open]')->length)->toBe(0);
-    expect($xpath->query('//ui-disclosure[@data-flux-sidebar-group][not(@data-sidebar-branch)][not(@data-sidebar-submenu)]')->length)->toBeGreaterThan(0);
-    // Grupos de gestão nascem fechados; o grupo da tela atual (Loja) e Vendas nascem abertos.
-    $topGroup = '//ui-disclosure[@data-flux-sidebar-group][not(@data-sidebar-branch)][not(@data-sidebar-submenu)]';
-    expect($xpath->query($topGroup.'[.//a[@href="'.route('admin.branches.delivery', $own).'"]][@open]')->length)->toBe(1);
-    expect($xpath->query($topGroup.'[.//a[@href="'.route('admin.orders.index').'"]][@open]')->length)->toBe(1);
-    expect($xpath->query($topGroup.'[.//a[@href="'.route('admin.categories.index').'"]][@open]')->length)->toBe(0);
+    expect($xpath->query('//ui-disclosure[@data-flux-sidebar-group][ancestor::ui-disclosure]')->length)->toBe(0);
+    // Só o grupo da tela atual (Loja) nasce aberto.
+    $topGroup = '//ui-disclosure[@data-flux-sidebar-group]';
+    expect($xpath->query($topGroup.'[.//a[@href="'.route('admin.branches.index').'"]][@open]')->length)->toBe(1);
+    expect($xpath->query($topGroup.'[@open]')->length)->toBe(1);
+
+    // Busca (Ctrl+K): seções só da filial do gerente.
+    preg_match('#<div hidden[^>]*data-palette-index>(.*?)</div>#s', $html, $index);
+    foreach (['edit', 'delivery', 'payments', 'pauses', 'printer'] as $section) {
+        expect($index[1])->toContain(route('admin.branches.'.$section, $own));
+    }
+    expect($index[1])->not->toContain(route('admin.branches.edit', $neighbor))
+        ->not->toContain(route('admin.branches.edit', $foreign))
+        ->not->toContain(route('admin.branches.create'));
+
+    // Na tela da filial, as seções são as abas.
+    expect($html)->toContain('aria-label="Configurações da filial"');
 });

@@ -177,4 +177,22 @@
             </div>
         </div>
     </flux:modal>
+
+    @if (isset($openFinanceConnection) && $openFinanceConnection)
+        <div class="rounded-xl border border-zinc-200 bg-white p-4 flex flex-wrap items-center justify-between gap-3 text-sm dark:border-zinc-700 dark:bg-zinc-900">
+            <div>
+                <strong>Open Finance ({{ strtoupper($openFinanceConnection->provider) }})</strong>
+                <span class="ml-2 text-xs text-zinc-500">
+                    Status: {{ $openFinanceConnection->status }}
+                    @if ($openFinanceConnection->last_synced_at) · Última sync: {{ $openFinanceConnection->last_synced_at->format('d/m H:i') }} @endif
+                </span>
+            </div>
+            <div class="flex gap-2">
+                @if ($openFinanceConnection->status === 'active')
+                    <flux:button size="sm" variant="primary" wire:click="syncOpenFinance">Sincronizar Open Finance</flux:button>
+                    <flux:button size="sm" variant="ghost" wire:click="revokeOpenFinance({{ $openFinanceConnection->id }})" wire:confirm="Revogar a conexão Open Finance desta conta?">Revogar</flux:button>
+                @endif
+            </div>
+        </div>
+    @endif
 </div>

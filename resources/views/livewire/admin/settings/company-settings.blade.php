@@ -283,6 +283,19 @@
             </label>
         </div>
 
+        @if (config('public_store.enabled', true))
+            <div class="flex items-start justify-between gap-4 border-t border-neutral-200 pt-4 dark:border-zinc-700">
+                <div>
+                    <p class="text-sm font-medium text-neutral-800 dark:text-neutral-200">Página pública da loja (SEO / Google)</p>
+                    <p class="text-xs text-neutral-500 dark:text-neutral-400">
+                        Exibe o cardápio e horários em página indexável com link direto para pedidos:
+                        <a href="{{ route('public.store', ['company' => $currentCompany->slug]) }}" target="_blank" class="text-brand-600 hover:underline">{{ route('public.store', ['company' => $currentCompany->slug]) }}</a>
+                    </p>
+                </div>
+                <flux:switch aria-label="Ativar página pública da loja" wire:model.live="publicStoreEnabled" />
+            </div>
+        @endif
+
         @if ($schedulingEnabled)
             <div>
                 <flux:input

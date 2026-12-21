@@ -1,7 +1,7 @@
 <main class="mx-auto max-w-xl space-y-6 p-5 tabular-nums" wire:poll.visible.60s>
     <header class="flex items-center justify-between">
         <h1 class="text-3xl font-bold">Hoje</h1>
-        <a class="py-3 font-medium text-brand-200 underline" href="{{ url('/') }}">Abrir o painel</a>
+        <a class="inline-flex min-h-12 items-center gap-2 rounded-xl border border-slate-600 px-4 font-medium text-brand-100 hover:bg-slate-800" href="{{ url('/') }}">Abrir o painel</a>
     </header>
 
     @if (session('status'))
@@ -18,9 +18,9 @@
             'Ticket médio' => \App\Support\Money::format(\App\Support\Money::toCents($shift['ticket'])),
             'Atrasados' => $shift['delayed'],
         ] as $label => $value)
-            <div class="rounded-2xl bg-slate-900 p-4">
-                <p class="text-sm text-slate-300">{{ $label }}</p>
-                <strong class="text-xl">{{ $value }}</strong>
+            <div class="rounded-2xl border border-slate-800 bg-slate-900 p-4">
+                <p class="text-xs uppercase tracking-wide text-slate-300">{{ $label }}</p>
+                <strong class="mt-1 block text-2xl {{ $label === 'Atrasados' && $value > 0 ? 'text-red-400' : '' }}">{{ $value }}</strong>
             </div>
         @endforeach
     </div>
@@ -30,7 +30,7 @@
         <div class="space-y-2">
             @forelse ($alerts as [$title, $route])
                 <a href="{{ route($route) }}" class="flex min-h-14 items-center justify-between rounded-xl border border-brand-300/50 bg-brand-900/60 p-4 font-medium text-brand-50">
-                    <span>{{ $title }}</span><span aria-hidden="true">›</span>
+                    <span>{{ $title }}</span><span aria-hidden="true" class="text-xl text-brand-200">›</span>
                 </a>
             @empty
                 <p class="rounded-xl bg-slate-900 p-4 text-slate-300">Sem pendências agora.</p>
@@ -72,7 +72,7 @@
     @endif
 
     <details class="rounded-2xl bg-slate-900 p-4" wire:ignore.self>
-        <summary class="cursor-pointer py-2 font-semibold">Preferências de alertas</summary>
+        <summary class="flex min-h-12 cursor-pointer items-center font-semibold">Preferências de alertas</summary>
         <form wire:submit="save" class="mt-3 grid gap-4">
             <label class="text-sm">Pedido esperando aceite há (minutos)
                 <input type="number" min="1" max="180" class="mt-1 block w-full rounded-xl bg-slate-800 p-3" wire:model="prefs.order_waiting_minutes">

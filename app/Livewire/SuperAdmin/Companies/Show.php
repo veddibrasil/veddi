@@ -165,9 +165,15 @@ class Show extends Component
         $commercial = app(CompanyCommercialInsights::class)->forCompany($company);
         $contacts = $users->filter(fn ($user) => $user->pivot->role === 'company_admin');
         $branches = $company->branches()->withoutGlobalScope(CompanyScope::class)->orderBy('name')->get(['id', 'name', 'phone']);
+        $healthSnapshots = \App\Models\CompanyHealthSnapshot::query()
+            ->where('company_id', $company->id)
+            ->latest('snapshot_date')
+            ->limit(14)
+            ->get();
 
         return view('livewire.super-admin.companies.show', [
             'company' => $company,
+            'healthSnapshots' => $healthSnapshots,
             'totalOrders' => $totalOrders,
             'ordersByStatus' => $ordersByStatus,
             'paidOrdersCount' => $paidOrdersCount,

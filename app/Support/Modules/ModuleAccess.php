@@ -13,20 +13,44 @@ use Illuminate\Support\Collection;
  */
 class ModuleAccess
 {
-    /** @var array<int, array<string, bool>> filial => módulo => cortesia */
+    /** @var array<int, array<string, bool>> filial => módulo => cortesia (ou trial ativo) */
     private array $branches = [];
+
+    /** @var array<int, array<string, ?\Illuminate\Support\Carbon>> filial => módulo => trial_ends_at ativo */
+    private array $trials = [];
 
     /** @var array<int, Collection<int, Branch>> empresa => filiais ativas */
     private array $companies = [];
 
-    /** @return array<string, bool> módulo contratado na filial => é cortesia */
+    /** @return array<string, bool> módulo contratado na filial => não gera cobrança (cortesia ou trial ativo) */
     public function modulesOf(int $branchId): array
     {
-        return $this->branches[$branchId] ??= BranchModule::withoutGlobalScopes()
-            ->where('branch_id', $branchId)
-            ->get(['module', 'complimentary'])
-            ->mapWithKeys(fn (BranchModule $row) => [$row->module => $row->complimentary])
-            ->all();
+        if (! array_key_exists($branchId, $this->branches)) {
+            $rows = BranchModule::withoutGlobalScopes()
+                ->where('branch_id', $branchId)
+                ->get(['module', 'complimentary', 'trial_ends_at', 'trial_converted_at']);
+
+            $this->branches[$branchId] = $rows
+                ->mapWithKeys(fn (BranchModule $row) => [
+                    $row->module => (bool) $row->complimentary || $row->isOnActiveTrial(),
+                ])
+                ->all();
+
+            $this->trials[$branchId] = $rows
+                ->filter(fn (BranchModule $row) => $row->isOnActiveTrial())
+                ->mapWithKeys(fn (BranchModule $row) => [$row->module => $row->trial_ends_at])
+                ->all();
+        }
+
+        return $this->branches[$branchId];
+    }
+
+    /** @return array<string, \Illuminate\Support\Carbon> módulo em trial ativo => fim do trial */
+    public function activeTrialsOf(int $branchId): array
+    {
+        $this->modulesOf($branchId);
+
+        return $this->trials[$branchId] ?? [];
     }
 
     public function has(Branch|int $branch, string $module): bool
@@ -66,6 +90,7 @@ class ModuleAccess
     public function flush(): void
     {
         $this->branches = [];
+        $this->trials = [];
         $this->companies = [];
     }
 }

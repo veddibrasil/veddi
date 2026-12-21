@@ -127,12 +127,11 @@ test('conciliação da maquininha fica no Financeiro e marca o item atual', func
     expect($link)->not->toBeNull();
     $group = $xpath->query('ancestor::*[@data-flux-sidebar-group][1]', $link)->item(0);
 
+    // Grupo único (sem submenus): Financeiro, aberto porque a tela atual é dele.
     expect($link->hasAttribute('data-current'))->toBeTrue();
-    expect($group->textContent)->toContain('Conciliação')->not->toContain('Configurações');
-    expect($group->hasAttribute('open'))->toBeFalse();
-    $parent = $xpath->query('ancestor::*[@data-flux-sidebar-group][1]', $group)->item(0);
-    expect($parent->textContent)->toContain('Financeiro');
-    expect($parent->hasAttribute('open'))->toBeTrue();
+    expect($group->textContent)->toContain('Financeiro')->not->toContain('Configurações');
+    expect($group->hasAttribute('open'))->toBeTrue();
+    expect($xpath->query('ancestor::*[@data-flux-sidebar-group]', $group)->length)->toBe(0);
     expect($xpath->query('.//a[@href="'.route('admin.pdv.card-reconcile').'"]', $group)->length)->toBe(1);
 });
 

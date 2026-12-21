@@ -47,6 +47,9 @@ class TabTerminal extends Component
     use HasTableItemPayments;
     use HasTabPayments;
 
+    /** Visão das mesas no salão: grade/lista padrão ou mapa posicionado (M-PDV-1). */
+    public string $tableViewMode = 'list';
+
     // ── Estado da interface ──────────────────────────────────────────────────
     public string $step = 'catalog'; // catalog | payment | pix
 

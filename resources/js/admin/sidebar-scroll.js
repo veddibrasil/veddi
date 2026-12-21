@@ -7,9 +7,6 @@ const groups = (el) => [...el.querySelectorAll('ui-disclosure[data-flux-sidebar-
 const storageKey = (el) => `${KEY}:${el.dataset.sidebarContext}`;
 
 function groupKey(group) {
-    if (group.dataset.sidebarSubmenu) return `submenu:${group.dataset.sidebarSubmenu}`;
-    if (group.dataset.sidebarBranch) return `branch:${group.dataset.sidebarBranch}`;
-
     return `menu:${group.querySelector(':scope > button')?.textContent.trim()}`;
 }
 

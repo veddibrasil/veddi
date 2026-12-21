@@ -26,7 +26,7 @@
         class="text-sm bg-purple-100 text-purple-700 hover:bg-purple-200 dark:bg-purple-900/30 dark:text-purple-300 dark:hover:bg-purple-900/50 px-4 py-2 rounded-lg transition-colors">
         {{ $cardDecision?->model ? 'Emitir '.\App\DTOs\FiscalEmissionDecision::label($cardDecision->model) : 'Conferir e emitir nota' }}
     </button>
-    <button type="button" wire:click="openFiscalModal(true)" class="text-sm text-blue-600 underline px-2 dark:text-blue-400">
+    <button type="button" wire:click="openFiscalModal(true)" class="inline-flex min-h-8 items-center px-2 text-sm font-medium text-brand-600 hover:underline dark:text-brand-400 max-sm:min-h-11">
         Alterar dados fiscais
     </button>
 </div>

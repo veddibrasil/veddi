@@ -391,7 +391,7 @@
                                 <li>Horário de abertura e fechamento é definido para cada dia da semana</li>
                                 <li>Ative ou pause uma filial sem precisar excluí-la</li>
                                 <li>Ao criar uma filial, copie os produtos e categorias de outra filial da empresa — o estoque não é copiado e começa zerado</li>
-                                <li>Não há limite de filiais: a primeira está na mensalidade e cada filial ativa a mais soma {{ $money($veddi->extraBranchPrice()) }} por mês (veja <a href="#planos" class="text-purple-700 underline">Planos</a>)</li>
+                                <li>Não há limite de filiais: a primeira está na mensalidade e cada filial ativa a mais soma {{ $money($veddi->extraBranchPrice()) }} por mês (veja <a href="#planos" class="inline-block py-3.5 -my-3.5 text-purple-700 underline">Planos</a>)</li>
                                 <li>A empresa precisa ter ao menos 1 filial ativa — a exclusão da última é bloqueada</li>
                             </ul>
                         </div>

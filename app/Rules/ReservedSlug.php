@@ -13,7 +13,7 @@ class ReservedSlug implements ValidationRule
      */
     private const RESERVED = [
         // Rotas públicas
-        'gestor','entregador','avaliar',
+        'gestor', 'entregador', 'avaliar', 'loja', 'cotacao', 'sitemap-lojas.xml',
         'cadastro',
         'dev',
         'webhooks',

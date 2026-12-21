@@ -290,6 +290,43 @@ class Dispatch extends Component
         return $order ? $order->displayNumber() : 'Pedido removido';
     }
 
+    /** Cotação aberta de entrega sob demanda (N3 fase 2). */
+    public ?array $externalQuote = null;
+
+    public ?int $externalQuoteOrderId = null;
+
+    public function quoteExternalDelivery(int $orderId, \App\Services\Delivery\ExternalDeliveryService $service): void
+    {
+        $this->authorizeScreen();
+        $branch = $this->branch();
+        $order = \App\Models\Order::withoutGlobalScopes()
+            ->where('company_id', $branch->company_id)
+            ->where('branch_id', $branch->id)
+            ->findOrFail($orderId);
+
+        $this->externalQuote = $service->quote($order);
+        $this->externalQuoteOrderId = $order->id;
+    }
+
+    public function confirmExternalDelivery(\App\Services\Delivery\ExternalDeliveryService $service): void
+    {
+        $this->authorizeScreen();
+        if (! $this->externalQuote || ! $this->externalQuoteOrderId) {
+            return;
+        }
+
+        $branch = $this->branch();
+        $order = \App\Models\Order::withoutGlobalScopes()
+            ->where('company_id', $branch->company_id)
+            ->where('branch_id', $branch->id)
+            ->findOrFail($this->externalQuoteOrderId);
+
+        $service->request($order, (string) $this->externalQuote['quote_id'], (int) $this->externalQuote['fee_cents']);
+        $this->externalQuote = null;
+        $this->externalQuoteOrderId = null;
+        session()->flash('status', "Entregador parceiro solicitado para o pedido {$order->displayNumber()}.");
+    }
+
     private function authorizeScreen(): void
     {
         $company = app('current.company');

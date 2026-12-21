@@ -52,7 +52,7 @@ it('sem o módulo contratado ou sem o papel não há aba', function () {
     expect(FinanceNavigation::tabs($cook, $company2))->toBe([]);
 });
 
-it('cada tela mostra as abas e a sidebar expõe todas as seções permitidas', function () {
+it('cada tela mostra as abas; a sidebar tem um item só e a busca acha todas as seções', function () {
     [$company, $user] = fnavWorld();
     $this->actingAs($user);
 
@@ -65,25 +65,27 @@ it('cada tela mostra as abas e a sidebar expõe todas as seções permitidas', f
     $html = $this->get(route('admin.finance.dre'))->getContent();
     preg_match('#<ui-sidebar.*?</ui-sidebar>#s', $html, $match);
     $sidebar = $match[0];
-    foreach (FinanceNavigation::tabs($user, $company) as $tab) {
-        expect($sidebar)->toContain('href="'.route($tab['route']).'"');
-    }
-    expect($sidebar)->toContain('<ui-disclosure')->toContain(' open ');
 
     $document = new DOMDocument;
-    @$document->loadHTML($sidebar);
+    @$document->loadHTML('<?xml encoding="UTF-8">'.$sidebar);
     $xpath = new DOMXPath($document);
-    foreach ([
-        'payables' => 'movements',
-        'reconciliation' => 'reconciliation',
-        'dre' => 'reports',
-        'taxes' => 'accounting',
-        'accounts' => 'settings',
-    ] as $section => $group) {
-        $submenu = $xpath->query('//ui-disclosure[@data-sidebar-submenu="finance-'.$group.'"]')->item(0);
-        expect($submenu)->not->toBeNull();
-        expect($submenu->hasAttribute('open'))->toBeFalse();
-        expect($xpath->query('.//a[@href="'.route('admin.finance.'.$section).'"]', $submenu)->length)->toBe(1);
+
+    // Um link para o módulo, sem submenus; só o primeiro (Visão geral) aparece na sidebar.
+    $group = $xpath->query('//ui-disclosure[@data-flux-sidebar-group][.//a[@href="'.route('admin.finance.dashboard').'"]]')->item(0);
+    expect($group)->not->toBeNull()->and($group->hasAttribute('open'))->toBeTrue();
+    expect($xpath->query('//ui-disclosure[@data-flux-sidebar-group][ancestor::ui-disclosure]')->length)->toBe(0);
+    expect($xpath->query('.//a[@href="'.route('admin.finance.dashboard').'"]', $group)->length)->toBe(1);
+    expect($sidebar)->not->toContain('href="'.route('admin.finance.dre').'"')
+        ->not->toContain('href="'.route('admin.finance.settings').'"');
+    // Com o módulo, a Carteira só redireciona para os Recebíveis: sai do menu.
+    expect($sidebar)->not->toContain('href="'.route('admin.wallet').'"');
+    // O item atual (DRE) deixa o grupo do Financeiro destacado.
+    expect($xpath->query('.//a[@data-current]', $group)->length)->toBe(1);
+
+    // Busca (Ctrl+K): todas as seções permitidas, com o caminho "Financeiro › ...".
+    preg_match('#<div hidden[^>]*data-palette-index>(.*?)</div>#s', $html, $index);
+    foreach (FinanceNavigation::tabs($user, $company) as $tab) {
+        expect($index[1])->toContain('href="'.route($tab['route']).'"')->toContain('Financeiro › '.$tab['label']);
     }
 });
 
@@ -92,7 +94,7 @@ it('sidebar do contador não expõe configurações financeiras nem filiais', fu
     $html = $this->actingAs($user)->get(route('admin.finance.dashboard'))->assertOk()->getContent();
     preg_match('#<ui-sidebar.*?</ui-sidebar>#s', $html, $match);
 
-    expect($match[0])->toContain(route('admin.finance.accountant'))
+    expect($match[0])->toContain(route('admin.finance.dashboard'))
         ->not->toContain('href="'.route('admin.finance.settings').'"')
         ->not->toContain('href="'.route('admin.branches.index').'"');
 });
