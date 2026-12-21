@@ -31,6 +31,19 @@ export function resolveAgentId(storage, randomId) {
     return id;
 }
 
+/** Nome do trabalho na fila do Windows (spooler / evento 307), pra conferir envios na loja. */
+export function printJobName(meta) {
+    if (!meta?.source) {
+        return null;
+    }
+
+    if (meta.source === 'queue' && meta.jobId) {
+        return `Veddi via ${meta.jobId} ${meta.station ?? ''}`.trim();
+    }
+
+    return ['Veddi', meta.source, meta.orderId ? `pedido ${meta.orderId}` : null, meta.station].filter(Boolean).join(' ');
+}
+
 /**
  * Estações que este computador aceita imprimir na filial (tela de impressoras, "Este
  * computador"). null = todas as que ele conseguir imprimir (padrão).
@@ -116,8 +129,11 @@ export function parseAgentConfig(raw) {
 /**
  * @param {object} deps
  * @param {() => object|null} deps.readConfig  config da tela aberta (parseAgentConfig)
- * @param {object} deps.api  list(branch, stations) -> {jobs, poll_seconds}; claim(id, agent) -> {printer, payload}|null; complete(id, agent); fail(id, agent, message, countAttempt)
- * @param {object} deps.printer  ready() -> bool; canPrint(target) -> bool; print(target, payloadBase64)
+ * @param {object} deps.api  list(branch, stations, status) -> {jobs, poll_seconds}; claim(id, agent) -> {printer, payload}|null; complete(id, agent); fail(id, agent, message, countAttempt)
+ *   status = {qz: bool|null, printers: string[]|null}: o servidor guarda quem é este computador
+ *   (controle das filas na tela de impressoras). Sem estações, a consulta só avisa que está vivo.
+ * @param {object} deps.printer  ready() -> bool; installed?() -> string[]; canPrint(target) -> bool; print(target, payloadBase64, meta)
+ *   meta = {source: 'queue', jobId, station}: vira o nome do trabalho no Windows e o registro de impressão
  * @param {(err) => boolean} deps.isNotHere  erro de "impressora não está neste computador"
  */
 export function createPrintAgent({ readConfig, api, printer, storage, agentId, isNotHere = () => false, onError = () => {}, log = () => {} }) {
@@ -127,14 +143,38 @@ export function createPrintAgent({ readConfig, api, printer, storage, agentId, i
     let waitingForPrinter = false;
     let forbiddenConfig = null;
 
-    async function processBranch(branch, cfg) {
+    // QZ Tray e impressoras deste computador: uma vez por rodada, só se alguma estação imprime aqui.
+    function qzStatus(round) {
+        round.status ??= (async () => {
+            let ok = false;
+            try {
+                ok = Boolean(await printer.ready());
+            } catch {
+                ok = false;
+            }
+
+            if (!ok) {
+                return { qz: false, printers: null };
+            }
+
+            try {
+                const installed = printer.installed ? await printer.installed() : null;
+
+                return { qz: true, printers: Array.isArray(installed) ? installed.map(String) : null };
+            } catch {
+                return { qz: true, printers: null };
+            }
+        })();
+
+        return round.status;
+    }
+
+    async function processBranch(branch, cfg, round) {
         const stations = allowedStations(cfg.stations, getLocalStations(storage, branch));
+        const status = stations.length > 0 ? await qzStatus(round) : { qz: null, printers: null };
 
-        if (stations.length === 0) {
-            return 0;
-        }
-
-        const list = await api.list(branch, stations);
+        // Sem estação aqui a consulta continua: o servidor vê o computador vivo (e sem vias).
+        const list = await api.list(branch, stations, status);
 
         if (Number.isInteger(list?.poll_seconds) && list.poll_seconds > 0) {
             pollSeconds = list.poll_seconds;
@@ -146,7 +186,7 @@ export function createPrintAgent({ readConfig, api, printer, storage, agentId, i
             return 0;
         }
 
-        if (!(await printer.ready())) {
+        if (!status.qz) {
             waitingForPrinter = true;
             return 0;
         }
@@ -177,7 +217,7 @@ export function createPrintAgent({ readConfig, api, printer, storage, agentId, i
             }
 
             try {
-                await printer.print(claimed.printer, claimed.payload);
+                await printer.print(claimed.printer, claimed.payload, { source: 'queue', jobId: job.id, station: job.station });
             } catch (err) {
                 const notHere = isNotHere(err);
                 await api.fail(job.id, agentId, String(err?.message ?? err ?? 'Falha ao imprimir'), !notHere).catch(() => {});
@@ -219,10 +259,11 @@ export function createPrintAgent({ readConfig, api, printer, storage, agentId, i
         }
 
         let printed = 0;
+        const round = {};
 
         for (const branch of cfg.branches) {
             try {
-                printed += await processBranch(branch, cfg);
+                printed += await processBranch(branch, cfg, round);
             } catch (err) {
                 if (err?.status === 403) {
                     // Sem acesso à impressão nesta tela: para de consultar até a tela mudar.

@@ -319,6 +319,12 @@ Schedule::call(function () {
         ->delete();
 })->name('external-api-webhook-prune')->daily()->withoutOverlapping()->onOneServer();
 
+// Impressão: registro de envios e computadores vistos ficam 30 dias (diagnóstico).
+Schedule::call(function () {
+    \Illuminate\Support\Facades\DB::table('print_logs')->where('created_at', '<', now()->subDays(30))->delete();
+    \Illuminate\Support\Facades\DB::table('print_agents')->where('last_seen_at', '<', now()->subDays(30))->delete();
+})->name('print-monitor-prune')->daily()->withoutOverlapping()->onOneServer();
+
 Schedule::job(new \App\Jobs\ArchiveFiscalDocuments)->hourly()->withoutOverlapping()->onOneServer();
 
 // Estoque geral: reconcilia consumo de insumos dos pedidos das últimas 48 h (rede de segurança).

@@ -108,6 +108,10 @@
         </x-admin.form-card>
     @endif
 
+    @if ($setupStep === null)
+        <livewire:admin.branches.print-monitor :branch="$branch" :key="'print-monitor-'.$branch->id" />
+    @endif
+
     <x-admin.form-card title="Últimas impressões automáticas">
         @if ($this->recentPrintJobs->isEmpty())
             <p class="text-sm text-neutral-500 dark:text-neutral-400">Nenhum cupom automático nesta filial ainda.</p>

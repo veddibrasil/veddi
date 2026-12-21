@@ -6,6 +6,7 @@ import {
     describePrinter,
     getLocalStations,
     parseAgentConfig,
+    printJobName,
     resolveAgentId,
     saveStationChanges,
     setLocalStations,
@@ -29,11 +30,12 @@ const NETWORK = { connection_type: 'network', name: null, ip: '192.168.0.50', po
 /** Servidor falso com a mesma regra do PrintQueue::claim: só uma aba pega cada via. */
 function fakeServer(jobs) {
     const state = new Map(jobs.map((job) => [job.id, { ...job, status: 'pending', claimedBy: null, attempts: 0 }]));
-    const calls = { list: 0, fail: [] };
+    const calls = { list: 0, fail: [], status: [] };
 
     const api = {
-        async list(branch, stations) {
+        async list(branch, stations, status) {
             calls.list++;
+            calls.status.push({ stations: [...stations], ...status });
 
             return {
                 poll_seconds: 15,
@@ -82,13 +84,14 @@ function fakeComputer(installed, { qz = true, failWith = null } = {}) {
         printed,
         printer: {
             ready: async () => qz,
+            installed: async () => installed,
             canPrint: async (target) => (target.connection_type === 'usb' ? Boolean(findInstalledPrinter(target.name, installed)) : Boolean(target.ip)),
-            print: async (target, payload) => {
+            print: async (target, payload, meta) => {
                 if (failWith) {
                     throw failWith;
                 }
 
-                printed.push({ target, payload });
+                printed.push({ target, payload, meta });
             },
         },
     };
@@ -111,6 +114,10 @@ test('duas telas na filial: a via da cozinha sai uma vez, só no computador da c
 
     assert.deepEqual(kitchenPc.printed.map((p) => p.payload), ['payload-1']);
     assert.deepEqual(counterPc.printed.map((p) => p.payload), ['payload-2']);
+    // Via identificada no envio: nome do trabalho no spooler e registro de impressão.
+    assert.deepEqual(kitchenPc.printed.map((p) => p.meta), [{ source: 'queue', jobId: 1, station: 'cozinha' }]);
+    assert.deepEqual(counterPc.printed.map((p) => p.meta), [{ source: 'queue', jobId: 2, station: 'geral' }]);
+    assert.deepEqual(kitchenPc.printed.map((p) => printJobName(p.meta)), ['Veddi via 1 cozinha']);
     assert.equal(state.get(1).status, 'printed');
     assert.equal(state.get(2).status, 'printed');
 });
@@ -358,3 +365,38 @@ for (const change of ['estação desmarcada', 'troca de filial', 'saída da tela
         assert.equal(state.get(52).status, 'pending');
     });
 }
+
+test('consulta diz ao servidor quem é o computador; estação toda desligada só avisa que está vivo', async () => {
+    const { api, calls } = fakeServer([{ id: 60, branch: 6, station: 'cozinha', printer: KITCHEN_USB }]);
+    const storage = memoryStorage();
+    const pc = fakeComputer(['Elgin i7 Plus']);
+    let ready = 0;
+    const baseReady = pc.printer.ready;
+    pc.printer.ready = async () => { ready++; return baseReady(); };
+
+    await createPrintAgent({ readConfig: screen(['cozinha']), api, printer: pc.printer, storage, agentId: 'pc-heartbeat' }).tick();
+    assert.deepEqual(calls.status.at(-1), { stations: ['cozinha'], qz: true, printers: ['Elgin i7 Plus'] });
+    assert.equal(ready, 1);
+
+    setLocalStations(storage, 6, []);
+    await createPrintAgent({ readConfig: screen(['cozinha']), api, printer: pc.printer, storage, agentId: 'pc-heartbeat' }).tick();
+    assert.deepEqual(calls.status.at(-1), { stations: [], qz: null, printers: null });
+    assert.equal(ready, 1);
+});
+
+test('QZ fechado: consulta segue, avisa qz=false e não pega via', async () => {
+    const { api, state, calls } = fakeServer([{ id: 61, branch: 6, station: 'geral', printer: NETWORK }]);
+    const pc = fakeComputer([], { qz: false });
+
+    await createPrintAgent({ readConfig: screen(), api, printer: pc.printer, storage: memoryStorage(), agentId: 'pc-noqz' }).tick();
+
+    assert.equal(calls.status.at(-1).qz, false);
+    assert.equal(state.get(61).status, 'pending');
+});
+
+test('nome do trabalho no Windows por origem', () => {
+    assert.equal(printJobName({ source: 'queue', jobId: 9, station: 'bar' }), 'Veddi via 9 bar');
+    assert.equal(printJobName({ source: 'manual', orderId: 77, station: 'cozinha' }), 'Veddi manual pedido 77 cozinha');
+    assert.equal(printJobName({ source: 'closing' }), 'Veddi closing');
+    assert.equal(printJobName(null), null);
+});

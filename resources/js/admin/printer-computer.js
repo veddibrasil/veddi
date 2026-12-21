@@ -187,7 +187,7 @@ const registerTestPrint = () => {
                 }
 
                 const { printer, payload } = await res.json();
-                await sendToPrinter(printer, payload);
+                await sendToPrinter(printer, payload, { source: 'test', printerId: printer?.id ?? null });
 
                 this.state = 'done';
                 this.message = 'Teste enviado. Confira a régua no papel.';

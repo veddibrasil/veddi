@@ -1,5 +1,6 @@
 import qz from 'qz-tray';
 import { findInstalledPrinter, isPrinterNotInstalled, PrinterNotInstalledError } from './printer-match.js';
+import { printJobName, resolveAgentId } from './print-agent.js';
 
 export { isPrinterNotInstalled };
 
@@ -254,20 +255,97 @@ export async function canPrintHere(printer) {
     }
 }
 
-export async function sendToPrinter(printer, base64Payload) {
+// Registro de impressão (tela de impressoras): todo envio ao QZ Tray, de qualquer origem,
+// avisa o servidor com o computador (id do agente), a impressora e o resultado. Um papel a
+// mais sempre deixa rastro de quem mandou. Nunca atrapalha a impressão.
+function printAgentId() {
+    try {
+        return resolveAgentId(window.localStorage, () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`));
+    } catch {
+        return null;
+    }
+}
+
+function printerLabel(printer, resolvedName = null) {
+    if (printer?.connection_type === 'usb') {
+        return `USB ${resolvedName ?? printer.name ?? ''}`.trim();
+    }
+
+    return `Rede ${printer?.ip ?? ''}:${printer?.port ?? ''}`;
+}
+
+function reportPrint(meta, printer, label, outcome, err = null) {
+    if (!meta?.source || typeof fetch !== 'function') {
+        return;
+    }
+
+    try {
+        const agent = printAgentId();
+
+        if (!agent) {
+            return;
+        }
+
+        fetch('/admin/print-logs', {
+            method: 'POST',
+            keepalive: true,
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': csrfToken(),
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify({
+                agent,
+                source: meta.source,
+                outcome,
+                print_job_id: meta.jobId ?? null,
+                order_id: meta.orderId ?? null,
+                printer_id: meta.printerId ?? printer?.id ?? null,
+                branch_id: meta.branchId ?? null,
+                station: meta.station ?? null,
+                printer: label,
+                error: err ? String(err?.message ?? err).slice(0, 1000) : null,
+            }),
+        }).catch(() => {});
+    } catch {
+        // registro é só diagnóstico
+    }
+}
+
+// meta: {source, jobId?, orderId?, station?, printerId?, branchId?}. Vira o nome do trabalho
+// no Windows e uma linha no registro de impressão (enviado ou falhou).
+export async function sendToPrinter(printer, base64Payload, meta = null) {
+    const info = meta && typeof meta === 'object' ? meta : null;
+    let label = printerLabel(printer);
+
+    try {
+        await deliverToPrinter(printer, base64Payload, printJobName(info), (resolved) => {
+            label = printerLabel(printer, resolved);
+        });
+    } catch (err) {
+        reportPrint(info, printer, label, 'failed', err);
+        throw err;
+    }
+
+    reportPrint(info, printer, label, 'sent');
+}
+
+async function deliverToPrinter(printer, base64Payload, jobName, onResolved) {
     console.log('[auto-print] sendToPrinter: iniciando', { connection_type: printer.connection_type, ip: printer.ip, port: printer.port, name: printer.name });
 
     await connectQz();
 
     if (printer.connection_type === 'usb') {
         const name = await resolveUsbPrinter(printer.name);
+        onResolved(name);
 
         // Impressora USB instalada como impressora do SO (driver do fabricante) —
         // QZ Tray manda os mesmos bytes ESC/POS pelo nome da impressora, sem IP/porta.
         // forceRaw evita que o driver do Windows tente interpretar os bytes ESC/POS
         // como documento normal — sem isso o job "conclui" no QZ Tray mas nao sai
         // nada fisicamente na impressora.
-        const config = qz.configs.create(name, { forceRaw: true });
+        const config = qz.configs.create(name, jobName ? { forceRaw: true, jobName } : { forceRaw: true });
 
         console.log('[auto-print] sendToPrinter: enviando via USB pra', name);
         await qz.print(config, [{ type: 'raw', format: 'command', flavor: 'base64', data: base64Payload }]);
@@ -292,7 +370,7 @@ export async function sendToPrinter(printer, base64Payload) {
     }
 }
 
-async function fetchAndPrint(url) {
+async function fetchAndPrint(url, meta) {
     console.log('[auto-print] fetchAndPrint: buscando payload em', url);
 
     const res = await fetch(url, { headers: { Accept: 'application/json' } });
@@ -307,14 +385,14 @@ async function fetchAndPrint(url) {
 
     const { printer, payload } = await res.json();
     console.log('[auto-print] fetchAndPrint: payload recebido, mandando pra impressora', url, { printer });
-    await sendToPrinter(printer, payload);
+    await sendToPrinter(printer, payload, meta);
     console.log('[auto-print] fetchAndPrint: impressão concluída sem erro', url);
 }
 
 // Cupom e vias automaticas saem pela fila de impressao (print-agent.js). Daqui so
 // sai a nota fiscal da venda desta tela e o que o operador manda imprimir.
 export function autoPrintFiscalNote(orderId, onError) {
-    fetchAndPrint(`/admin/pdv/print/fiscal-note/${orderId}`).catch((err) => {
+    fetchAndPrint(`/admin/pdv/print/fiscal-note/${orderId}`, { source: 'fiscal_auto', orderId }).catch((err) => {
         console.warn('[pdv-printer] falha ao imprimir nota fiscal', err);
         onError?.('fiscal-note', err);
     });
@@ -325,7 +403,7 @@ export function autoPrintFiscalNote(orderId, onError) {
 // tiver impressora configurada (404) ou o QZ Tray falhar por qualquer motivo,
 // cai pro comportamento antigo (abre a tela/PDF de impressao manual) em vez
 // de deixar o operador sem cupom nenhum.
-async function printOrFallback(url, fallbackUrl, fallback = () => window.open(fallbackUrl, '_blank')) {
+async function printOrFallback(url, fallbackUrl, fallback = () => window.open(fallbackUrl, '_blank'), meta = null) {
     let res;
 
     try {
@@ -346,7 +424,7 @@ async function printOrFallback(url, fallbackUrl, fallback = () => window.open(fa
 
     try {
         const { printer, payload } = await res.json();
-        await sendToPrinter(printer, payload);
+        await sendToPrinter(printer, payload, meta);
     } catch (err) {
         console.warn('[print] falha ao imprimir (QZ Tray fechado/offline?), abrindo impressao manual', url, err);
         fallback();
@@ -392,11 +470,11 @@ async function printPdfInBrowser(url) {
 }
 
 export function printStationReceipt(orderId, station, fallbackUrl) {
-    return printOrFallback(`/admin/pdv/print/receipt/${orderId}/${station}`, fallbackUrl);
+    return printOrFallback(`/admin/pdv/print/receipt/${orderId}/${station}`, fallbackUrl, undefined, { source: 'manual', orderId, station });
 }
 
 export function printClosingReport(query, fallbackUrl) {
-    return printOrFallback(`/admin/pdv/print/closing${query}`, fallbackUrl);
+    return printOrFallback(`/admin/pdv/print/closing${query}`, fallbackUrl, undefined, { source: 'closing' });
 }
 
 // Botao "Imprimir" da nota (pedido, notas fiscais, controle de notas). NFC-e sai
@@ -409,7 +487,7 @@ export function printFiscalNote(orderId, model, pdfUrl) {
         return printPdfInBrowser(pdfUrl);
     }
 
-    return printOrFallback(`/admin/pdv/print/fiscal-note/${orderId}?manual=1`, pdfUrl, () => printPdfInBrowser(pdfUrl));
+    return printOrFallback(`/admin/pdv/print/fiscal-note/${orderId}?manual=1`, pdfUrl, () => printPdfInBrowser(pdfUrl), { source: 'fiscal_manual', orderId });
 }
 
 // Assina o canal do pedido so ate a nota autorizar ou falhar (ou por no maximo

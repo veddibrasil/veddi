@@ -175,11 +175,13 @@ class PrintPayloadController extends Controller
     }
 
     /**
-     * @return array{connection_type: string, ip: ?string, port: ?int, name: ?string}
+     * id: o registro de impressão acha a filial pela impressora (fechamento, teste).
+     *
+     * @return array{connection_type: string, ip: ?string, port: ?int, name: ?string, id: int}
      */
     private function printerPayload(BranchPrinter $printer): array
     {
-        return PrintQueue::printerTarget($printer);
+        return [...PrintQueue::printerTarget($printer), 'id' => $printer->id];
     }
 
     private function authorizeAccess(): void

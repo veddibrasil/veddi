@@ -1,4 +1,4 @@
-import { canPrintHere, isPrinterNotInstalled, qzReady, sendToPrinter } from './pdv-printer.js';
+import { canPrintHere, isPrinterNotInstalled, listInstalledPrinters, qzReady, sendToPrinter } from './pdv-printer.js';
 import { createPrintAgent, parseAgentConfig, resolveAgentId } from './print-agent.js';
 
 // Liga o agente da fila de impressão nas telas que têm data-print-agent (PDV e fila da
@@ -27,10 +27,20 @@ async function request(url, { method = 'GET', body } = {}) {
     return res;
 }
 
+let agentId = null;
+
+// Tela aberta, pro controle das filas ("pdv", "orders/queue"...).
+const currentPage = () => window.location.pathname.replace(/^\/admin\/?/, '').replace(/\/\d+.*$/, '').slice(0, 30) || 'admin';
+
 const api = {
-    async list(branch, stations) {
+    async list(branch, stations, status = {}) {
         const query = new URLSearchParams({ branch: String(branch) });
         stations.forEach((station) => query.append('stations[]', station));
+        // Quem é este computador: controle das filas na tela de impressoras.
+        if (agentId) query.set('agent', agentId);
+        query.set('page', currentPage());
+        if (status.qz === true || status.qz === false) query.set('qz', status.qz ? '1' : '0');
+        (status.printers ?? []).slice(0, 60).forEach((name) => query.append('printers[]', String(name).slice(0, 200)));
         const res = await request(`/admin/print-jobs?${query}`);
 
         if (!res.ok) {
@@ -69,7 +79,7 @@ export function startPrintAgent() {
         return;
     }
 
-    let storage, agentId;
+    let storage;
     try {
         storage = window.localStorage;
         agentId = resolveAgentId(storage, randomId);
@@ -82,7 +92,7 @@ export function startPrintAgent() {
     const agent = createPrintAgent({
         readConfig,
         api,
-        printer: { ready: qzReady, canPrint: canPrintHere, print: sendToPrinter },
+        printer: { ready: qzReady, installed: () => listInstalledPrinters(), canPrint: canPrintHere, print: sendToPrinter },
         storage,
         agentId,
         isNotHere: isPrinterNotInstalled,

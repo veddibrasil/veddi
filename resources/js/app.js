@@ -1,3 +1,6 @@
+// Primeiro import: com o bundle de um deploy novo injetado por wire:navigate, recarrega a aba
+// antes de qualquer listener ser ligado duas vezes (ver bundle-guard.js).
+import './admin/bundle-guard.js';
 import QRCode from 'qrcode';
 window.QRCode = QRCode;
 
