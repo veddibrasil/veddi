@@ -1,6 +1,7 @@
 import qz from 'qz-tray';
 import { findInstalledPrinter, isPrinterNotInstalled, PrinterNotInstalledError } from './printer-match.js';
 import { printJobName, resolveAgentId } from './print-agent.js';
+import { createPrintGuard, guardMessage } from './print-guard.js';
 
 export { isPrinterNotInstalled };
 
@@ -412,22 +413,68 @@ async function printOrFallback(url, fallbackUrl, fallback = () => window.open(fa
         console.warn('[print] falha de rede ao buscar payload, abrindo impressao manual', url, err);
         fallback();
 
-        return;
+        return false;
     }
 
     if (!res.ok) {
         console.warn('[print] sem impressora configurada, abrindo impressao manual', url, res.status);
         fallback();
 
-        return;
+        return false;
     }
 
     try {
         const { printer, payload } = await res.json();
         await sendToPrinter(printer, payload, meta);
+
+        return true;
     } catch (err) {
         console.warn('[print] falha ao imprimir (QZ Tray fechado/offline?), abrindo impressao manual', url, err);
         fallback();
+
+        return false;
+    }
+}
+
+// Botão de imprimir clicado de novo no mesmo cupom (print-guard.js): ignora durante o envio
+// e nos 15 s seguintes, avisando na tela. Falha ou impressão manual libera na hora.
+const printGuard = createPrintGuard();
+
+function showPrintNotice(message) {
+    if (typeof document === 'undefined' || !document.body) {
+        return;
+    }
+
+    document.getElementById('print-guard-notice')?.remove();
+    const notice = document.createElement('div');
+    notice.id = 'print-guard-notice';
+    notice.setAttribute('role', 'status');
+    notice.textContent = message;
+    notice.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;max-width:90vw;padding:10px 16px;border-radius:8px;background:#92400e;color:#fff;font-size:14px;box-shadow:0 4px 12px rgba(0,0,0,.2);';
+    document.body.appendChild(notice);
+    setTimeout(() => notice.remove(), 4000);
+}
+
+async function guardedPrint(key, run) {
+    const wait = printGuard.tryStart(key);
+
+    if (wait) {
+        console.info('[print] clique repetido ignorado', key);
+        showPrintNotice(guardMessage(wait));
+
+        return;
+    }
+
+    let printed = false;
+
+    try {
+        printed = await run();
+    } finally {
+        if (printed) {
+            printGuard.finish(key);
+        } else {
+            printGuard.release(key);
+        }
     }
 }
 
@@ -470,7 +517,7 @@ async function printPdfInBrowser(url) {
 }
 
 export function printStationReceipt(orderId, station, fallbackUrl) {
-    return printOrFallback(`/admin/pdv/print/receipt/${orderId}/${station}`, fallbackUrl, undefined, { source: 'manual', orderId, station });
+    return guardedPrint(`receipt:${orderId}:${station}`, () => printOrFallback(`/admin/pdv/print/receipt/${orderId}/${station}`, fallbackUrl, undefined, { source: 'manual', orderId, station }));
 }
 
 export function printClosingReport(query, fallbackUrl) {
@@ -487,7 +534,7 @@ export function printFiscalNote(orderId, model, pdfUrl) {
         return printPdfInBrowser(pdfUrl);
     }
 
-    return printOrFallback(`/admin/pdv/print/fiscal-note/${orderId}?manual=1`, pdfUrl, () => printPdfInBrowser(pdfUrl), { source: 'fiscal_manual', orderId });
+    return guardedPrint(`fiscal:${orderId}`, () => printOrFallback(`/admin/pdv/print/fiscal-note/${orderId}?manual=1`, pdfUrl, () => printPdfInBrowser(pdfUrl), { source: 'fiscal_manual', orderId }));
 }
 
 // Assina o canal do pedido so ate a nota autorizar ou falhar (ou por no maximo
