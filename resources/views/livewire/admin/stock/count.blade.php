@@ -13,6 +13,14 @@
 
         <x-admin.stock-nav current="counts" />
 
+        @if ($setupStep !== null && $canCount)
+            <div class="flex flex-wrap items-center justify-end gap-2">
+                <flux:button variant="primary" icon="plus" wire:click="openCreate" data-stock-new-btn>
+                    Nova contagem
+                </flux:button>
+            </div>
+        @endif
+
         @if (session('status'))
             <div role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
                 {{ session('status') }}

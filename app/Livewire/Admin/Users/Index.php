@@ -22,6 +22,7 @@ use Livewire\WithPagination;
 #[Title('Usuários')]
 class Index extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
     use WithPagination;
 
     private const BRANCH_SCOPED_ROLES = ['branch_manager', 'cozinha', 'caixa', 'bar', 'entrega', 'garcom'];
@@ -75,7 +76,7 @@ class Index extends Component
     #[Locked]
     public bool $canManage = false;
 
-    public function mount(): void
+    public function mount(?string $defaultRole = null, ?int $defaultBranchId = null): void
     {
         $user = auth()->user();
 
@@ -88,6 +89,15 @@ class Index extends Component
         }
 
         abort_unless($this->canView || $this->canManage, 403);
+
+        if ($this->setupStep !== null && $this->canManage && $defaultRole !== null && app()->bound('current.company')) {
+            $company = app('current.company');
+            if (in_array($defaultRole, $this->availableRoleSlugs($company), true)) {
+                $this->newRole = $defaultRole;
+                $this->newBranchId = $defaultBranchId ?? 0;
+                $this->showCreateForm = true;
+            }
+        }
     }
 
     private function authorizeManage(): void
@@ -148,6 +158,7 @@ class Index extends Component
 
         $this->reset(['newName', 'newEmail', 'newRole', 'newBranchId', 'newPassword', 'showCreateForm']);
         session()->flash('status', 'Usuário criado e e-mail de boas-vindas enviado.');
+        $this->returnToSetup();
     }
 
     public function linkUser(): void
@@ -193,6 +204,7 @@ class Index extends Component
 
         $this->reset(['linkEmail', 'linkRole', 'linkBranchId', 'showLinkForm']);
         session()->flash('status', 'Usuário vinculado com sucesso.');
+        $this->returnToSetup();
     }
 
     public function openEditRole(int $userId): void

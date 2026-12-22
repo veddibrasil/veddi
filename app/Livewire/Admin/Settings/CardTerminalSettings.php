@@ -33,6 +33,8 @@ use Livewire\Component;
  */
 class CardTerminalSettings extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
+
     #[Locked]
     public Branch $branch;
 
@@ -343,13 +345,19 @@ class CardTerminalSettings extends Component
         $terminal = $this->terminalQuery()->find($this->pendingTerminalId);
 
         if (! $terminal || $terminal->status !== PaymentTerminal::STATUS_PENDING) {
-            $this->flash = $terminal?->status === PaymentTerminal::STATUS_ACTIVE
+            $activated = $terminal?->status === PaymentTerminal::STATUS_ACTIVE;
+            $this->flash = $activated
                 ? "Maquininha {$terminal->name} vinculada ao PDV desta filial."
                 : 'Este vínculo foi encerrado. Gere um novo QR para tentar novamente.';
             $this->qrCode = null;
             $this->pendingTerminalId = null;
             $this->qrExpiresAt = null;
             unset($this->terminals, $this->linkedTerminalsCount);
+
+            if ($activated && $this->setupStep !== null) {
+                session()->flash('status', $this->flash);
+                $this->returnToSetup($this->branch->id);
+            }
 
             return;
         }

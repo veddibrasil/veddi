@@ -337,11 +337,7 @@
                         </div>
                         <div class="flex items-center gap-3 shrink-0 sm:gap-4">
                             <p class="font-bold text-sm text-neutral-800 dark:text-neutral-100">R$ {{ number_format($order->total, 2, ',', '.') }}</p>
-                            @if ($order->awaitingAcceptance())
-                                <span class="rounded-lg bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">Aguardando aceite</span>
-                            @else
-                                <x-admin.order-status :order="$order" class="min-w-20" />
-                            @endif
+                            <x-admin.order-status :order="$order" class="min-w-20" />
                         </div>
                     </a>
                     <a href="{{ route('admin.orders.receipt', $userStation ? ['order' => $order->id, 'station' => $userStation] : $order) }}" target="_blank" rel="noopener noreferrer"

@@ -18,12 +18,22 @@
             <div class="flex h-dvh flex-col bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100"
                 x-data="{
                     suggestions: false,
+                    guideSearch: '',
+                    guides: @js($guides),
+                    terms: @js(\App\Services\Ai\SystemGuide::SEARCH_TERMS),
+                    get results() {
+                        return Object.entries(this.guides).filter(([key, title]) => this.normalize(title + ' ' + (this.terms[key] || '')).includes(this.normalize(this.guideSearch)));
+                    },
+                    normalize(value) {
+                        return value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+                    },
                     showLatest(log) {
                         const last = log?.querySelector('article:last-of-type');
                         if (!last) return;
                         log.scrollTop += last.getBoundingClientRect().top - log.getBoundingClientRect().top - 16;
                     },
                     toggleSuggestions() {
+                        this.guideSearch = '';
                         this.suggestions = !this.suggestions;
                         if (this.suggestions) this.$nextTick(() => this.$refs.prompts.querySelector('button:enabled')?.focus());
                     }
@@ -81,17 +91,31 @@
                         </div>
                         <div x-cloak x-show="suggestions" x-ref="prompts" id="ai-suggestions" x-on:keydown.escape.stop.prevent="suggestions = false; $refs.toggle.focus()"
                             class="absolute inset-0 overflow-y-auto overscroll-contain bg-white px-4 py-2 sm:px-6 dark:bg-zinc-900">
-                            @foreach (\App\Livewire\Admin\Assistant::PROMPTS as $topic => $prompt)
-                                @if (in_array($topic, $allowed, true) && ($topic !== 'rede' || $canCompare))
-                                    <button type="button" wire:key="ai-prompt-{{ $topic }}" wire:click="usePrompt('{{ $topic }}')"
-                                        x-on:click="suggestions = false; $refs.toggle.focus()" wire:loading.attr="disabled" wire:target="ask, usePrompt"
-                                        @disabled($usage >= $quota && !in_array($topic, \App\Services\Ai\ContextualHelp::TOPICS, true))
-                                        class="flex min-h-11 w-full items-center justify-between gap-3 border-b border-zinc-100 py-3 text-left text-sm hover:text-brand-500 disabled:opacity-50 dark:border-zinc-800 dark:hover:text-brand-200">
-                                        {{ $prompt }}
-                                        <flux:icon.arrow-up-right class="size-4 shrink-0 text-brand-500 dark:text-brand-200" />
-                                    </button>
-                                @endif
-                            @endforeach
+                            <div class="sticky top-0 z-10 bg-white py-2 dark:bg-zinc-900">
+                                <input type="search" x-model="guideSearch" aria-label="Buscar nos guias do sistema" placeholder="Buscar entre {{ count($guides) }} guias do sistema"
+                                    class="min-h-11 w-full rounded-xl border-zinc-300 bg-transparent text-sm dark:border-zinc-700">
+                            </div>
+                            <div x-show="!guideSearch">
+                                @foreach (\App\Livewire\Admin\Assistant::PROMPTS as $topic => $prompt)
+                                    @if (in_array($topic, $allowed, true) && ($topic !== 'rede' || $canCompare))
+                                        <button type="button" wire:key="ai-prompt-{{ $topic }}" wire:click="usePrompt('{{ $topic }}')"
+                                            x-on:click="suggestions = false; $refs.toggle.focus()" wire:loading.attr="disabled" wire:target="ask, usePrompt"
+                                            @disabled($usage >= $quota && !in_array($topic, \App\Services\Ai\ContextualHelp::TOPICS, true))
+                                            class="flex min-h-11 w-full items-center justify-between gap-3 border-b border-zinc-100 py-3 text-left text-sm hover:text-brand-500 disabled:opacity-50 dark:border-zinc-800 dark:hover:text-brand-200">
+                                            {{ $prompt }}
+                                            <flux:icon.arrow-up-right class="size-4 shrink-0 text-brand-500 dark:text-brand-200" />
+                                        </button>
+                                    @endif
+                                @endforeach
+                            </div>
+                            <h3 class="mt-4 text-xs font-semibold text-zinc-600 dark:text-zinc-300">Guias do sistema · sem consumo de consultas</h3>
+                            <template x-for="[screen, title] in results" :key="screen">
+                                <button type="button" x-text="title"
+                                    x-on:click="suggestions = false; $refs.toggle.focus(); $wire.useGuide(screen)"
+                                    class="flex min-h-11 w-full items-center border-b border-zinc-100 py-2 text-left text-sm hover:text-brand-500 dark:border-zinc-800">
+                                </button>
+                            </template>
+                            <p x-show="results.length === 0" role="status" class="py-4 text-sm">Nenhum título encontrado. Volte à conversa e descreva o que aconteceu.</p>
                         </div>
                     </div>
 

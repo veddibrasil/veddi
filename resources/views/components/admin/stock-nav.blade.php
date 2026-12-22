@@ -2,7 +2,9 @@
 
 @php
     $company = app()->bound('current.company') ? app('current.company') : null;
-    $tabs = \App\Support\Stock\StockNavigation::tabs(auth()->user(), $company);
+    $groups = \App\Support\Stock\StockNavigation::groups(auth()->user(), $company);
 @endphp
 
-<x-admin.tab-nav :tabs="$tabs" :current="$current" label="Seções do estoque" />
+<div data-setup-hide>
+    <x-admin.tab-nav-grouped :groups="$groups" :current="$current" label="Seções do estoque" />
+</div>

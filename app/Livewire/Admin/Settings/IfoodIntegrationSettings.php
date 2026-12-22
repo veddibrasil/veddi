@@ -21,6 +21,7 @@ use Livewire\Component;
 
 class IfoodIntegrationSettings extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
     use Concerns\ManagesIfoodMerchant;
 
     public const TABS = ['loja', 'pausas', 'horarios', 'cardapio', 'diagnostico'];
@@ -85,7 +86,7 @@ class IfoodIntegrationSettings extends Component
     #[Locked]
     public int $panelVersion = 0;
 
-    public function mount(): void
+    public function mount(?int $initialBranchId = null): void
     {
         $company = app('current.company');
 
@@ -99,13 +100,12 @@ class IfoodIntegrationSettings extends Component
             'state' => $this->branchStateLabel($integrations->get($b->id)),
         ])->all();
 
-        // Começa pela filial já conectada (depois por qualquer integração cadastrada); sem
-        // nenhuma, cai na primeira filial da empresa como ponto de partida.
+        // Começa pela filial pedida (guia) ou já conectada; sem nenhuma, cai na primeira filial.
+        $requested = $initialBranchId ? $branches->firstWhere('id', $initialBranchId) : null;
         $ordered = $integrations->sortBy('id');
         $existing = $ordered->firstWhere(fn (IfoodIntegration $integration) => $integration->merchant_id !== null) ?? $ordered->first();
-        $branch = $existing
-            ? $branches->firstWhere('id', $existing->branch_id)
-            : $branches->first();
+        $branch = $requested
+            ?? ($existing ? $branches->firstWhere('id', $existing->branch_id) : $branches->first());
 
         if (! in_array($this->tab, self::TABS, true)) {
             $this->tab = 'loja';

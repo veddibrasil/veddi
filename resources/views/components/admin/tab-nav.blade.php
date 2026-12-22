@@ -1,4 +1,4 @@
-@props(['tabs', 'current', 'label' => 'Seções'])
+@props(['tabs', 'current', 'label' => 'Seções', 'currentMark' => 'page'])
 
 {{--
     Abas de navegação entre telas de um módulo (Estoque, Financeiro), com indicadores de rolagem horizontal.
@@ -57,7 +57,7 @@
                         <a
                             href="{{ route($tab['route']) }}"
                             wire:navigate
-                            @if ($isCurrent) aria-current="page" @endif
+                            @if ($isCurrent) aria-current="{{ $currentMark }}" @endif
                             class="-mb-px inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 py-2.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 {{ $isCurrent
                                 ? 'border-brand-500 text-brand-700 dark:border-brand-400 dark:text-brand-300'
                                 : 'border-transparent text-neutral-600 hover:border-neutral-300 hover:text-neutral-900 dark:text-neutral-300 dark:hover:border-zinc-500 dark:hover:text-neutral-100' }}"

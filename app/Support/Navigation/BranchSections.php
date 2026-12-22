@@ -30,7 +30,10 @@ class BranchSections
             if (auth()->user()?->isCompanyAdmin($branch->company)) {
                 $items['card-terminals'] = ['label' => 'Maquininhas', 'icon' => 'credit-card'];
             }
-            $items['service-charges'] = ['label' => 'Taxa de serviço e couvert', 'icon' => 'currency-dollar'];
+            $items['service-charges'] = [
+                'label' => config('pdv.service_charge_split_enabled', true) ? 'Taxa de serviço e gorjetas' : 'Taxa de serviço e couvert',
+                'icon' => 'currency-dollar',
+            ];
             $items['tables'] = ['label' => 'Mesas e comandas', 'icon' => 'table-cells'];
         }
 

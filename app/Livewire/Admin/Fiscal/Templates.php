@@ -21,6 +21,8 @@ use Livewire\Component;
  */
 class Templates extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
+
     // ── Modelo ─────────────────────────────────────────────────────────────
     public bool $showForm = false;
 
@@ -225,6 +227,7 @@ class Templates extends Component
         $this->taxPreview = [];
         $this->taxSelectedIds = [];
         session()->flash('status', $saved.' produto(s) atualizado(s).'.($skipped ? " $skipped mudaram enquanto você revisava e ficaram de fora." : ''));
+        $this->returnToSetup();
     }
 
     private function authorizeTaxSuggestion(): \App\Models\Company
@@ -419,6 +422,7 @@ class Templates extends Component
         $this->previewParams = [];
         $this->selected = [];
         session()->flash('status', "Modelo aplicado em {$application->products_count} produto(s). Nenhuma nota foi emitida; confira os pedidos pendentes no Controle de notas.");
+        $this->returnToSetup();
     }
 
     public function revert(int $applicationId, FiscalTemplateService $service): void

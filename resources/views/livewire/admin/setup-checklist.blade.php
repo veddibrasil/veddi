@@ -18,7 +18,7 @@
         </div>
 
         {{-- Barra de progresso --}}
-        <div class="w-full h-1.5 bg-neutral-100 dark:bg-zinc-700 rounded-full mb-5">
+        <div class="w-full h-1.5 bg-neutral-100 dark:bg-zinc-700 rounded-full mb-5" role="progressbar" aria-label="Progresso dos primeiros passos" aria-valuemin="0" aria-valuemax="{{ count($steps) }}" aria-valuenow="{{ $doneCount }}">
             <div
                 class="h-1.5 rounded-full bg-purple-500 transition-all duration-500"
                 style="width: {{ round(($doneCount / count($steps)) * 100) }}%"
@@ -37,7 +37,7 @@
                             </svg>
                         </span>
                     @else
-                        <span class="mt-0.5 flex-shrink-0 w-5 h-5 rounded-full border-2 border-neutral-300 dark:border-zinc-500"></span>
+                        <span class="mt-0.5 flex-shrink-0 w-5 h-5 rounded-full border-2 border-neutral-400 dark:border-zinc-400" aria-hidden="true"></span>
                     @endif
 
                     {{-- Conteúdo --}}
@@ -68,7 +68,6 @@
                     {{-- Botão de ação --}}
                     @if(!$step['done'])
                         <a href="{{ $step['actionRoute'] }}"
-                           wire:navigate
                            class="tap flex-shrink-0 text-xs font-semibold text-purple-600 hover:text-purple-700 dark:text-purple-400 dark:hover:text-purple-300 whitespace-nowrap hover:underline underline-offset-2">
                             {{ $step['actionLabel'] }} →
                         </a>

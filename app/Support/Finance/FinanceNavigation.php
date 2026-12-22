@@ -5,6 +5,7 @@ namespace App\Support\Finance;
 use App\Http\Middleware\CheckCompanyRole;
 use App\Models\Company;
 use App\Models\User;
+use App\Support\Navigation\NavigationGroups;
 
 /**
  * Abas do módulo Financeiro que o usuário realmente pode abrir (mesmas regras das rotas e das telas).
@@ -12,6 +13,30 @@ use App\Models\User;
  */
 class FinanceNavigation
 {
+    /**
+     * Agrupamento das abas em dois níveis (grupo → abas). A ordem plana das abas é a ordem dos grupos.
+     *
+     * @var array<string, array{label: string, icon: string, keys: list<string>}>
+     */
+    private const GROUPS = [
+        'overview' => ['label' => 'Visão geral', 'icon' => 'chart-pie', 'keys' => ['dashboard']],
+        'daily' => ['label' => 'Dia a dia', 'icon' => 'arrows-right-left', 'keys' => ['payables', 'receivables', 'sales-receivables']],
+        'banks' => ['label' => 'Bancos', 'icon' => 'building-library', 'keys' => ['accounts', 'reconciliation', 'marketplace-settlements']],
+        'reports' => ['label' => 'Resultados', 'icon' => 'chart-bar', 'keys' => ['dre', 'cash-flow', 'channel-results']],
+        'tax' => ['label' => 'Impostos e contador', 'icon' => 'receipt-percent', 'keys' => ['taxes', 'accountant']],
+        'settings' => ['label' => 'Configuração', 'icon' => 'adjustments-horizontal', 'keys' => ['settings']],
+    ];
+
+    /**
+     * Abas agrupadas (só grupos com ao menos uma aba liberada ao usuário).
+     *
+     * @return array<string, array{label: string, icon: string, tabs: array<string, array{label: string, route: string, icon: string}>}>
+     */
+    public static function groups(?User $user, ?Company $company): array
+    {
+        return NavigationGroups::build(self::GROUPS, self::tabs($user, $company));
+    }
+
     /**
      * @return array<string, array{label: string, route: string, icon: string}>
      */

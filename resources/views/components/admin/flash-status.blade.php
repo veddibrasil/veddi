@@ -1,3 +1,5 @@
+@props(['hideInSetup' => true])
+
 {{-- Aviso de sucesso das telas de configuração (filial, empresa, integrações). Sticky: fica visível mesmo depois de salvar no fim de uma página longa. --}}
 @if (session('status'))
     <div
@@ -5,7 +7,7 @@
         x-init="setTimeout(() => show = false, 8000)"
         x-show="show"
         x-transition.opacity
-        data-setup-hide
+        @if ($hideInSetup) data-setup-hide @endif
         role="status"
         aria-live="polite"
         class="sticky top-18 z-30 flex items-start justify-between gap-3 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700 shadow-sm dark:border-green-700 dark:bg-green-900/30 dark:text-green-400"

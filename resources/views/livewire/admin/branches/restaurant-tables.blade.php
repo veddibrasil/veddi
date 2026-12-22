@@ -5,7 +5,7 @@
 
     <x-admin.branch-nav :branch="$branch" current="tables" />
 
-    <x-admin.flash-status />
+    <x-admin.flash-status :hide-in-setup="false" />
 
 
     @if ($canSave)

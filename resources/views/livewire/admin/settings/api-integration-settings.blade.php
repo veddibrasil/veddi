@@ -15,7 +15,7 @@
         title="API de pedidos (WhatsApp)"
         description="Cada filial tem sua própria chave. O bot de WhatsApp usa a chave da filial que atende — sem precisar informar branch_id em cada chamada." />
 
-    <x-admin.flash-status />
+    <x-admin.flash-status :hide-in-setup="false" />
     <x-admin.flash-error />
 
     {{-- Seletor de filial --}}

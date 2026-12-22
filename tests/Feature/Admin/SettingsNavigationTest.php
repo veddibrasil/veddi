@@ -2,9 +2,9 @@
 
 use App\Livewire\Admin\Branches\Form;
 use App\Livewire\Admin\Branches\Pauses;
-use App\Livewire\Admin\Branches\ServiceCharges;
 use App\Livewire\Admin\Fiscal\Config as FiscalConfig;
 use App\Livewire\Admin\Integrations\Index as IntegrationsIndex;
+use App\Livewire\Admin\Pdv\ServiceChargeSettlements;
 use App\Livewire\Admin\Settings\BillingSettings;
 use App\Livewire\Admin\Settings\CompanySettings;
 use App\Livewire\Admin\Settings\IfoodIntegrationSettings;
@@ -292,7 +292,7 @@ test('telas de configuração avisam antes de descartar edições não salvas', 
 
     Livewire::actingAs($admin)->test(CompanySettings::class)->assertSee('Você tem alterações não salvas');
     Livewire::actingAs($admin)->test(Form::class, ['branch' => $branch])->assertSee('Você tem alterações não salvas');
-    Livewire::actingAs($admin)->test(ServiceCharges::class, ['branch' => $branch])->assertSee('Você tem alterações não salvas');
+    Livewire::actingAs($admin)->test(ServiceChargeSettlements::class)->assertSee('Você tem alterações não salvas');
     Livewire::actingAs($admin)->test(FiscalConfig::class)->assertSee('Você tem alterações não salvas');
 });
 
@@ -329,6 +329,7 @@ test('telas de configuração não usam text-neutral-400 em texto (contraste AA)
         [
             resource_path('views/livewire/admin/fiscal/config.blade.php'),
             resource_path('views/livewire/admin/integrations/index.blade.php'),
+            resource_path('views/livewire/admin/pdv/service-charge-settlements.blade.php'),
         ],
     );
 

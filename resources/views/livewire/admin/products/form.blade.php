@@ -15,7 +15,9 @@
         @endif
     </x-admin.page-header>
 
-    <x-admin.menu-guide context="form" :expanded="! $isEditing" />
+    <div data-setup-hide>
+        <x-admin.menu-guide context="form" :expanded="! $isEditing" />
+    </div>
 
     @if ($isEditing && $product)
         <x-admin.sales-suggestions context="products" :product-id="$product->id" />
@@ -363,8 +365,11 @@
                                         $wire.clearGroupImage('{{ $group['key'] }}');
                                     }
                                 }" class="shrink-0">
-                                <div class="relative w-14 h-14 rounded-lg border-2 border-dashed border-neutral-300 dark:border-zinc-600 hover:border-brand-400 dark:hover:border-brand-500 cursor-pointer overflow-hidden transition-colors flex items-center justify-center bg-neutral-50 dark:bg-zinc-700/50"
-                                     @click="$refs.ginput.click()">
+                                <div role="button" tabindex="0" aria-label="Escolher imagem do grupo"
+                                     class="relative w-14 h-14 rounded-lg border-2 border-dashed border-neutral-300 dark:border-zinc-600 hover:border-brand-400 dark:hover:border-brand-500 cursor-pointer overflow-hidden transition-colors flex items-center justify-center bg-neutral-50 dark:bg-zinc-700/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500"
+                                     @click="$refs.ginput.click()"
+                                     @keydown.enter.prevent="$refs.ginput.click()"
+                                     @keydown.space.prevent="$refs.ginput.click()">
                                     <input x-ref="ginput" type="file" accept="image/*"
                                            wire:model="groupImages.{{ $group['key'] }}"
                                            @change="handleChange($event)" class="hidden" />
@@ -386,7 +391,7 @@
                                 </div>
                                 <button type="button" x-show="preview || existingUrl" x-cloak
                                         @click.stop="clear()"
-                                        class="mt-1 w-full text-center text-[10px] text-red-400 hover:text-red-600 dark:hover:text-red-300">
+                                        class="mt-1 w-full text-center text-xs text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300">
                                     remover
                                 </button>
                             </div>
@@ -405,6 +410,7 @@
                                         @endif
                                     </div>
                                     <flux:input wire:model="optionGroups.{{ $gi }}.name"
+                                        aria-label="Nome do grupo"
                                         placeholder="Ex: Sabores do Cento" />
                                     @error("optionGroups.{$gi}.name")
                                         <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
@@ -915,7 +921,13 @@
     @endif
 
     <div id="menu-product-save" tabindex="-1" class="scroll-mt-6 space-y-3 pb-8 lg:sticky lg:bottom-0 lg:z-20 lg:bg-white lg:p-3 lg:dark:bg-zinc-900">
-        <p class="text-sm text-neutral-600 dark:text-neutral-300">Antes de salvar, confira o preço, as opções, os canais e as filiais. Depois, abra o link da loja e confira como cliente.</p>
+        <p class="text-sm text-neutral-600 dark:text-neutral-300">
+            @if ($setupStep !== null)
+                Antes de salvar, confira o preço, a categoria e a filial marcada. Você pode cadastrar mais produtos em seguida ou avançar no guia.
+            @else
+                Antes de salvar, confira o preço, as opções, os canais e as filiais. Depois, abra o link da loja e confira como cliente.
+            @endif
+        </p>
         <div class="flex flex-wrap gap-3">
         @if ($canSave)
         <x-admin.button wire:click="save"

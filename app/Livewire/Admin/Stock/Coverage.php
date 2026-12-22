@@ -13,6 +13,8 @@ use Livewire\Component;
 
 class Coverage extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
+
     public string $dateFrom = '';
 
     public string $dateTo = '';
@@ -41,12 +43,20 @@ class Coverage extends Component
 
     public string $quickItemUnit = 'un';
 
+    public function hydrate(): void
+    {
+        $company = app()->bound('current.company') ? app('current.company') : null;
+        abort_unless($company && $company->canUseSupplyStock() && $company->stock_module_enabled, 403);
+    }
+
     public function mount(): void
     {
+        $company = app()->bound('current.company') ? app('current.company') : null;
+        abort_unless($company && $company->canUseSupplyStock() && $company->stock_module_enabled, 403);
+
         $user = auth()->user();
         if (! $user->isSuperAdmin()) {
-            $company = app()->bound('current.company') ? app('current.company') : null;
-            abort_unless($company && $user->hasPermission('supplies.view', $company), 403);
+            abort_unless($user->hasPermission('supplies.view', $company), 403);
         }
 
         $this->dateFrom = now()->subDays(30)->format('Y-m-d');
@@ -244,6 +254,35 @@ class Coverage extends Component
                     'name' => $productsMap[$row->product_id] ?? '(produto removido)',
                     'qty' => (int) $row->total_qty,
                 ]);
+            }
+        }
+
+        // No guia de primeiros passos, uma loja nova ainda não tem vendas: lista produtos ativos
+        // sem ficha técnica para o lojista conseguir concluir o passo sem beco sem saída.
+        if ($this->setupStep !== null && $productsWithoutRecipe->isEmpty()) {
+            $activeProducts = Product::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->where('active', true)
+                ->orderBy('name')
+                ->limit(30)
+                ->get(['id', 'name']);
+
+            $activeIds = $activeProducts->pluck('id');
+            $activeWithRecipe = $activeIds->isNotEmpty()
+                ? RecipeLine::withoutGlobalScopes()->where('company_id', $company->id)->whereIn('product_id', $activeIds)->pluck('product_id')->unique()
+                : collect();
+            $activeTracked = $activeIds->isNotEmpty()
+                ? DB::table('branch_product')->whereIn('product_id', $activeIds)->where('track_stock', true)->pluck('product_id')->unique()
+                : collect();
+
+            foreach ($activeProducts as $prod) {
+                if (! $activeWithRecipe->contains($prod->id) && ! $activeTracked->contains($prod->id)) {
+                    $productsWithoutRecipe->push([
+                        'id' => $prod->id,
+                        'name' => $prod->name,
+                        'qty' => 0,
+                    ]);
+                }
             }
         }
 

@@ -67,12 +67,13 @@ dataset('telas do menu', [
     ['admin.orders.report', 'Relatório de pedidos'],
     ['admin.reports.sold-items', 'Itens vendidos'],
     ['admin.pdv.report', 'Relatório PDV'],
+    ['admin.pdv.service-charges', 'Taxa de serviço e gorjetas'],
     ['admin.branches.index', 'Filiais'],
     ['admin.categories.index', 'Categorias'],
     ['admin.products.index', 'Produtos'],
     ['admin.coupons.index', 'Cupons'],
-    // O menu tem um item só ("Estoque"); as seções viram abas dentro da tela (testadas abaixo).
-    ['admin.stock.index', 'Estoque'],
+    // O menu do Estoque tem submenus por grupo (Cadastros, Compras...); a tela de itens abre pelo item "Itens".
+    ['admin.stock.index', 'Estoque', 'Itens'],
     ['admin.fiscal.control', 'Controle de notas'],
     ['admin.fiscal.notes', 'Notas Fiscais'],
     ['admin.fiscal.templates', 'Tributação em lote'],
@@ -126,7 +127,7 @@ test('aba do estoque e tela que ela abre têm o mesmo nome', function (string $r
 
     $xpath = menuXpath($this->actingAs($admin)->get(route($route))->assertOk()->getContent());
 
-    expect(menuTexts($xpath, '//nav[@aria-label="Seções do estoque"]//a[@aria-current="page"]'))->toBe([$name]);
+    expect(menuTexts($xpath, '//nav[starts-with(@aria-label, "Seções do estoque")]//a[@aria-current="page"]'))->toBe([$name]);
     expect(menuTexts($xpath, '//h1'))->toBe([$name]);
 })->with([
     ['admin.stock.shopping', 'Lista de compras'],

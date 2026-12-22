@@ -21,7 +21,7 @@
         @endif
     </x-admin.page-header>
 
-    <x-admin.flash-status />
+    <x-admin.flash-status :hide-in-setup="false" />
     <x-admin.flash-error />
 
     @if(empty($branchOptions))

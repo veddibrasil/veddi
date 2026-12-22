@@ -7,12 +7,16 @@
             <flux:icon.sparkles class="size-4" /> Veddi IA
         </div>
         <div class="space-y-2 rounded-2xl rounded-tl-sm border border-zinc-200 bg-white px-4 py-3 dark:border-zinc-700 dark:bg-zinc-900">
-            @if (in_array($message->tool, \App\Services\Ai\ContextualHelp::TOPICS, true))
+            @if (isset($moduleLinks[$message->tool]) || in_array($message->tool, \App\Services\Ai\ContextualHelp::TOPICS, true))
                 @php($path = \Illuminate\Support\Str::before($message->content, "\n"))
                 <p class="whitespace-pre-line">{{ trim($message->content) }}</p>
                 @if ($message->tool === 'impressao')
                     <a class="inline-flex min-h-11 items-center gap-2 font-semibold text-brand-600 hover:underline dark:text-brand-200" href="{{ route('admin.branches.printer', $branch) }}">
                         Abrir impressoras da filial <flux:icon.arrow-up-right class="size-4 shrink-0" />
+                    </a>
+                @elseif (isset($moduleLinks[$message->tool]))
+                    <a class="inline-flex min-h-11 items-center gap-2 font-semibold text-brand-600 hover:underline dark:text-brand-200" href="{{ $moduleLinks[$message->tool] }}">
+                        Abrir {{ $path }} <flux:icon.arrow-up-right class="size-4 shrink-0" />
                     </a>
                 @elseif (isset($guideLinks[$path]))
                     <a class="inline-flex min-h-11 items-center gap-2 font-semibold text-brand-600 hover:underline dark:text-brand-200" href="{{ route($guideLinks[$path]) }}">

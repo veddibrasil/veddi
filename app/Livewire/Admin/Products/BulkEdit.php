@@ -13,7 +13,11 @@ use Livewire\WithPagination;
 
 class BulkEdit extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
     use WithPagination;
+
+    #[Locked]
+    public ?string $focusChannel = null;
 
     #[Url]
     public string $search = '';
@@ -73,6 +77,10 @@ class BulkEdit extends Component
         $this->pdvEnabled = (bool) $company->pdv_module_enabled;
         $this->totemEnabled = $company->canUseKiosk();
         $this->ifoodEnabled = $company->canUseIfoodIntegration();
+
+        if ($this->focusChannel !== null) {
+            $this->bulkChannel = $this->focusChannel;
+        }
 
         $this->hydratePageRows();
     }
@@ -194,6 +202,7 @@ class BulkEdit extends Component
 
         $this->hydratePageRows();
         session()->flash('status', "{$result['updated']} produto(s) atualizado(s).");
+        $this->returnToSetup();
     }
 
     /** @return array<int, array<string, mixed>> */

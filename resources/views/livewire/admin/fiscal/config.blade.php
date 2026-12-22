@@ -17,8 +17,8 @@
             <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Cadastro para emissão fiscal</h2>
             <p class="text-xs text-neutral-600 dark:text-neutral-400">
                 Dados exigidos pela Focus NFe para registrar o emissor. Campos já preenchidos em outras telas aparecem bloqueados aqui — edite-os em
-                <a href="{{ route('admin.settings') }}" class="underline">Empresa</a> ou
-                <a href="{{ route('admin.branches.index') }}" class="underline">Filiais</a>.
+                <a href="{{ $setupStep !== null ? route('admin.setup', array_filter(['passo' => 'empresa', 'filial' => $setupBranchId])) : route('admin.settings') }}" class="underline">Empresa</a> ou
+                <a href="{{ $setupStep !== null ? route('admin.setup', array_filter(['passo' => 'filial', 'filial' => $setupBranchId])) : route('admin.branches.index') }}" class="underline">Filiais</a>.
             </p>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -40,7 +40,7 @@
                         <p class="text-xs text-yellow-700 dark:text-yellow-400 mt-1">Campo obrigatório e ainda não cadastrado — necessário para habilitar a emissão fiscal desta filial.</p>
                     @endif
                 </div>
-                <div>
+                <div data-setup-hide>
                     @if(count($branchOptions) > 1)
                         <flux:select wire:model.live="branchId" label="Filial" :disabled="!$canManage">
                             @foreach($branchOptions as $option)

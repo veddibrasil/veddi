@@ -6,6 +6,8 @@ use App\Models\AiConversation;
 use App\Models\AiMessage;
 use App\Models\Branch;
 use App\Services\Ai\Assistant as Reports;
+use App\Services\Ai\GuideAccess;
+use App\Services\Ai\SystemGuide;
 use App\Services\Ai\Tools\BriefingTool;
 use App\Support\CompanyFeature;
 use Illuminate\Support\Collection;
@@ -65,6 +67,13 @@ class Assistant extends Component
         $this->ask($reports);
     }
 
+    public function useGuide(string $screen, Reports $reports): void
+    {
+        abort_unless(isset(SystemGuide::ITEMS[$screen]), 404);
+        $this->question = 'Ajuda '.SystemGuide::ITEMS[$screen][0];
+        $this->ask($reports);
+    }
+
     public function render(Reports $reports)
     {
         $company = $this->company();
@@ -77,11 +86,13 @@ class Assistant extends Component
         $branch = $branches->firstWhere('id', $this->branch);
         $allowed = $reports->allowedTopics($user, $company, $branch);
 
+        $moduleLinks = $branch ? GuideAccess::links($user, $company, $branch) : [];
+
         // Só as conversas do próprio usuário, desta filial, dos assuntos que ele ainda pode ver.
         $messages = $branch
             ? AiMessage::where('company_id', $company->id)
                 ->where('branch_id', $branch->id)
-                ->whereIn('tool', $allowed)
+                ->whereIn('tool', array_merge($allowed, array_keys($moduleLinks)))
                 ->whereIn('ai_conversation_id', AiConversation::where('company_id', $company->id)->where('user_id', $user->id)->select('id'))
                 ->where('created_at', '>=', now()->subDays(90))
                 ->latest('id')
@@ -110,6 +121,8 @@ class Assistant extends Component
 
         return view('livewire.admin.assistant', [
             'guideLinks' => $links,
+            'moduleLinks' => $moduleLinks,
+            'guides' => collect(SystemGuide::ITEMS)->map(fn ($guide) => $guide[0])->sort(SORT_NATURAL | SORT_FLAG_CASE),
             'briefing' => $briefing,
             'canReport' => $user->hasPermission('orders.report', $company),
             'canCompare' => $branches->count() > 1 && in_array('rede', $allowed, true),

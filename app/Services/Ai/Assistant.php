@@ -146,14 +146,12 @@ class Assistant
             $text = 'loja aberta agora';
         }
 
-        if ($support = app(ContextualHelp::class)->answer($text, $user, $company, $branch)) {
+        $help = app(ContextualHelp::class);
+        $support = isset(SystemGuide::ITEMS[$followUp])
+            ? $help->guide($followUp, $user, $company, $branch, $text, true)
+            : $help->answer($text, $user, $company, $branch);
+        if ($support) {
             $this->record($company, $user, $branch, $support[0], $question, $support[1]);
-
-            return;
-        }
-
-        if ($guide = SystemGuide::answer($text)) {
-            $this->record($company, $user, $branch, 'ajuda', $question, $guide);
 
             return;
         }
@@ -166,8 +164,9 @@ class Assistant
             $topic = $followUp;
         }
         if (! $topic) {
-            if ($guide = SystemGuide::lookup($text)) {
-                $this->record($company, $user, $branch, 'ajuda', $question, $guide);
+            if ($screen = SystemGuide::screen($text)) {
+                [$topic, $guide] = app(ContextualHelp::class)->guide($screen, $user, $company, $branch, $text, false);
+                $this->record($company, $user, $branch, $topic, $question, $guide);
 
                 return;
             }
@@ -236,8 +235,9 @@ class Assistant
         $period = preg_match('/^(e )?(hoje|ontem|anteontem|(n?esta |n?esse |n?este |na |no )?(semana|mes)( passad[oa]| anterior)?|(nos )?(ultimos )?\d+ dias)$/', $text);
         $retry = preg_match('/^(e agora|ainda nao|continua igual|continua (sem funcionar|com erro)|nao funcionou|nao resolveu|tentei e nao deu certo|mesmo erro|verifique de novo|tente novamente)$/', $text);
         $printer = preg_match('/^(e |eh )?(a |na |no |da |de |a da |na do )?(usb|rede|cozinha|bar|geral|entrega|pdv|pedido online|online|(o )?teste (nao )?(saiu|funcionou)|nao saiu( nada| papel)?|saiu em branco|saiu sim)$/', $text);
-        $screen = preg_match('/^(e )?(no |na |nos |nas |em |na tela de )?(pdv|caixa|pagamentos?|pix|pedidos?|produtos?|cardapio|login|entrega|whatsapp|cupom|nota fiscal)$/', $text);
-        if (! $period && ! $retry && ! $printer && ! $screen) {
+        $shortReply = str_word_count($text) <= 5 && ! SystemGuide::instruction($text)
+            && ! preg_match('/\b(quant\w*|quais|hoje|ontem|dias|mes|semana|fatur\w*|vendi\w*)\b/', $text);
+        if (! $period && ! $retry && ! $printer && ! $shortReply) {
             return null;
         }
 
@@ -250,10 +250,17 @@ class Assistant
             return $last && isset(self::TOOLS[$last]) && $last !== 'prioridades' ? $last : null;
         }
 
+        if ($retry && $last) {
+            $screen = $last === 'finance.settlements' ? 'finance.marketplace-settlements' : $last;
+            if (isset(SystemGuide::ITEMS[$screen], GuideAccess::links($user, $company, $branch)[$last])) {
+                return $screen;
+            }
+        }
+
         return match ($last) {
             'impressao' => $printer || $retry ? $last : null,
             'funcionamento' => $retry ? $last : null,
-            'triagem' => $screen ? $last : null,
+            'triagem' => $shortReply && SystemGuide::screen($text) ? $last : null,
             default => null,
         };
     }

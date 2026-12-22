@@ -21,6 +21,8 @@ use Livewire\Component;
  */
 class ApiIntegrationSettings extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
+
     /** Filial atualmente selecionada na tela. */
     #[Locked]
     public int $selectedBranchId = 0;
@@ -34,12 +36,13 @@ class ApiIntegrationSettings extends Component
 
     public string $webhookUrl = '';
 
-    public function mount(): void
+    public function mount(?int $initialBranchId = null): void
     {
         abort_unless($this->company()->canUseExternalApi(), 404);
 
-        $first = $this->branches()->first();
-        $this->selectedBranchId = $first?->id ?? 0;
+        $branches = $this->branches();
+        $selected = ($initialBranchId ? $branches->firstWhere('id', $initialBranchId) : null) ?? $branches->first();
+        $this->selectedBranchId = $selected?->id ?? 0;
         $this->webhookUrl = (string) $this->credential()?->webhook_url;
     }
 

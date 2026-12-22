@@ -19,16 +19,16 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-                <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Tipo</label>
-                <flux:select aria-label="Tipo da taxa de serviço" wire:model="service_fee_type">
+                <flux:select label="Tipo" aria-label="Tipo da taxa de serviço" wire:model.live="service_fee_type">
                     <option value="percent">Percentual (%)</option>
                     <option value="fixed">Valor fixo (R$)</option>
                 </flux:select>
-                @error('service_fee_type') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
                 <flux:input wire:model="service_fee_value" type="number" step="0.01" min="0"
+                    :max="$service_fee_type === 'percent' ? 100 : 100000"
                     label="{{ $service_fee_type === 'percent' ? 'Percentual (%)' : 'Valor (R$)' }}"
+                    aria-label="{{ $service_fee_type === 'percent' ? 'Percentual da taxa de serviço' : 'Valor da taxa de serviço em reais' }}"
                     placeholder="{{ $service_fee_type === 'percent' ? 'Ex: 10' : 'Ex: 5,00' }}" />
             </div>
         </div>
@@ -41,16 +41,16 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-                <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Tipo</label>
-                <flux:select aria-label="Tipo do couvert" wire:model="couvert_type">
+                <flux:select label="Tipo" aria-label="Tipo do couvert" wire:model.live="couvert_type">
                     <option value="fixed">Valor fixo (R$)</option>
                     <option value="percent">Percentual (%)</option>
                 </flux:select>
-                @error('couvert_type') <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
             </div>
             <div>
                 <flux:input wire:model="couvert_value" type="number" step="0.01" min="0"
+                    :max="$couvert_type === 'percent' ? 100 : 100000"
                     label="{{ $couvert_type === 'percent' ? 'Percentual (%)' : 'Valor (R$)' }}"
+                    aria-label="{{ $couvert_type === 'percent' ? 'Percentual do couvert artístico' : 'Valor do couvert artístico em reais' }}"
                     placeholder="{{ $couvert_type === 'percent' ? 'Ex: 10' : 'Ex: 5,00' }}" />
             </div>
         </div>
@@ -60,7 +60,7 @@
 
     @if (config('pdv.service_charge_split_enabled', true))
         <p class="text-sm text-neutral-600 dark:text-neutral-400">
-            Para repartir a taxa de serviço entre a equipe, use o <a href="{{ route('admin.pdv.service-charges', ['branch' => $branch->id]) }}" wire:navigate class="font-medium text-brand-700 underline underline-offset-2 dark:text-brand-300">rateio de gorjetas</a>.
+            O rateio da taxa de serviço entre a equipe fica em PDV › Taxa de serviço e gorjetas (requer permissão de PDV ou Financeiro). Couvert artístico não entra no rateio.
         </p>
     @endif
 

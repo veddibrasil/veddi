@@ -21,6 +21,7 @@ use Livewire\WithPagination;
 
 class Count extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
     use WithPagination;
 
     // List mode
@@ -70,8 +71,17 @@ class Count extends Component
 
     public bool $showViewModal = false;
 
+    public function hydrate(): void
+    {
+        $company = app()->bound('current.company') ? app('current.company') : null;
+        abort_unless($company && $company->canUseSupplyStock() && $company->stock_module_enabled, 403);
+    }
+
     public function mount(): void
     {
+        $company = app()->bound('current.company') ? app('current.company') : null;
+        abort_unless($company && $company->canUseSupplyStock() && $company->stock_module_enabled, 403);
+
         $this->canCount = Gate::allows('supplies.count');
 
         if (! Gate::allows('supplies.view') && ! $this->canCount) {

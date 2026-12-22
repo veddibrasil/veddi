@@ -21,7 +21,11 @@
         <p role="alert" class="text-sm text-red-600 dark:text-red-400">
             {{ $message }}
             @if (str_starts_with($message, 'Configure a tributação'))
-                <a href="{{ route('admin.fiscal.config') }}" wire:navigate class="inline-flex min-h-6 items-center font-medium underline underline-offset-2">Abrir configuração fiscal</a>
+                @if (($setupStep ?? null) !== null)
+                    <a href="{{ route('admin.setup', array_filter(['passo' => 'fiscal', 'filial' => $setupBranchId ?? null])) }}" class="inline-flex min-h-6 items-center font-medium underline underline-offset-2">Abrir configuração fiscal</a>
+                @else
+                    <a href="{{ route('admin.fiscal.config') }}" wire:navigate class="inline-flex min-h-6 items-center font-medium underline underline-offset-2">Abrir configuração fiscal</a>
+                @endif
             @endif
         </p>
     @enderror

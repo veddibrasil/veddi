@@ -12,7 +12,7 @@
         @if (! $branch->hasModule('pdv'))
             <x-admin.form-card title="1. Ative o PDV">
                 <p class="text-sm text-neutral-600 dark:text-neutral-400">A maquininha integrada custa {{ $price }} por mês cada e fica disponível assim que o módulo PDV estiver ativo nesta filial.</p>
-                <flux:button variant="primary" :href="route('admin.billing')">Ativar PDV</flux:button>
+                <flux:button variant="primary" :href="route('admin.billing', $setupStep !== null ? ['origem' => 'guia', 'volta' => $setupStep] : [])">Ativar PDV</flux:button>
             </x-admin.form-card>
         @else
             <div class="flex flex-col gap-3 rounded-xl border border-neutral-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-700 dark:bg-zinc-800">
@@ -25,7 +25,7 @@
                         @endif
                     </p>
                 </div>
-                <a href="{{ route('admin.billing') }}" class="inline-flex min-h-8 w-fit items-center text-sm font-semibold text-brand-600 hover:underline max-sm:min-h-11 dark:text-brand-400">Ver assinatura →</a>
+                <a href="{{ route('admin.billing', $setupStep !== null ? ['origem' => 'guia', 'volta' => $setupStep] : []) }}" class="inline-flex min-h-8 w-fit items-center text-sm font-semibold text-brand-600 hover:underline max-sm:min-h-11 dark:text-brand-400">Ver assinatura →</a>
             </div>
 
             @if ($this->awaitingActivation)
@@ -244,9 +244,9 @@
         <x-admin.form-card title="3. Use no PDV">
             <p class="text-sm text-neutral-600 dark:text-neutral-400">Quando a maquininha aparecer como Ativa, abra o PDV, selecione esta filial e escolha Cartão para enviar a cobrança. Confira também se cartão está habilitado nas formas de pagamento da filial.</p>
             <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-                <flux:button :href="route('admin.branches.payments', $branch)">Configurar pagamentos</flux:button>
+                <flux:button :href="$setupStep !== null ? route('admin.setup', ['passo' => 'pagamentos', 'filial' => $branch->id]) : route('admin.branches.payments', $branch)">Configurar pagamentos</flux:button>
                 @if ($branch->hasModule('pdv'))
-                    <flux:button :href="route('admin.pdv')" variant="primary">Abrir PDV</flux:button>
+                    <flux:button :href="route('admin.pdv', $setupStep !== null ? ['origem' => 'guia', 'passo' => $setupStep, 'filial' => $branch->id] : [])" variant="primary">Abrir PDV</flux:button>
                 @endif
             </div>
         </x-admin.form-card>

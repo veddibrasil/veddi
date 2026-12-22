@@ -2,7 +2,7 @@
 
 @php
     $company = app()->bound('current.company') ? app('current.company') : null;
-    $tabs = \App\Support\Finance\FinanceNavigation::tabs(auth()->user(), $company);
+    $groups = \App\Support\Finance\FinanceNavigation::groups(auth()->user(), $company);
 @endphp
 
-<x-admin.tab-nav :tabs="$tabs" :current="$current" label="Seções do financeiro" />
+<x-admin.tab-nav-grouped :groups="$groups" :current="$current" label="Seções do financeiro" />

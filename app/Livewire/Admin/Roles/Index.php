@@ -17,6 +17,8 @@ use Livewire\Component;
 #[Title('Tipos de Usuário')]
 class Index extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
+
     public string $name = '';
 
     public array $selectedPermissions = [];

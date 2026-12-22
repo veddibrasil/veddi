@@ -119,6 +119,7 @@ class AppServiceProvider extends ServiceProvider
         });
         $this->app->bind(WalletServiceInterface::class, WalletService::class);
         $this->app->bind(\App\Contracts\MenuImportAiProviderInterface::class, \App\Services\Catalog\DefaultMenuImportAiProvider::class);
+        $this->app->bind(\App\Contracts\MenuRecipeAiProviderInterface::class, \App\Services\Catalog\DefaultMenuRecipeAiProvider::class);
         $this->app->bind(\App\Contracts\DeliveryProviderInterface::class, \App\Services\Delivery\Providers\IfoodDeliveryProvider::class);
         $this->app->bind(\App\Contracts\OpenFinanceProviderInterface::class, \App\Services\Finance\Bank\Providers\PluggyOpenFinanceProvider::class);
         $this->app->bind(TransactionServiceInterface::class, TransactionService::class);

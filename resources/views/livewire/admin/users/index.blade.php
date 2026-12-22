@@ -8,6 +8,13 @@
         </x-slot:actions>
     </x-admin.page-header>
 
+    @if($setupStep !== null && $canManage)
+        <div class="flex flex-wrap items-center justify-end gap-2">
+            <flux:button variant="outline" wire:click="$set('showLinkForm', true)">Vincular existente</flux:button>
+            <x-admin.button icon="plus" wire:click="$set('showCreateForm', true)">Novo usuário</x-admin.button>
+        </div>
+    @endif
+
     @if(session('status'))
         <div class="bg-green-50 border border-green-200 text-green-700 text-sm px-4 py-3 rounded-lg dark:bg-green-900/20 dark:border-green-800 dark:text-green-400">
             {{ session('status') }}

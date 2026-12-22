@@ -89,7 +89,7 @@
                                         @if(auth()->user()?->isCompanyAdmin($branch->company))
                                             <flux:menu.item icon="credit-card" :href="route('admin.branches.card-terminals', $branch)">Maquininhas</flux:menu.item>
                                         @endif
-                                        <flux:menu.item icon="currency-dollar" :href="route('admin.branches.service-charges', $branch)">Taxa de serviço e couvert</flux:menu.item>
+                                        <flux:menu.item icon="currency-dollar" :href="route('admin.branches.service-charges', $branch)">Taxa de serviço e gorjetas</flux:menu.item>
                                         <flux:menu.item icon="table-cells" :href="route('admin.branches.tables', $branch)">Mesas e comandas</flux:menu.item>
                                     </flux:menu.group>
                                 @endif

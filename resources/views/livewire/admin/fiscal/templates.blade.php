@@ -33,7 +33,12 @@
 
     {{-- Modelos --}}
     <section class="rounded-xl border bg-white p-4 dark:border-zinc-700 dark:bg-zinc-800" aria-labelledby="templates-title">
-        <h2 id="templates-title" class="text-sm font-semibold uppercase tracking-wide text-neutral-700 dark:text-neutral-300">Modelos fiscais</h2>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="templates-title" class="text-sm font-semibold uppercase tracking-wide text-neutral-700 dark:text-neutral-300">Modelos fiscais</h2>
+            @if ($setupStep !== null && ! $lockedBranchId)
+                <x-admin.button wire:click="newTemplate" icon="plus">Novo modelo</x-admin.button>
+            @endif
+        </div>
         @if($templates->isEmpty())
             <p class="mt-2 text-sm text-neutral-500 dark:text-neutral-400">Nenhum modelo ainda. {{ $suggestions !== [] ? 'Comece por uma sugestão abaixo ou crie' : 'Crie' }} um por grupo de produtos com a mesma classificação (ex.: "Salgados fritos – Simples PR"). O nome da categoria não define a tributação.</p>
         @else

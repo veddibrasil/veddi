@@ -5,7 +5,7 @@
     <x-admin.flash-status />
 
     @if ($branch->company?->pdv_module_enabled && auth()->user()?->isCompanyAdmin($branch->company))
-        <p class="text-sm text-neutral-600 dark:text-neutral-400">
+        <p data-setup-hide class="text-sm text-neutral-600 dark:text-neutral-400">
             Para enviar a cobrança de cartão diretamente à máquina,
             <a href="{{ route('admin.branches.card-terminals', $branch) }}" class="font-medium text-brand-700 underline underline-offset-2 dark:text-brand-200">configure as maquininhas desta filial</a>.
         </p>

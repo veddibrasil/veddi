@@ -37,6 +37,17 @@
 
     <x-admin.stock-nav current="items" />
 
+    @if ($setupStep !== null && $canManage)
+        <div class="flex flex-wrap items-center justify-end gap-2">
+            <flux:button variant="outline" icon="sparkles" wire:click="openStarterKits">
+                Usar lista pronta
+            </flux:button>
+            <flux:button variant="primary" icon="plus" wire:click="openCreate" data-stock-new-btn>
+                Novo item
+            </flux:button>
+        </div>
+    @endif
+
     <x-admin.sales-suggestions context="stock" />
 
     @if (session('status'))

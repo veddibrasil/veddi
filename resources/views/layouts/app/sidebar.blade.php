@@ -143,7 +143,7 @@
                         $canDashboard = $company && $user?->canAccessDashboard($company);
                         $showMenuEngineering = $can('orders.report') && \App\Services\Sales\MenuEngineeringService::enabledFor($company) && $user && \App\Http\Middleware\CheckCompanyRole::allows($user, $company, ['company_admin', 'branch_manager']);
                         $showCrm = \App\Services\Crm\CrmAccess::enabledFor($company) && $can('crm.view') && $user && \App\Http\Middleware\CheckCompanyRole::allows($user, $company, ['company_admin']);
-                        $showPdv = ($can('pdv.operate') || $can('pdv.sell') || $canWaiterPdv) && $company?->pdv_module_enabled;
+                        $showPdv = ($can('pdv.operate') || $can('pdv.sell') || $canWaiterPdv || $can('finance.manage')) && $company?->pdv_module_enabled;
                         $showReports = $can('orders.report') || $showSoldItems || $showMenuEngineering || ($showPdv && $can('pdv.operate'));
 
                         // Gerente (papel travado numa filial) vê só a própria: "Minha filial" em vez de "Filiais".
@@ -180,9 +180,7 @@
                         // mais os itens de cobrança. Com o módulo a Carteira só redireciona para os Recebíveis, então sai da lista.
                         $financeHubRoute = \App\Support\Finance\FinanceNavigation::primaryRoute($user, $company);
                         $financeItems = [];
-                        if ($financeHubRoute) {
-                            $financeItems[] = ['label' => 'Visão geral', 'route' => $financeHubRoute, 'icon' => 'chart-pie', 'current' => request()->routeIs('admin.finance.*')];
-                        }
+                        $financeGroups = $financeHubRoute ? \App\Support\Finance\FinanceNavigation::groups($user, $company) : [];
                         if ($showCardReconciliation) {
                             $pendingReconcileCount = \App\Support\CardTerminal\PendingReconciliationCount::for($company, $user);
                             $financeItems[] = [
@@ -201,8 +199,9 @@
                         }
 
                         $stockHubRoute = $showStock ? reset($stockTabs)['route'] : null;
+                        $stockGroups = $showStock ? \App\Support\Stock\StockNavigation::groups($user, $company) : [];
 
-                        // A sidebar não lista cada filial nem cada aba de módulo: isso vira abas dentro das telas e entra na busca (Ctrl+K).
+                        // A sidebar não lista cada filial nem cada aba solta: Estoque/Financeiro viram submenus por grupo, o resto é aba dentro da tela e entra na busca (Ctrl+K).
                         $sidebarBranches = $showBranches
                             ? $company->branches()
                                 ->when($user->lockedBranchId($company), fn ($query, $branchId) => $query->whereKey($branchId))
@@ -270,12 +269,14 @@
 
                     @if($showPdv)
                         <flux:sidebar.group heading="PDV" expandable :expanded="! $canDashboard || request()->routeIs('admin.pdv', 'admin.pdv.checkout', 'admin.pdv.tabs', 'admin.pdv.service-charges')">
-                            <flux:sidebar.item icon="computer-desktop" :href="route('admin.pdv')" :current="request()->routeIs('admin.pdv') || request()->routeIs('admin.pdv.checkout') || request()->routeIs('admin.pdv.tabs')" wire:navigate>
-                                PDV
-                            </flux:sidebar.item>
-                            @if($can('pdv.operate') && config('pdv.service_charge_split_enabled', true))
+                            @if($can('pdv.operate') || $can('pdv.sell') || $canWaiterPdv)
+                                <flux:sidebar.item icon="computer-desktop" :href="route('admin.pdv')" :current="request()->routeIs('admin.pdv') || request()->routeIs('admin.pdv.checkout') || request()->routeIs('admin.pdv.tabs')" wire:navigate>
+                                    PDV
+                                </flux:sidebar.item>
+                            @endif
+                            @if($can('pdv.operate') || $can('finance.manage'))
                                 <flux:sidebar.item icon="banknotes" :href="route('admin.pdv.service-charges')" :current="request()->routeIs('admin.pdv.service-charges')" wire:navigate>
-                                    Rateio de gorjetas
+                                    {{ config('pdv.service_charge_split_enabled', true) ? 'Taxa de serviço e gorjetas' : 'Taxa de serviço e couvert' }}
                                 </flux:sidebar.item>
                             @endif
                         </flux:sidebar.group>
@@ -337,15 +338,24 @@
                         </flux:sidebar.group>
                     @endif
 
-                    {{-- Estoque é um item só: as seções (itens, compras, contagem...) ficam em abas dentro da tela. --}}
+                    {{-- Estoque e Financeiro: submenus iguais aos grupos de abas das telas (Cadastros, Compras, Controle...). --}}
                     @if($stockHubRoute)
-                        <flux:sidebar.item icon="archive-box" :href="route($stockHubRoute)" :current="request()->routeIs('admin.stock.*')" wire:navigate>
-                            Estoque
-                        </flux:sidebar.item>
+                        @if(count($stockTabs) > 1)
+                            <flux:sidebar.group heading="Estoque" expandable :expanded="request()->routeIs('admin.stock.*')">
+                                <x-admin.sidebar-module-menu :groups="$stockGroups" />
+                            </flux:sidebar.group>
+                        @else
+                            <flux:sidebar.item icon="archive-box" :href="route($stockHubRoute)" :current="request()->routeIs('admin.stock.*')" wire:navigate>
+                                Estoque
+                            </flux:sidebar.item>
+                        @endif
                     @endif
 
-                    @if($financeItems !== [])
+                    @if($financeGroups !== [] || $financeItems !== [])
                         <flux:sidebar.group heading="Financeiro" expandable :expanded="request()->routeIs('admin.finance.*', 'admin.pdv.card-reconcile', 'admin.billing', 'admin.wallet')">
+                            @if($financeGroups !== [])
+                                <x-admin.sidebar-module-menu :groups="$financeGroups" />
+                            @endif
                             @foreach($financeItems as $item)
                                 <flux:sidebar.item :icon="$item['icon']" :href="route($item['route'])" :current="$item['current']" :badge="$item['badge'] ?? null" badge:color="amber" wire:navigate>
                                     {{ $item['label'] }}

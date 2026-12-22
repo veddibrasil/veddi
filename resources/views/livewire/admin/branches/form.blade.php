@@ -17,7 +17,7 @@
     @if ($isEditing && $branch)
         <x-admin.branch-nav :branch="$branch" current="edit" />
         @if ($branch->company && auth()->user()->isCompanyAdmin($branch->company))
-            <p class="text-sm text-neutral-600 dark:text-neutral-400">
+            <p data-setup-hide class="text-sm text-neutral-600 dark:text-neutral-400">
                 Módulos (PDV, Nota Fiscal, Garçom, Totem e Estoque) são contratados por filial.
                 <a href="{{ route('admin.billing') }}" wire:navigate class="font-semibold text-brand-600 hover:underline dark:text-brand-400">Gerenciar em Assinatura →</a>
             </p>
@@ -235,9 +235,9 @@
         @endif
     </fieldset>
 
-    {{-- Agendamento: recolhido quando a empresa não usa agendamento (evita uma segunda lista de 7 dias sem uso). --}}
+    {{-- Agendamento: recolhido no guia ou quando a empresa não usa agendamento (evita uma segunda lista de 7 dias sem uso). --}}
     <div
-        x-data="{ open: @js($schedulingEnabled || $hasSlots) }"
+        x-data="{ open: @js($setupStep === null && ($schedulingEnabled || $hasSlots)) }"
         class="bg-white border rounded-xl shadow-sm dark:bg-zinc-800 dark:border-zinc-700"
     >
         <button
@@ -268,7 +268,7 @@
             </p>
 
             @if ($canCompanySettings)
-                <p class="text-xs text-neutral-600 dark:text-neutral-400">
+                <p data-setup-hide class="text-xs text-neutral-600 dark:text-neutral-400">
                     {{ $schedulingEnabled ? 'Para desativar o agendamento ou mudar a antecedência mínima, veja' : 'Para usar o agendamento, ative-o em' }}
                     <a href="{{ route('admin.settings') }}#agendamento" class="font-medium text-brand-700 underline underline-offset-2 hover:text-brand-800 dark:text-brand-400 dark:hover:text-brand-300">Configurações › Empresa › Agendamento de pedidos</a>.
                 </p>

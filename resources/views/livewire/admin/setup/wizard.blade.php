@@ -6,50 +6,34 @@
         'pagamentos' => 'Escolha o que você aceita em cada modalidade e salve. Sem salvar, tudo fica ligado.',
         'categorias' => 'Crie os grupos do cardápio, por exemplo Lanches e Bebidas.',
         'produtos' => 'Cadastre ao menos um produto com preço, categoria e esta filial marcada.',
-        'operacao' => 'Ajustes de funcionamento. Faça os que fizerem sentido para a loja.',
+        'operacao' => 'Ajustes de funcionamento. Faça os que fizerem sentido para a loja, direto aqui.',
         'impressora' => 'Para imprimir pedidos e recibos. Precisa do QZ Tray no computador.',
         'equipe' => 'Cada pessoa com o próprio login.',
         'modulos' => 'Veja o que dá para adicionar à sua loja. Pode decidir depois em Assinatura.',
         'fiscal' => 'Dados para emitir NFC-e. Confirme os códigos com o contador e o credenciamento na SEFAZ.',
-        'pdv' => 'Abra o caixa, faça uma venda de teste e feche. Produtos cadastrados antes de ativar o PDV precisam ter "Disponível no PDV" marcado.',
+        'pdv' => 'Libere os produtos para o PDV abaixo e, depois, abra o caixa para fazer uma venda de teste e fechar.',
         'maquininha' => 'Opcional: o PDV envia a cobrança direto para a maquininha.',
         'totem' => 'Cadastre o totem, libere produtos para ele e pareie o aparelho.',
         'estoque' => 'Cadastre os insumos (ou use a Lista pronta), faça a contagem/entrada inicial e vincule as fichas técnicas dos produtos.',
         'integracoes' => 'Receba os pedidos dos marketplaces no mesmo painel.',
-        'teste' => 'Antes de divulgar, faça um pedido como cliente.',
+        'teste' => 'Antes de divulgar, faça um pedido como cliente e aceite direto por aqui.',
         'garcom' => 'Crie o login de quem atende as mesas. Ele só vê comandas, sem o caixa.',
         'opcionais' => 'Nada aqui impede de vender. Abra o que fizer sentido agora ou continue e volte depois.',
         'pronto' => 'Seus clientes já podem pedir. Abaixo, o que dá para acrescentar quando quiser.',
     ];
 
-    // As telas abertas a partir daqui mostram o botão de voltar ao mesmo passo.
-    $back = ['origem' => 'guia', 'passo' => $step];
+    // As poucas telas que abrem fora (PDV, Assinatura) voltam exatamente para o mesmo passo e filial.
+    $back = array_filter(['origem' => 'guia', 'passo' => $step, 'filial' => $branchId]);
 
-    $links = match ($step) {
-        'operacao' => array_filter([
-            ['Prazo de aceite e agendamento', route('admin.settings', $back)],
-            // Mesas e taxa de serviço só existem com o módulo PDV: sem ele as telas devolvem 403.
-            $branch && $company->pdv_module_enabled ? ['Mesas e comandas', route('admin.branches.tables', [$branch, ...$back])] : null,
-            $branch && $company->pdv_module_enabled ? ['Taxa de serviço e couvert', route('admin.branches.service-charges', [$branch, ...$back])] : null,
-        ]),
-        'equipe' => [['Usuários', route('admin.users.index', $back)], ['Tipos de usuário', route('admin.roles.index', $back)]],
-        'fiscal' => [['Dados fiscais', route('admin.fiscal.config', $back)], ['Tributação em lote (NCM e CFOP)', route('admin.fiscal.templates', $back)]],
-        'pdv' => [['Produtos', route('admin.products.index', $back)], ['Abrir o PDV', route('admin.pdv', $back)]],
-        'maquininha' => $branch ? [['Maquininhas desta filial', route('admin.branches.card-terminals', [$branch, ...$back])]] : [],
-        'garcom' => [['Usuários', route('admin.users.index', $back)]],
-        'totem' => [['Totens', route('admin.kiosks.index', $back)], ['Produtos', route('admin.products.index', $back)]],
-        'estoque' => [
-            ['Itens de estoque (Lista pronta)', route('admin.stock.index', $back)],
-            ['Entradas de compra', route('admin.stock.entries', $back)],
-            ['Contagem inicial', route('admin.stock.counts', $back)],
-            ['Fichas pendentes', route('admin.stock.coverage', $back)],
-        ],
-        'integracoes' => [['Integrações', route('admin.integrations.index', $back)]],
-        default => [],
-    };
+    $canImportMenu = in_array($step, ['categorias', 'produtos'], true)
+        && $branch
+        && config('ai.menu_import_enabled', true)
+        && (auth()->user()->isSuperAdmin() || auth()->user()->hasPermission('products.create', $company));
+
+    $showingInlineImport = $canImportMenu && $subTab === 'importar';
 @endphp
 
-{{-- pb-24: o botão flutuante de Suporte cobria o "Continuar" no fim da página.
+{{-- pb-24: espaço de folga no fim da página.
      Sem data-menu="open" o menu lateral fica recolhido no desktop, para o foco ficar no guia. --}}
 <div class="setup-wizard mx-auto w-full max-w-6xl space-y-6 pb-24"
     x-data="{ menu: localStorage.getItem('veddi.setup.menu') === '1' }"
@@ -75,10 +59,10 @@
                 @endif
             </x-slot:description>
             <x-slot:actions>
-                    <button type="button"
+                <button type="button"
                     x-on:click="menu = ! menu; localStorage.setItem('veddi.setup.menu', menu ? '1' : '0')"
-                    x-bind:aria-pressed="menu"
-                    class="hidden items-center gap-2 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100 lg:inline-flex dark:border-zinc-600 dark:bg-zinc-700 dark:text-neutral-100 dark:hover:bg-zinc-600">
+                    x-bind:aria-expanded="menu.toString()"
+                    class="hidden items-center gap-2 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-600 lg:inline-flex dark:border-zinc-600 dark:bg-zinc-700 dark:text-neutral-100 dark:hover:bg-zinc-600">
                     <flux:icon.bars-3 class="size-4" />
                     <span x-text="menu ? 'Recolher menu' : 'Mostrar menu'">Mostrar menu</span>
                 </button>
@@ -92,24 +76,24 @@
     <div class="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] items-start">
         <nav aria-label="Passos" x-data="{ open: false }" class="rounded-xl border bg-white p-2 dark:bg-zinc-800 dark:border-zinc-700">
             {{-- No celular a lista inteira empurrava o formulário para fora da primeira tela. --}}
-            <button type="button" x-on:click="open = ! open" x-bind:aria-expanded="open.toString()"
-                class="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-sm font-medium text-neutral-700 lg:hidden dark:text-neutral-300">
-                <span>Todos os passos</span>
-                <flux:icon.chevron-down class="size-4" x-bind:class="open && 'rotate-180'" />
+            <button type="button" x-on:click="open = ! open" x-bind:aria-expanded="open.toString()" aria-controls="setup-steps-list"
+                class="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-sm font-medium text-neutral-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-600 lg:hidden dark:text-neutral-300">
+                <span class="truncate">{{ $step === 'pronto' ? 'Sua loja está pronta' : "Passo {$position} de ".count($flow).": {$current['title']}" }}</span>
+                <flux:icon.chevron-down class="size-4 shrink-0" x-bind:class="open && 'rotate-180'" />
             </button>
-            <ol class="space-y-0.5 max-lg:hidden" x-bind:class="open && 'max-lg:!block'">
+            <ol id="setup-steps-list" class="space-y-0.5 max-lg:hidden" x-bind:class="open && 'max-lg:!block'">
                 @foreach ($flow as $item)
                     <li>
                         <a href="{{ $this->stepUrl($item['key']) }}" @if ($item['key'] === $navKey) aria-current="step" @endif
-                            class="flex items-center gap-2 rounded-lg px-2 py-2 text-sm {{ $item['key'] === $navKey ? 'bg-purple-100 font-semibold text-purple-900 dark:bg-purple-900/40 dark:text-purple-100' : 'text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-zinc-700' }}">
+                            class="flex min-h-11 items-center gap-2 rounded-lg px-2 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-600 {{ $item['key'] === $navKey ? 'bg-purple-100 font-semibold text-purple-900 dark:bg-purple-900/40 dark:text-purple-100' : 'text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-zinc-700' }}">
                             @if ($item['done'])
                                 <flux:icon.check-circle variant="solid" class="size-5 shrink-0 text-green-600" />
                                 <span class="sr-only">Concluído:</span>
                             @elseif ($item['skipped'])
-                                <flux:icon.clock class="size-5 shrink-0 text-neutral-400" />
+                                <flux:icon.clock class="size-5 shrink-0 text-neutral-500 dark:text-neutral-400" />
                                 <span class="sr-only">Adiado:</span>
                             @else
-                                <span class="size-5 shrink-0 rounded-full border-2 border-neutral-300 dark:border-zinc-500" aria-hidden="true"></span>
+                                <span class="size-5 shrink-0 rounded-full border-2 border-neutral-400 dark:border-zinc-400" aria-hidden="true"></span>
                                 <span class="sr-only">Pendente:</span>
                             @endif
                             <span class="min-w-0 flex-1">{{ $item['title'] }}</span>
@@ -135,8 +119,8 @@
                 <div class="flex flex-wrap items-center gap-2 text-sm">
                     <span class="text-neutral-500">Filial:</span>
                     @foreach ($branches as $option)
-                        <a href="{{ route('admin.setup', ['passo' => $step, 'filial' => $option->id]) }}" @if ($option->id === $branchId) aria-current="true" @endif
-                            class="tap rounded-full border px-3 py-1 {{ $option->id === $branchId ? 'border-purple-600 bg-purple-600 text-white' : 'border-neutral-300 text-neutral-700 dark:border-zinc-600 dark:text-neutral-300' }}">{{ $option->name }}</a>
+                        <a href="{{ route('admin.setup', array_filter(['passo' => $step, 'filial' => $option->id, 'sub' => $subTab])) }}" @if ($option->id === $branchId) aria-current="true" @endif
+                            class="tap rounded-full border px-3 py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-600 {{ $option->id === $branchId ? 'border-purple-600 bg-purple-600 text-white' : 'border-neutral-300 text-neutral-700 dark:border-zinc-600 dark:text-neutral-300' }}">{{ $option->name }}</a>
                     @endforeach
                 </div>
             @endif
@@ -148,9 +132,9 @@
                 <div role="status" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 dark:border-green-700 dark:bg-green-900/30 dark:text-green-300">
                     <span class="font-semibold">Passo concluído.</span>
                     @if ($insideHub)
-                        <flux:button size="sm" icon="arrow-left" :href="$this->stepUrl('opcionais')">Voltar aos opcionais</flux:button>
+                        <flux:button size="sm" class="max-sm:min-h-11" icon="arrow-left" :href="$this->stepUrl('opcionais')">Voltar aos opcionais</flux:button>
                     @elseif ($forwardStep)
-                        <flux:button size="sm" variant="primary" icon-trailing="arrow-right" :href="$this->stepUrl($forwardStep)">Próximo: {{ $flow[$forwardStep]['title'] }}</flux:button>
+                        <flux:button size="sm" class="max-sm:min-h-11" variant="primary" icon-trailing="arrow-right" :href="$this->stepUrl($forwardStep)">Próximo: {{ $flow[$forwardStep]['title'] }}</flux:button>
                     @endif
                 </div>
             @else
@@ -172,14 +156,20 @@
                 <p class="text-sm font-medium text-neutral-700 dark:text-neutral-200">Esta filial só recebe pedidos pelo chat depois que o endereço e os horários forem salvos.</p>
             @endif
 
-            {{-- Uma explicação só sobre a Vindi, com a saída para quem não vai receber online. --}}
-            @if ($step === 'empresa' && blank($company->email))
-                <div class="space-y-2 rounded-lg border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-neutral-300">
+            {{-- Uma explicação só sobre a Vindi, com ação direta para quem não vai receber online. --}}
+            @if ($step === 'empresa' && $company->lacksPayoutEmail())
+                <div class="space-y-3 rounded-lg border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-neutral-300">
                     <p><strong>Vai receber Pix ou cartão pelo chat?</strong> Quem processa e repassa o dinheiro é a Vindi.
                         <a href="https://pagamentos.vindi.com.br/criar-conta-v2/" target="_blank" rel="noopener noreferrer" class="font-semibold text-purple-600 underline dark:text-purple-300">Crie sua conta na Vindi</a>
                         e informe em "E-mail da empresa" exatamente o mesmo e-mail: e-mail errado retém o repasse.</p>
-                    <p><strong>Só vai receber na entrega ou na retirada?</strong> Deixe o e-mail em branco e
-                        <a href="{{ $this->stepUrl('pagamentos') }}" class="font-semibold text-purple-600 underline dark:text-purple-300">desligue o Pix online e o cartão online em Formas de pagamento</a>.</p>
+                    @if (auth()->user()->isSuperAdmin() || auth()->user()->hasPermission('branches.update', $company))
+                        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2 dark:border-zinc-700">
+                            <p><strong>Só vai receber na entrega ou na retirada?</strong> Desative os pagamentos online sem sair daqui:</p>
+                            <flux:button size="sm" variant="outline" wire:click="disableOnlinePayments" wire:loading.attr="disabled">
+                                Desativar Pix e cartão online
+                            </flux:button>
+                        </div>
+                    @endif
                 </div>
             @elseif ($step === 'pagamentos' && $company->lacksPayoutEmail())
                 <p class="text-sm text-neutral-600 dark:text-neutral-400">
@@ -189,44 +179,166 @@
             @endif
 
             @if ($step === 'empresa')
-                <p class="text-sm text-neutral-500 dark:text-neutral-400">Cores, pixels, prazo de aceite e agendamento (já vem ligado) ficam em
-                    <a href="{{ route('admin.settings') }}" class="font-semibold underline">Configurações › Empresa</a>, quando quiser.</p>
+                <p class="text-sm text-neutral-500 dark:text-neutral-400">
+                    Prazo de aceite e agendamento ficam em
+                    <a href="{{ $this->stepUrl('operacao') }}" class="font-semibold underline">Ajustes opcionais › Operação</a>.
+                    Cores e pixels ficam em
+                    <a href="{{ route('admin.settings', $back) }}" class="font-semibold underline">Configurações › Empresa</a>, quando quiser.
+                </p>
+            @endif
+
+            @if ($canImportMenu)
+                <section class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-purple-200 bg-purple-50 p-4 dark:border-purple-800 dark:bg-purple-950/30">
+                    <div class="min-w-0 flex-1 basis-64 space-y-1">
+                        <h3 class="font-semibold text-neutral-900 dark:text-white">Já tem um cardápio?</h3>
+                        <p class="text-sm text-neutral-700 dark:text-neutral-300">
+                            Envie um link, foto, PDF ou TXT para cadastrar categorias e produtos de uma vez na filial <strong>{{ $branch->name }}</strong>.
+                            Revise opções, promoções e canais antes de salvar. Você também pode editar em massa — tudo por aqui.
+                        </p>
+                    </div>
+                    @if ($showingInlineImport)
+                        <flux:button variant="outline" icon="arrow-left" class="max-sm:w-full max-sm:min-h-11"
+                            :href="$this->stepUrl($step)">Voltar ao cadastro manual</flux:button>
+                    @else
+                        <flux:button variant="primary" icon="sparkles" class="max-sm:w-full max-sm:min-h-11"
+                            :href="$this->stepUrl($step, 'importar')">Importar cardápio</flux:button>
+                    @endif
+                </section>
+            @endif
+
+            @if ($step === 'produtos' && ! $showingInlineImport && $branch && $branchProducts->isNotEmpty())
+                <div class="rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm dark:border-zinc-700 dark:bg-zinc-800">
+                    <p class="font-medium text-neutral-800 dark:text-neutral-100">
+                        Produtos já cadastrados em {{ $branch->name }}:
+                    </p>
+                    <ul class="mt-2 flex flex-wrap gap-2">
+                        @foreach ($branchProducts as $item)
+                            <li class="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1 text-xs text-neutral-700 dark:border-zinc-600 dark:bg-zinc-700/60 dark:text-neutral-200">
+                                <span class="font-medium">{{ $item->name }}</span>
+                                <span class="text-neutral-500 dark:text-neutral-400">R$ {{ number_format((float) $item->price, 2, ',', '.') }}</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+
+            @if (count($subTabs) > 1)
+                <nav aria-label="Abas do passo" class="flex flex-wrap gap-2 border-b border-neutral-200 pb-3 dark:border-zinc-700">
+                    @foreach ($subTabs as $subKey => $subLabel)
+                        <a href="{{ $this->stepUrl($step, $subKey) }}"
+                            @if ($subKey === $activeSub) aria-current="page" @endif
+                            class="tap inline-flex min-h-11 items-center rounded-lg px-3.5 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-600 {{ $subKey === $activeSub ? 'bg-purple-600 text-white' : 'border border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-neutral-200 dark:hover:bg-zinc-700' }}">
+                            {{ $subLabel }}
+                        </a>
+                    @endforeach
+                </nav>
             @endif
 
             <div class="setup-embedded space-y-4">
                 @if ($step === 'empresa')
-                    @livewire(\App\Livewire\Admin\Settings\CompanySettings::class, ['setupStep' => $step], key('setup-empresa'))
+                    @livewire(\App\Livewire\Admin\Settings\CompanySettings::class, ['setupStep' => $step, 'setupBranchId' => $branchId, 'setupSection' => 'identity'], key('setup-empresa'))
                 @elseif ($step === 'opcionais')
                     @include('livewire.admin.setup._optional')
                 @elseif ($step === 'modulos')
                     @include('livewire.admin.setup._modules')
                 @elseif ($step === 'pronto')
+                    @php $storeUrl = route('chat.company', $company->slug); @endphp
                     <x-admin.form-card title="Link da sua loja">
-                        <x-admin.copy-field :value="route('chat.company', $company->slug)" label="Endereço" />
-                        <flux:button :href="route('chat.company', $company->slug)" target="_blank" icon-trailing="arrow-top-right-on-square">Abrir a loja</flux:button>
+                        <x-admin.copy-field :value="$storeUrl" label="Endereço" />
+                        <canvas width="200" height="200" class="size-[200px]" x-data x-init="window.QRCode && QRCode.toCanvas($el, @js($storeUrl), { width: 200, margin: 1 })" role="img" aria-label="QR code do link da loja"></canvas>
+                        <flux:button :href="$storeUrl" target="_blank" icon-trailing="arrow-top-right-on-square">Abrir a loja</flux:button>
                     </x-admin.form-card>
                     @include('livewire.admin.setup._modules')
+                @elseif ($showingInlineImport)
+                    @livewire(\App\Livewire\Admin\Products\Import::class, ['branchId' => $branch->id, 'setupStep' => $step, 'setupBranchId' => $branch->id, 'setupTab' => 'importar'], key("setup-import-{$step}-{$branch->id}"))
                 @elseif ($step === 'categorias')
-                    @livewire(\App\Livewire\Admin\Categories\Index::class, ['setupStep' => $step], key('setup-categorias'))
+                    @livewire(\App\Livewire\Admin\Categories\Index::class, ['setupStep' => $step, 'setupBranchId' => $branchId], key('setup-categorias'))
                 @elseif ($step === 'produtos')
-                    @livewire(\App\Livewire\Admin\Products\Form::class, ['setupStep' => $step], key('setup-produtos'))
-                @elseif (in_array($step, ['filial', 'entrega', 'pagamentos', 'impressora'], true))
+                    @livewire(\App\Livewire\Admin\Products\Form::class, ['setupStep' => $step, 'setupBranchId' => $branchId], key('setup-produtos-'.($branchId ?? 0)))
+                @elseif (in_array($step, ['filial', 'entrega', 'pagamentos', 'impressora', 'maquininha'], true))
                     @if (! $branch)
-                        <flux:button variant="primary" :href="route('admin.branches.create')">Cadastrar filial</flux:button>
+                        @livewire(\App\Livewire\Admin\Branches\Form::class, ['setupStep' => $step], key("setup-filial-create-{$step}"))
                     @elseif ($step === 'filial')
-                        @livewire(\App\Livewire\Admin\Branches\Form::class, ['branch' => $branch, 'setupStep' => $step], key("setup-filial-{$branch->id}"))
+                        @livewire(\App\Livewire\Admin\Branches\Form::class, ['branch' => $branch, 'setupStep' => $step, 'setupBranchId' => $branch->id], key("setup-filial-{$branch->id}"))
                     @elseif ($step === 'entrega')
-                        @livewire(\App\Livewire\Admin\Branches\DeliverySettings::class, ['branch' => $branch, 'setupStep' => $step], key("setup-entrega-{$branch->id}"))
+                        @livewire(\App\Livewire\Admin\Branches\DeliverySettings::class, ['branch' => $branch, 'setupStep' => $step, 'setupBranchId' => $branch->id], key("setup-entrega-{$branch->id}"))
                     @elseif ($step === 'pagamentos')
-                        @livewire(\App\Livewire\Admin\Branches\PaymentSettings::class, ['branch' => $branch, 'setupStep' => $step], key("setup-pagamentos-{$branch->id}"))
+                        @livewire(\App\Livewire\Admin\Branches\PaymentSettings::class, ['branch' => $branch, 'setupStep' => $step, 'setupBranchId' => $branch->id], key("setup-pagamentos-{$branch->id}"))
+                    @elseif ($step === 'impressora')
+                        @livewire(\App\Livewire\Admin\Branches\PrinterSettings::class, ['branch' => $branch, 'setupStep' => $step, 'setupBranchId' => $branch->id], key("setup-impressora-{$branch->id}"))
                     @else
-                        @livewire(\App\Livewire\Admin\Branches\PrinterSettings::class, ['branch' => $branch, 'setupStep' => $step], key("setup-impressora-{$branch->id}"))
+                        @livewire(\App\Livewire\Admin\Settings\CardTerminalSettings::class, ['branch' => $branch, 'setupStep' => $step, 'setupBranchId' => $branch->id], key("setup-maquininha-{$branch->id}"))
+                    @endif
+                @elseif ($step === 'operacao')
+                    @if ($activeSub === 'mesas' && $branch && $company->pdv_module_enabled && $branch->hasModule('pdv'))
+                        @livewire(\App\Livewire\Admin\Branches\RestaurantTables::class, ['branch' => $branch, 'setupStep' => $step, 'setupBranchId' => $branch->id, 'setupTab' => 'mesas'], key("setup-operacao-mesas-{$branch->id}"))
+                    @elseif ($activeSub === 'taxas' && $branch && $company->pdv_module_enabled && $branch->hasModule('pdv'))
+                        @livewire(\App\Livewire\Admin\Branches\ServiceCharges::class, ['branch' => $branch, 'setupStep' => $step, 'setupBranchId' => $branch->id, 'setupTab' => 'taxas'], key("setup-operacao-taxas-{$branch->id}"))
+                    @else
+                        @livewire(\App\Livewire\Admin\Settings\CompanySettings::class, ['setupStep' => $step, 'setupBranchId' => $branchId, 'setupTab' => 'prazo', 'setupSection' => 'operation'], key('setup-operacao-prazo'))
+                    @endif
+                @elseif ($step === 'equipe')
+                    @if ($activeSub === 'tipos' && (auth()->user()->isSuperAdmin() || auth()->user()->hasPermission('roles.manage', $company)))
+                        @livewire(\App\Livewire\Admin\Roles\Index::class, ['setupStep' => $step, 'setupBranchId' => $branchId, 'setupTab' => 'tipos'], key('setup-equipe-tipos'))
+                    @else
+                        @livewire(\App\Livewire\Admin\Users\Index::class, ['setupStep' => $step, 'setupBranchId' => $branchId, 'setupTab' => 'usuarios'], key('setup-equipe-usuarios'))
+                    @endif
+                @elseif ($step === 'garcom')
+                    @livewire(\App\Livewire\Admin\Users\Index::class, ['defaultRole' => 'garcom', 'defaultBranchId' => $branchId, 'setupStep' => $step, 'setupBranchId' => $branchId], key('setup-garcom-'.($branchId ?? 0)))
+                @elseif ($step === 'fiscal')
+                    @if ($activeSub === 'lote' && \App\Support\Fiscal\FiscalCorrectionLinks::canEditProducts(auth()->user(), $company))
+                        @livewire(\App\Livewire\Admin\Fiscal\Templates::class, ['setupStep' => $step, 'setupBranchId' => $branchId, 'setupTab' => 'lote'], key('setup-fiscal-lote'))
+                    @elseif ($branch && ! $branch->hasModule('fiscal'))
+                        <x-admin.alert variant="info">
+                            A filial <strong>{{ $branch->name }}</strong> não tem o módulo Nota fiscal ativo. Selecione outra filial acima ou ative o módulo em Assinatura.
+                        </x-admin.alert>
+                    @else
+                        @livewire(\App\Livewire\Admin\Fiscal\Config::class, ['initialBranchId' => $branchId, 'setupStep' => $step, 'setupBranchId' => $branchId, 'setupTab' => 'dados'], key('setup-fiscal-dados-'.($branchId ?? 0)))
+                    @endif
+                @elseif ($step === 'totem')
+                    @if ($activeSub === 'produtos' && (auth()->user()->isSuperAdmin() || auth()->user()->hasPermission('products.update', $company)))
+                        @livewire(\App\Livewire\Admin\Products\BulkEdit::class, ['focusChannel' => 'available_in_totem', 'setupStep' => $step, 'setupBranchId' => $branchId, 'setupTab' => 'produtos'], key('setup-totem-produtos'))
+                    @else
+                        @livewire(\App\Livewire\Admin\Kiosks\Index::class, ['initialBranchId' => $branchId, 'setupStep' => $step, 'setupBranchId' => $branchId, 'setupTab' => 'totens'], key('setup-totem-kiosks'))
+                    @endif
+                @elseif ($step === 'pdv')
+                    <x-admin.form-card title="1. Abrir o terminal do PDV">
+                        <p class="text-sm text-neutral-600 dark:text-neutral-400">
+                            Abra o caixa em tela cheia, faça uma venda de teste e feche o caixa. Você pode voltar para este guia pelo botão no topo.
+                        </p>
+                        <flux:button variant="primary" icon-trailing="arrow-top-right-on-square" :href="route('admin.pdv', $back)">Abrir o PDV</flux:button>
+                    </x-admin.form-card>
+                    @if (auth()->user()->isSuperAdmin() || auth()->user()->hasPermission('products.update', $company))
+                        <div class="space-y-2">
+                            <h3 class="text-sm font-semibold uppercase tracking-wide text-neutral-700 dark:text-neutral-300">2. Produtos disponíveis no PDV</h3>
+                            @livewire(\App\Livewire\Admin\Products\BulkEdit::class, ['focusChannel' => 'available_in_pdv', 'setupStep' => $step, 'setupBranchId' => $branchId], key('setup-pdv-produtos'))
+                        </div>
+                    @endif
+                @elseif ($step === 'estoque')
+                    @if ($activeSub === 'entradas')
+                        @livewire(\App\Livewire\Admin\Stock\Entries::class, ['setupStep' => $step, 'setupBranchId' => $branchId, 'setupTab' => 'entradas'], key('setup-estoque-entradas'))
+                    @elseif ($activeSub === 'contagem')
+                        @livewire(\App\Livewire\Admin\Stock\Count::class, ['setupStep' => $step, 'setupBranchId' => $branchId, 'setupTab' => 'contagem'], key('setup-estoque-contagem'))
+                    @elseif ($activeSub === 'fichas')
+                        @livewire(\App\Livewire\Admin\Stock\Coverage::class, ['setupStep' => $step, 'setupBranchId' => $branchId, 'setupTab' => 'fichas'], key('setup-estoque-fichas'))
+                    @else
+                        @livewire(\App\Livewire\Admin\Stock\Items::class, ['setupStep' => $step, 'setupBranchId' => $branchId, 'setupTab' => 'itens'], key('setup-estoque-itens'))
+                    @endif
+                @elseif ($step === 'integracoes')
+                    @if ($activeSub === 'food99' && config('food99.enabled') && $company->canUseFood99Integration())
+                        @livewire(\App\Livewire\Admin\Settings\Food99IntegrationSettings::class, ['initialBranchId' => $branchId, 'setupStep' => $step, 'setupBranchId' => $branchId, 'setupTab' => 'food99'], key('setup-integracoes-food99-'.($branchId ?? 0)))
+                    @elseif ($activeSub === 'keeta' && config('keeta.enabled') && $company->canUseKeetaIntegration())
+                        @livewire(\App\Livewire\Admin\Settings\KeetaIntegrationSettings::class, ['initialBranchId' => $branchId, 'setupStep' => $step, 'setupBranchId' => $branchId, 'setupTab' => 'keeta'], key('setup-integracoes-keeta-'.($branchId ?? 0)))
+                    @elseif ($activeSub === 'api' && $company->canUseExternalApi())
+                        @livewire(\App\Livewire\Admin\Settings\ApiIntegrationSettings::class, ['initialBranchId' => $branchId, 'setupStep' => $step, 'setupBranchId' => $branchId, 'setupTab' => 'api'], key('setup-integracoes-api-'.($branchId ?? 0)))
+                    @elseif ($company->canUseIfoodIntegration())
+                        @livewire(\App\Livewire\Admin\Settings\IfoodIntegrationSettings::class, ['initialBranchId' => $branchId, 'setupStep' => $step, 'setupBranchId' => $branchId, 'setupTab' => 'ifood'], key('setup-integracoes-ifood-'.($branchId ?? 0)))
                     @endif
                 @elseif ($step === 'teste')
                     @php $storeUrl = route('chat.company', $company->slug); @endphp
                     <x-admin.form-card title="Link da sua loja">
                         <x-admin.copy-field :value="$storeUrl" label="Endereço" />
-                        <canvas x-data x-init="window.QRCode && QRCode.toCanvas($el, @js($storeUrl), { width: 200, margin: 1 })" role="img" aria-label="QR code do link da loja"></canvas>
+                        <canvas width="200" height="200" class="size-[200px]" x-data x-init="window.QRCode && QRCode.toCanvas($el, @js($storeUrl), { width: 200, margin: 1 })" role="img" aria-label="QR code do link da loja"></canvas>
                         <flux:button :href="$storeUrl" target="_blank" icon-trailing="arrow-top-right-on-square">Abrir a loja</flux:button>
                     </x-admin.form-card>
                     <x-admin.form-card title="Roteiro do teste">
@@ -238,16 +350,40 @@
                                 <li>Faça um pedido de retirada, escolhendo pagar ao receber (não gera cobrança)</li>
                                 <li>Confira formas de pagamento e total</li>
                             @endif
-                            <li>Aceite o pedido no painel e avance até "Entregue", ou cancele</li>
+                            <li>Volte para esta aba e aceite o pedido de teste abaixo (sem precisar sair do guia)</li>
                         </ol>
                         <p class="text-sm text-neutral-500 dark:text-neutral-400">O pedido de teste aparece nos relatórios. Cancele depois de conferir.</p>
-                        <flux:button variant="primary" :href="route('admin.orders.index', ['origem' => 'guia', 'passo' => 'teste'])">Ver pedidos</flux:button>
                     </x-admin.form-card>
-                @else
-                    <div class="flex flex-wrap gap-2">
-                        @foreach ($links as [$label, $href])
-                            <flux:button :href="$href" icon-trailing="arrow-right">{{ $label }}</flux:button>
-                        @endforeach
+                    <div wire:poll.5s>
+                        <x-admin.form-card title="Pedidos de teste aguardando aceite">
+                            @if ($pendingTestOrders->isEmpty())
+                                <p class="text-sm text-neutral-500 dark:text-neutral-400">
+                                    Nenhum pedido do chat aguardando aceite agora. Assim que você enviar um pedido pelo link da loja, ele aparece aqui automaticamente.
+                                </p>
+                            @else
+                                <ul class="divide-y divide-neutral-200 dark:divide-zinc-700">
+                                    @foreach ($pendingTestOrders as $testOrder)
+                                        <li class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0" wire:key="setup-test-order-{{ $testOrder->id }}">
+                                            <div class="min-w-0">
+                                                <p class="font-semibold text-neutral-800 dark:text-neutral-100">
+                                                    Pedido #{{ $testOrder->order_number }} · R$ {{ number_format((float) $testOrder->total, 2, ',', '.') }}
+                                                </p>
+                                                <p class="text-xs text-neutral-500 dark:text-neutral-400">
+                                                    {{ $testOrder->order_type === 'delivery' ? 'Entrega' : 'Retirada' }}
+                                                    @if ($testOrder->customer?->name) · {{ $testOrder->customer->name }} @endif
+                                                </p>
+                                            </div>
+                                            <flux:button size="sm" variant="primary" icon="check" wire:click="acceptTestOrder({{ $testOrder->id }})" wire:loading.attr="disabled">
+                                                Aceitar pedido de teste
+                                            </flux:button>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            @endif
+                            <div class="pt-2">
+                                <flux:button size="sm" variant="outline" icon-trailing="arrow-right" :href="route('admin.orders.index', $back)">Ver todos os pedidos</flux:button>
+                            </div>
+                        </x-admin.form-card>
                     </div>
                 @endif
             </div>

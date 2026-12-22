@@ -13,13 +13,23 @@ trait EmbeddedInSetup
     #[Locked]
     public ?string $setupStep = null;
 
-    protected function returnToSetup(?int $branchId = null): bool
+    #[Locked]
+    public ?int $setupBranchId = null;
+
+    #[Locked]
+    public ?string $setupTab = null;
+
+    protected function returnToSetup(?int $branchId = null, ?string $tab = null): bool
     {
         if ($this->setupStep === null) {
             return false;
         }
 
-        $this->redirect(route('admin.setup', array_filter(['passo' => $this->setupStep, 'filial' => $branchId])));
+        $this->redirect(route('admin.setup', array_filter([
+            'passo' => $this->setupStep,
+            'filial' => $branchId ?? $this->setupBranchId,
+            'sub' => $tab ?? $this->setupTab,
+        ])));
 
         return true;
     }

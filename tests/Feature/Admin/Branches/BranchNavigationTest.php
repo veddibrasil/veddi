@@ -98,7 +98,7 @@ test('lista mostra ações com rótulo de texto e sem o gate PRO morto', functio
         ->assertSee('Entrega')
         ->assertSee('Pausas e feriados')
         ->assertSee('Impressoras')
-        ->assertSee('Taxa de serviço e couvert')
+        ->assertSee('Taxa de serviço e gorjetas')
         ->assertSee('Mesas e comandas')
         ->assertSeeHtml('wire:click="confirmDelete(')
         ->assertDontSee('Somente Plano PRO');
@@ -124,7 +124,7 @@ test('sem módulo PDV a lista oferece impressora, mas não taxa de serviço nem 
         ->test(Index::class)
         ->assertSee('Entrega')
         ->assertSee('Impressoras')
-        ->assertDontSee('Taxa de serviço e couvert')
+        ->assertDontSee('Taxa de serviço e gorjetas')
         ->assertDontSee('Mesas e comandas');
 });
 
@@ -356,12 +356,12 @@ test('sidebar do gerente mostra "Minha filial" e abre a página', function () {
         ->assertDontSee('Nova filial');
 });
 
-test('checklist de primeiros passos leva direto ao cadastro de filial', function () {
+test('checklist de primeiros passos leva ao passo filial dentro do guia mesmo sem filial cadastrada', function () {
     $company = bnCompany();
 
     Livewire::actingAs(bnAdmin($company))
         ->test(SetupChecklist::class)
-        ->assertSeeHtml('href="'.route('admin.branches.create').'"');
+        ->assertSeeHtml('href="'.route('admin.setup', ['passo' => 'filial']).'"');
 });
 
 test('checklist oculto continua renderizando uma tag raiz', function () {

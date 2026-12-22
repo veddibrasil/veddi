@@ -5,6 +5,7 @@ namespace App\Livewire\Admin\Settings;
 use App\Models\Company;
 use App\Rules\ReservedSlug;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
@@ -12,6 +13,9 @@ class CompanySettings extends Component
 {
     use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
     use WithFileUploads;
+
+    #[Locked]
+    public string $setupSection = 'identity';
 
     public string $name = '';
 
@@ -72,11 +76,14 @@ class CompanySettings extends Component
         $this->authorizeSettings();
 
         $company = app('current.company');
-        $this->fill($company->only(
-            'name', 'slug', 'tagline', 'footer_text', 'email',
-            'primary_color', 'primary_color_dark', 'primary_color_light',
-            'secondary_color', 'secondary_color_light', 'accent_color',
-            'order_prefix', 'facebook_pixel_id', 'google_analytics_id', 'google_ads_id'
+        $this->fill(array_filter(
+            $company->only(
+                'name', 'slug', 'tagline', 'footer_text', 'email',
+                'primary_color', 'primary_color_dark', 'primary_color_light',
+                'secondary_color', 'secondary_color_light', 'accent_color',
+                'order_prefix', 'facebook_pixel_id', 'google_analytics_id', 'google_ads_id'
+            ),
+            static fn ($value) => $value !== null
         ));
         $this->chat_highlights = $company->chat_highlights ?? self::DEFAULT_HIGHLIGHTS;
         $this->chatAcceptanceEnabled = $company->chat_acceptance_timeout_minutes > 0;
@@ -142,12 +149,36 @@ class CompanySettings extends Component
     {
         $this->authorizeSettings();
 
+        $company = app('current.company');
+
+        if ($this->setupStep !== null && $this->setupSection === 'operation') {
+            $this->validate([
+                'schedulingEnabled' => ['boolean'],
+                'chatAcceptanceEnabled' => ['boolean'],
+                'chatAcceptanceMinutes' => ['required', 'integer', 'min:1', 'max:1440'],
+                'scheduleMinAdvanceMinutes' => ['nullable', 'integer', 'min:0', 'max:10080'],
+                'publicStoreEnabled' => ['boolean'],
+            ]);
+
+            $company->update([
+                'chat_acceptance_timeout_minutes' => $this->chatAcceptanceEnabled ? $this->chatAcceptanceMinutes : 0,
+                'schedule_min_advance_minutes' => $this->schedulingEnabled
+                    ? ($this->scheduleMinAdvanceMinutes ?: 60)
+                    : 0,
+                'public_store_enabled' => $this->publicStoreEnabled,
+            ]);
+
+            session()->flash('status', 'Configurações de operação salvas com sucesso.');
+            $this->returnToSetup();
+
+            return;
+        }
+
         $this->facebook_pixel_id = trim((string) $this->facebook_pixel_id) ?: null;
         $this->google_analytics_id = trim((string) $this->google_analytics_id) ?: null;
         $this->google_ads_id = trim((string) $this->google_ads_id) ?: null;
 
         $validated = $this->validate($this->rules());
-        $company = app('current.company');
 
         $data = collect($validated)->except(['logo', 'chat_highlights'])->toArray();
         $data['chat_highlights'] = $this->chat_highlights ?: null;

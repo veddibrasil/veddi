@@ -8,6 +8,12 @@
         @endif
     </x-admin.page-header>
 
+    @if ($setupStep !== null && $this->company->canUseKiosk())
+        <div class="flex flex-wrap items-center justify-end gap-2">
+            <x-admin.button icon="plus" wire:click="create">Novo totem</x-admin.button>
+        </div>
+    @endif
+
     @if ($flash)
         <div class="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800 dark:border-green-700/50 dark:bg-green-900/20 dark:text-green-400" role="status">{{ $flash }}</div>
     @endif

@@ -32,6 +32,7 @@ use Throwable;
  */
 class Food99IntegrationSettings extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
     use ManagesFood99Store;
 
     public const TABS = ['loja', 'pausas', 'horarios', 'cardapio', 'pedidos', 'diagnostico'];
@@ -88,7 +89,7 @@ class Food99IntegrationSettings extends Component
 
     public bool $showSuspendModal = false;
 
-    public function mount(): void
+    public function mount(?int $initialBranchId = null): void
     {
         $company = app('current.company');
 
@@ -98,8 +99,9 @@ class Food99IntegrationSettings extends Component
         $branches = Branch::withoutGlobalScopes()->where('company_id', $company->id)->orderBy('name')->get();
         $integrations = Food99Integration::where('company_id', $company->id)->get()->keyBy('branch_id');
 
+        $requested = $initialBranchId ? $branches->firstWhere('id', $initialBranchId) : null;
         $existing = $integrations->sortBy('id')->firstWhere(fn (Food99Integration $integration) => $integration->shop_id !== null) ?? $integrations->sortBy('id')->first();
-        $branch = $existing ? $branches->firstWhere('id', $existing->branch_id) : $branches->first();
+        $branch = $requested ?? ($existing ? $branches->firstWhere('id', $existing->branch_id) : $branches->first());
 
         if (! in_array($this->tab, self::TABS, true)) {
             $this->tab = 'loja';

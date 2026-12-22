@@ -94,8 +94,11 @@ test('sidebar tem um item só de Estoque e a busca acha todas as seções permit
     // Só o primeiro link do módulo fica na sidebar; as demais seções são abas dentro da tela.
     preg_match('#<ui-sidebar.*?</ui-sidebar>#s', $html, $sidebarMatch);
     $sidebar = $sidebarMatch[0] ?? $html;
-    expect(substr_count($sidebar, '/admin/stock'))->toBe(1);
-    expect($sidebar)->toContain('href="'.route('admin.stock.index').'"')->not->toContain('data-sidebar-submenu');
+    // Submenus por grupo: cada aba aparece uma vez na sidebar e a da tela atual (Itens) abre o grupo Cadastros.
+    foreach (StockNavigation::tabs($w['admin'], $w['company']) as $tab) {
+        expect(substr_count($sidebar, 'href="'.route($tab['route']).'"'))->toBe(1);
+    }
+    expect($sidebar)->toContain('Cadastros')->toContain('Compras')->toContain('Controle');
 
     // Busca (Ctrl+K): todas as seções, com o caminho "Estoque › ...".
     preg_match('#<div hidden[^>]*data-palette-index>(.*?)</div>#s', $html, $index);
@@ -216,4 +219,20 @@ test('produtos exibem link direto para ficha tecnica quando estoque geral esta a
         ->get(route('admin.products.edit', $w['product']))
         ->assertOk()
         ->assertSee(route('admin.products.recipe', $w['product']), false);
+});
+
+it('abas do estoque se agrupam na mesma ordem plana, sem perder aba', function () {
+    $w = stockNavWorld();
+
+    $groups = StockNavigation::groups($w['admin'], $w['company']);
+    $flat = array_keys(StockNavigation::tabs($w['admin'], $w['company']));
+
+    expect(array_keys($groups))->toBe(['catalog', 'purchasing', 'control', 'costs', 'settings'])
+        ->and(collect($groups)->flatMap(fn ($group) => array_keys($group['tabs']))->all())->toBe($flat);
+
+    $html = $this->actingAs($w['admin'])->get(route('admin.stock.entries'))->assertOk()->getContent();
+
+    expect($html)->toContain('aria-label="Seções do estoque: Compras"')
+        ->and($html)->toContain('href="'.route('admin.stock.shopping').'"')
+        ->and($html)->not->toContain('Seções do estoque: Controle');
 });

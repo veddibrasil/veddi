@@ -5,14 +5,38 @@ namespace App\Support\Stock;
 use App\Http\Middleware\CheckCompanyRole;
 use App\Models\Company;
 use App\Models\User;
+use App\Support\Navigation\NavigationGroups;
 
 class StockNavigation
 {
     /**
+     * Agrupamento das abas em dois níveis (grupo → abas). A ordem plana das abas é a ordem dos grupos.
+     *
+     * @var array<string, array{label: string, icon: string, keys: list<string>}>
+     */
+    private const GROUPS = [
+        'catalog' => ['label' => 'Cadastros', 'icon' => 'archive-box', 'keys' => ['items', 'products', 'suppliers']],
+        'purchasing' => ['label' => 'Compras', 'icon' => 'shopping-cart', 'keys' => ['entries', 'shopping']],
+        'control' => ['label' => 'Controle', 'icon' => 'clipboard-document-check', 'keys' => ['counts', 'losses', 'movements', 'coverage']],
+        'costs' => ['label' => 'Custos', 'icon' => 'chart-bar', 'keys' => ['cost-reports']],
+        'settings' => ['label' => 'Ajustes', 'icon' => 'cog-6-tooth', 'keys' => ['settings']],
+    ];
+
+    /**
+     * Abas agrupadas (só grupos com ao menos uma aba liberada ao usuário).
+     *
+     * @return array<string, array{label: string, icon: string, tabs: array<string, array{label: string, route: string, icon: string}>}>
+     */
+    public static function groups(?User $user, ?Company $company): array
+    {
+        return NavigationGroups::build(self::GROUPS, self::tabs($user, $company));
+    }
+
+    /**
      * Abas operacionais do módulo de estoque que o usuário realmente pode abrir
      * (mesmas regras de papel das rotas e de permissão dos componentes).
      *
-     * @return array<string, array{label: string, route: string, icon: string}>
+     * @return array<string, array{label: string, route: string, icon: string, also?: list<string>}>
      */
     public static function tabs(?User $user, ?Company $company): array
     {
@@ -88,6 +112,7 @@ class StockNavigation
                 'label' => 'Lista de compras',
                 'route' => 'admin.stock.shopping',
                 'icon' => 'shopping-cart',
+                'also' => ['admin.stock.quotes'],
             ];
         }
 

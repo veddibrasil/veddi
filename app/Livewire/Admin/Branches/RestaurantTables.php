@@ -12,6 +12,8 @@ use Livewire\Component;
 
 class RestaurantTables extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
+
     public Branch $branch;
 
     #[Locked]
@@ -125,6 +127,7 @@ class RestaurantTables extends Component
 
         $this->newCount = '';
         session()->flash('status', 'Mesas geradas com sucesso.');
+        $this->returnToSetup($this->branch->id);
     }
 
     public function toggleActive(int $tableId): void

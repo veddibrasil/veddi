@@ -472,6 +472,9 @@ class Form extends Component
         } elseif ($this->branchManagerBranchId) {
             // Branch manager só enxerga e opera sua própria filial
             $this->selectedBranches = [(string) $this->branchManagerBranchId];
+        } elseif ($this->setupStep !== null && $this->setupBranchId) {
+            // No guia de primeiros passos, pré-seleciona a filial em configuração.
+            $this->selectedBranches = [(string) $this->setupBranchId];
         } else {
             // Company admin: pré-seleciona todas as filiais ativas.
             // CompanyScope global já filtra pelo tenant correto.

@@ -19,6 +19,7 @@ use Livewire\WithFileUploads;
 
 class Config extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
     use WithFileUploads;
 
     public int $crt = 1;
@@ -119,7 +120,7 @@ class Config extends Component
     /** @var array<int, array{id: int, name: string}> */
     public array $branchOptions = [];
 
-    public function mount(): void
+    public function mount(?int $initialBranchId = null): void
     {
         $company = app('current.company');
         $user = auth()->user();
@@ -149,8 +150,9 @@ class Config extends Component
         // Sem filial explícita ainda escolhida, começa pela que já é a config padrão
         // da empresa; sem nenhuma config salva, cai na primeira filial como ponto de
         // partida — o usuário troca no select se precisar.
+        $requestedBranch = $initialBranchId ? $branches->firstWhere('id', $initialBranchId) : null;
         $defaultConfig = CompanyFiscalConfig::where('company_id', $company->id)->where('is_default', true)->first();
-        $selectedBranch = $defaultConfig?->branch_id ? $branches->firstWhere('id', $defaultConfig->branch_id) : null;
+        $selectedBranch = $requestedBranch ?? ($defaultConfig?->branch_id ? $branches->firstWhere('id', $defaultConfig->branch_id) : null);
         $branch = $selectedBranch ?? $branches->first();
 
         $this->branchId = $branch?->id;
@@ -498,6 +500,7 @@ class Config extends Component
         $this->fillAutoIssueState($config);
 
         session()->flash('status', 'Configurações fiscais salvas.');
+        $this->returnToSetup($this->branchId);
     }
 
     /** Fecha o disjuntor da emissão automática depois de corrigir o motivo das rejeições. */
@@ -522,6 +525,7 @@ class Config extends Component
         ]);
 
         session()->flash('status', 'Emissão automática retomada nesta filial.');
+        $this->returnToSetup($this->branchId);
     }
 
     private function fillAutoIssueState(?CompanyFiscalConfig $config): void

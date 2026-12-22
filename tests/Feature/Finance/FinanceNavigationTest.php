@@ -70,13 +70,24 @@ it('cada tela mostra as abas; a sidebar tem um item só e a busca acha todas as 
     @$document->loadHTML('<?xml encoding="UTF-8">'.$sidebar);
     $xpath = new DOMXPath($document);
 
-    // Um link para o módulo, sem submenus; só o primeiro (Visão geral) aparece na sidebar.
+    // Financeiro vira submenus por grupo (Dia a dia, Bancos, Resultados...); só o grupo da tela atual (Resultados) nasce aberto.
     $group = $xpath->query('//ui-disclosure[@data-flux-sidebar-group][.//a[@href="'.route('admin.finance.dashboard').'"]]')->item(0);
     expect($group)->not->toBeNull()->and($group->hasAttribute('open'))->toBeTrue();
-    expect($xpath->query('//ui-disclosure[@data-flux-sidebar-group][ancestor::ui-disclosure]')->length)->toBe(0);
-    expect($xpath->query('.//a[@href="'.route('admin.finance.dashboard').'"]', $group)->length)->toBe(1);
-    expect($sidebar)->not->toContain('href="'.route('admin.finance.dre').'"')
-        ->not->toContain('href="'.route('admin.finance.settings').'"');
+
+    $sub = fn (string $heading) => $xpath->query('.//ui-disclosure[@data-flux-sidebar-group][normalize-space(./button)="'.$heading.'"]', $group)->item(0);
+
+    foreach (['Dia a dia', 'Bancos', 'Resultados', 'Impostos e contador'] as $heading) {
+        expect($sub($heading))->not->toBeNull();
+    }
+    expect($sub('Resultados')->hasAttribute('open'))->toBeTrue()
+        ->and($sub('Dia a dia')->hasAttribute('open'))->toBeFalse()
+        ->and($sub('Bancos')->hasAttribute('open'))->toBeFalse();
+
+    // Cada aba aparece uma vez; grupos de aba única (Visão geral, Configuração) são itens diretos.
+    foreach (FinanceNavigation::tabs($user, $company) as $tab) {
+        expect($xpath->query('.//a[@href="'.route($tab['route']).'"]', $group)->length)->toBe(1);
+    }
+    expect($xpath->query('./div//a[@href="'.route('admin.finance.settings').'"]', $group)->length)->toBe(1);
     // Com o módulo, a Carteira só redireciona para os Recebíveis: sai do menu.
     expect($sidebar)->not->toContain('href="'.route('admin.wallet').'"');
     // O item atual (DRE) deixa o grupo do Financeiro destacado.
@@ -97,4 +108,34 @@ it('sidebar do contador não expõe configurações financeiras nem filiais', fu
     expect($match[0])->toContain(route('admin.finance.dashboard'))
         ->not->toContain('href="'.route('admin.finance.settings').'"')
         ->not->toContain('href="'.route('admin.branches.index').'"');
+});
+
+it('abas do financeiro se agrupam sem perder nem inventar aba', function () {
+    [$company, $user] = fnavWorld();
+
+    $groups = FinanceNavigation::groups($user, $company);
+    $grouped = collect($groups)->flatMap(fn ($group) => array_keys($group['tabs']))->all();
+
+    expect(array_keys($groups))->toBe(['overview', 'daily', 'banks', 'reports', 'tax', 'settings'])
+        ->and($grouped)->toBe(array_keys(FinanceNavigation::tabs($user, $company)));
+
+    [$company2, $accountant] = fnavWorld('contador');
+    $accountantGroups = FinanceNavigation::groups($accountant, $company2);
+    $accountantTabs = collect($accountantGroups)->flatMap(fn ($group) => array_keys($group['tabs']))->all();
+
+    expect($accountantGroups)->not->toHaveKey('settings')
+        ->and($accountantTabs)->toBe(array_keys(FinanceNavigation::tabs($accountant, $company2)));
+});
+
+it('tela mostra os grupos e só as abas do grupo ativo', function () {
+    [$company, $user] = fnavWorld();
+    $this->actingAs($user);
+
+    $html = $this->get(route('admin.finance.dre'))->assertOk()->getContent();
+
+    expect($html)->toContain('aria-label="Seções do financeiro"')
+        ->and($html)->toContain('aria-label="Seções do financeiro: Resultados"')
+        ->and($html)->toContain('href="'.route('admin.finance.cash-flow').'"')
+        ->and($html)->toContain('href="'.route('admin.finance.channel-results').'"')
+        ->and($html)->not->toContain('Seções do financeiro: Dia a dia');
 });

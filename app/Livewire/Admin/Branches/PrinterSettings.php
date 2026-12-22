@@ -272,6 +272,7 @@ class PrinterSettings extends Component
         }
 
         session()->flash('status', 'Impressora removida.');
+        $this->returnToSetup($this->branch->id);
     }
 
     /**

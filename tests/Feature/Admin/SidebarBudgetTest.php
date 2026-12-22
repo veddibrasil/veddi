@@ -11,7 +11,7 @@ uses(RefreshDatabase::class);
 
 /**
  * Orçamento de informação da sidebar (lei de Hick/Miller): a empresa com tudo ligado e várias filiais
- * não pode voltar a ter dezenas de links, submenus dentro de submenus ou uma linha por filial.
+ * não pode voltar a ter dezenas de links visíveis, submenus fora de Estoque/Financeiro ou uma linha por filial.
  */
 function sidebarBudgetPage(int $branches = 3): array
 {
@@ -48,14 +48,22 @@ function sidebarBudgetPage(int $branches = 3): array
 test('sidebar do admin com tudo ligado respeita o orçamento de itens', function () {
     [$xpath] = sidebarBudgetPage();
 
-    // Dois níveis no máximo: grupo > item. Nada de submenu dentro de submenu.
-    expect($xpath->query('//ui-disclosure[@data-flux-sidebar-group][ancestor::ui-disclosure]')->length)->toBe(0);
-    expect($xpath->query('//ui-disclosure[@data-flux-sidebar-group]')->length)->toBeLessThanOrEqual(8);
+    // Dois níveis de submenu só em Estoque e Financeiro (grupos de abas: Cadastros, Dia a dia...); nunca um terceiro.
+    expect($xpath->query('//ui-disclosure[@data-flux-sidebar-group][count(ancestor::ui-disclosure) >= 2]')->length)->toBe(0);
+    $nestedParents = [];
+    foreach ($xpath->query('//ui-disclosure[@data-flux-sidebar-group][ancestor::ui-disclosure]') as $nested) {
+        $nestedParents[] = trim($xpath->query('ancestor::ui-disclosure[1]/button', $nested)->item(0)->textContent);
+    }
+    expect(array_unique($nestedParents))->each->toBeIn(['Estoque', 'Financeiro']);
 
-    // Total de links (abertos ou fechados) e o que aparece sem clicar (itens soltos + grupos abertos).
-    expect($xpath->query('//ui-sidebar//a[@href]')->length)->toBeLessThanOrEqual(36);
-    $visible = $xpath->query('//a[@href][not(ancestor::ui-disclosure) or ancestor::ui-disclosure[@open]]')->length
-        + $xpath->query('//ui-disclosure[@data-flux-sidebar-group]')->length;
+    $topGroups = $xpath->query('//ui-disclosure[@data-flux-sidebar-group][not(ancestor::ui-disclosure)]')->length;
+    expect($topGroups)->toBeLessThanOrEqual(9);
+    expect($xpath->query('//ui-disclosure[@data-flux-sidebar-group]')->length)->toBeLessThanOrEqual(16);
+
+    // Total de links (abertos ou fechados) e o que aparece sem clicar (itens soltos + títulos e itens de grupos abertos).
+    expect($xpath->query('//ui-sidebar//a[@href]')->length)->toBeLessThanOrEqual(58);
+    $visible = $xpath->query('//a[@href][not(ancestor::ui-disclosure[not(@open)])]')->length
+        + $xpath->query('//ui-disclosure[@data-flux-sidebar-group][not(ancestor::ui-disclosure[not(@open)])]')->length;
     expect($visible)->toBeLessThanOrEqual(20);
 });
 
@@ -76,8 +84,14 @@ test('sidebar do admin deixa utilitários no rodapé e não repete o que já é 
     expect($news->length)->toBe(1)
         ->and($xpath->query('ancestor::ui-disclosure', $news->item(0))->length)->toBe(0);
 
-    // Seções de módulo, filiais e atalhos de criação não são links da sidebar, mas a busca (Ctrl+K) acha todos.
-    foreach (['admin.finance.dre', 'admin.stock.counts', 'admin.branches.create', 'admin.products.import'] as $route) {
+    // Estoque e Financeiro têm submenus por grupo: cada seção é um link só da sidebar (e da busca Ctrl+K).
+    foreach (['admin.finance.dre', 'admin.stock.counts'] as $route) {
+        expect($xpath->query('//a[@href="'.route($route).'"]')->length)->toBe(1);
+        expect($html)->toContain('href="'.route($route).'"');
+    }
+
+    // Filiais e atalhos de criação não são links da sidebar, mas a busca (Ctrl+K) acha todos.
+    foreach (['admin.branches.create', 'admin.products.import'] as $route) {
         expect($xpath->query('//a[@href="'.route($route).'"]')->length)->toBe(0);
         expect($html)->toContain('href="'.route($route).'"');
     }

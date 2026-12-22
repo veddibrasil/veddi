@@ -2,9 +2,9 @@
 
 Referência: [plano de melhorias operacionais](plano-melhorias-operacionais.md), seção "Validação das ondas 3 e 4". O backlog menor da onda 4 foi fechado e testado nessa data; este plano cobre o que sobrou. A ordem é a de prioridade.
 
-## 1. Fechar a sessão paralela de UX (bloqueia a suíte verde)
+## 1. Fechar a sessão paralela de UX — FEITO (22/12/2026)
 
-Dois testes falham por mudanças em `docs/ux-2026-12/` (Pedidos e alarme de aceite).
+Corrigido: `orders/index.blade.php` voltou a usar `<x-admin.order-status>` (selo vermelho) e o botão "Ativar som" do alarme usa `brand`. Os dois testes passam; a suíte completa deu 5313 passando e 3 falhas transitórias de taxa de serviço/rateio (arquivos da sessão paralela de importação de cardápio em edição), que passam isoladas. Tabela original abaixo, para histórico.
 
 | Teste | Causa | Correção |
 | --- | --- | --- |
@@ -15,12 +15,16 @@ Pronto quando: `vendor/bin/pest tests/Feature/Admin/OrderStatusBadgeTest.php tes
 
 ## 2. Testes que faltam em ambiente real
 
+Decisões de 22/12/2026: os testes de ambiente real rodam no ambiente de desenvolvimento depois que o usuário subir a branch; IBS/CBS foi adiado para março; o aviso Pix por WhatsApp será feito de outra forma (modelo `pedido_aguardando_pagamento` fora do plano).
+
 - **Código de 4 dígitos no rastreio do cliente**: exige sessão do chat. Roteiro: fazer um pedido no chat em banco descartável, abrir `/{empresa}/acompanhar` em outro navegador, errar e acertar o código. Conferir mensagem de erro, limite de tentativas e que o código não vai para log.
 - **Push do `/gestor`**: gerar chaves VAPID (comando em `config/manager.php`), definir `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` e `VAPID_SUBJECT` só no ambiente de teste, instalar o app no celular e disparar um alerta. Conferir inscrição, entrega com a tela bloqueada e remoção da inscrição vencida (HTTP 410).
-- **Homologação fiscal de IBS/CBS**: a autorização de uma nota em homologação segue sem validação externa. Validar as sugestões com a contabilidade antes de ligar `FISCAL_IBSCBS_FALLBACK_BY_NCM` em produção.
-- **Modelo WhatsApp `pedido_aguardando_pagamento`**: existe só no código. Para ligar o aviso Pix, criar e aprovar o modelo na conta da Meta e só então ligar `WHATSAPP_CHAT_OPT_IN_ENABLED`.
+- **Homologação fiscal de IBS/CBS (ADIADO para março/2027)**: a autorização de uma nota em homologação segue sem validação externa. Validar as sugestões com a contabilidade antes de ligar `FISCAL_IBSCBS_FALLBACK_BY_NCM` em produção.
+- **Modelo WhatsApp `pedido_aguardando_pagamento` (DESCARTADO: abordagem nova a definir)**: existe só no código. Para ligar o aviso Pix, criar e aprovar o modelo na conta da Meta e só então ligar `WHATSAPP_CHAT_OPT_IN_ENABLED`.
 
-## 3. Open Finance: fluxo de conexão (feature, não bug)
+## 3. Open Finance: fluxo de conexão (PAUSADO: decisão de preço, sem Pluggy por ora)
+
+Mantenha o card escondido. Retomar só quando houver decisão de preço e credenciais de produção.
 
 Hoje nada cria `BankOpenFinanceConnection` nem chama `createConnectToken`, então o card nunca aparece para um cliente real.
 
@@ -32,7 +36,9 @@ Hoje nada cria `BankOpenFinanceConnection` nem chama `createConnectToken`, entã
 
 Depende de: credenciais Pluggy de produção e decisão de preço (módulo pago ou incluído). Sem isso, mantenha o card escondido.
 
-## 4. Teste grátis de módulo: "Contratar agora" durante o trial
+## 4. Teste grátis de módulo: "Contratar agora" durante o trial (DECIDIDO: opção B)
+
+Decisão de 22/12/2026: fica a opção B (deixar o trial acabar e só então contratar). Nenhum código a fazer.
 
 `SubscriptionBillingService::activateModule` recusa módulo já ativo e alterá-lo mexe na cobrança do Asaas. Decisão necessária antes de codar:
 

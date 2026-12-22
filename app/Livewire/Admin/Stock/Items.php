@@ -26,6 +26,7 @@ use Livewire\WithPagination;
 
 class Items extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
     use WithFileUploads;
     use WithPagination;
 
@@ -158,12 +159,20 @@ class Items extends Component
         ];
     }
 
+    public function hydrate(): void
+    {
+        $company = app()->bound('current.company') ? app('current.company') : null;
+        abort_unless($company && $company->canUseSupplyStock() && $company->stock_module_enabled, 403);
+    }
+
     public function mount(): void
     {
+        $company = app()->bound('current.company') ? app('current.company') : null;
+        abort_unless($company && $company->canUseSupplyStock() && $company->stock_module_enabled, 403);
+
         $user = auth()->user();
         if (! $user->isSuperAdmin()) {
-            $company = app()->bound('current.company') ? app('current.company') : null;
-            $canView = $company && (
+            $canView = (
                 $user->hasPermission('supplies.manage', $company)
                 || $user->hasPermission('supplies.view', $company)
                 || $user->hasPermission('stock.view', $company)

@@ -10,6 +10,8 @@ use Livewire\Component;
 
 class ServiceCharges extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
+
     public Branch $branch;
 
     #[Locked]
@@ -29,21 +31,24 @@ class ServiceCharges extends Component
 
     protected function rules(): array
     {
+        $serviceMax = $this->service_fee_type === 'percent' ? 100 : 100000;
+        $couvertMax = $this->couvert_type === 'percent' ? 100 : 100000;
+
         return [
             'service_fee_enabled' => ['boolean'],
             'service_fee_type' => ['required', 'in:fixed,percent'],
-            'service_fee_value' => ['required', 'numeric', 'min:0', 'max:100000'],
+            'service_fee_value' => ['required', 'numeric', 'min:0', "max:{$serviceMax}"],
             'couvert_enabled' => ['boolean'],
             'couvert_type' => ['required', 'in:fixed,percent'],
-            'couvert_value' => ['required', 'numeric', 'min:0', 'max:100000'],
+            'couvert_value' => ['required', 'numeric', 'min:0', "max:{$couvertMax}"],
         ];
     }
 
     protected function messages(): array
     {
         return [
-            'service_fee_value.max' => 'Valor muito alto.',
-            'couvert_value.max' => 'Valor muito alto.',
+            'service_fee_value.max' => $this->service_fee_type === 'percent' ? 'Percentual não pode exceder 100%.' : 'Valor muito alto.',
+            'couvert_value.max' => $this->couvert_type === 'percent' ? 'Percentual não pode exceder 100%.' : 'Valor muito alto.',
         ];
     }
 
@@ -52,11 +57,12 @@ class ServiceCharges extends Component
         $this->branch = $branch;
 
         $user = auth()->user();
+        $company = app()->bound('current.company') ? app('current.company') : null;
+
         if ($user->isSuperAdmin()) {
             $this->canSave = true;
-        } elseif (app()->bound('current.company')) {
-            $company = app('current.company');
-            abort_unless($branch->hasModule('pdv'), 403, 'O módulo PDV não está ativo nesta filial.');
+        } elseif ($company) {
+            abort_unless($company->pdv_module_enabled && $branch->hasModule('pdv'), 403, 'O módulo PDV não está ativo nesta filial.');
             $this->canSave = $user->hasPermission('branches.update', $company);
             // Sem ver filiais a tela nem abre (antes abria em modo leitura pela URL).
             abort_unless($this->canSave || $user->hasPermission('branches.view', $company), 403);
@@ -64,6 +70,23 @@ class ServiceCharges extends Component
             if ($user->isBranchScoped($company) && $user->branchIdForCompany($company) !== $branch->id) {
                 abort(403);
             }
+        } else {
+            abort(403);
+        }
+
+        $canOpenUnified = $user->isSuperAdmin()
+            || ($company !== null && ($user->hasPermission('pdv.operate', $company) || $user->hasPermission('finance.manage', $company)));
+
+        if ($this->setupStep === null && $canOpenUnified) {
+            $params = array_filter([
+                'branch' => $branch->id,
+                'origem' => request()->query('origem'),
+                'passo' => request()->query('passo'),
+            ], static fn ($value) => $value !== null && $value !== '');
+
+            $this->redirect(route('admin.pdv.service-charges', $params));
+
+            return;
         }
 
         $charge = $branch->serviceCharge;
@@ -84,16 +107,12 @@ class ServiceCharges extends Component
     {
         $this->authorizeSave();
 
-        if ($this->service_fee_type === 'percent' && (float) $this->service_fee_value > 100) {
-            $this->addError('service_fee_value', 'Percentual não pode exceder 100%.');
-
-            return;
+        if (preg_match('/^\d+,\d+$/', trim($this->service_fee_value))) {
+            $this->service_fee_value = str_replace(',', '.', trim($this->service_fee_value));
         }
 
-        if ($this->couvert_type === 'percent' && (float) $this->couvert_value > 100) {
-            $this->addError('couvert_value', 'Percentual não pode exceder 100%.');
-
-            return;
+        if (preg_match('/^\d+,\d+$/', trim($this->couvert_value))) {
+            $this->couvert_value = str_replace(',', '.', trim($this->couvert_value));
         }
 
         $this->validate($this->rules(), $this->messages());
@@ -114,7 +133,9 @@ class ServiceCharges extends Component
         Cache::forget("branches:company:{$this->branch->company_id}");
 
         session()->flash('status', 'Taxa de serviço e couvert salvos.');
-        $this->redirect(route('admin.branches.service-charges', $this->branch));
+        if (! $this->returnToSetup($this->branch->id)) {
+            $this->redirect(route('admin.branches.service-charges', $this->branch));
+        }
     }
 
     /**
@@ -135,6 +156,8 @@ class ServiceCharges extends Component
             $this->canSave
                 && $company
                 && (int) $this->branch->company_id === (int) $company->id
+                && (bool) $company->pdv_module_enabled
+                && $this->branch->hasModule('pdv')
                 && $user->hasPermission('branches.update', $company)
                 && $user->canAccessBranch($company, $this->branch->id),
             403

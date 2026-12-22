@@ -4,6 +4,9 @@ namespace App\Jobs;
 
 use App\Contracts\MenuImportAiProviderInterface;
 use App\Models\MenuImportJob;
+use App\Services\Catalog\JotaJaMenu;
+use App\Services\Catalog\MenuImportReview;
+use App\Services\Catalog\PdfTextExtractor;
 use App\Services\ExternalApi\WebhookUrlGuard;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -24,8 +27,11 @@ class ExtractMenuWithAiJob implements ShouldQueue
         $this->onQueue('low');
     }
 
-    public function handle(MenuImportAiProviderInterface $provider, WebhookUrlGuard $urlGuard): void
-    {
+    public function handle(
+        MenuImportAiProviderInterface $provider,
+        WebhookUrlGuard $urlGuard,
+        ?PdfTextExtractor $pdfExtractor = null,
+    ): void {
         $job = MenuImportJob::withoutGlobalScopes()->find($this->menuImportJobId);
         if (! $job || $job->status === MenuImportJob::STATUS_APPLIED) {
             return;
@@ -37,17 +43,33 @@ class ExtractMenuWithAiJob implements ShouldQueue
             $rawContent = null;
 
             if ($job->source_type === 'url') {
-                $rawContent = mb_substr($this->fetchUrl($job->source_ref, $urlGuard), 0, 200000);
+                $rawContent = $this->fetchUrl($job->source_ref, $urlGuard);
             } elseif (Storage::disk('local')->exists($job->source_ref)) {
                 $bytes = Storage::disk('local')->get($job->source_ref);
-                $rawContent = $job->source_type === 'image'
-                    ? base64_encode($bytes)
-                    : mb_substr($bytes, 0, 200000);
+
+                if ($job->source_type === 'image') {
+                    $rawContent = base64_encode($bytes);
+                } elseif ($job->source_type === 'pdf') {
+                    $pdfText = ($pdfExtractor ?? app(PdfTextExtractor::class))->extract($bytes);
+                    if (trim($pdfText) === '') {
+                        throw new RuntimeException('Não conseguimos extrair texto desse PDF (ele pode ser uma imagem escaneada ou protegido). Tente enviar uma foto, um link ou um arquivo .txt.');
+                    }
+                    $rawContent = mb_substr($pdfText, 0, 200000);
+                } else {
+                    $rawContent = mb_substr($bytes, 0, 200000);
+                }
             }
 
             // A partir daqui há custo: a importação passa a contar na cota diária mesmo se a IA falhar.
             $job->update(['ai_called_at' => now()]);
-            $extracted = $provider->extract($job->source_type, $job->source_ref, $rawContent);
+            $extracted = null;
+            if ($job->source_type === 'url') {
+                if (JotaJaMenu::supports($job->source_ref)) {
+                    $extracted = app(JotaJaMenu::class)->read($rawContent);
+                }
+                $rawContent = mb_substr($rawContent, 0, 200000);
+            }
+            $extracted ??= $provider->extract($job->source_type, $job->source_ref, $rawContent);
             $sanitized = $this->sanitizePayload($extracted);
 
             if ($sanitized['categories'] === []) {
@@ -69,6 +91,17 @@ class ExtractMenuWithAiJob implements ShouldQueue
             ]);
             report($e);
         }
+    }
+
+    public function rereadJotaJa(MenuImportJob $job): ?array
+    {
+        if ($job->source_type !== 'url' || ! JotaJaMenu::supports($job->source_ref)) {
+            return null;
+        }
+
+        $result = app(JotaJaMenu::class)->read($this->fetchUrl($job->source_ref, app(WebhookUrlGuard::class)));
+
+        return $result ? $this->sanitizePayload($result) : null;
     }
 
     /**
@@ -126,26 +159,15 @@ class ExtractMenuWithAiJob implements ShouldQueue
     {
         $categories = [];
         foreach ((array) ($payload['categories'] ?? []) as $cat) {
-            $catName = trim(strip_tags((string) ($cat['name'] ?? '')));
-            if ($catName === '') {
-                continue;
-            }
-
+            $catName = MenuImportReview::clean($cat['name'] ?? '', 80) ?: 'Geral';
             $products = [];
             foreach ((array) ($cat['products'] ?? []) as $prod) {
-                $name = trim(strip_tags((string) ($prod['name'] ?? '')));
-                $price = (float) ($prod['price'] ?? 0);
-                if ($name === '' || $price < 0) {
-                    continue;
+                if (is_array($prod)) {
+                    $product = MenuImportReview::product($prod);
+                    if ($product['name'] !== '') {
+                        $products[] = $product;
+                    }
                 }
-
-                $desc = isset($prod['description']) ? trim(strip_tags((string) $prod['description'])) : null;
-                $products[] = [
-                    'name' => mb_substr($name, 0, 120),
-                    'description' => $desc !== '' ? mb_substr((string) $desc, 0, 500) : null,
-                    'price' => round($price, 2),
-                    'selected' => true,
-                ];
             }
 
             if ($products !== []) {

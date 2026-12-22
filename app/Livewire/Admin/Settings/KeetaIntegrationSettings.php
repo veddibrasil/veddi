@@ -29,6 +29,8 @@ use Throwable;
  */
 class KeetaIntegrationSettings extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
+
     public const TABS = ['loja', 'cardapio', 'diagnostico'];
 
     #[Url(as: 'filial', except: null)]
@@ -58,7 +60,7 @@ class KeetaIntegrationSettings extends Component
 
     public bool $showSuspendModal = false;
 
-    public function mount(): void
+    public function mount(?int $initialBranchId = null): void
     {
         $company = app('current.company');
 
@@ -67,6 +69,12 @@ class KeetaIntegrationSettings extends Component
 
         if (! in_array($this->tab, self::TABS, true)) {
             $this->tab = 'loja';
+        }
+
+        if ($this->setupStep !== null && $initialBranchId) {
+            $this->branchId = $initialBranchId;
+        } elseif ($initialBranchId && ! $this->branchId) {
+            $this->branchId = $initialBranchId;
         }
 
         $branch = $this->currentBranch($company);
@@ -110,6 +118,13 @@ class KeetaIntegrationSettings extends Component
             $this->flashFailure($e);
 
             return;
+        }
+
+        if ($this->setupStep !== null) {
+            session()->put('setup_keeta_return', [
+                'passo' => $this->setupStep,
+                'sub' => $this->setupTab ?? 'keeta',
+            ]);
         }
 
         $this->redirect($url);

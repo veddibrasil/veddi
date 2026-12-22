@@ -20,6 +20,19 @@
 
     <x-admin.flash-status />
 
+    @if ($setupStep !== null)
+        <div class="flex flex-wrap items-center justify-end gap-2">
+            @if($changedCount > 0)
+                <span class="inline-flex items-center rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-800 num dark:bg-brand-900/40 dark:text-brand-200">
+                    {{ $changedCount }} produto(s) alterado(s)
+                </span>
+            @endif
+            <x-admin.button wire:click="save" wire:loading.attr="disabled" :disabled="$changedCount === 0">
+                Salvar alterações
+            </x-admin.button>
+        </div>
+    @endif
+
     @if($sharedChangedCount > 0)
         <div role="status" class="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700/70 dark:bg-amber-950/30 dark:text-amber-100">
             <strong>Atenção:</strong> {{ $sharedChangedCount }} produto(s) alterado(s) são compartilhados entre várias filiais. Alterações de nome, preço, categoria ou canais valem para todas as filiais vinculadas.

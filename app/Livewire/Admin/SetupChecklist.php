@@ -33,9 +33,7 @@ class SetupChecklist extends Component
             'title' => $step['title'],
             'description' => 'Falta: '.implode(', ', $step['missing']),
             'actionLabel' => 'Configurar',
-            'actionRoute' => $step['key'] === 'filial' && ! $branch
-                ? route('admin.branches.create')
-                : route('admin.setup', ['passo' => $step['key']]),
+            'actionRoute' => route('admin.setup', ['passo' => $step['key']]),
         ])->all();
 
         $this->doneCount = count(array_filter($this->steps, fn ($step) => $step['done']));

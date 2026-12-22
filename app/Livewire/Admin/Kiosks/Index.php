@@ -24,6 +24,8 @@ use Livewire\Component;
  */
 class Index extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
+
     #[Locked]
     public ?int $editingId = null;
 
@@ -100,10 +102,11 @@ class Index extends Component
     #[Locked]
     public ?string $flash = null;
 
-    public function mount(): void
+    public function mount(?int $initialBranchId = null): void
     {
         $this->authorizeAdmin();
-        $this->branchId = $this->branches->first()?->id;
+        $this->branchId = ($initialBranchId ? $this->branches->firstWhere('id', $initialBranchId)?->id : null)
+            ?? $this->branches->first()?->id;
     }
 
     #[Computed]

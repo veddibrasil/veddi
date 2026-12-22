@@ -19,11 +19,11 @@
             </ul>
         </div>
         <div class="info-box">
-            <p class="sub-title">Taxa de serviço e couvert</p>
+            <p class="sub-title">Taxa de serviço e gorjetas (e couvert)</p>
             <ul class="list">
-                <li>Ligue cada cobrança separadamente</li>
-                <li>Escolha o tipo: percentual ou valor fixo</li>
-                <li>Informe o valor</li>
+                <li>Tudo fica centralizado em <strong>PDV › Taxa de serviço e gorjetas</strong> (também acessível em <strong>Filiais › Configurar</strong>)</li>
+                <li>Ligue a taxa de serviço e o couvert artístico separadamente, escolhendo percentual ou valor fixo</li>
+                <li>Na mesma tela, defina o rateio da taxa de serviço entre a equipe (couvert artístico não entra no rateio)</li>
             </ul>
         </div>
     </div>

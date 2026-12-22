@@ -29,6 +29,7 @@ use Livewire\WithPagination;
 
 class Entries extends Component
 {
+    use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
     use WithFileUploads;
     use WithPagination;
 
@@ -123,8 +124,17 @@ class Entries extends Component
 
     public bool $showViewModal = false;
 
+    public function hydrate(): void
+    {
+        $company = app()->bound('current.company') ? app('current.company') : null;
+        abort_unless($company && $company->canUseSupplyStock() && $company->stock_module_enabled, 403);
+    }
+
     public function mount(): void
     {
+        $company = app()->bound('current.company') ? app('current.company') : null;
+        abort_unless($company && $company->canUseSupplyStock() && $company->stock_module_enabled, 403);
+
         $this->canReceive = Gate::allows('supplies.receive');
         $this->canManage = Gate::allows('supplies.manage');
         $this->canManageSuppliers = Gate::allows('suppliers.manage');

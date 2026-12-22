@@ -83,7 +83,7 @@
                             <td data-label="Qtd vendida" class="px-4 py-3 text-sm font-mono text-right text-neutral-600 dark:text-neutral-300">{{ $row['qty'] }}</td>
                             <td class="px-4 py-3 text-right">
                                 @if ($canOpenRecipe)
-                                    <a href="{{ route('admin.products.recipe', $row['id']) }}" wire:navigate
+                                    <a href="{{ route('admin.products.recipe', $setupStep !== null ? [$row['id'], ...array_filter(['origem' => 'guia', 'passo' => $setupStep, 'filial' => $setupBranchId, 'sub' => $setupTab])] : $row['id']) }}" @if ($setupStep === null) wire:navigate @endif
                                         class="tap text-xs font-medium text-brand-600 hover:underline dark:text-brand-400">
                                         Cadastrar ficha →
                                     </a>

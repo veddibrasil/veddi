@@ -168,14 +168,17 @@ test('cada passo do guia renderiza', function () {
     }
 });
 
-test('sem módulo PDV o passo Operação não oferece telas que dariam 403', function () {
+test('sem módulo PDV o passo Operação embute prazo/agendamento e não oferece mesas/taxas', function () {
     $company = sgCompany();
     $branch = sgComplete($company);
 
     $this->actingAs(sgUser($company))
         ->get(route('admin.setup', ['passo' => 'operacao']))
         ->assertOk()
-        ->assertSee('Prazo de aceite e agendamento')
+        ->assertSee('Prazo para aceitar pedidos do chat')
+        ->assertSee('Agendamento de Pedidos')
+        ->assertDontSee('Mesas e comandas')
+        ->assertDontSee('Taxa de serviço e gorjetas')
         ->assertDontSee(route('admin.branches.tables', $branch))
         ->assertDontSee(route('admin.branches.service-charges', $branch));
 });
@@ -557,4 +560,264 @@ test('estoque geral só aparece no guia quando liberado para a empresa', functio
 
     config(['stock.enabled' => true, 'stock.company_ids' => []]);
     $open()->assertSee('Controle de estoque geral')->assertSeeHtml('#modulo-stock');
+});
+
+test('categorias e produtos embutem a importação completa sem sair do guia e preservam a filial', function () {
+    config(['ai.menu_import_enabled' => true, 'catalog.channel_prices.enabled' => true, 'catalog.channel_prices.company_ids' => []]);
+    $company = sgCompany();
+    $other = sgBranch($company);
+    $branch = sgBranch($company, ['name' => 'Jardins']);
+    $admin = sgUser($company);
+    $this->actingAs($admin);
+
+    foreach (['produtos', 'categorias'] as $step) {
+        $params = ['passo' => $step, 'filial' => $branch->id];
+        $inlineParams = $params + ['sub' => 'importar'];
+        $origin = ['origem' => 'guia'] + $params;
+        $this->get(route('admin.setup', $params))->assertOk()
+            ->assertSee('Importar cardápio')
+            ->assertSee(route('admin.setup', $inlineParams))
+            ->assertDontSee(route('admin.products.import', $origin));
+        $this->get(route('admin.setup', $inlineParams))->assertOk()
+            ->assertSee('Jardins')
+            ->assertSee('Voltar ao cadastro manual');
+        // Rota direta com ?origem=guia segue funcionando para links externos/favoritos.
+        $this->get(route('admin.products.import', $origin))->assertOk()
+            ->assertSee('Jardins')->assertSee(route('admin.setup', $params));
+    }
+
+    $job = \App\Models\MenuImportJob::create([
+        'company_id' => $company->id, 'user_id' => $admin->id, 'source_type' => 'text', 'source_ref' => 'menu.txt',
+        'status' => \App\Models\MenuImportJob::STATUS_READY_FOR_REVIEW,
+        'extracted_payload' => ['categories' => [
+            ['name' => 'Lanches', 'products' => [['name' => 'Bauru', 'price' => 20]]],
+            ['name' => 'Bebidas', 'products' => [['name' => 'Suco', 'price' => 10]]],
+        ]],
+    ]);
+    Livewire::actingAs($admin)->test(\App\Livewire\Admin\Products\Import::class, [
+        'branchId' => $branch->id,
+        'setupStep' => 'produtos',
+        'setupBranchId' => $branch->id,
+        'setupTab' => 'importar',
+    ])
+        ->call('selectJob', $job->id)->assertSee('Edição em massa')
+        ->set('bulkField', 'channel_prices.chat')->set('bulkValue', '25')->call('applyBulk')
+        ->call('applyImport')->assertHasNoErrors()
+        ->assertRedirect(route('admin.setup', ['passo' => 'produtos', 'filial' => $branch->id]));
+    $progress = app(SetupProgress::class);
+    $steps = $progress->steps($company, $branch);
+    expect($steps['categorias']['done'])->toBeTrue()
+        ->and($steps['produtos']['done'])->toBeTrue()
+        ->and($progress->steps($company, $other)['produtos']['done'])->toBeFalse()
+        ->and(Product::count())->toBe(2)
+        ->and(\App\Models\ProductChannelPrice::where('branch_id', $branch->id)->count())->toBe(2);
+});
+
+test('importação no guia respeita a configuração e recusa filial de outra empresa', function () {
+    $foreign = sgBranch(sgCompany());
+    $company = sgCompany();
+    $branch = sgBranch($company);
+    $this->actingAs(sgUser($company));
+    config(['ai.menu_import_enabled' => true]);
+    $this->get(route('admin.products.import', ['origem' => 'guia', 'passo' => 'categorias', 'filial' => $foreign->id]))->assertNotFound();
+
+    config(['ai.menu_import_enabled' => false]);
+    foreach (['categorias', 'produtos'] as $step) {
+        $this->get(route('admin.setup', ['passo' => $step, 'filial' => $branch->id]))
+            ->assertOk()->assertDontSee('Importar cardápio');
+    }
+});
+
+test('todos os passos opcionais e de módulos renderizam embutidos com suas sub-abas sem redirecionar', function () {
+    config(['stock.enabled' => true, 'stock.company_ids' => [], 'food99.enabled' => true, 'food99.company_ids' => [], 'keeta.enabled' => true, 'keeta.company_ids' => []]);
+    $company = sgCompany([
+        'pdv_module_enabled' => true,
+        'waiter_module_enabled' => true,
+        'fiscal_notes_enabled' => true,
+        'kiosk_module_enabled' => true,
+        'stock_module_enabled' => true,
+    ]);
+    $branch = sgComplete($company);
+    foreach (['pdv', 'fiscal', 'waiter', 'kiosk', 'stock'] as $module) {
+        \App\Models\BranchModule::updateOrCreate(
+            ['branch_id' => $branch->id, 'module' => $module],
+            ['company_id' => $company->id, 'status' => 'active'],
+        );
+    }
+    $admin = sgUser($company);
+
+    $matrix = [
+        ['operacao', 'prazo'],
+        ['operacao', 'mesas'],
+        ['operacao', 'taxas'],
+        ['equipe', 'usuarios'],
+        ['equipe', 'tipos'],
+        ['garcom', null],
+        ['maquininha', null],
+        ['fiscal', 'dados'],
+        ['fiscal', 'lote'],
+        ['totem', 'totens'],
+        ['totem', 'produtos'],
+        ['pdv', null],
+        ['estoque', 'itens'],
+        ['estoque', 'entradas'],
+        ['estoque', 'contagem'],
+        ['estoque', 'fichas'],
+        ['integracoes', 'ifood'],
+        ['integracoes', 'food99'],
+        ['integracoes', 'keeta'],
+    ];
+
+    foreach ($matrix as [$step, $sub]) {
+        $this->actingAs($admin)
+            ->get(route('admin.setup', array_filter(['passo' => $step, 'filial' => $branch->id, 'sub' => $sub])))
+            ->assertOk();
+    }
+});
+
+test('desativar pagamentos online direto no passo Empresa conclui o passo sem sair da tela', function () {
+    $company = sgCompany(['email' => null]);
+    $branch = sgBranch($company);
+    $admin = sgUser($company);
+
+    expect(sgSteps($company)['empresa']['done'])->toBeFalse();
+
+    Livewire::actingAs($admin)->withQueryParams(['passo' => 'empresa', 'filial' => $branch->id])->test(Wizard::class)
+        ->call('disableOnlinePayments')
+        ->assertRedirect(route('admin.setup', ['passo' => 'empresa', 'filial' => $branch->id]));
+
+    expect($company->fresh()->lacksPayoutEmail())->toBeFalse()
+        ->and(sgSteps($company)['empresa']['done'])->toBeTrue();
+});
+
+test('sem filial cadastrada o guia embute o formulário de criação de filial sem sair do guia', function () {
+    $company = sgCompany(['email' => 'loja@teste.com']);
+    $admin = sgUser($company);
+
+    Livewire::actingAs($admin)->withQueryParams(['passo' => 'filial'])->test(Wizard::class)
+        ->assertDontSee(route('admin.branches.create'))
+        ->assertSee('Dados da filial');
+});
+
+test('pular pedido de teste com obrigatórios pendentes mantém usuário dentro do guia', function () {
+    $company = sgCompany(['email' => 'loja@teste.com']);
+    $branch = sgBranch($company);
+    $admin = sgUser($company);
+
+    Livewire::actingAs($admin)->withQueryParams(['passo' => 'teste', 'filial' => $branch->id])->test(Wizard::class)
+        ->call('skip')
+        ->assertRedirect(route('admin.setup', ['passo' => 'filial', 'filial' => $branch->id]));
+});
+
+test('pedido de teste do chat pode ser aceito direto no guia sem abrir a tela de pedidos', function () {
+    $company = sgCompany(['status' => 'ACTIVE']);
+    $branch = sgComplete($company);
+    $admin = sgUser($company);
+
+    $order = Order::create([
+        'company_id' => $company->id,
+        'branch_id' => $branch->id,
+        'order_number' => 'GUI-0001',
+        'channel' => 'chat',
+        'order_type' => 'pickup',
+        'status' => 'awaiting_payment',
+        'payment_on_delivery' => true,
+        'payment_method' => 'CASH',
+        'subtotal' => 15,
+        'total' => 15,
+    ]);
+
+    expect(sgSteps($company)['teste']['done'])->toBeFalse();
+
+    Livewire::actingAs($admin)->withQueryParams(['passo' => 'teste', 'filial' => $branch->id])->test(Wizard::class)
+        ->assertSee($order->order_number)
+        ->assertSee('Aceitar pedido de teste')
+        ->call('acceptTestOrder', $order->id)
+        ->assertRedirect(route('admin.setup', ['passo' => 'teste', 'filial' => $branch->id]));
+
+    expect($order->fresh()->status)->toBe('preparing')
+        ->and(sgSteps($company)['teste']['done'])->toBeTrue();
+});
+
+test('salvar produto no guia preserva a filial selecionada na volta', function () {
+    $company = sgCompany();
+    sgBranch($company, ['name' => 'Matriz']);
+    $branch2 = sgBranch($company, ['name' => 'Filial 2']);
+    $category = ProductCategory::create(['company_id' => $company->id, 'name' => 'Salgados', 'active' => true, 'sort_order' => 0]);
+    $admin = sgUser($company);
+
+    Livewire::actingAs($admin)->test(\App\Livewire\Admin\Products\Form::class, [
+        'setupStep' => 'produtos',
+        'setupBranchId' => $branch2->id,
+    ])
+        ->assertSet('selectedBranches', [(string) $branch2->id])
+        ->set('product_category_id', $category->id)
+        ->set('name', 'Kibe')
+        ->set('price', '10.00')
+        ->call('save')
+        ->assertRedirect(route('admin.setup', ['passo' => 'produtos', 'filial' => $branch2->id]));
+});
+
+test('salvar operação no passo Operação embutido conclui o passo sem exigir dados de identidade', function () {
+    $company = sgCompany(['email' => null]);
+    $branch = sgBranch($company);
+    $admin = sgUser($company);
+
+    expect(sgSteps($company)['operacao']['done'])->toBeFalse();
+
+    Livewire::actingAs($admin)->test(\App\Livewire\Admin\Settings\CompanySettings::class, [
+        'setupStep' => 'operacao',
+        'setupBranchId' => $branch->id,
+        'setupTab' => 'prazo',
+        'setupSection' => 'operation',
+    ])
+        ->set('chatAcceptanceEnabled', true)
+        ->set('chatAcceptanceMinutes', 15)
+        ->call('save')
+        ->assertRedirect(route('admin.setup', ['passo' => 'operacao', 'filial' => $branch->id, 'sub' => 'prazo']));
+
+    expect($company->fresh()->chat_acceptance_timeout_minutes)->toBe(15)
+        ->and(sgSteps($company)['operacao']['done'])->toBeTrue();
+});
+
+test('aba fichas pendentes no estoque embutido lista produtos ativos mesmo com zero vendas', function () {
+    config(['stock.enabled' => true, 'stock.company_ids' => []]);
+    $company = sgCompany(['stock_module_enabled' => true]);
+    $branch = sgComplete($company);
+    \App\Models\BranchModule::updateOrCreate(
+        ['branch_id' => $branch->id, 'module' => 'stock'],
+        ['company_id' => $company->id, 'status' => 'active'],
+    );
+    $admin = sgUser($company);
+
+    $this->actingAs($admin)
+        ->get(route('admin.setup', ['passo' => 'estoque', 'filial' => $branch->id, 'sub' => 'fichas']))
+        ->assertOk()
+        ->assertSee('Coxinha')
+        ->assertSee('Cadastrar ficha');
+});
+
+test('setup-return preserva filial e sub-aba ao voltar para o guia', function () {
+    $company = sgCompany();
+    $branch = sgComplete($company);
+    $admin = sgUser($company);
+
+    $this->actingAs($admin)
+        ->get(route('admin.users.index', ['origem' => 'guia', 'passo' => 'estoque', 'filial' => $branch->id, 'sub' => 'fichas']))
+        ->assertOk()
+        ->assertSee('Voltar ao guia')
+        ->assertSee(route('admin.setup', ['passo' => 'estoque', 'filial' => $branch->id, 'sub' => 'fichas']));
+});
+
+test('componentes de estoque embutidos bloqueiam ação após módulo de estoque ser desativado', function () {
+    config(['stock.enabled' => true, 'stock.company_ids' => []]);
+    $company = sgCompany(['stock_module_enabled' => true]);
+    sgComplete($company);
+    $admin = sgUser($company);
+
+    $test = Livewire::actingAs($admin)->test(\App\Livewire\Admin\Stock\Items::class, ['setupStep' => 'estoque']);
+    $company->update(['stock_module_enabled' => false]);
+    app()->instance('current.company', $company->fresh());
+
+    $test->call('openCreate')->assertForbidden();
 });

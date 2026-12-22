@@ -3,7 +3,9 @@
     x-init="$watch(() => $wire.deletingId, val => val ? $flux.modal('confirm-delete-category').show() : $flux.modal('confirm-delete-category').close())">
     <x-admin.page-header title="Categorias" description="Grupos em que os produtos aparecem no cardápio." />
 
-    <x-admin.menu-guide context="categories" />
+    <div data-setup-hide>
+        <x-admin.menu-guide context="categories" />
+    </div>
 
     @if (session('status'))
         {{-- No guia o aviso é o do próprio guia. --}}

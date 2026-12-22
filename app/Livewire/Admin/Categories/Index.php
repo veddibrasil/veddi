@@ -179,6 +179,7 @@ class Index extends Component
 
         $this->deletingId = null;
         session()->flash('status', 'Categoria removida.');
+        $this->returnToSetup();
     }
 
     private function resetForm(): void

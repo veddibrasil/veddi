@@ -1,5 +1,6 @@
 <div class="w-full space-y-6"
     x-data="{
+        offersDelivery: @entangle('offers_delivery'),
         feeType: @entangle('fee_type'),
         initialLat: @json($branch_latitude !== '' ? (float) $branch_latitude : null),
         initialLng: @json($branch_longitude !== '' ? (float) $branch_longitude : null),
@@ -20,6 +21,21 @@
         zoneDraftName: '',
         zoneDraftFee: '',
         init() {
+            this.$watch('offersDelivery', val => {
+                if (val) {
+                    var self = this;
+                    setTimeout(() => {
+                        if (self.feeType === 'distance') {
+                            if (self.mapInstance) self.mapInstance.invalidateSize();
+                            else if (!self.mapOpen) self.mapOpenWithCurrentValues();
+                        }
+                        if (self.feeType === 'zone') {
+                            if (self.zoneMapInstance) self.zoneMapInstance.invalidateSize();
+                            else self.zoneMapBuild();
+                        }
+                    }, 100);
+                }
+            });
             this.$watch('feeType', val => {
                 if (val === 'distance' && !this.mapOpen) this.mapOpenWithCurrentValues();
                 if (val !== 'distance') { this.mapOpen = false; this.mapDestroy(); }
@@ -267,6 +283,7 @@
         <p class="text-sm text-neutral-500 dark:text-neutral-400">Desligado, o cliente só pode retirar no local e as configurações de frete abaixo são ignoradas. Ligado, a entrega aparece no chat quando o frete estiver configurado e ativo. Salve para aplicar.</p>
     </x-admin.form-card>
 
+    <div x-show="offersDelivery" class="space-y-6">
     <x-admin.form-card title="Configurações gerais">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -397,14 +414,14 @@
                     </template>
                     <span x-text="mapLoading ? 'Obtendo localização...' : 'Usar minha localização'"></span>
                 </button>
-                <p x-show="mapError" x-text="'⚠ ' + mapError" class="text-red-500 text-xs"></p>
+                <p role="alert" x-show="mapError" x-text="'⚠ ' + mapError" class="text-red-600 text-xs dark:text-red-400"></p>
             </div>
 
             <div x-show="mapOpen" x-cloak
                 class="rounded-xl overflow-hidden border border-blue-200 shadow-sm dark:border-blue-700">
                 <div class="flex items-center justify-between bg-blue-50 px-3 py-2 dark:bg-blue-900/30">
                     <span class="text-xs font-medium text-blue-700 dark:text-blue-300">Arraste o pin ou clique no mapa para posicionar a filial</span>
-                    <button type="button" @click="mapOpen = false; mapDestroy()" aria-label="Fechar mapa" class="text-blue-400 hover:text-blue-700 text-lg leading-none">×</button>
+                    <button type="button" @click="mapOpen = false; mapDestroy()" aria-label="Fechar mapa" class="text-blue-700 hover:text-blue-900 dark:text-blue-300 text-lg leading-none px-1">×</button>
                 </div>
                 <div id="branch-map-el" wire:ignore style="height:280px; width:100%;"></div>
                 <div class="flex gap-2 bg-blue-50 px-3 py-2 dark:bg-blue-900/30">
@@ -565,21 +582,22 @@
             @endif
 
             <div x-show="zoneModalOpen" x-cloak
+                role="dialog" aria-modal="true" aria-labelledby="zone-modal-title"
                 class="fixed inset-0 z-2000 flex items-center justify-center bg-black/40 px-4"
                 @keydown.escape.window="zoneCancelDraw()">
                 <div class="bg-white dark:bg-zinc-800 rounded-xl shadow-lg w-full max-w-sm p-5 space-y-4">
                     <div class="flex items-center justify-between">
-                        <h3 class="font-semibold text-neutral-700 dark:text-neutral-200">Nova área de entrega</h3>
+                        <h3 id="zone-modal-title" class="font-semibold text-neutral-700 dark:text-neutral-200">Nova área de entrega</h3>
                         <button type="button" @click="zoneCancelDraw()" aria-label="Cancelar desenho da área" class="text-neutral-500 hover:text-neutral-700 text-lg leading-none">×</button>
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Nome da área</label>
-                        <input type="text" aria-label="Nome da área" x-model="zoneDraftName" placeholder="area01"
+                        <label for="zone-draft-name" class="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Nome da área</label>
+                        <input id="zone-draft-name" type="text" aria-label="Nome da área" x-model="zoneDraftName" placeholder="area01"
                             class="w-full rounded-lg border border-neutral-300 px-3 py-1.5 text-sm dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-200" />
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Taxa de entrega (R$)</label>
-                        <input type="number" aria-label="Taxa de entrega (R$)" step="0.01" min="0" x-model="zoneDraftFee" placeholder="13,00"
+                        <label for="zone-draft-fee" class="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Taxa de entrega (R$)</label>
+                        <input id="zone-draft-fee" type="number" aria-label="Taxa de entrega (R$)" step="0.01" min="0" x-model="zoneDraftFee" placeholder="13,00"
                             class="w-full rounded-lg border border-neutral-300 px-3 py-1.5 text-sm dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-200" />
                     </div>
                     <div class="flex gap-2 pt-1">
@@ -595,6 +613,7 @@
                 </div>
             </div>
         </x-admin.form-card>
+    </div>
     </div>
 
     </fieldset>

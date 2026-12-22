@@ -13,7 +13,7 @@
         {{-- O navegador só libera som depois de um toque na página: avisa antes de chegar pedido. --}}
         <button x-show="!audioReady" x-cloak x-on:click="enableAudio()" type="button" data-testid="order-alarm-sound-off"
                 aria-label="Ativar som dos pedidos" title="Ativar som dos pedidos"
-                class="inline-flex size-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-amber-100 text-xs font-semibold text-amber-950 hover:bg-amber-200 lg:w-auto lg:px-3">
+                class="inline-flex size-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-brand-100 text-xs font-semibold text-brand-900 hover:bg-brand-200 lg:w-auto lg:px-3">
             <flux:icon.speaker-x-mark class="size-5" />
             <span class="hidden lg:inline">Ativar som</span>
         </button>

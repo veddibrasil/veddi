@@ -6,6 +6,7 @@
     <x-admin.flash-status />
 
     {{-- Identidade --}}
+    @if ($setupStep === null || $setupSection !== 'operation')
     <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
         <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Identidade</h2>
 
@@ -147,7 +148,7 @@
                                 @error("chat_highlights.{$i}.description") <p class="text-red-500 text-xs mt-1">{{ $message }}</p> @enderror
                             </div>
                         </div>
-                        <button wire:click="removeHighlight({{ $i }})" class="tap-icon text-neutral-500 hover:text-red-500 transition-colors mt-1.5 shrink-0" title="Remover">
+                        <button type="button" wire:click="removeHighlight({{ $i }})" aria-label="Remover destaque" class="tap-icon text-neutral-500 hover:text-red-500 transition-colors mt-1.5 shrink-0" title="Remover">
                             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
                                 <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
                             </svg>
@@ -225,7 +226,7 @@
 
     @if($currentCompany->pdv_module_enabled)
         {{-- PDV --}}
-        <div class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
+        <div data-setup-hide class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
             <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">PDV</h2>
 
             <div class="flex items-start justify-between gap-4">
@@ -254,7 +255,9 @@
         </div>
     @endif
 
-    <div data-setup-hide class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
+    @endif
+
+    <div @if ($setupStep !== null && $setupSection !== 'operation') data-setup-hide @endif class="bg-white border rounded-xl shadow-sm p-6 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
         <h2 class="font-semibold text-sm uppercase tracking-wide">Prazo para aceitar pedidos do chat</h2>
         <flux:switch wire:model.live="chatAcceptanceEnabled" label="Cancelar automaticamente pedidos não aceitos no prazo" />
         <p class="text-xs text-neutral-600 dark:text-neutral-400">Aceite o pedido passando para Preparando. O prazo começa após o pagamento online ou a criação de pedidos para pagar ao receber. Em pedidos agendados, começa no horário marcado. Sem aceite, o cliente é avisado do cancelamento e o pagamento online é estornado.</p>
@@ -264,7 +267,7 @@
     </div>
 
     {{-- Agendamento de Pedidos --}}
-    <div data-setup-hide id="agendamento" class="bg-white border rounded-xl shadow-sm p-6 space-y-4 scroll-mt-4 dark:bg-zinc-800 dark:border-zinc-700">
+    <div @if ($setupStep !== null && $setupSection !== 'operation') data-setup-hide @endif id="agendamento" class="bg-white border rounded-xl shadow-sm p-6 space-y-4 scroll-mt-4 dark:bg-zinc-800 dark:border-zinc-700">
         <h2 class="font-semibold text-neutral-700 text-sm uppercase tracking-wide dark:text-neutral-300">Agendamento de Pedidos</h2>
 
         <div class="flex items-start justify-between gap-4">
@@ -308,7 +311,7 @@
                 />
                 <p class="text-xs text-neutral-600 mt-1 dark:text-neutral-400">
                     O horário agendado será validado contra o horário de funcionamento da filial.
-                    @if($canViewBranches)
+                    @if($canViewBranches && $setupStep === null)
                         Os intervalos de agendamento de cada dia são definidos em
                         <a href="{{ route('admin.branches.index') }}" class="font-medium underline underline-offset-2">Filiais › Dados e horários</a>.
                     @endif
