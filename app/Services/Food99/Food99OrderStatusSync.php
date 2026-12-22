@@ -4,6 +4,7 @@ namespace App\Services\Food99;
 
 use App\Events\Food99OrderUpdated;
 use App\Events\OrderStatusUpdated;
+use App\Jobs\SyncOrderSuppliesJob;
 use App\Models\Order;
 use App\Services\Order\OrderService;
 use App\Services\Order\StockService;
@@ -141,7 +142,7 @@ class Food99OrderStatusSync
                 'external_metadata' => $metadata,
                 'cancellation_reason' => mb_substr($reason, 0, 500),
                 'cancelled_at' => now(),
-                'supply_kept_on_cancel' => $locked->supply_kept_on_cancel ?? SupplyStockService::shouldKeepOnCancel($previousStatus),
+                'supply_kept_on_cancel' => $locked->supply_kept_on_cancel ?? SupplyStockService::shouldKeepOnCancel($previousStatus, $locked),
             ]);
 
             app(OrderService::class)->recordStatusHistory(
@@ -169,6 +170,117 @@ class Food99OrderStatusSync
         ]);
 
         return true;
+    }
+
+    /**
+     * Aplica estorno proporcional de estoque (revenda + insumos) em cancelamento parcial da 99Food.
+     * Idempotente via `external_metadata.partial_stock_restored[mdu_id]`.
+     *
+     * @param  array<string, int>  $cancelledByMdu  mdu_id => quantidade cancelada (delta ou acumulada)
+     * @param  bool  $cumulative  true quando o valor vem de `submit_refund_amount` (total acumulado na 99)
+     */
+    public function applyPartialCancellationStock(Order $order, array $cancelledByMdu, bool $cumulative = false): void
+    {
+        if ($cancelledByMdu === []) {
+            return;
+        }
+
+        $updated = DB::transaction(function () use ($order, $cancelledByMdu, $cumulative) {
+            $locked = Order::withoutGlobalScopes()->lockForUpdate()->findOrFail($order->id);
+
+            if (in_array($locked->status, ['cancelled', 'refunded'], true)) {
+                return null;
+            }
+
+            $metadata = $locked->external_metadata ?? [];
+            $metaItems = array_values(is_array($metadata['order_items'] ?? null) ? $metadata['order_items'] : []);
+            $alreadyRestored = is_array($metadata['partial_stock_restored'] ?? null) ? $metadata['partial_stock_restored'] : [];
+            $orderItems = $locked->items()->orderBy('id')->get()->values();
+
+            $metaIndexByMdu = [];
+            foreach ($metaItems as $idx => $metaItem) {
+                $mdu = (string) ($metaItem['mdu_id'] ?? '');
+                if ($mdu !== '') {
+                    $metaIndexByMdu[$mdu] = [$idx, $metaItem];
+                }
+            }
+
+            $stockService = app(StockService::class);
+            $changed = false;
+            $needsSupplySync = false;
+
+            foreach ($cancelledByMdu as $mduId => $amount) {
+                $mduKey = (string) $mduId;
+                $amount = max(0, (int) $amount);
+                if ($mduKey === '' || $amount <= 0) {
+                    continue;
+                }
+
+                $previouslyRestored = (int) ($alreadyRestored[$mduKey] ?? 0);
+                $delta = $cumulative ? max(0, $amount - $previouslyRestored) : $amount;
+                if ($delta <= 0) {
+                    continue;
+                }
+
+                $entry = $metaIndexByMdu[$mduKey] ?? null;
+                $metaIdx = $entry[0] ?? null;
+                $metaItem = $entry[1] ?? null;
+
+                $orderItem = ($metaIdx !== null && isset($orderItems[$metaIdx])) ? $orderItems[$metaIdx] : null;
+                if (! $orderItem && is_array($metaItem)) {
+                    $appItemId = (string) ($metaItem['app_item_id'] ?? '');
+                    if (preg_match('/^veddi-p(\d+)$/', $appItemId, $m) === 1) {
+                        $orderItem = $orderItems->firstWhere('product_id', (int) $m[1]);
+                    }
+                    if (! $orderItem && ! empty($metaItem['name'])) {
+                        $targetName = mb_strtolower(trim((string) $metaItem['name']));
+                        $orderItem = $orderItems->first(fn ($i) => mb_strtolower(trim((string) $i->product_name)) === $targetName);
+                    }
+                }
+
+                if (! $orderItem) {
+                    continue;
+                }
+
+                $currentQty = (int) $orderItem->quantity;
+                $restoreQty = min($delta, $currentQty);
+                if ($restoreQty <= 0) {
+                    continue;
+                }
+
+                $newQty = max(0, $currentQty - $restoreQty);
+                $orderItem->update([
+                    'quantity' => $newQty,
+                    'subtotal' => round((float) $orderItem->unit_price * $newQty, 2),
+                ]);
+
+                if ($orderItem->product_id !== null) {
+                    $stockService->restoreQuantity($locked, (int) $orderItem->product_id, $restoreQty);
+                } else {
+                    $needsSupplySync = true;
+                }
+
+                $alreadyRestored[$mduKey] = $previouslyRestored + $restoreQty;
+                $changed = true;
+            }
+
+            if (! $changed) {
+                return null;
+            }
+
+            $metadata['partial_stock_restored'] = $alreadyRestored;
+            $locked->update(['external_metadata' => $metadata]);
+
+            if ($needsSupplySync) {
+                SyncOrderSuppliesJob::dispatch($locked->id)->afterCommit();
+            }
+
+            return $locked;
+        });
+
+        if ($updated !== null) {
+            $order->setRawAttributes($updated->getAttributes(), true);
+        }
     }
 
     /** Grava chaves no snapshot 99Food do pedido sem mexer no status. */

@@ -1,9 +1,18 @@
 <div class="space-y-4">
+    <x-admin.unsaved-guard
+        :save="['saveDraft', 'saveAndPost', 'closeForm']"
+        :dirty-on="['addLine', 'removeLine', 'loadLastFromSupplier', 'handleBarcodeScan']"
+        :ignore="['statusFilter', 'branchFilter', 'entryFilter', 'showViewModal', 'viewingEntryId', 'showXmlImport']"
+    />
 
-    <x-admin.page-header title="Entradas de Estoque" description="Compras que aumentam o saldo e atualizam o custo dos insumos.">
+    <x-admin.page-header title="Entradas de estoque" description="Compras que aumentam o saldo e atualizam o custo dos insumos.">
         <x-slot:actions>
-            @if ($canReceive)
-                <div class="flex flex-wrap items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+                <flux:button variant="ghost" icon="arrow-down-tray" wire:click="exportCsv" wire:loading.attr="disabled" wire:target="exportCsv">
+                    <span wire:loading.remove wire:target="exportCsv">Exportar CSV</span>
+                    <span wire:loading wire:target="exportCsv">Exportando...</span>
+                </flux:button>
+                @if ($canReceive)
                     @if ($hasFocusReceivedNfe)
                         <flux:button variant="ghost" icon="arrow-path" wire:click="syncFocusNfes" wire:loading.attr="disabled" wire:target="syncFocusNfes">
                             <span wire:loading.remove wire:target="syncFocusNfes">Buscar Focus NFe</span>
@@ -16,8 +25,8 @@
                     <flux:button variant="primary" icon="plus" wire:click="openCreate" data-stock-new-btn>
                         Nova entrada
                     </flux:button>
-                </div>
-            @endif
+                @endif
+            </div>
         </x-slot:actions>
     </x-admin.page-header>
 
@@ -40,6 +49,10 @@
         </div>
     @endif
 
+    @if (session('warning'))
+        <x-admin.alert variant="warning">{{ session('warning') }}</x-admin.alert>
+    @endif
+
     @if (session('error'))
         <div role="alert" class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm dark:bg-red-900/30 dark:border-red-700 dark:text-red-400">
             {{ session('error') }}
@@ -59,7 +72,7 @@
 
     {{-- Formulário inline --}}
     @if ($showForm)
-        <div x-reveal.mount="editingId" x-enter-next="$wire.saveDraft()" class="bg-white border rounded-xl shadow-sm p-5 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
+        <div x-reveal.mount="editingId" x-enter-next="document.activeElement?.blur(); $nextTick(() => $wire.saveDraft())" class="bg-white border rounded-xl shadow-sm p-5 space-y-4 dark:bg-zinc-800 dark:border-zinc-700">
             <div class="flex items-center justify-between gap-2">
                 <h2 class="text-base font-semibold text-neutral-800 dark:text-neutral-100">
                     {{ $editingId ? 'Editar rascunho' : 'Nova entrada' }}
@@ -107,7 +120,7 @@
             @if ($lastSupplierEntryDate)
                 <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900 dark:bg-amber-900/20 dark:border-amber-700 dark:text-amber-200">
                     <span>Última compra deste fornecedor em <strong>{{ $lastSupplierEntryDate }}</strong>.</span>
-                    <flux:button size="xs" variant="ghost" icon="arrow-path" wire:click="loadLastFromSupplier">
+                    <flux:button size="xs" variant="ghost" icon="arrow-path" wire:click="loadLastFromSupplier" wire:loading.attr="disabled" wire:target="loadLastFromSupplier">
                         Carregar itens da última compra
                     </flux:button>
                 </div>
@@ -117,31 +130,36 @@
             <div class="space-y-2">
                 <div class="flex items-center justify-between gap-2">
                     <h3 class="text-sm font-semibold text-neutral-700 dark:text-neutral-300">Itens da entrada</h3>
-                    <div x-data="{ open: false, search: '', items: @js($stockItems), products: @js($trackableProducts) }"
+                    @php
+                        $entryPickerKey = 'entry-picker-'.count($stockItems).'-'.count($trackableProducts).'-'.($form_branch_id ?: '0').'-'.($form_supplier_id ?: '0').'-'.md5($stockItems->pluck('id')->join(',').'|'.$trackableProducts->pluck('id')->join(','));
+                    @endphp
+                    <div wire:key="{{ $entryPickerKey }}"
+                         x-data="{ open: false, search: '', items: @js($stockItems), products: @js($trackableProducts) }"
                          x-on:keydown.escape.window="if (open) open = false"
                          class="relative">
                         <flux:button
                             size="sm"
                             variant="ghost"
                             icon="plus"
-                            x-on:click="open = !open"
+                            x-on:click="open = !open; if (open) $nextTick(() => $refs.pickerSearch?.focus())"
                             x-bind:aria-expanded="open ? 'true' : 'false'"
                             aria-haspopup="listbox"
                         >
                             Adicionar item
                         </flux:button>
                         <div x-show="open" x-cloak x-on:click.outside="open = false"
-                             role="listbox"
                              class="absolute right-0 mt-1 w-80 max-w-[calc(100vw-2rem)] bg-white border border-neutral-200 rounded-xl shadow-lg z-20 dark:bg-zinc-800 dark:border-zinc-700 p-2">
-                            <input type="text" x-model="search" placeholder="Buscar insumo ou produto..."
+                            <input type="text" x-ref="pickerSearch" x-model="search" placeholder="Buscar insumo ou produto..."
                                    aria-label="Buscar insumo ou produto"
                                    class="w-full text-sm border border-neutral-200 rounded-lg px-2.5 py-1.5 mb-2 focus:outline-none focus:ring-2 focus:ring-brand-400 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-100" />
-                            <div class="max-h-56 overflow-y-auto space-y-0.5">
+                            <div role="listbox" aria-label="Insumos e produtos disponíveis" class="max-h-56 overflow-y-auto space-y-0.5">
                                 <template x-if="items.filter(i => i.name.toLowerCase().includes(search.toLowerCase())).length > 0">
-                                    <div class="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Insumos</div>
+                                    <div role="presentation" class="px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Insumos</div>
                                 </template>
                                 <template x-for="item in items.filter(i => i.name.toLowerCase().includes(search.toLowerCase()))" :key="'item-' + item.id">
                                     <button type="button"
+                                            role="option"
+                                            aria-selected="false"
                                             x-on:click="$wire.addLine(item.id); open = false; search = ''"
                                             class="w-full text-left text-sm px-2.5 py-1.5 text-neutral-800 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-zinc-700 rounded-lg flex items-center justify-between gap-2">
                                         <span x-text="item.name"></span>
@@ -149,10 +167,12 @@
                                     </button>
                                 </template>
                                 <template x-if="products.filter(p => p.name.toLowerCase().includes(search.toLowerCase())).length > 0">
-                                    <div class="px-2 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-brand-600 dark:text-brand-400 border-t border-neutral-100 dark:border-zinc-700 mt-1">Produtos (revenda)</div>
+                                    <div role="presentation" class="px-2 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-brand-600 dark:text-brand-400 border-t border-neutral-100 dark:border-zinc-700 mt-1">Produtos (revenda)</div>
                                 </template>
                                 <template x-for="prod in products.filter(p => p.name.toLowerCase().includes(search.toLowerCase()))" :key="'prod-' + prod.id">
                                     <button type="button"
+                                            role="option"
+                                            aria-selected="false"
                                             x-on:click="$wire.addProductLine(prod.id); open = false; search = ''"
                                             class="w-full text-left text-sm px-2.5 py-1.5 text-neutral-800 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-zinc-700 rounded-lg flex items-center justify-between gap-2">
                                         <span x-text="prod.name"></span>
@@ -188,20 +208,20 @@
                         <table class="table-stack w-full text-sm">
                             <thead class="bg-neutral-50 dark:bg-zinc-700/50 text-neutral-500 dark:text-neutral-400 text-xs uppercase tracking-wide">
                                 <tr>
-                                    <th class="text-left px-3 py-2.5">Item</th>
-                                    <th class="text-right px-3 py-2.5 w-28">Qtd</th>
+                                    <th scope="col" class="text-left px-3 py-2.5">Item</th>
+                                    <th scope="col" class="text-right px-3 py-2.5 w-28">Qtd</th>
                                     @if (in_array($form_source, ['xml', 'focus'], true))
-                                        <th class="text-center px-3 py-2.5 w-24">Conferido</th>
+                                        <th scope="col" class="text-center px-3 py-2.5 w-24">Conferido</th>
                                     @endif
-                                    <th class="text-left px-3 py-2.5 w-36">Unid. / Fator</th>
-                                    <th class="text-right px-3 py-2.5 w-32">Custo/unid.</th>
-                                    <th class="text-right px-3 py-2.5 w-28">Total</th>
-                                    <th class="w-10"><span class="sr-only">Ações</span></th>
+                                    <th scope="col" class="text-left px-3 py-2.5 w-36">Unid. / Fator</th>
+                                    <th scope="col" class="text-right px-3 py-2.5 w-32">Custo/unid.</th>
+                                    <th scope="col" class="text-right px-3 py-2.5 w-28">Total</th>
+                                    <th scope="col" class="w-10"><span class="sr-only">Ações</span></th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                                 @foreach ($lines as $i => $line)
-                                    <tr id="entry-line-{{ $i }}">
+                                    <tr id="entry-line-{{ $i }}" wire:key="entry-line-{{ $i }}-{{ $line['stock_item_id'] ?? $line['product_id'] ?? md5((string) ($line['supplier_code'] ?? $line['supplier_name'] ?? $i)) }}">
                                         <td data-label="Item" class="px-3 py-2 font-medium dark:text-neutral-200">
                                             @if (empty($line['stock_item_id']) && empty($line['product_id']))
                                                 <div class="space-y-1">
@@ -332,7 +352,9 @@
                                         <td class="px-3 py-2 text-right">
                                             <flux:button size="xs" variant="ghost" icon="x-mark"
                                                          aria-label="Remover {{ $line['item_label'] }}"
-                                                         wire:click="removeLine({{ $i }})" />
+                                                         wire:click="removeLine({{ $i }})"
+                                                         wire:loading.attr="disabled"
+                                                         wire:target="removeLine({{ $i }})" />
                                         </td>
                                     </tr>
                                 @endforeach
@@ -340,10 +362,9 @@
                             <tfoot class="bg-neutral-50 dark:bg-zinc-700/50">
                                 <tr>
                                     <td colspan="{{ in_array($form_source, ['xml', 'focus'], true) ? 5 : 4 }}" class="px-3 py-2 text-right text-sm font-medium text-neutral-700 dark:text-neutral-300">Total:</td>
-                                    <td class="px-3 py-2 text-right font-semibold text-neutral-900 dark:text-neutral-100">
+                                    <td colspan="2" class="px-3 py-2 text-right font-semibold text-neutral-900 dark:text-neutral-100">
                                         R$ {{ number_format(collect($lines)->sum(fn($l) => (float)($l['qty'] ?? 0) * (float)($l['unit_cost'] ?? 0)), 2, ',', '.') }}
                                     </td>
-                                    <td></td>
                                 </tr>
                             </tfoot>
                         </table>
@@ -361,7 +382,14 @@
                     <span wire:loading.remove wire:target="saveDraft">Salvar rascunho</span>
                     <span wire:loading wire:target="saveDraft">Salvando...</span>
                 </flux:button>
-                <flux:button variant="primary" wire:click="saveAndPost" wire:loading.attr="disabled" wire:target="saveDraft,saveAndPost">
+                <flux:button variant="primary"
+                    wire:click="saveAndPost"
+                    wire:confirm="Lançar esta entrada agora? Os saldos e custos médios serão atualizados no estoque."
+                    data-confirm-title="Lançar entrada no estoque?"
+                    data-confirm-action="Lançar entrada"
+                    data-confirm-variant="primary"
+                    wire:loading.attr="disabled"
+                    wire:target="saveDraft,saveAndPost">
                     <span wire:loading.remove wire:target="saveAndPost">Salvar e lançar</span>
                     <span wire:loading wire:target="saveAndPost">Lançando...</span>
                 </flux:button>
@@ -370,7 +398,7 @@
     @endif
 
     {{-- Filtros --}}
-    <section class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700" aria-labelledby="entries-filters-title">
+    <section data-unsaved-ignore class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700" aria-labelledby="entries-filters-title">
         <div class="flex items-center justify-between gap-3">
             <div>
                 <h2 id="entries-filters-title" class="text-sm font-semibold text-neutral-800 dark:text-neutral-100">Filtrar entradas</h2>
@@ -403,7 +431,7 @@
     </section>
 
     {{-- Lista --}}
-    <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
+    <div wire:loading.class="opacity-60 transition-opacity" wire:target="statusFilter,branchFilter,resetFilters" class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
         @if ($entries->isEmpty())
             <div class="text-center text-neutral-500 dark:text-neutral-400 py-12 px-4 space-y-3">
                 <p class="text-sm">Nenhuma entrada encontrada.</p>
@@ -423,18 +451,18 @@
                 <table class="table-stack w-full text-sm">
                     <thead class="bg-neutral-50 dark:bg-zinc-700/50 text-neutral-500 dark:text-neutral-400 text-xs uppercase tracking-wide">
                         <tr>
-                            <th class="text-left px-4 py-3">Data</th>
-                            <th class="text-left px-4 py-3">Filial</th>
-                            <th class="text-left px-4 py-3">Fornecedor</th>
-                            <th class="text-left px-4 py-3">Referência</th>
-                            <th class="text-right px-4 py-3">Total</th>
-                            <th class="text-center px-4 py-3">Status</th>
-                            <th class="text-right px-4 py-3">Ações</th>
+                            <th scope="col" class="text-left px-4 py-3">Data</th>
+                            <th scope="col" class="text-left px-4 py-3">Filial</th>
+                            <th scope="col" class="text-left px-4 py-3">Fornecedor</th>
+                            <th scope="col" class="text-left px-4 py-3">Referência</th>
+                            <th scope="col" class="text-right px-4 py-3">Total</th>
+                            <th scope="col" class="text-center px-4 py-3">Status</th>
+                            <th scope="col" class="text-right px-4 py-3">Ações</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                         @foreach ($entries as $entry)
-                            <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/30">
+                            <tr wire:key="entry-{{ $entry->id }}" class="hover:bg-neutral-50 dark:hover:bg-zinc-700/30">
                                 <td data-label="Data" class="px-4 py-3 dark:text-neutral-200">
                                     {{ $entry->entry_date->format('d/m/Y') }}
                                 </td>
@@ -478,6 +506,8 @@
                                         @if ($canReceive && $entry->status === 'draft')
                                             {{-- Lançar fica à vista: é o passo que falta no rascunho. --}}
                                             <flux:button size="sm" variant="primary" class="max-sm:!h-11" wire:click="post({{ $entry->id }})"
+                                                         wire:loading.attr="disabled"
+                                                         wire:target="post({{ $entry->id }})"
                                                          wire:confirm="Isso ajustará o saldo dos itens no estoque."
                                                          data-confirm-title="Lançar esta entrada?"
                                                          data-confirm-action="Lançar entrada"
@@ -536,10 +566,9 @@
             </div>
 
             @if ($xmlError)
-                <flux:callout color="red" icon="exclamation-triangle">
-                    <flux:callout.heading>Erro na importação</flux:callout.heading>
-                    <flux:callout.text>{{ $xmlError }}</flux:callout.text>
-                </flux:callout>
+                <x-admin.alert variant="danger" heading="Erro na importação">
+                    {{ $xmlError }}
+                </x-admin.alert>
             @endif
 
             <div class="space-y-4">
@@ -562,9 +591,9 @@
 
             <div class="flex justify-end gap-3 pt-2 border-t dark:border-zinc-700">
                 <flux:button variant="ghost" wire:click="closeXmlImport">Cancelar</flux:button>
-                <flux:button variant="primary" wire:click="importXml" wire:loading.attr="disabled" wire:target="importXml">
-                    <span wire:loading.remove wire:target="importXml">Importar</span>
-                    <span wire:loading wire:target="importXml">Processando...</span>
+                <flux:button variant="primary" wire:click="importXml" wire:loading.attr="disabled" wire:target="importXml,xmlFile">
+                    <span wire:loading.remove wire:target="importXml,xmlFile">Importar</span>
+                    <span wire:loading wire:target="importXml,xmlFile">Processando...</span>
                 </flux:button>
             </div>
         </div>
@@ -603,7 +632,7 @@
                         </optgroup>
                     @endif
                 </select>
-                @error('linkTarget') <p class="text-xs text-red-500">{{ $message }}</p> @enderror
+                @error('linkTarget') <p role="alert" class="text-xs text-red-500">{{ $message }}</p> @enderror
                 <div class="flex justify-end">
                     <flux:button size="sm" variant="primary" wire:click="linkUnknownBarcode" wire:loading.attr="disabled" wire:target="linkUnknownBarcode">
                         <span wire:loading.remove wire:target="linkUnknownBarcode">Vincular e adicionar</span>
@@ -618,7 +647,6 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div class="sm:col-span-2">
                             <flux:input wire:model="quickItemName" label="Nome *" placeholder="Ex: Leite integral 1L" />
-                            @error('quickItemName') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
                         </div>
                         <flux:select wire:model="quickItemKind" label="Tipo">
                             <flux:select.option value="ingredient">Ingrediente</flux:select.option>
@@ -678,7 +706,6 @@
 
                     <div>
                         <flux:input wire:model="quickSupplierName" label="Nome *" placeholder="Ex: Distribuidora Central" />
-                        @error('quickSupplierName') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
                     </div>
 
                     <div>
@@ -710,7 +737,6 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div class="sm:col-span-2">
                         <flux:input wire:model="quickModalItemName" label="Nome *" placeholder="Ex: Mussarela fatiada" />
-                        @error('quickModalItemName') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
                     </div>
                     <flux:select wire:model="quickModalItemKind" label="Tipo *">
                         <flux:select.option value="ingredient">Ingrediente</flux:select.option>
@@ -725,8 +751,7 @@
                         <flux:select.option value="ml">ml (mililitros)</flux:select.option>
                     </flux:select>
                     <div class="sm:col-span-2">
-                        <flux:input wire:model="quickModalItemBarcode" label="Código de barras (opcional)" placeholder="EAN-13, EAN-8..." />
-                        @error('quickModalItemBarcode') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
+                        <flux:input wire:model="quickModalItemBarcode" data-modal-barcode-target label="Código de barras (opcional)" placeholder="EAN-13, EAN-8..." />
                     </div>
                 </div>
 
@@ -757,6 +782,7 @@
                     </span>
                 </div>
 
+                <div class="max-h-[60dvh] overflow-y-auto space-y-4 pr-1">
                 @if ($viewingEntry->reference_number || $viewingEntry->access_key || $viewingEntry->original_access_key || $viewingEntry->notes)
                     <div class="rounded-lg bg-neutral-50 dark:bg-zinc-900/50 border border-neutral-200 dark:border-zinc-700 p-3 text-xs space-y-1 text-neutral-700 dark:text-neutral-300">
                         @if ($viewingEntry->reference_number)
@@ -775,21 +801,21 @@
                     <table class="table-stack w-full text-sm">
                         <thead class="bg-neutral-50 dark:bg-zinc-700/50 text-xs uppercase tracking-wide text-neutral-600 dark:text-neutral-300">
                             <tr>
-                                <th class="text-left px-3 py-2">Item</th>
-                                <th class="text-right px-3 py-2">Qtd compra</th>
-                                <th class="text-right px-3 py-2">Qtd base</th>
-                                <th class="text-right px-3 py-2">Custo/unid.</th>
-                                <th class="text-right px-3 py-2">Total</th>
+                                <th scope="col" class="text-left px-3 py-2">Item</th>
+                                <th scope="col" class="text-right px-3 py-2">Qtd compra</th>
+                                <th scope="col" class="text-right px-3 py-2">Qtd base</th>
+                                <th scope="col" class="text-right px-3 py-2">Custo/unid.</th>
+                                <th scope="col" class="text-right px-3 py-2">Total</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                             @foreach ($viewingEntry->lines as $vl)
                                 @php
-                                    $vLabel = $vl->product?->name ?? $vl->stockItem?->name ?? $vl->supplier_item_name ?? '—';
+                                    $vLabel = $vl->product?->name ?? $vl->stockItem?->name ?? $vl->supplier_name ?? '—';
                                     $vBaseUnit = $vl->product_id ? 'un' : ($vl->stockItem?->unit ?? 'un');
                                     $vBaseQty = (float) $vl->quantity * (float) ($vl->purchase_unit_factor ?: 1);
                                 @endphp
-                                <tr>
+                                <tr wire:key="view-entry-line-{{ $vl->id }}">
                                     <td data-label="Item" class="px-3 py-2 text-neutral-800 dark:text-neutral-100">
                                         {{ $vLabel }}
                                         @if ($vl->product_id)
@@ -806,7 +832,7 @@
                                         R$ {{ number_format((float) $vl->unit_cost, 2, ',', '.') }}
                                     </td>
                                     <td data-label="Total" class="px-3 py-2 text-right font-mono font-medium text-neutral-800 dark:text-neutral-100">
-                                        R$ {{ number_format((float) $vl->total_cost, 2, ',', '.') }}
+                                        R$ {{ number_format((float) $vl->quantity * (float) $vl->unit_cost, 2, ',', '.') }}
                                     </td>
                                 </tr>
                             @endforeach
@@ -822,6 +848,7 @@
                     </table>
                 </div>
 
+                </div>
                 <div class="flex justify-end pt-2 border-t dark:border-zinc-700">
                     <flux:button variant="ghost" wire:click="closeView">Fechar</flux:button>
                 </div>

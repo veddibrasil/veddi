@@ -974,9 +974,14 @@ body.pdv-fullscreen [data-flux-header] { display: none !important; }
 
     .table-stack tfoot tr {
         display: flex;
+        flex-wrap: wrap;
         justify-content: space-between;
         align-items: center;
-        gap: 0.5rem;
+        gap: 0.25rem 0.75rem;
+    }
+
+    .table-stack tfoot td:empty {
+        display: none;
     }
 
     /* Variante em grade: números lado a lado em 2 colunas, a primeira célula ocupa a linha toda. */
@@ -1423,4 +1428,45 @@ body.pdv-fullscreen [data-flux-header] { display: none !important; }
 /* O menu lateral pinta o texto de branco: o avatar precisa de fundo escuro junto. */
 .veddi-sidebar [data-flux-sidebar-profile] [data-flux-avatar] {
     background-color: rgba(255, 255, 255, 0.18) !important;
+}
+
+/* Contraste WCAG AA (>= 4.5:1) para textos verdes sobre fundo claro (M4.4). */
+:not(.dark) .text-green-600 {
+    color: var(--color-green-700);
+}
+:not(.dark) .text-emerald-600 {
+    color: var(--color-emerald-700);
+}
+
+/* Indicador sutil de rolagem horizontal em tabelas largas no tablet (M4.3). */
+@media (min-width: 640px) and (max-width: 1024px) {
+    .overflow-x-auto:has(> table.table-stack) {
+        background-image:
+            linear-gradient(to right, var(--color-white, #ffffff), var(--color-white, #ffffff)),
+            linear-gradient(to right, var(--color-white, #ffffff), var(--color-white, #ffffff)),
+            linear-gradient(to right, rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0)),
+            linear-gradient(to left, rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0));
+        background-position: left center, right center, left center, right center;
+        background-repeat: no-repeat;
+        background-size: 20px 100%, 20px 100%, 10px 100%, 10px 100%;
+        background-attachment: local, local, scroll, scroll;
+    }
+
+    .dark .overflow-x-auto:has(> table.table-stack) {
+        background-image:
+            linear-gradient(to right, rgb(39 39 42), rgb(39 39 42)),
+            linear-gradient(to right, rgb(39 39 42), rgb(39 39 42)),
+            linear-gradient(to right, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0)),
+            linear-gradient(to left, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0));
+    }
+}
+
+/* Preferência do usuário por movimento reduzido (WCAG 2.3.3 / M4.4). */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
 }

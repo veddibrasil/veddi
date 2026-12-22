@@ -8,6 +8,7 @@ use App\Models\Scopes\CompanyScope;
 use App\Models\StockMovement;
 use App\Services\Order\StockService;
 use App\Services\Supply\BarcodeResolver;
+use App\Support\Stock\StockCsvBuilder;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
@@ -21,8 +22,10 @@ class Index extends Component
     #[Url(as: 'search')]
     public string $search = '';
 
+    #[Url(as: 'branch')]
     public ?int $branchFilter = null;
 
+    #[Url(as: 'low')]
     public bool $showLowStockOnly = false;
 
     // Modal de ajuste
@@ -62,6 +65,7 @@ class Index extends Component
     protected function rules(): array
     {
         return [
+            'adjustMode' => ['required', 'in:add,subtract,set'],
             'adjustQuantity' => ['required', 'integer', 'min:0'],
             'adjustNotes' => ['required', 'string', 'max:500'],
         ];
@@ -170,11 +174,23 @@ class Index extends Component
                 $this->openAdjustModal($resolved->product->id, $branch->id);
             }
 
+            $highlightBranchId = $branch?->id ?? DB::table('branch_product')
+                ->where('product_id', $resolved->product->id)
+                ->whereIn('branch_id', $this->scopedBranchId()
+                    ? [$this->scopedBranchId()]
+                    : Branch::where('active', true)->pluck('id'))
+                ->orderBy('branch_id')
+                ->value('branch_id');
+
+            $highlightSelector = $highlightBranchId
+                ? "#stock-product-row-{$resolved->product->id}-{$highlightBranchId}"
+                : "#stock-product-row-{$resolved->product->id}";
+
             $this->dispatch(
                 'stock-scan-feedback',
                 status: 'ok',
                 message: "Produto encontrado: {$resolved->product->name}",
-                highlightSelector: "#stock-product-row-{$resolved->product->id}"
+                highlightSelector: $highlightSelector
             );
 
             return;
@@ -321,6 +337,71 @@ class Index extends Component
         $company = app()->bound('current.company') ? app('current.company') : null;
 
         return (bool) ($company?->canUseSupplyStock() && $company->stock_module_enabled);
+    }
+
+    public function exportCsv(): mixed
+    {
+        $fixedBranchId = $this->scopedBranchId();
+        $branches = $fixedBranchId
+            ? Branch::where('id', $fixedBranchId)->where('active', true)->get()
+            : Branch::where('active', true)->orderBy('name')->get();
+        $branchIds = $branches->pluck('id');
+        $branchNames = $branches->pluck('name', 'id');
+
+        $query = DB::table('branch_product')
+            ->join('products', 'products.id', '=', 'branch_product.product_id')
+            ->join('product_categories', 'product_categories.id', '=', 'products.product_category_id')
+            ->where('products.active', true)
+            ->whereIn('branch_product.branch_id', $branchIds);
+
+        if (! $this->isSuperAdmin && $this->currentCompanyId()) {
+            $query->where('products.company_id', $this->currentCompanyId());
+        }
+        $effectiveBranch = $fixedBranchId ?? $this->branchFilter;
+        if ($effectiveBranch) {
+            $query->where('branch_product.branch_id', $effectiveBranch);
+        }
+        if ($this->search) {
+            $term = '%'.$this->search.'%';
+            $query->where(function ($q) use ($term) {
+                $q->where('products.name', 'like', $term)
+                    ->orWhere('products.barcode', 'like', $term);
+            });
+        }
+        if ($this->showLowStockOnly) {
+            $query->where('branch_product.track_stock', true)
+                ->whereColumn('branch_product.quantity', '<=', 'branch_product.min_quantity');
+        }
+
+        $query->select(
+            'branch_product.branch_id',
+            'products.name as product_name',
+            'products.barcode as product_barcode',
+            'product_categories.name as category_name',
+            'branch_product.track_stock',
+            'branch_product.quantity',
+            'branch_product.min_quantity',
+            'branch_product.available',
+        )->orderBy('product_categories.name')->orderBy('products.name');
+
+        return StockCsvBuilder::streamDownload(
+            'estoque-revenda.csv',
+            ['filial', 'categoria', 'produto', 'codigo_barras', 'controla_estoque', 'saldo', 'minimo', 'disponivel'],
+            function (callable $emit) use ($query, $branchNames): void {
+                foreach ($query->cursor() as $row) {
+                    $emit([
+                        $branchNames->get($row->branch_id, ''),
+                        $row->category_name,
+                        $row->product_name,
+                        $row->product_barcode ?? '',
+                        $row->track_stock ? 'Sim' : 'Não',
+                        (string) (int) $row->quantity,
+                        (string) (int) $row->min_quantity,
+                        $row->available ? 'Sim' : 'Não',
+                    ]);
+                }
+            }
+        );
     }
 
     public function render()

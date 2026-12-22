@@ -6,6 +6,7 @@ use App\Enums\KeetaCancelReason;
 use App\Exceptions\KeetaApiException;
 use App\Models\Order;
 use App\Services\Keeta\KeetaOrderActionService;
+use App\Support\Stock\OrderSupplyCancelPolicy;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -30,6 +31,10 @@ trait HandlesKeetaOrders
 
     /** Entrega própria: libera os motivos de entrega. */
     public bool $keetaCancelSelfDelivery = false;
+
+    public bool $keetaCancelAsksProduction = false;
+
+    public bool $keetaCancelProductionKept = true;
 
     /** @var array<int, array{id: string, name: string}> */
     public array $keetaCancelOrderItems = [];
@@ -91,6 +96,8 @@ trait HandlesKeetaOrders
         $this->keetaCancelOrderId = $order->id;
         $this->keetaCancelAccepted = ! $details->awaitingConfirmation();
         $this->keetaCancelSelfDelivery = $details->isSelfDelivery();
+        $this->keetaCancelAsksProduction = OrderSupplyCancelPolicy::requiresProductionPrompt($order);
+        $this->keetaCancelProductionKept = true;
         $this->keetaCancelOrderItems = collect($details->get('order_items', []))
             ->filter(fn ($item) => is_array($item) && ($item['id'] ?? '') !== '')
             ->map(fn (array $item) => ['id' => (string) $item['id'], 'name' => (string) ($item['name'] ?? 'Item')])
@@ -105,6 +112,8 @@ trait HandlesKeetaOrders
         $this->keetaCancelOrderId = null;
         $this->keetaCancelAccepted = false;
         $this->keetaCancelSelfDelivery = false;
+        $this->keetaCancelAsksProduction = false;
+        $this->keetaCancelProductionKept = true;
         $this->keetaCancelOrderItems = [];
         $this->keetaCancelReason = '';
         $this->keetaCancelText = '';
@@ -122,6 +131,10 @@ trait HandlesKeetaOrders
         $order = $this->keetaActionableOrder($this->keetaCancelOrderId);
         $code = $this->keetaCancelReason;
         $wasAccepted = $this->keetaCancelAccepted;
+
+        if ($this->keetaCancelAsksProduction) {
+            $order->update(['supply_kept_on_cancel' => $this->keetaCancelProductionKept]);
+        }
 
         $done = $this->runKeetaAction(
             fn () => app(KeetaOrderActionService::class)->requestCancel($order, $code, $this->keetaCancelText, auth()->id(), array_values(array_map('strval', $this->keetaCancelItems))),

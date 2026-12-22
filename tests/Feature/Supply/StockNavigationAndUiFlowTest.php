@@ -132,8 +132,8 @@ test('cada papel ve apenas abas de estoque que realmente consegue abrir sem 403'
             ->assertOk();
     }
 })->with([
-    'company_admin' => ['admin', 11],
-    'branch_manager' => ['manager', 10],
+    'company_admin' => ['admin', 12],
+    'branch_manager' => ['manager', 11],
     'cozinha' => ['cook', 2],
     'bar' => ['bar', 2],
     'caixa' => ['cashier', 1],

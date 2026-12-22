@@ -19,14 +19,15 @@
             centerActive() {
                 const el = this.$refs.scroller;
                 if (! el) return;
-                const active = el.querySelector('[aria-current=page]');
+                const active = el.querySelector('[aria-current=page], [aria-current=true]');
                 if (active) {
                     el.scrollLeft += active.getBoundingClientRect().left - el.getBoundingClientRect().left - (el.clientWidth - active.clientWidth) / 2;
                 }
                 this.update();
             },
             scrollBy(delta) {
-                this.$refs.scroller?.scrollBy({ left: delta, behavior: 'smooth' });
+                const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+                this.$refs.scroller?.scrollBy({ left: delta, behavior: reduced ? 'auto' : 'smooth' });
             }
         }"
         x-init="$nextTick(() => centerActive())"

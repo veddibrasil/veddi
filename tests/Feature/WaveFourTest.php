@@ -514,7 +514,7 @@ test('M-Est-2 gera cotação tokenizada, rejeita token inválido e converte venc
     $entries = $svc->convertToDraftEntries($quote->fresh());
     expect($entries)->toHaveCount(1)
         ->and($entries[0]->supplier_id)->toBe($supB->id)
-        ->and((float) $entries[0]->total)->toBe(70.0)
+        ->and((float) $entries[0]->total)->toBe(75.0)
         ->and($quote->fresh()->status)->toBe('converted');
 });
 

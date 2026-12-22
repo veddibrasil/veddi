@@ -5,6 +5,7 @@ namespace App\Support\Stock;
 use App\Http\Middleware\CheckCompanyRole;
 use App\Models\Company;
 use App\Models\User;
+use App\Support\Modules\ModuleAccess;
 use App\Support\Navigation\NavigationGroups;
 
 class StockNavigation
@@ -16,7 +17,7 @@ class StockNavigation
      */
     private const GROUPS = [
         'catalog' => ['label' => 'Cadastros', 'icon' => 'archive-box', 'keys' => ['items', 'products', 'suppliers']],
-        'purchasing' => ['label' => 'Compras', 'icon' => 'shopping-cart', 'keys' => ['entries', 'shopping']],
+        'purchasing' => ['label' => 'Compras', 'icon' => 'shopping-cart', 'keys' => ['entries', 'shopping', 'quotes']],
         'control' => ['label' => 'Controle', 'icon' => 'clipboard-document-check', 'keys' => ['counts', 'losses', 'movements', 'coverage']],
         'costs' => ['label' => 'Custos', 'icon' => 'chart-bar', 'keys' => ['cost-reports']],
         'settings' => ['label' => 'Ajustes', 'icon' => 'cog-6-tooth', 'keys' => ['settings']],
@@ -51,7 +52,9 @@ class StockNavigation
         $allowsAdminOrManager = $isSuperAdmin || CheckCompanyRole::allows($user, $company, ['company_admin', 'branch_manager']);
         $allowsCountOrLoss = $isSuperAdmin || CheckCompanyRole::allows($user, $company, ['company_admin', 'branch_manager', 'cozinha', 'bar']);
         $allowsMovements = $isSuperAdmin || CheckCompanyRole::allows($user, $company, ['company_admin', 'branch_manager', 'caixa']);
-        $hasSupplyModule = $company->canUseSupplyStock() && $company->stock_module_enabled;
+        $lockedBranchId = $user->lockedBranchId($company);
+        $hasBranchSupplyModule = $lockedBranchId === null || app(ModuleAccess::class)->has($lockedBranchId, 'stock');
+        $hasSupplyModule = $company->canUseSupplyStock() && $company->stock_module_enabled && $hasBranchSupplyModule;
 
         $tabs = [];
 
@@ -112,8 +115,15 @@ class StockNavigation
                 'label' => 'Lista de compras',
                 'route' => 'admin.stock.shopping',
                 'icon' => 'shopping-cart',
-                'also' => ['admin.stock.quotes'],
             ];
+
+            if (config('stock.quotes_enabled', true)) {
+                $tabs['quotes'] = [
+                    'label' => 'Cotações',
+                    'route' => 'admin.stock.quotes',
+                    'icon' => 'document-text',
+                ];
+            }
         }
 
         if ($allowsCountOrLoss && ($can('supplies.count') || $can('supplies.view'))) {
@@ -191,6 +201,11 @@ class StockNavigation
         }
 
         if (! $company->canUseSupplyStock() || ! $company->stock_module_enabled) {
+            return false;
+        }
+
+        $lockedBranchId = $user->lockedBranchId($company);
+        if ($lockedBranchId !== null && ! app(ModuleAccess::class)->has($lockedBranchId, 'stock')) {
             return false;
         }
 

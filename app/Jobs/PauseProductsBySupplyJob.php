@@ -3,7 +3,9 @@
 namespace App\Jobs;
 
 use App\Models\BranchStockItem;
+use App\Models\Company;
 use App\Services\Order\StockService;
+use App\Support\Modules\ModuleAccess;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -36,19 +38,30 @@ class PauseProductsBySupplyJob implements ShouldQueue
 
     public function handle(StockService $stockService): void
     {
-        // Itens configurados para pausar produtos quando zerados nesta filial/empresa.
-        $pivots = BranchStockItem::withoutGlobalScopes()
-            ->where('company_id', $this->companyId)
-            ->where('branch_id', $this->branchId)
-            ->where('pause_products_when_empty', true)
-            ->get(['stock_item_id', 'quantity']);
+        $company = Company::withoutGlobalScopes()->find($this->companyId);
 
-        // Produtos atualmente bloqueados por insumo na filial precisam entrar na reavaliação
-        // para serem desbloqueados caso o insumo tenha sido desmarcado, arquivado ou removido da ficha.
+        if (! $company || ! $company->canUseSupplyStock() || ! $company->stock_module_enabled || ! app(ModuleAccess::class)->has($this->branchId, 'stock')) {
+            return;
+        }
+
+        // Itens ativos (e não excluídos) configurados para pausar produtos quando zerados nesta filial/empresa.
+        $pivots = BranchStockItem::withoutGlobalScopes()
+            ->join('stock_items', 'stock_items.id', '=', 'branch_stock_item.stock_item_id')
+            ->where('branch_stock_item.company_id', $this->companyId)
+            ->where('branch_stock_item.branch_id', $this->branchId)
+            ->where('branch_stock_item.pause_products_when_empty', true)
+            ->where('stock_items.company_id', $this->companyId)
+            ->where('stock_items.active', true)
+            ->whereNull('stock_items.deleted_at')
+            ->get(['branch_stock_item.stock_item_id', 'branch_stock_item.quantity']);
+
+        // Produtos ativos (não excluídos) atualmente bloqueados por insumo na filial precisam entrar na reavaliação
+        // para serem desbloqueados caso o insumo tenha sido desmarcado, desativado, arquivado ou removido da ficha.
         $currentlyBlockedProductIds = DB::table('branch_product')
             ->join('products', 'products.id', '=', 'branch_product.product_id')
             ->where('branch_product.branch_id', $this->branchId)
             ->where('products.company_id', $this->companyId)
+            ->whereNull('products.deleted_at')
             ->whereNotNull('branch_product.supply_blocked_at')
             ->pluck('branch_product.product_id')
             ->map(fn ($id) => (int) $id)
@@ -61,14 +74,17 @@ class PauseProductsBySupplyJob implements ShouldQueue
             return;
         }
 
-        // Produtos que usam estes insumos na ficha base (product_option_id NULL: opcional não bloqueia produto).
+        // Produtos não excluídos que usam estes insumos na ficha base (product_option_id NULL: opcional não bloqueia produto).
         $allControlledProductIds = $controlledItemIds !== []
             ? DB::table('recipe_lines')
-                ->where('company_id', $this->companyId)
-                ->whereIn('stock_item_id', $controlledItemIds)
-                ->whereNotNull('product_id')
-                ->whereNull('product_option_id')
-                ->pluck('product_id')
+                ->join('products', 'products.id', '=', 'recipe_lines.product_id')
+                ->where('recipe_lines.company_id', $this->companyId)
+                ->where('products.company_id', $this->companyId)
+                ->whereNull('products.deleted_at')
+                ->whereIn('recipe_lines.stock_item_id', $controlledItemIds)
+                ->whereNotNull('recipe_lines.product_id')
+                ->whereNull('recipe_lines.product_option_id')
+                ->pluck('recipe_lines.product_id')
                 ->unique()
                 ->map(fn ($id) => (int) $id)
                 ->all()
@@ -76,11 +92,14 @@ class PauseProductsBySupplyJob implements ShouldQueue
 
         $blockedProductIds = $emptyItemIds !== []
             ? DB::table('recipe_lines')
-                ->where('company_id', $this->companyId)
-                ->whereIn('stock_item_id', $emptyItemIds)
-                ->whereNotNull('product_id')
-                ->whereNull('product_option_id')
-                ->pluck('product_id')
+                ->join('products', 'products.id', '=', 'recipe_lines.product_id')
+                ->where('recipe_lines.company_id', $this->companyId)
+                ->where('products.company_id', $this->companyId)
+                ->whereNull('products.deleted_at')
+                ->whereIn('recipe_lines.stock_item_id', $emptyItemIds)
+                ->whereNotNull('recipe_lines.product_id')
+                ->whereNull('recipe_lines.product_option_id')
+                ->pluck('recipe_lines.product_id')
                 ->unique()
                 ->map(fn ($id) => (int) $id)
                 ->all()

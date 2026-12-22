@@ -39,8 +39,8 @@ class SupplyStockService
 
             $company = $order->company ?? \App\Models\Company::withoutGlobalScopes()->find($order->company_id);
 
-            // Sai se o módulo está desligado na empresa ou pedido anterior à ativação.
-            if (! $company?->stock_module_enabled) {
+            // Sai se o módulo está desligado na plataforma/empresa ou pedido anterior à ativação.
+            if (! $company || ! $company->canUseSupplyStock() || ! $company->stock_module_enabled) {
                 return;
             }
 
@@ -283,16 +283,34 @@ class SupplyStockService
         if ($pivot) {
             BranchStockItem::withoutGlobalScopes()
                 ->where('id', $pivot->id)
-                ->update(['quantity' => DB::raw("quantity + ({$quantity})")]);
+                ->update(['quantity' => DB::raw('quantity + '.(float) $quantity)]);
         } else {
-            // Pivot ausente: cria com saldo inicial.
-            $pivot = BranchStockItem::withoutGlobalScopes()->create([
+            // Pivot ausente: cria de forma segura contra inserts concorrentes e aplica o delta atomicamente.
+            $now = now();
+            DB::table('branch_stock_item')->insertOrIgnore([
                 'company_id' => $order->company_id,
                 'branch_id' => $order->branch_id,
                 'stock_item_id' => $stockItemId,
-                'quantity' => $quantity,
+                'quantity' => 0,
                 'avg_cost' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
             ]);
+
+            $pivot = BranchStockItem::withoutGlobalScopes()
+                ->where('branch_id', $order->branch_id)
+                ->where('stock_item_id', $stockItemId)
+                ->first();
+
+            $avgCost = $pivot?->avg_cost;
+
+            BranchStockItem::withoutGlobalScopes()
+                ->where('branch_id', $order->branch_id)
+                ->where('stock_item_id', $stockItemId)
+                ->update([
+                    'quantity' => DB::raw('quantity + '.(float) $quantity),
+                    'updated_at' => $now,
+                ]);
         }
 
         // M-Est-1: insumo com validade ativada consome/estorna por lote FEFO.
@@ -357,8 +375,10 @@ class SupplyStockService
                 ->get();
 
             // Agrupa por opção e insumo: linha (produto + opção) substitui a linha geral da opção (§6.3),
+            // somando múltiplos contextos compatíveis dentro do mesmo nível de especificidade,
             // e o resultado soma à ficha base do produto (ex.: burger com queijo + adicional queijo extra).
-            $resolvedByOption = [];
+            $specificByOption = [];
+            $generalByOption = [];
             foreach ($optionLines as $line) {
                 $lineCtx = SupplyContext::tryFrom($line->context) ?? SupplyContext::Always;
                 if (! $context->matches($lineCtx)) {
@@ -369,22 +389,24 @@ class SupplyStockService
                 $stockId = (int) $line->stock_item_id;
 
                 if ($line->product_id && (int) $line->product_id === (int) $item->product_id) {
-                    $resolvedByOption[$optId][$stockId] = [
-                        'qty' => (float) $line->quantity,
-                        'specific' => true,
-                    ];
-                } elseif ($line->product_id === null && ! ($resolvedByOption[$optId][$stockId]['specific'] ?? false)) {
-                    $resolvedByOption[$optId][$stockId] = [
-                        'qty' => (float) $line->quantity,
-                        'specific' => false,
-                    ];
+                    $specificByOption[$optId][$stockId] = ($specificByOption[$optId][$stockId] ?? 0.0) + (float) $line->quantity;
+                } elseif ($line->product_id === null) {
+                    $generalByOption[$optId][$stockId] = ($generalByOption[$optId][$stockId] ?? 0.0) + (float) $line->quantity;
                 }
             }
 
-            foreach ($resolvedByOption as $optId => $stockMap) {
-                $optQty = $optionQuantities[$optId] ?? 1;
-                foreach ($stockMap as $stockId => $entry) {
-                    $lines[$stockId] = ($lines[$stockId] ?? 0) + ($entry['qty'] * $optQty);
+            foreach ($optionQuantities as $optId => $optQty) {
+                $stockIds = array_unique(array_merge(
+                    array_keys($generalByOption[$optId] ?? []),
+                    array_keys($specificByOption[$optId] ?? []),
+                ));
+
+                foreach ($stockIds as $stockId) {
+                    $qty = array_key_exists($stockId, $specificByOption[$optId] ?? [])
+                        ? $specificByOption[$optId][$stockId]
+                        : $generalByOption[$optId][$stockId];
+
+                    $lines[$stockId] = ($lines[$stockId] ?? 0) + ($qty * $optQty);
                 }
             }
         }

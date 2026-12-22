@@ -3,6 +3,7 @@
 namespace App\Support\Stock;
 
 use App\Models\Order;
+use App\Support\Modules\ModuleAccess;
 
 class OrderSupplyCancelPolicy
 {
@@ -18,6 +19,10 @@ class OrderSupplyCancelPolicy
         $company = $order->company;
 
         if (! $company || ! $company->canUseSupplyStock() || ! $company->stock_module_enabled) {
+            return false;
+        }
+
+        if ($order->branch_id && ! app(ModuleAccess::class)->has((int) $order->branch_id, 'stock')) {
             return false;
         }
 

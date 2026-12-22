@@ -27,13 +27,21 @@ class PurchaseQuoteForm extends Component
 
     public bool $submitted = false;
 
+    public ?string $unavailableReason = null;
+
     public function mount(string $token, PurchaseQuoteService $service): void
     {
         abort_unless(config('stock.quotes_enabled', true), 404);
-        $invite = $service->findValidInviteByToken($token);
+        $invite = $service->findInviteByToken($token);
         abort_unless($invite, 404);
 
         $this->token = $token;
+        $this->unavailableReason = $this->resolveUnavailableReason($invite);
+
+        if ($this->unavailableReason !== null) {
+            return;
+        }
+
         $this->freight = number_format($invite->freight_cents / 100, 2, '.', '');
         $this->deliveryDays = $invite->delivery_days;
         $this->notes = (string) ($invite->notes ?? '');
@@ -49,8 +57,18 @@ class PurchaseQuoteForm extends Component
 
     public function submit(PurchaseQuoteService $service): void
     {
-        $invite = $service->findValidInviteByToken($this->token);
+        $invite = $service->findInviteByToken($this->token);
         abort_unless($invite, 404);
+
+        $this->unavailableReason = $this->resolveUnavailableReason($invite);
+        if ($this->unavailableReason !== null) {
+            return;
+        }
+
+        $this->freight = $this->normalizeDecimal($this->freight);
+        foreach ($this->prices as $key => $val) {
+            $this->prices[$key] = $this->normalizeDecimal($val);
+        }
 
         $this->validate([
             'freight' => ['nullable', 'numeric', 'min:0'],
@@ -70,7 +88,7 @@ class PurchaseQuoteForm extends Component
         $missing = false;
         foreach ($invite->quote->items as $item) {
             $isAvailable = (bool) ($this->available[$item->id] ?? true);
-            $raw = str_replace(',', '.', trim((string) ($this->prices[$item->id] ?? '')));
+            $raw = $this->normalizeDecimal($this->prices[$item->id] ?? '');
             $cents = is_numeric($raw) && (float) $raw >= 0 ? Money::toCents((float) $raw) : 0;
 
             if ($isAvailable && $cents <= 0) {
@@ -89,7 +107,7 @@ class PurchaseQuoteForm extends Component
             return;
         }
 
-        $freightRaw = str_replace(',', '.', (string) $this->freight);
+        $freightRaw = $this->normalizeDecimal($this->freight);
         $freightCents = is_numeric($freightRaw) && (float) $freightRaw >= 0 ? Money::toCents((float) $freightRaw) : 0;
 
         $service->submitResponse($invite, $payload, $freightCents, $this->deliveryDays, $this->notes ?: null);
@@ -97,10 +115,53 @@ class PurchaseQuoteForm extends Component
         $this->dispatch('quote-submitted');
     }
 
+    private function normalizeDecimal(mixed $value): string
+    {
+        $raw = trim((string) ($value ?? ''));
+        if ($raw === '') {
+            return '';
+        }
+
+        if (str_contains($raw, ',')) {
+            $raw = str_replace('.', '', $raw);
+            $raw = str_replace(',', '.', $raw);
+        }
+
+        return $raw;
+    }
+
+    private function resolveUnavailableReason(PurchaseQuoteInvite $invite): ?string
+    {
+        $quote = $invite->quote;
+        if (! $quote) {
+            return 'not_found';
+        }
+
+        if ($quote->status === 'converted') {
+            return 'converted';
+        }
+
+        if ($quote->status === 'cancelled') {
+            return 'cancelled';
+        }
+
+        if ($quote->status === 'closed') {
+            return 'closed';
+        }
+
+        if ($quote->expires_at && $quote->expires_at->isPast()) {
+            return 'expired';
+        }
+
+        return null;
+    }
+
     public function render(PurchaseQuoteService $service)
     {
-        $invite = $service->findValidInviteByToken($this->token);
+        $invite = $service->findInviteByToken($this->token);
         abort_unless($invite instanceof PurchaseQuoteInvite, 404);
+
+        $this->unavailableReason = $this->resolveUnavailableReason($invite);
 
         return view('livewire.public.purchase-quote-form', [
             'invite' => $invite,

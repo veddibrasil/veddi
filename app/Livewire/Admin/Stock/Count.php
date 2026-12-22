@@ -2,17 +2,18 @@
 
 namespace App\Livewire\Admin\Stock;
 
+use App\Livewire\Admin\Stock\Concerns\EnsuresSupplyStockModule;
 use App\Models\Branch;
 use App\Models\BranchStockItem;
 use App\Models\StockCount;
 use App\Models\StockCountLine;
 use App\Models\StockItem;
 use App\Models\StockItemBarcode;
-use App\Models\StockItemMovement;
 use App\Services\Supply\BarcodeResolver;
+use App\Services\Supply\StockCountService;
 use App\Support\Stock\StockUserPreferences;
+use DomainException;
 use Flux\Flux;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
@@ -22,6 +23,7 @@ use Livewire\WithPagination;
 class Count extends Component
 {
     use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
+    use EnsuresSupplyStockModule;
     use WithPagination;
 
     // List mode
@@ -71,16 +73,9 @@ class Count extends Component
 
     public bool $showViewModal = false;
 
-    public function hydrate(): void
-    {
-        $company = app()->bound('current.company') ? app('current.company') : null;
-        abort_unless($company && $company->canUseSupplyStock() && $company->stock_module_enabled, 403);
-    }
-
     public function mount(): void
     {
-        $company = app()->bound('current.company') ? app('current.company') : null;
-        abort_unless($company && $company->canUseSupplyStock() && $company->stock_module_enabled, 403);
+        $company = $this->ensureSupplyStockModule();
 
         $this->canCount = Gate::allows('supplies.count');
 
@@ -88,7 +83,6 @@ class Count extends Component
             abort(403);
         }
 
-        $company = app('current.company');
         $defaultBranch = StockUserPreferences::defaultBranchId(auth()->user(), $company, $this->branches());
         $this->new_branch_id = $defaultBranch ? (string) $defaultBranch : '';
 
@@ -150,66 +144,20 @@ class Count extends Component
             ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
             ->findOrFail($this->new_branch_id);
 
-        // Popula as linhas com expected = saldo atual por item ativo da filial.
-        // Sem filtro de local (contagem geral), inclui todos os itens ativos da empresa
-        // mesmo sem pivot prévio, para viabilizar a contagem inicial (§14).
-        $pivots = BranchStockItem::where('branch_id', $branch->id)
-            ->when($this->new_scope, fn ($q) => $q->where('location', $this->new_scope))
-            ->with('stockItem')
-            ->get()
-            ->keyBy('stock_item_id');
+        $scope = trim($this->new_scope) ?: null;
 
-        $rowsToCreate = [];
-        if ($this->new_scope) {
-            foreach ($pivots as $pivot) {
-                if (! $pivot->stockItem || ! $pivot->stockItem->active) {
-                    continue;
-                }
-                $rowsToCreate[] = [
-                    'stock_item_id' => $pivot->stock_item_id,
-                    'expected' => $pivot->quantity,
-                ];
-            }
-        } else {
-            $activeItems = StockItem::withoutGlobalScopes()
-                ->where('company_id', $company->id)
-                ->whereNull('deleted_at')
-                ->where('active', true)
-                ->orderBy('name')
-                ->get(['id']);
-
-            foreach ($activeItems as $item) {
-                $pivot = $pivots->get($item->id);
-                $rowsToCreate[] = [
-                    'stock_item_id' => $item->id,
-                    'expected' => $pivot ? $pivot->quantity : 0,
-                ];
-            }
-        }
-
-        if ($rowsToCreate === []) {
-            $this->addError('new_scope', $this->new_scope
-                ? 'Nenhum insumo ativo encontrado neste local na filial selecionada.'
-                : 'Cadastre ao menos um insumo antes de iniciar uma contagem.');
+        try {
+            $count = app(StockCountService::class)->create($company, $branch, $scope, $this->new_blind);
+        } catch (DomainException $e) {
+            $this->addError('new_scope', $e->getMessage());
 
             return;
         }
 
-        $count = StockCount::create([
-            'company_id' => $company->id,
-            'branch_id' => $branch->id,
-            'scope' => $this->new_scope ?: null,
-            'blind' => $this->new_blind,
-            'status' => 'open',
-        ]);
+        if (! $count) {
+            $this->addError('new_scope', 'Já existe uma contagem em andamento para esta filial e escopo. Continue ou descarte a contagem aberta antes de iniciar outra.');
 
-        foreach ($rowsToCreate as $row) {
-            $count->lines()->create([
-                'stock_item_id' => $row['stock_item_id'],
-                'expected' => $row['expected'],
-                'counted' => null,
-                'counted_at' => null,
-            ]);
+            return;
         }
 
         StockUserPreferences::rememberBranchId(auth()->user(), $company, $branch->id);
@@ -228,6 +176,14 @@ class Count extends Component
             ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
             ->find($id);
         abort_unless($count !== null, 404);
+
+        if ($count->status !== 'open') {
+            $this->closeCountPanel();
+            $this->viewingCountId = $count->id;
+            $this->showViewModal = true;
+
+            return;
+        }
 
         $this->countId = $count->id;
         $this->countOpen = true;
@@ -255,11 +211,23 @@ class Count extends Component
             return;
         }
 
-        if ($value === '' || ! is_numeric($value) || (float) $value < 0) {
+        $lineId = (int) $key;
+        $this->resetErrorBag("counted.{$lineId}");
+
+        if ($value === null || (is_string($value) && trim($value) === '')) {
+            $this->counted[$lineId] = '';
+            $this->saveLine($lineId, '', flash: false);
+
             return;
         }
 
-        $this->saveLine((int) $key, flash: false);
+        if (! is_numeric($value) || (float) $value < 0) {
+            $this->addError("counted.{$lineId}", 'Informe um número maior ou igual a zero.');
+
+            return;
+        }
+
+        $this->saveLine($lineId, flash: false);
     }
 
     public function adjustLineBy(int $lineId, float $delta): void
@@ -290,12 +258,19 @@ class Count extends Component
             ->where('stock_item_id', $line->stock_item_id)
             ->value('quantity');
 
-        $expected = max(0.0, (float) ($liveQty ?? $line->expected ?? 0));
-        $this->counted[$lineId] = (string) round($expected, 3);
-        $this->saveLine($lineId, flash: false);
+        $expected = round($liveQty !== null ? (float) $liveQty : (float) ($line->expected ?? 0.0), 3);
+
+        $line->update([
+            'expected' => $expected,
+            'counted' => $expected,
+            'counted_at' => now(),
+        ]);
+
+        $this->counted[$lineId] = (string) $expected;
+        $this->lastSavedLineId = $line->id;
     }
 
-    public function saveLine(int $lineId, bool $flash = true): void
+    public function saveLine(int $lineId, mixed $value = null, bool $flash = true): void
     {
         $this->authorize('supplies.count');
 
@@ -304,14 +279,36 @@ class Count extends Component
             return;
         }
 
-        $value = $this->counted[$lineId] ?? '';
-
-        if ($value === '' || ! is_numeric($value) || (float) $value < 0) {
-            return;
+        if ($value !== null) {
+            $raw = $value;
+            $this->counted[$lineId] = is_string($value) ? trim($value) : (string) $value;
+        } else {
+            $raw = $this->counted[$lineId] ?? '';
         }
 
         $line = StockCountLine::where('stock_count_id', $count->id)
             ->findOrFail($lineId);
+
+        if ($raw === '' || (is_string($raw) && trim($raw) === '')) {
+            $line->update([
+                'counted' => null,
+                'counted_at' => null,
+            ]);
+            $this->counted[$lineId] = '';
+            if ($this->lastSavedLineId === $line->id) {
+                $this->lastSavedLineId = null;
+            }
+
+            return;
+        }
+
+        if (! is_numeric($raw) || (float) $raw < 0) {
+            $this->addError("counted.{$lineId}", 'Informe um número maior ou igual a zero.');
+
+            return;
+        }
+
+        $this->resetErrorBag("counted.{$lineId}");
 
         // §6.8: expected é o saldo no momento em que o item é contado (vendas durante a contagem não viram diferença falsa).
         $liveQty = BranchStockItem::withoutGlobalScopes()
@@ -321,7 +318,7 @@ class Count extends Component
 
         $line->update([
             'expected' => $liveQty !== null ? (float) $liveQty : 0.0,
-            'counted' => (float) $value,
+            'counted' => (float) $raw,
             'counted_at' => now(),
         ]);
 
@@ -451,74 +448,11 @@ class Count extends Component
             return;
         }
 
-        $closed = DB::transaction(function () use ($count) {
-            $count = StockCount::withoutGlobalScopes()->lockForUpdate()->findOrFail($count->id);
-            if ($count->status !== 'open') {
-                return false;
-            }
-
-            $lines = $count->lines()->with('stockItem')->get();
-
-            foreach ($lines as $line) {
-                if ($line->counted === null) {
-                    continue;
-                }
-
-                $pivot = BranchStockItem::withoutGlobalScopes()
-                    ->where('branch_id', $count->branch_id)
-                    ->where('stock_item_id', $line->stock_item_id)
-                    ->lockForUpdate()
-                    ->first();
-
-                if (! $pivot) {
-                    $pivot = BranchStockItem::withoutGlobalScopes()->create([
-                        'company_id' => $count->company_id,
-                        'branch_id' => $count->branch_id,
-                        'stock_item_id' => $line->stock_item_id,
-                        'quantity' => 0,
-                        'avg_cost' => null,
-                    ]);
-                }
-
-                // expected = saldo no momento em que o item foi contado (§6.8)
-                $expected = (float) $line->expected;
-                $counted = (float) $line->counted;
-                $diff = round($counted - $expected, 3);
-
-                $newQty = round((float) $pivot->quantity + $diff, 3);
-                $pivot->update([
-                    'quantity' => $newQty,
-                    'last_counted_at' => $line->counted_at ?? now(),
-                ]);
-
-                StockItemMovement::create([
-                    'company_id' => $count->company_id,
-                    'branch_id' => $count->branch_id,
-                    'stock_item_id' => $line->stock_item_id,
-                    'type' => StockItemMovement::TYPE_COUNT,
-                    'quantity' => $diff,
-                    'quantity_after' => $newQty,
-                    'unit_cost' => $pivot->avg_cost,
-                    'stock_count_id' => $count->id,
-                    'user_id' => auth()->id(),
-                ]);
-            }
-
-            $count->update([
-                'status' => 'closed',
-                'closed_at' => now(),
-                'closed_by' => auth()->id(),
-            ]);
-
-            return true;
-        });
+        $closed = app(StockCountService::class)->close($count, auth()->id());
 
         if (! $closed) {
             return;
         }
-
-        // Contagem pode ter reposto itens zerados → recalcula pausas por insumo.
-        \App\Jobs\PauseProductsBySupplyJob::dispatch($count->branch_id, $count->company_id)->afterCommit();
 
         $this->countOpen = false;
         $this->countId = null;
@@ -566,14 +500,7 @@ class Count extends Component
 
     public function branches()
     {
-        $company = app('current.company');
-        $lockedBranchId = auth()->user()?->lockedBranchId($company);
-
-        return Branch::withModule('stock')->where('company_id', $company->id)
-            ->where('active', true)
-            ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
-            ->orderBy('name')
-            ->get();
+        return $this->stockEnabledBranches();
     }
 
     public function render()
@@ -598,10 +525,13 @@ class Count extends Component
         if ($this->countOpen && $this->countId) {
             $activeCount = StockCount::with(['branch'])
                 ->where('company_id', $company->id)
+                ->where('status', 'open')
                 ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
                 ->find($this->countId);
 
-            if ($activeCount) {
+            if (! $activeCount) {
+                $this->closeCountPanel();
+            } else {
                 $allActiveCountLines = StockCountLine::with('stockItem')
                     ->where('stock_count_id', $activeCount->id)
                     ->get();

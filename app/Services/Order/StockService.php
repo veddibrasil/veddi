@@ -311,8 +311,13 @@ class StockService
                 ->lockForUpdate()
                 ->first();
 
-            $currentQty = $pivot ? $pivot->quantity : 0;
+            if (! $pivot) {
+                throw new \DomainException("O produto '{$product->name}' não está vinculado à filial '{$branch->name}'.");
+            }
+
+            $currentQty = $pivot->quantity;
             $newQty = max(0, $currentQty + $quantity);
+            $actualDelta = $newQty - $currentQty;
 
             DB::table('branch_product')
                 ->where('branch_id', $branch->id)
@@ -321,7 +326,7 @@ class StockService
                     'quantity' => $newQty,
                     'available' => $available = $this->sellable($pivot, $newQty > 0),
                 ]);
-            $this->syncMarketplaceAvailability($branch->id, $product->id, (bool) ($pivot?->available ?? false), $available);
+            $this->syncMarketplaceAvailability($branch->id, $product->id, (bool) $pivot->available, $available);
 
             $type = $quantity >= 0 ? StockMovement::TYPE_MANUAL_ADD : StockMovement::TYPE_MANUAL_REMOVE;
 
@@ -331,7 +336,7 @@ class StockService
                 'product_id' => $product->id,
                 'order_id' => null,
                 'user_id' => $user?->id,
-                'quantity' => $quantity,
+                'quantity' => $actualDelta,
                 'quantity_before' => $currentQty,
                 'quantity_after' => $newQty,
                 'type' => $type,
@@ -345,7 +350,7 @@ class StockService
                 'user_id' => $user?->id,
                 'branch_id' => $branch->id,
                 'product_id' => $product->id,
-                'delta' => $quantity,
+                'delta' => $actualDelta,
                 'before' => $currentQty,
                 'after' => $newQty,
                 'notes' => $notes,
@@ -372,7 +377,11 @@ class StockService
                 ->lockForUpdate()
                 ->first();
 
-            $currentQty = $pivot ? $pivot->quantity : 0;
+            if (! $pivot) {
+                throw new \DomainException("O produto '{$product->name}' não está vinculado à filial '{$branch->name}'.");
+            }
+
+            $currentQty = $pivot->quantity;
             $safeQty = max(0, $newQuantity);
 
             DB::table('branch_product')
@@ -382,7 +391,7 @@ class StockService
                     'quantity' => $safeQty,
                     'available' => $available = $this->sellable($pivot, $safeQty > 0),
                 ]);
-            $this->syncMarketplaceAvailability($branch->id, $product->id, (bool) ($pivot?->available ?? false), $available);
+            $this->syncMarketplaceAvailability($branch->id, $product->id, (bool) $pivot->available, $available);
 
             $movement = StockMovement::withoutGlobalScopes()->create([
                 'company_id' => $branch->company_id,
@@ -646,6 +655,23 @@ class StockService
         $rows = DB::table('branch_product')
             ->join('branches', 'branches.id', '=', 'branch_product.branch_id')
             ->where('branches.company_id', $companyId)
+            ->whereNotNull('branch_product.supply_blocked_at')
+            ->get(['branch_product.branch_id', 'branch_product.product_id']);
+
+        foreach ($rows as $row) {
+            $this->unblockBySupply((int) $row->branch_id, (int) $row->product_id);
+        }
+    }
+
+    /**
+     * Remove todos os bloqueios automáticos por insumo de uma filial específica (ex.: ao desligar o módulo na filial).
+     */
+    public function unblockAllBySupplyForBranch(int $companyId, int $branchId): void
+    {
+        $rows = DB::table('branch_product')
+            ->join('branches', 'branches.id', '=', 'branch_product.branch_id')
+            ->where('branches.company_id', $companyId)
+            ->where('branch_product.branch_id', $branchId)
             ->whereNotNull('branch_product.supply_blocked_at')
             ->get(['branch_product.branch_id', 'branch_product.product_id']);
 

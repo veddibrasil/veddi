@@ -87,7 +87,8 @@ class StockCostReport
             StockItemMovement::TYPE_SALE_RESTORE,
             StockItemMovement::TYPE_LOSS,
             StockItemMovement::TYPE_LOSS_REVERSAL,
-        ])->select('movements.*', 'sale_order.status as order_status', 'sale_order.supply_kept_on_cancel');
+        ])->whereNull('sale_order.staff_user_id')
+            ->select('movements.*', 'sale_order.status as order_status', 'sale_order.supply_kept_on_cancel');
 
         foreach ($activity->lazyById(1000, 'movements.id', 'id')->chunk(1000) as $chunk) {
             $reversedLossIds = $chunk->where('type', StockItemMovement::TYPE_LOSS_REVERSAL)

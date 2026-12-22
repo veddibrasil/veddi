@@ -34,6 +34,22 @@
             <flux:textarea wire:model="food99CancelText" label="Descreva o motivo" rows="2" maxlength="200" />
         @endif
 
+        @if (! empty($food99CancelAsksProduction))
+            <div class="rounded-lg border border-yellow-300 bg-yellow-50 p-3 dark:border-yellow-700 dark:bg-yellow-950/30">
+                <p class="text-xs font-semibold text-yellow-900 dark:text-yellow-200 mb-2">Estoque de insumos — já foi produzido?</p>
+                <div class="space-y-2 text-xs text-neutral-800 dark:text-neutral-200">
+                    <label class="flex items-center gap-2 cursor-pointer">
+                        <input type="radio" wire:model.live="food99CancelProductionKept" value="1">
+                        <span>Sim, já produziu (manter consumo de insumos como perda)</span>
+                    </label>
+                    <label class="flex items-center gap-2 cursor-pointer">
+                        <input type="radio" wire:model.live="food99CancelProductionKept" value="0">
+                        <span>Não, devolver insumos ao estoque</span>
+                    </label>
+                </div>
+            </div>
+        @endif
+
         <div class="flex justify-end gap-3 pt-1">
             <flux:button wire:click="closeFood99CancelModal" variant="ghost">Voltar</flux:button>
             <flux:button wire:click="confirmFood99Cancel" wire:target="confirmFood99Cancel" variant="danger" :disabled="! $food99CancelReason">

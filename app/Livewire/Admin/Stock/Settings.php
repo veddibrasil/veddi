@@ -5,6 +5,7 @@ namespace App\Livewire\Admin\Stock;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\CompanyFiscalConfig;
+use App\Models\FocusReceivedNfeError;
 use App\Models\OrderSupplyRule;
 use App\Models\StockItem;
 use App\Services\Company\AddonModulePricing;
@@ -203,6 +204,9 @@ class Settings extends Component
         $this->rule_quantity = (string) $rule->quantity;
         $this->rule_context = $rule->context;
         $this->rule_branch_id = $rule->branch_id;
+        $this->showInlineItemForm = false;
+        $this->quickItemName = '';
+        $this->quickItemUnit = 'un';
         $this->resetErrorBag();
         Flux::modal('rule-form')->show();
     }
@@ -268,6 +272,7 @@ class Settings extends Component
         $company = $this->authorizeSupplyEnabled();
         $config = CompanyFiscalConfig::withoutGlobalScopes()->findOrFail($fiscalConfigId);
         abort_unless($config->company_id === $company->id, 404);
+        abort_unless($this->fiscalConfigHasStockModule($config), 403);
 
         try {
             if ($config->received_nfe_enabled) {
@@ -287,6 +292,7 @@ class Settings extends Component
         $company = $this->authorizeSupplyEnabled();
         $config = CompanyFiscalConfig::withoutGlobalScopes()->findOrFail($fiscalConfigId);
         abort_unless($config->company_id === $company->id, 404);
+        abort_unless($this->fiscalConfigHasStockModule($config), 403);
 
         try {
             $created = $service->syncForConfig($config);
@@ -296,6 +302,58 @@ class Settings extends Component
         } catch (\Throwable $e) {
             session()->flash('error', $e->getMessage());
         }
+    }
+
+    public function reprocessReceivedNfeError(int $errorId, FocusReceivedNfeService $service): void
+    {
+        $company = $this->authorizeSupplyEnabled();
+        $error = FocusReceivedNfeError::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->findOrFail($errorId);
+
+        try {
+            $entry = $service->reprocessError($error);
+            session()->flash('status', $entry
+                ? "Nota reprocessada com sucesso! Rascunho #{$entry->id} disponível em Entradas."
+                : 'Nota verificada, mas ainda não há XML completo ou ela já foi importada.');
+        } catch (\Throwable $e) {
+            session()->flash('error', 'Falha ao reprocessar nota: '.$e->getMessage());
+        }
+    }
+
+    public function dismissReceivedNfeError(int $errorId): void
+    {
+        $company = $this->authorizeSupplyEnabled();
+        $error = FocusReceivedNfeError::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->findOrFail($errorId);
+
+        $error->update(['resolved_at' => now()]);
+        session()->flash('status', 'Alerta de nota com erro dispensado.');
+    }
+
+    private function fiscalConfigHasStockModule(CompanyFiscalConfig $config): bool
+    {
+        $moduleAccess = app(ModuleAccess::class);
+
+        if ($config->branch_id !== null) {
+            return $moduleAccess->has((int) $config->branch_id, 'stock');
+        }
+
+        $cnpj = preg_replace('/\D/', '', (string) $config->issuer_cnpj);
+        $branches = Branch::withoutGlobalScopes()
+            ->where('company_id', $config->company_id)
+            ->where('active', true)
+            ->orderBy('id')
+            ->get(['id', 'cnpj']);
+
+        $target = null;
+        if ($cnpj !== '') {
+            $target = $branches->first(fn (Branch $b) => preg_replace('/\D/', '', (string) $b->cnpj) === $cnpj);
+        }
+        $target ??= $branches->first();
+
+        return $target !== null && $moduleAccess->has((int) $target->id, 'stock');
     }
 
     private function authorizeAdmin(): Company
@@ -360,9 +418,19 @@ class Settings extends Component
             ->where('company_id', $company->id)
             ->with('branch')
             ->orderBy('id')
+            ->get()
+            ->filter(fn (CompanyFiscalConfig $config) => $this->fiscalConfigHasStockModule($config))
+            ->values();
+
+        $receivedNfeErrors = FocusReceivedNfeError::withoutGlobalScopes()
+            ->with('fiscalConfig.branch')
+            ->where('company_id', $company->id)
+            ->whereNull('resolved_at')
+            ->latest('updated_at')
+            ->limit(25)
             ->get();
 
-        return view('livewire.admin.stock.settings', compact('branches', 'stockItems', 'rules', 'contexts', 'fiscalConfigs'))
+        return view('livewire.admin.stock.settings', compact('branches', 'stockItems', 'rules', 'contexts', 'fiscalConfigs', 'receivedNfeErrors'))
             ->layout('layouts.app', ['title' => 'Ajustes de estoque']);
     }
 }

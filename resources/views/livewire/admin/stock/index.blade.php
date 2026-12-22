@@ -20,6 +20,12 @@
                 </span>
             </x-slot:badge>
         @endif
+        <x-slot:actions>
+            <flux:button variant="ghost" icon="arrow-down-tray" wire:click="exportCsv" wire:loading.attr="disabled" wire:target="exportCsv">
+                <span wire:loading.remove wire:target="exportCsv">Exportar CSV</span>
+                <span wire:loading wire:target="exportCsv">Exportando...</span>
+            </flux:button>
+        </x-slot:actions>
     </x-admin.page-header>
 
     <x-admin.stock-nav current="products" />
@@ -44,6 +50,8 @@
             {{ session('status') }}
         </div>
     @endif
+
+    <x-admin.flash-error />
 
     <x-admin.sales-suggestions context="stock" :branch-id="$branchFilter ?: null" />
 
@@ -80,7 +88,7 @@
     </div>
 
     {{-- Tabela semântica (WCAG 1.3.1 + table-stack mobile) --}}
-    <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
+    <div wire:loading.class="opacity-60 transition-opacity" wire:target="search,branchFilter,showLowStockOnly" class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
         @if ($items->isEmpty())
             <div class="px-4 py-10 text-center space-y-2">
                 <flux:icon name="archive-box" class="size-8 mx-auto text-neutral-400 dark:text-zinc-500" aria-hidden="true" />
@@ -110,6 +118,7 @@
                             $isEmpty = $item->track_stock && $item->quantity === 0;
                         @endphp
                         <tr id="stock-product-row-{{ $item->product_id }}-{{ $item->branch_id }}"
+                            wire:key="stock-product-{{ $item->product_id }}-{{ $item->branch_id }}"
                             class="hover:bg-neutral-50 dark:hover:bg-zinc-700/30 @if($isLow) bg-yellow-50/70 dark:bg-yellow-950/20 @elseif($isEmpty) bg-red-50/80 dark:bg-red-900/10 @endif">
                             <td data-label="Produto" class="px-4 py-3">
                                 <p class="font-semibold text-sm text-neutral-800 dark:text-neutral-100">{{ $item->product_name }}</p>
@@ -127,6 +136,7 @@
                                         aria-checked="{{ $item->track_stock ? 'true' : 'false' }}"
                                         aria-label="Rastrear estoque de {{ $item->product_name }}"
                                         wire:loading.attr="disabled"
+                                        wire:target="toggleTracking({{ $item->product_id }}, {{ $item->branch_id }})"
                                         class="inline-flex min-h-10 min-w-11 sm:min-h-7 sm:min-w-9 items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                                     >
                                         <span class="relative inline-flex h-5 w-9 items-center rounded-full transition-colors {{ $item->track_stock ? 'bg-brand-500' : 'bg-neutral-300 dark:bg-zinc-600' }}">
@@ -264,8 +274,7 @@
 
             <div class="flex justify-end gap-3 pt-1">
                 <flux:modal.close>
-                    <flux:button variant="ghost"
-                        wire:click="$set('adjustingProductId', null)">
+                    <flux:button variant="ghost">
                         Cancelar
                     </flux:button>
                 </flux:modal.close>
@@ -307,16 +316,16 @@
                     <table class="table-stack w-full text-sm">
                         <thead class="bg-neutral-50 dark:bg-zinc-700/50 text-xs uppercase tracking-wide text-neutral-600 dark:text-neutral-300">
                             <tr>
-                                <th class="text-left px-3 py-2">Data</th>
-                                <th class="text-left px-3 py-2">Tipo</th>
-                                <th class="text-right px-3 py-2">Qtd</th>
-                                <th class="text-right px-3 py-2">Saldo</th>
-                                <th class="text-left px-3 py-2">Origem / Obs.</th>
+                                <th scope="col" class="text-left px-3 py-2">Data</th>
+                                <th scope="col" class="text-left px-3 py-2">Tipo</th>
+                                <th scope="col" class="text-right px-3 py-2">Qtd</th>
+                                <th scope="col" class="text-right px-3 py-2">Saldo</th>
+                                <th scope="col" class="text-left px-3 py-2">Origem / Obs.</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                             @foreach ($historyMovements as $hm)
-                                <tr>
+                                <tr wire:key="history-mov-{{ $hm->id }}">
                                     <td data-label="Data" class="px-3 py-2 text-xs text-neutral-600 dark:text-neutral-400 whitespace-nowrap">
                                         {{ $hm->created_at?->format('d/m/Y H:i') }}
                                     </td>

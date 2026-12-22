@@ -7,7 +7,9 @@ use App\Models\Company;
 use App\Models\FinanceAccount;
 use App\Models\FinanceEntry;
 use App\Models\Order;
+use App\Models\StockItemMovement;
 use App\Services\Supply\StockCostReport;
+use App\Support\Modules\ModuleAccess;
 use App\Support\Money;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
@@ -63,7 +65,11 @@ class FinanceReportService
         $from = $from->copy()->startOfDay();
         $to = $to->copy()->startOfDay();
         $cash = $basis === self::BASIS_CASH;
-        $cmvMode = $this->cmvMode($company);
+        $cmvMode = $this->cmvMode($company, $branchId);
+        $consumptionBranchIds = $cmvMode === 'consumption' ? $this->stockBranchIds($company, $branchId) : [];
+        $packagingConsumptionBranchIds = $cmvMode === 'consumption'
+            ? $this->branchesWithPackagingConsumption($company->id, $consumptionBranchIds, $from, $to)
+            : [];
         $notes = [];
 
         $rows = $cash ? $this->cashRows($company->id, $from, $to, $branchId) : $this->accrualRows($company->id, $from, $to, $branchId);
@@ -73,6 +79,7 @@ class FinanceReportService
             $sections[$key] = ['key' => $key, 'label' => $label, 'lines' => [], 'total' => 0];
         }
         $uncategorized = ['in' => 0, 'out' => 0];
+        $groupedLines = [];
 
         foreach ($rows as $row) {
             $group = $row->dre_group;
@@ -88,16 +95,42 @@ class FinanceReportService
             if (! isset($sections[$group])) {
                 continue; // off_statement e grupos fora do DRE
             }
-            // Em modo consumo o CMV vem do estoque; compras lançadas em CMV (exceto embalagem) ficam de fora.
-            if ($group === 'cogs' && $cmvMode === 'consumption' && $row->system_key !== 'cogs.packaging') {
-                continue;
+            // Em modo consumo o CMV das filiais com Estoque Geral vem do consumo; compras ficam de fora.
+            // Embalagens continuam entrando quando a filial não baixa embalagens no Estoque Geral (evita dupla contagem).
+            if ($group === 'cogs' && $cmvMode === 'consumption') {
+                $rowBranchId = $row->branch_id !== null ? (int) $row->branch_id : null;
+                $branchUsesConsumption = $rowBranchId === null || in_array($rowBranchId, $consumptionBranchIds, true);
+
+                if ($branchUsesConsumption) {
+                    if ($row->system_key !== 'cogs.packaging') {
+                        continue;
+                    }
+
+                    $packagingInStock = $rowBranchId === null
+                        ? $packagingConsumptionBranchIds !== []
+                        : in_array($rowBranchId, $packagingConsumptionBranchIds, true);
+
+                    if ($packagingInStock) {
+                        continue;
+                    }
+                }
             }
 
             $cents = in_array($group, ['gross_revenue', 'financial'], true) ? $in - $out : $out - $in;
-            if ($cents === 0) {
-                continue;
+            $categoryId = (int) $row->category_id;
+            if (! isset($groupedLines[$group][$categoryId])) {
+                $groupedLines[$group][$categoryId] = ['label' => $row->name, 'cents' => 0, 'category_id' => $categoryId];
             }
-            $sections[$group]['lines'][] = ['label' => $row->name, 'cents' => $cents, 'category_id' => (int) $row->category_id];
+            $groupedLines[$group][$categoryId]['cents'] += $cents;
+        }
+
+        foreach ($groupedLines as $group => $byCategory) {
+            foreach ($byCategory as $line) {
+                if ($line['cents'] === 0) {
+                    continue;
+                }
+                $sections[$group]['lines'][] = $line;
+            }
         }
 
         // Taxas previstas/reais do recebível: despesa variável de venda.
@@ -114,7 +147,7 @@ class FinanceReportService
 
         $cmvIncomplete = false;
         if ($cmvMode === 'consumption') {
-            [$consumption, $cmvIncomplete] = $this->consumptionCmv($company, $from, $to, $branchId);
+            [$consumption, $cmvIncomplete] = $this->consumptionCmv($company, $from, $to, $consumptionBranchIds);
             if ($consumption !== 0) {
                 $sections['cogs']['lines'][] = ['label' => 'Consumo de estoque (Estoque Geral)', 'cents' => $consumption, 'category_id' => null];
             }
@@ -161,12 +194,71 @@ class FinanceReportService
         ];
     }
 
-    public function cmvMode(Company $company): string
+    public function cmvMode(Company $company, ?int $branchId = null): string
     {
-        $stock = $company->canUseSupplyStock() && $company->stock_module_enabled;
-        $setting = $company->financeSetting('cmv_mode');
+        if (! $company->canUseSupplyStock() || ! $company->stock_module_enabled) {
+            return 'purchases';
+        }
 
-        return $stock && $setting !== 'purchases' ? 'consumption' : 'purchases';
+        if ($company->financeSetting('cmv_mode') === 'purchases') {
+            return 'purchases';
+        }
+
+        if ($branchId !== null) {
+            return app(ModuleAccess::class)->has($branchId, 'stock') ? 'consumption' : 'purchases';
+        }
+
+        return $this->stockBranchIds($company) !== [] ? 'consumption' : 'purchases';
+    }
+
+    /** @return list<int> */
+    private function stockBranchIds(Company $company, ?int $branchId = null): array
+    {
+        $access = app(ModuleAccess::class);
+
+        if ($branchId !== null) {
+            return $access->has($branchId, 'stock') ? [$branchId] : [];
+        }
+
+        return Branch::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn (int $id) => $access->has($id, 'stock'))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Filiais com consumo/perda de embalagens já lançados no Estoque Geral no período
+     * (evita somar compras em cogs.packaging por cima do consumo já contabilizado).
+     *
+     * @param  list<int>  $branchIds
+     * @return list<int>
+     */
+    private function branchesWithPackagingConsumption(int $companyId, array $branchIds, Carbon $from, Carbon $to): array
+    {
+        if ($branchIds === []) {
+            return [];
+        }
+
+        return DB::table('stock_item_movements as m')
+            ->join('stock_items as i', 'i.id', '=', 'm.stock_item_id')
+            ->where('m.company_id', $companyId)
+            ->whereIn('m.branch_id', $branchIds)
+            ->where('i.kind', 'packaging')
+            ->where('m.created_at', '>=', $from->copy()->startOfDay())
+            ->where('m.created_at', '<', $to->copy()->addDay()->startOfDay())
+            ->whereIn('m.type', [
+                StockItemMovement::TYPE_SALE,
+                StockItemMovement::TYPE_SALE_RESTORE,
+                StockItemMovement::TYPE_LOSS,
+                StockItemMovement::TYPE_LOSS_REVERSAL,
+            ])
+            ->distinct()
+            ->pluck('m.branch_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
     }
 
     /** @return \Illuminate\Support\Collection<int, object> */
@@ -177,8 +269,8 @@ class FinanceReportService
             ->where('e.company_id', $companyId)->where('e.status', '!=', FinanceEntry::STATUS_CANCELLED)
             ->whereDate('e.competence_date', '>=', $from->toDateString())->whereDate('e.competence_date', '<=', $to->toDateString())
             ->when($branchId, fn ($q) => $q->where('e.branch_id', $branchId))
-            ->groupBy('e.category_id', 'c.name', 'c.dre_group', 'c.system_key')
-            ->selectRaw("e.category_id, c.name, c.dre_group, c.system_key, COALESCE(SUM(CASE WHEN e.direction = 'in' THEN e.amount ELSE 0 END), 0) as total_in, COALESCE(SUM(CASE WHEN e.direction = 'out' THEN e.amount ELSE 0 END), 0) as total_out")
+            ->groupBy('e.category_id', 'e.branch_id', 'c.name', 'c.dre_group', 'c.system_key')
+            ->selectRaw("e.category_id, e.branch_id, c.name, c.dre_group, c.system_key, COALESCE(SUM(CASE WHEN e.direction = 'in' THEN e.amount ELSE 0 END), 0) as total_in, COALESCE(SUM(CASE WHEN e.direction = 'out' THEN e.amount ELSE 0 END), 0) as total_out")
             ->get();
     }
 
@@ -191,8 +283,8 @@ class FinanceReportService
             ->where('s.company_id', $companyId)
             ->whereDate('s.settled_at', '>=', $from->toDateString())->whereDate('s.settled_at', '<=', $to->toDateString())
             ->when($branchId, fn ($q) => $q->where('e.branch_id', $branchId))
-            ->groupBy('e.category_id', 'c.name', 'c.dre_group', 'c.system_key')
-            ->selectRaw("e.category_id, c.name, c.dre_group, c.system_key, COALESCE(SUM(CASE WHEN e.direction = 'in' THEN s.amount ELSE 0 END), 0) as total_in, COALESCE(SUM(CASE WHEN e.direction = 'out' THEN s.amount ELSE 0 END), 0) as total_out")
+            ->groupBy('e.category_id', 'e.branch_id', 'c.name', 'c.dre_group', 'c.system_key')
+            ->selectRaw("e.category_id, e.branch_id, c.name, c.dre_group, c.system_key, COALESCE(SUM(CASE WHEN e.direction = 'in' THEN s.amount ELSE 0 END), 0) as total_in, COALESCE(SUM(CASE WHEN e.direction = 'out' THEN s.amount ELSE 0 END), 0) as total_out")
             ->get();
     }
 
@@ -242,13 +334,12 @@ class FinanceReportService
         return Money::toCents($row->gain) - Money::toCents($row->cost);
     }
 
-    /** @return array{0:int, 1:bool} CMV em centavos e se faltou custo */
-    private function consumptionCmv(Company $company, Carbon $from, Carbon $to, ?int $branchId): array
+    /**
+     * @param  list<int>  $branchIds
+     * @return array{0:int, 1:bool} CMV em centavos e se faltou custo
+     */
+    private function consumptionCmv(Company $company, Carbon $from, Carbon $to, array $branchIds): array
     {
-        $branchIds = $branchId
-            ? [$branchId]
-            : Branch::withoutGlobalScopes()->where('company_id', $company->id)->pluck('id')->all();
-
         $report = app(StockCostReport::class);
         $total = 0.0;
         $incomplete = false;
@@ -261,8 +352,20 @@ class FinanceReportService
                     $row['cost'] === null ? $incomplete = true : $total += (float) $row['cost'];
                 }
             }
-            if ($data['resaleCost'] !== null) {
+            if (($data['resaleCost'] ?? null) !== null) {
                 $total += (float) $data['resaleCost'];
+            } else {
+                $resaleRows = collect($data['margins'] ?? [])
+                    ->filter(fn ($row) => is_array($row) && (int) ($row['resale_quantity'] ?? 0) > 0);
+
+                if ($resaleRows->isNotEmpty() || (float) ($data['resaleRevenue'] ?? 0) > 0) {
+                    $incomplete = true;
+                    foreach ($resaleRows as $row) {
+                        if (($row['resale_cost'] ?? null) !== null) {
+                            $total += (float) $row['resale_cost'];
+                        }
+                    }
+                }
             }
         }
 

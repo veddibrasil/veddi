@@ -87,6 +87,10 @@ class Index extends Component
     /** Pedido do modal já aceito: a ação vira solicitação de cancelamento (muda o texto do modal). */
     public bool $ifoodCancelAccepted = false;
 
+    public bool $ifoodCancelAsksProduction = false;
+
+    public bool $ifoodCancelProductionKept = true;
+
     public array $ifoodCancellationReasons = [];
 
     /** Pedido com o modal de cancelamento (motivo obrigatório) aberto, ou null. */
@@ -643,6 +647,8 @@ class Index extends Component
         }
         $this->ifoodCancelOrderId = $orderId;
         $this->ifoodCancelAccepted = ! $order->ifoodDetails()?->awaitingConfirmation();
+        $this->ifoodCancelAsksProduction = \App\Support\Stock\OrderSupplyCancelPolicy::requiresProductionPrompt($order);
+        $this->ifoodCancelProductionKept = true;
         $this->ifoodCancelReason = '';
     }
 
@@ -650,6 +656,8 @@ class Index extends Component
     {
         $this->ifoodCancelOrderId = null;
         $this->ifoodCancelAccepted = false;
+        $this->ifoodCancelAsksProduction = false;
+        $this->ifoodCancelProductionKept = true;
         $this->ifoodCancelReason = '';
     }
 
@@ -671,6 +679,8 @@ class Index extends Component
         $orderId = $order->id;
         $reason = $this->ifoodCancelReason;
         $wasAccepted = ! $order->ifoodDetails()?->awaitingConfirmation();
+        $asksProduction = $this->ifoodCancelAsksProduction;
+        $productionKept = $this->ifoodCancelProductionKept;
 
         $this->closeIfoodCancelModal();
 
@@ -678,6 +688,9 @@ class Index extends Component
             $service = app(IfoodOrderActionService::class);
 
             if ($wasAccepted) {
+                if ($asksProduction) {
+                    $order->update(['supply_kept_on_cancel' => $productionKept]);
+                }
                 $service->requestCancellation($order, $reason, auth()->id());
                 session()->flash('status', 'Cancelamento solicitado ao iFood — aguardando confirmação.');
             } else {

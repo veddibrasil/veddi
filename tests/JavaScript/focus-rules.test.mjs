@@ -58,6 +58,8 @@ test('tela filha de uma lista', () => {
     assert.equal(isChildPath('/admin/products/12/edit', '/admin/products'), true);
     assert.equal(isChildPath('/admin/products/create', '/admin/products'), true);
     assert.equal(isChildPath('/admin/orders/9', '/admin/orders'), true);
+    assert.equal(isChildPath('/admin/products/12/recipe', '/admin/stock/coverage'), true);
+    assert.equal(isChildPath('/admin/products/12/edit', '/admin/stock/products'), true);
     assert.equal(isChildPath('/admin/stock/items', '/admin/stock'), false);
     assert.equal(isChildPath('/admin/products', '/admin/products'), false);
     assert.equal(isPageAction('nextPage'), true);

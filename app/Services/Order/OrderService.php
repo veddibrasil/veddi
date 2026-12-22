@@ -536,6 +536,11 @@ class OrderService implements OrderServiceInterface
                 }
             }
 
+            \App\Models\StockMovement::withoutGlobalScopes()
+                ->where('company_id', $source->company_id)
+                ->where('order_id', $source->id)
+                ->update(['order_id' => $target->id]);
+
             $mergedNotes = collect([$target->notes, $source->notes])
                 ->map(fn ($n) => trim((string) $n))
                 ->filter()

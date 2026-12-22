@@ -5,12 +5,16 @@ namespace App\Services\Supply;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\CompanyFiscalConfig;
+use App\Models\FocusReceivedNfeError;
 use App\Models\StockEntry;
 use App\Services\Fiscal\FiscalNoteService;
 use App\Services\Fiscal\FocusNfeService;
 use App\Support\Modules\ModuleAccess;
+use DomainException;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
+use PDOException;
 use RuntimeException;
 
 /**
@@ -141,8 +145,18 @@ class FocusReceivedNfeService
                     if ($entry !== null) {
                         $created++;
                     }
+                } catch (DomainException|InvalidArgumentException $e) {
+                    // Erro permanente da nota (XML malformado, CNPJ divergente, sem itens):
+                    // registra aviso e persiste em focus_received_nfe_errors para reprocessamento posterior (M2.4).
+                    $this->recordSyncError($config, $item, $e->getMessage());
+                    Log::channel('stock')->warning('Focus NFe MD-e: nota ignorada por erro permanente no sync', [
+                        'company_id' => $company->id,
+                        'fiscal_config_id' => $config->id,
+                        'error' => $e->getMessage(),
+                    ]);
                 } catch (\Throwable $e) {
                     $hadFailure = true;
+                    $this->recordSyncError($config, $item, $e->getMessage());
                     Log::channel('stock')->warning('Focus NFe MD-e: falha isolada ao processar nota no sync', [
                         'company_id' => $company->id,
                         'fiscal_config_id' => $config->id,
@@ -253,8 +267,25 @@ class FocusReceivedNfeService
             return null;
         }
 
-        $parsed = $this->xmlParser->parse($xml, $branch);
-        $entry = $this->entryService->importFromXml($branch, $parsed, source: 'focus');
+        try {
+            $parsed = $this->xmlParser->parse($xml, $branch);
+        } catch (RuntimeException|InvalidArgumentException|DomainException $e) {
+            throw new DomainException($e->getMessage(), 0, $e);
+        }
+
+        try {
+            $entry = $this->entryService->importFromXml($branch, $parsed, source: 'focus');
+        } catch (PDOException $e) {
+            throw $e;
+        } catch (RuntimeException|InvalidArgumentException|DomainException $e) {
+            throw new DomainException($e->getMessage(), 0, $e);
+        }
+
+        FocusReceivedNfeError::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('access_key', $accessKey)
+            ->whereNull('resolved_at')
+            ->update(['resolved_at' => now()]);
 
         Log::channel('stock')->info('Focus NFe MD-e: rascunho de entrada criado', [
             'company_id' => $company->id,
@@ -263,6 +294,73 @@ class FocusReceivedNfeService
         ]);
 
         return $entry;
+    }
+
+    /** Reprocessa uma nota que falhou anteriormente no sync MD-e (M2.4). */
+    public function reprocessError(FocusReceivedNfeError $error, ?FocusNfeService $client = null): ?StockEntry
+    {
+        $config = CompanyFiscalConfig::withoutGlobalScopes()
+            ->where('company_id', $error->company_id)
+            ->findOrFail($error->company_fiscal_config_id);
+
+        $payload = is_array($error->payload) ? $error->payload : [];
+        $payload['chave_nfe'] = $error->access_key;
+        $payload['nfe_completa'] = true;
+
+        try {
+            $entry = $this->processReceivedNote($config, $payload, $client);
+            if ($entry !== null) {
+                $error->update(['resolved_at' => now()]);
+            }
+
+            return $entry;
+        } catch (\Throwable $e) {
+            $error->update([
+                'error_message' => mb_substr($e->getMessage(), 0, 1000),
+                'attempts' => ((int) $error->attempts) + 1,
+            ]);
+
+            throw $e;
+        }
+    }
+
+    private function recordSyncError(CompanyFiscalConfig $config, array $payload, string $message): void
+    {
+        $accessKey = preg_replace('/\D/', '', (string) ($payload['chave_nfe'] ?? $payload['chave'] ?? ''));
+        if (strlen($accessKey) !== 44) {
+            return;
+        }
+
+        try {
+            $existing = FocusReceivedNfeError::withoutGlobalScopes()
+                ->where('company_id', $config->company_id)
+                ->where('access_key', $accessKey)
+                ->first();
+
+            if ($existing) {
+                $existing->update([
+                    'company_fiscal_config_id' => $config->id,
+                    'error_message' => mb_substr($message, 0, 1000),
+                    'payload' => $payload,
+                    'attempts' => ((int) $existing->attempts) + 1,
+                    'resolved_at' => null,
+                ]);
+            } else {
+                FocusReceivedNfeError::withoutGlobalScopes()->create([
+                    'company_id' => $config->company_id,
+                    'company_fiscal_config_id' => $config->id,
+                    'access_key' => $accessKey,
+                    'error_message' => mb_substr($message, 0, 1000),
+                    'payload' => $payload,
+                    'attempts' => 1,
+                ]);
+            }
+        } catch (\Throwable $e) {
+            Log::channel('stock')->warning('Focus NFe MD-e: falha ao persistir log de erro da nota', [
+                'company_id' => $config->company_id,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     private function resolveBranch(CompanyFiscalConfig $config): ?Branch
@@ -297,25 +395,42 @@ class FocusReceivedNfeService
         }
 
         $cnpj = preg_replace('/\D/', '', (string) $config->issuer_cnpj);
+        $expectedUrl = route('webhook.fiscal.received', absolute: true);
 
         try {
+            if (! $config->webhook_token) {
+                $config->webhook_token = Str::random(40);
+            }
+
             $existing = collect($integrator->listWebhooks())
                 ->first(fn (array $hook) => preg_replace('/\D/', '', (string) ($hook['cnpj'] ?? '')) === $cnpj
                     && ($hook['event'] ?? null) === 'nfe_recebida');
 
             if ($existing) {
-                $config->focus_nfe_received_webhook_id = $existing['id'] ?? null;
+                $urlMatches = rtrim((string) ($existing['url'] ?? ''), '/') === rtrim($expectedUrl, '/');
+                $headerMatches = strtolower((string) ($existing['authorization_header'] ?? '')) === 'x-focus-nfe-token';
+                $tokenMatches = (string) ($existing['authorization'] ?? '') !== ''
+                    && hash_equals($config->webhook_token, (string) $existing['authorization']);
 
-                return;
-            }
+                if ($urlMatches && $headerMatches && $tokenMatches) {
+                    $config->focus_nfe_received_webhook_id = $existing['id'] ?? null;
 
-            if (! $config->webhook_token) {
-                $config->webhook_token = Str::random(40);
+                    return;
+                }
+
+                // Webhook legado com URL ou token divergente: remove e recria com credenciais atuais (M2.4).
+                if (! empty($existing['id'])) {
+                    try {
+                        $integrator->deleteWebhook((string) $existing['id']);
+                    } catch (\Throwable) {
+                        // Segue para criar novo webhook mesmo se remoção do antigo falhar.
+                    }
+                }
             }
 
             $response = $integrator->createWebhook([
                 'event' => 'nfe_recebida',
-                'url' => route('webhook.fiscal.received', absolute: true),
+                'url' => $expectedUrl,
                 'cnpj' => $cnpj,
                 'authorization_header' => 'x-focus-nfe-token',
                 'authorization' => $config->webhook_token,

@@ -142,7 +142,7 @@ class KeetaOrderStatusSync
                 'external_metadata' => $metadata,
                 'cancellation_reason' => mb_substr($reason, 0, 500),
                 'cancelled_at' => now(),
-                'supply_kept_on_cancel' => $locked->supply_kept_on_cancel ?? SupplyStockService::shouldKeepOnCancel($previousStatus),
+                'supply_kept_on_cancel' => $locked->supply_kept_on_cancel ?? SupplyStockService::shouldKeepOnCancel($previousStatus, $locked),
             ]);
 
             app(OrderService::class)->recordStatusHistory(

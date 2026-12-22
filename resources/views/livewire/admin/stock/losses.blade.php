@@ -1,10 +1,15 @@
 <div class="space-y-4">
+    <x-admin.unsaved-guard
+        :save="['saveLoss', 'saveAndAddAnother']"
+        :ignore="['branchFilter', 'itemFilter', 'showForm', 'showQuickItemModal']"
+    />
 
     <x-admin.page-header title="Perdas e uso interno" description="Registre o que saiu sem venda para o saldo e o custo ficarem certos.">
         <x-slot:actions>
             <div class="flex flex-wrap items-center gap-2">
-                <flux:button variant="ghost" icon="arrow-down-tray" wire:click="exportCsv">
-                    Exportar CSV
+                <flux:button variant="ghost" icon="arrow-down-tray" wire:click="exportCsv" wire:loading.attr="disabled" wire:target="exportCsv">
+                    <span wire:loading.remove wire:target="exportCsv">Exportar CSV</span>
+                    <span wire:loading wire:target="exportCsv">Exportando...</span>
                 </flux:button>
                 @if ($canLoss)
                     <flux:button variant="primary" icon="plus" wire:click="openForm" data-stock-new-btn>
@@ -32,14 +37,15 @@
                     <p class="text-xs text-amber-800 dark:text-amber-300">Use primeiro o que vence antes (o sistema já baixa nessa ordem). O que não der para usar, descarte como perda.</p>
                 </div>
             </div>
+            <div class="overflow-x-auto">
             <table class="table-stack w-full text-left text-sm">
                 <thead class="bg-zinc-50 text-xs uppercase text-zinc-500 dark:bg-zinc-800/50 dark:text-zinc-400">
                     <tr>
-                        <th class="px-4 py-2">Insumo / Lote</th>
-                        <th class="px-4 py-2">Validade</th>
-                        <th class="px-4 py-2 text-right">Saldo</th>
-                        <th class="px-4 py-2 text-right">Custo em risco</th>
-                        <th class="px-4 py-2 text-right"><span class="sr-only">Ação</span></th>
+                        <th scope="col" class="px-4 py-2">Insumo / Lote</th>
+                        <th scope="col" class="px-4 py-2">Validade</th>
+                        <th scope="col" class="px-4 py-2 text-right">Saldo</th>
+                        <th scope="col" class="px-4 py-2 text-right">Custo em risco</th>
+                        <th scope="col" class="px-4 py-2 text-right"><span class="sr-only">Ação</span></th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
@@ -72,7 +78,10 @@
                             <td class="px-4 py-2 text-right" data-label="Ação">
                                 @if ($canLoss)
                                     <flux:button size="sm" variant="danger" class="max-sm:min-h-11" wire:click="discardExpiringLot({{ $lot->id }})" wire:loading.attr="disabled" wire:target="discardExpiringLot({{ $lot->id }})"
-                                        wire:confirm="Descartar {{ $qtyFmt }} do lote {{ $lot->lot_code }} ({{ $lot->stockItem?->name }}) como perda? A baixa sai do saldo e entra no custo de perdas.">
+                                        wire:confirm="Descartar {{ $qtyFmt }} do lote {{ $lot->lot_code }} ({{ $lot->stockItem?->name }}) como perda? A baixa sai do saldo e entra no custo de perdas."
+                                        data-confirm-title="Descartar lote?"
+                                        data-confirm-action="Descartar lote"
+                                        data-confirm-variant="danger">
                                         Descartar lote
                                     </flux:button>
                                 @endif
@@ -81,6 +90,7 @@
                     @endforeach
                 </tbody>
             </table>
+            </div>
         </section>
     @endif
 
@@ -124,12 +134,12 @@
                 <div class="inline-flex rounded-lg border border-neutral-200 dark:border-zinc-700 p-0.5 bg-neutral-50 dark:bg-zinc-900">
                     <button type="button" wire:click="$set('form_target_type', 'supply')"
                         aria-pressed="{{ $form_target_type === 'supply' ? 'true' : 'false' }}"
-                        class="min-h-8 px-3 rounded-md text-xs font-medium {{ $form_target_type === 'supply' ? 'bg-brand-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
+                        class="min-h-8 max-sm:min-h-11 px-3 rounded-md text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 {{ $form_target_type === 'supply' ? 'bg-brand-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
                         Insumo
                     </button>
                     <button type="button" wire:click="$set('form_target_type', 'resale')"
                         aria-pressed="{{ $form_target_type === 'resale' ? 'true' : 'false' }}"
-                        class="min-h-8 px-3 rounded-md text-xs font-medium {{ $form_target_type === 'resale' ? 'bg-brand-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
+                        class="min-h-8 max-sm:min-h-11 px-3 rounded-md text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 {{ $form_target_type === 'resale' ? 'bg-brand-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
                         Produto de revenda
                     </button>
                 </div>
@@ -152,7 +162,6 @@
                                 </flux:select.option>
                             @endforeach
                         </flux:select>
-                        @error('form_product_id') <p role="alert" class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
                     </div>
 
                     <flux:input id="loss-qty-input" type="number" step="1" min="1" wire:model="form_quantity" label="Quantidade (un) *" placeholder="1" />
@@ -170,7 +179,7 @@
                                 </button>
                             @endif
                         </div>
-                        <flux:select id="loss-stock-item-select" aria-label="Item" wire:model="form_stock_item_id">
+                        <flux:select id="loss-stock-item-select" aria-label="Item" wire:model.live="form_stock_item_id">
                             <flux:select.option value="">Selecione...</flux:select.option>
                             @foreach ($stockItems as $item)
                                 @php $bal = $branchBalances[$item->id] ?? null; @endphp
@@ -179,9 +188,23 @@
                                 </flux:select.option>
                             @endforeach
                         </flux:select>
+                        @error('form_stock_item_id') <p role="alert" class="text-xs text-red-600 dark:text-red-400 mt-1">{{ $message }}</p> @enderror
                     </div>
 
                     <flux:input id="loss-qty-input" type="number" step="0.001" min="0.001" wire:model="form_quantity" label="Quantidade *" placeholder="0,000" />
+
+                    @if (($availableLots ?? collect())->isNotEmpty())
+                        <div class="sm:col-span-2">
+                            <flux:select wire:model="form_lot_id" label="Lote (validade FEFO)">
+                                <flux:select.option value="">Automático (FEFO — vence primeiro)</flux:select.option>
+                                @foreach ($availableLots as $lot)
+                                    <flux:select.option value="{{ $lot->id }}">
+                                        Lote {{ $lot->lot_code }} — vence {{ $lot->expires_at->format('d/m/Y') }} (saldo: {{ rtrim(rtrim(number_format((float) $lot->remaining_quantity, 3, ',', '.'), '0'), ',') }})
+                                    </flux:select.option>
+                                @endforeach
+                            </flux:select>
+                        </div>
+                    @endif
                 @endif
 
                 <div>
@@ -192,7 +215,7 @@
                                 type="button"
                                 wire:click="$set('form_reason', '{{ addslashes($chip) }}')"
                                 aria-pressed="{{ $form_reason === $chip ? 'true' : 'false' }}"
-                                class="px-2.5 py-1 rounded-full text-xs font-medium border transition-colors {{ $form_reason === $chip
+                                class="max-sm:min-h-11 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 {{ $form_reason === $chip
                                     ? 'bg-brand-500 border-brand-500 text-white'
                                     : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:bg-brand-50 hover:border-brand-300 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-200' }}"
                             >
@@ -221,7 +244,7 @@
     @endif
 
     {{-- Filtros --}}
-    <section class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700" aria-labelledby="losses-filters-title">
+    <section data-unsaved-ignore class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700" aria-labelledby="losses-filters-title">
         <div class="flex items-center justify-between gap-3">
             <div>
                 <h2 id="losses-filters-title" class="text-sm font-semibold text-neutral-800 dark:text-neutral-100">Filtrar perdas</h2>
@@ -254,7 +277,7 @@
     </section>
 
     {{-- Lista --}}
-    <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
+    <div wire:loading.class="opacity-60 transition-opacity" wire:target="branchFilter,itemFilter,resetFilters" class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
         @if ($movements->isEmpty())
             <div class="text-center text-neutral-600 dark:text-neutral-400 py-12 px-4 space-y-3">
                 <p class="text-sm">Nenhuma perda registrada.</p>
@@ -271,19 +294,19 @@
                 <table class="table-stack w-full text-sm">
                     <thead class="bg-neutral-50 dark:bg-zinc-700/50 text-neutral-600 dark:text-neutral-300 text-xs uppercase tracking-wide">
                         <tr>
-                            <th class="text-left px-4 py-3">Data</th>
-                            <th class="text-left px-4 py-3">Item</th>
-                            <th class="text-left px-4 py-3">Filial</th>
-                            <th class="text-right px-4 py-3">Qtd</th>
-                            <th class="text-left px-4 py-3">Motivo</th>
-                            <th class="text-left px-4 py-3">Usuário</th>
-                            <th class="text-center px-4 py-3">Tipo</th>
-                            <th class="text-right px-4 py-3">Ações</th>
+                            <th scope="col" class="text-left px-4 py-3">Data</th>
+                            <th scope="col" class="text-left px-4 py-3">Item</th>
+                            <th scope="col" class="text-left px-4 py-3">Filial</th>
+                            <th scope="col" class="text-right px-4 py-3">Qtd</th>
+                            <th scope="col" class="text-left px-4 py-3">Motivo</th>
+                            <th scope="col" class="text-left px-4 py-3">Usuário</th>
+                            <th scope="col" class="text-center px-4 py-3">Tipo</th>
+                            <th scope="col" class="text-right px-4 py-3">Ações</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                         @foreach ($movements as $mov)
-                            <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/30">
+                            <tr wire:key="loss-mov-{{ $mov->id }}" class="hover:bg-neutral-50 dark:hover:bg-zinc-700/30">
                                 <td data-label="Data" class="px-4 py-3 text-neutral-500 dark:text-neutral-400 text-xs whitespace-nowrap">
                                     {{ $mov->created_at->format('d/m/Y H:i') }}
                                 </td>
@@ -318,6 +341,8 @@
                                     @if ($canLoss && $mov->type === 'loss' && ! isset($reversedReasons["Estorno da perda #{$mov->id}"]))
                                         <flux:button size="xs" variant="ghost" class="!text-red-600 dark:!text-red-400"
                                                      wire:click="reverseLoss({{ $mov->id }})"
+                                                     wire:loading.attr="disabled"
+                                                     wire:target="reverseLoss({{ $mov->id }})"
                                                      wire:confirm="O saldo do item será devolvido ao estoque."
                                                      data-confirm-title="Estornar esta perda?"
                                                      data-confirm-action="Estornar"
@@ -350,7 +375,6 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div class="sm:col-span-2">
                         <flux:input wire:model="quickItemName" label="Nome *" placeholder="Ex: Tomate italiano" />
-                        @error('quickItemName') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
                     </div>
                     <flux:select wire:model="quickItemKind" label="Tipo *">
                         <flux:select.option value="ingredient">Ingrediente</flux:select.option>
@@ -365,8 +389,7 @@
                         <flux:select.option value="ml">ml (mililitros)</flux:select.option>
                     </flux:select>
                     <div class="sm:col-span-2">
-                        <flux:input wire:model="quickItemBarcode" label="Código de barras (opcional)" placeholder="EAN-13, EAN-8..." />
-                        @error('quickItemBarcode') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
+                        <flux:input wire:model="quickItemBarcode" data-modal-barcode-target label="Código de barras (opcional)" placeholder="EAN-13, EAN-8..." />
                     </div>
                 </div>
 

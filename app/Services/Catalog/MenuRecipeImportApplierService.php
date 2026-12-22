@@ -2,11 +2,13 @@
 
 namespace App\Services\Catalog;
 
+use App\Jobs\PauseProductsBySupplyJob;
 use App\Models\Company;
 use App\Models\MenuImportJob;
 use App\Models\Product;
 use App\Models\RecipeLine;
 use App\Models\StockItem;
+use App\Support\Modules\ModuleAccess;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -291,6 +293,7 @@ class MenuRecipeImportApplierService
 
             $productsUpdated = 0;
             $linesCreated = 0;
+            $affectedProductIds = [];
 
             foreach ($validatedPlan as $plan) {
                 $productCreatedAny = false;
@@ -325,6 +328,7 @@ class MenuRecipeImportApplierService
 
                 if ($productCreatedAny) {
                     $productsUpdated++;
+                    $affectedProductIds[] = (int) $plan['product_id'];
                 }
             }
 
@@ -332,6 +336,7 @@ class MenuRecipeImportApplierService
                 'products_updated' => $productsUpdated,
                 'lines_created' => $linesCreated,
                 'stock_items_created' => $stockItemsCreated,
+                'affected_product_ids' => $affectedProductIds,
             ];
         });
 
@@ -339,6 +344,33 @@ class MenuRecipeImportApplierService
             'recipe_status' => MenuImportJob::RECIPE_STATUS_APPLIED,
             'recipes_applied_at' => now(),
         ])->syncOriginal(['recipe_status', 'recipes_applied_at']);
+
+        $affectedProductIds = $stats['affected_product_ids'];
+        unset($stats['affected_product_ids']);
+
+        if ($stats['lines_created'] > 0 && $company->canUseSupplyStock() && $company->stock_module_enabled) {
+            $access = app(ModuleAccess::class);
+            $branchIds = DB::table('branch_product')
+                ->join('branches', 'branches.id', '=', 'branch_product.branch_id')
+                ->where('branches.company_id', $company->id)
+                ->where('branches.active', true)
+                ->whereIn('branch_product.product_id', $affectedProductIds)
+                ->distinct()
+                ->pluck('branch_product.branch_id')
+                ->map(static fn ($id) => (int) $id)
+                ->filter(static fn (int $branchId) => $access->has($branchId, 'stock'))
+                ->values();
+
+            if ($branchIds->isEmpty()) {
+                $branchIds = $access->branchesWith($company, 'stock')
+                    ->pluck('id')
+                    ->map(static fn ($id) => (int) $id);
+            }
+
+            foreach ($branchIds as $branchId) {
+                PauseProductsBySupplyJob::dispatch($branchId, $company->id);
+            }
+        }
 
         return $stats;
     }

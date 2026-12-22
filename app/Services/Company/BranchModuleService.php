@@ -140,8 +140,14 @@ class BranchModuleService
     public function apply(Branch $branch, array $plan): void
     {
         DB::transaction(function () use ($branch, $plan) {
+            $stockRemovedBranchIds = [];
+
             foreach ($plan['remove'] as $branchId => $modules) {
                 $this->rows($branch->company_id, $branchId, $modules)->delete();
+
+                if (in_array('stock', $modules, true)) {
+                    $stockRemovedBranchIds[] = (int) $branchId;
+                }
             }
 
             foreach ($plan['promote'] as $branchId => $modules) {
@@ -150,6 +156,13 @@ class BranchModuleService
 
             $this->access->flush();
             $this->syncCompanyFlags($this->company($branch));
+
+            $stockService = app(StockService::class);
+            foreach (array_unique($stockRemovedBranchIds) as $removedBranchId) {
+                if (! $this->access->has($removedBranchId, 'stock')) {
+                    $stockService->unblockAllBySupplyForBranch($branch->company_id, $removedBranchId);
+                }
+            }
         });
     }
 

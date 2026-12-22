@@ -10,8 +10,10 @@ use App\Models\StockEntryLine;
 use App\Models\StockItemMovement;
 use App\Models\StockItemSupplier;
 use App\Models\Supplier;
+use App\Models\User;
 use App\Services\Finance\StockEntryFinanceService;
 use App\Services\Order\StockService;
+use DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -34,6 +36,20 @@ class StockEntryService
 
             $branch = $entry->branch;
             $lines = $entry->lines()->with(['stockItem', 'product'])->get();
+
+            foreach ($lines as $line) {
+                if ($line->stock_item_id === null && $line->product_id === null) {
+                    throw new DomainException('Há itens sem vínculo nesta entrada. Vincule todos os itens antes de lançar.');
+                }
+
+                if ((float) $line->quantity <= 0) {
+                    throw new DomainException('Todas as linhas da entrada devem ter quantidade maior que zero.');
+                }
+
+                if ((float) $line->purchase_unit_factor <= 0) {
+                    throw new DomainException('Todas as linhas da entrada devem ter fator de conversão maior que zero.');
+                }
+            }
 
             foreach ($lines as $line) {
                 if ($line->stock_item_id) {
@@ -76,14 +92,17 @@ class StockEntryService
         }
 
         $currentQty = (float) $pivot->quantity;
-        $currentAvg = $pivot->avg_cost !== null ? (float) $pivot->avg_cost : 0.0;
         $newQty = round($currentQty + $qtyBase, 3);
 
-        // CMM: (saldo+ × médio + entrada × custo) / (saldo+ + entrada)
+        // CMM: (saldo+ × médio + entrada × custo) / (saldo+ + entrada); sem custo conhecido anterior, adota o custo da entrada.
         $positiveQty = max($currentQty, 0.0);
-        $newAvg = ($positiveQty + $qtyBase) > 0
-            ? ($positiveQty * $currentAvg + $qtyBase * $unitCostBase) / ($positiveQty + $qtyBase)
-            : $currentAvg;
+        if ($pivot->avg_cost !== null && $positiveQty > 0 && ($positiveQty + $qtyBase) > 0) {
+            $newAvg = ($positiveQty * (float) $pivot->avg_cost + $qtyBase * $unitCostBase) / ($positiveQty + $qtyBase);
+        } elseif ($qtyBase > 0) {
+            $newAvg = $unitCostBase;
+        } else {
+            $newAvg = $pivot->avg_cost !== null ? (float) $pivot->avg_cost : 0.0;
+        }
 
         $pivot->update(['quantity' => $newQty, 'avg_cost' => round($newAvg, 6)]);
 
@@ -132,13 +151,21 @@ class StockEntryService
             throw new \DomainException("O produto '{$productName}' não tem controle de estoque (Revenda) ativado na filial '{$branch->name}'. Ative o rastreio na aba Revenda ou remova a linha antes de lançar.");
         }
 
-        $this->stockService->adjust($branch, $line->product, $qtyUnits, "Entrada #{$entry->id}");
+        $user = auth()->user();
+        $this->stockService->adjust(
+            $branch,
+            $line->product,
+            $qtyUnits,
+            "Entrada #{$entry->id}",
+            $user instanceof User ? $user : null,
+        );
     }
 
     /**
      * Estorna uma entrada postada: movimentos de purchase_reversal e ajuste de CMM.
+     * Retorna a quantidade de títulos financeiros mantidos (já pagos ou em mês fechado).
      */
-    public function reverse(StockEntry $entry): void
+    public function reverse(StockEntry $entry): int
     {
         DB::transaction(function () use ($entry) {
             $entry = StockEntry::withoutGlobalScopes()->lockForUpdate()->findOrFail($entry->id);
@@ -169,8 +196,13 @@ class StockEntryService
             PauseProductsBySupplyJob::dispatch($entry->branch_id, $entry->branch->company_id)->afterCommit();
         });
 
+        $keptFinanceEntries = 0;
         $financeService = app(StockEntryFinanceService::class);
-        $financeService->safely(fn () => $financeService->cancelForReversedEntry($entry));
+        $financeService->safely(function () use ($financeService, $entry, &$keptFinanceEntries) {
+            $keptFinanceEntries = $financeService->cancelForReversedEntry($entry);
+        });
+
+        return $keptFinanceEntries;
     }
 
     private function reverseStockItemLine(StockEntry $entry, StockEntryLine $line, Branch $branch): void
@@ -235,7 +267,14 @@ class StockEntryService
         }
 
         $qtyUnits = (int) round($line->quantity * $line->purchase_unit_factor);
-        $this->stockService->adjust($branch, $line->product, -$qtyUnits, "Estorno entrada #{$entry->id}");
+        $user = auth()->user();
+        $this->stockService->adjust(
+            $branch,
+            $line->product,
+            -$qtyUnits,
+            "Estorno entrada #{$entry->id}",
+            $user instanceof User ? $user : null,
+        );
     }
 
     /**
@@ -263,11 +302,35 @@ class StockEntryService
                 throw new RuntimeException('Essa nota fiscal já foi importada nesta empresa.');
             }
 
-            // Fornecedor: busca por documento, depois por nome (incluindo arquivados), cria se não existir.
-            $supplier = Supplier::withoutGlobalScopes()
-                ->where('company_id', $companyId)
-                ->where('document', $parsed['supplier']['document'])
-                ->first();
+            if (empty($parsed['items']) || ! is_array($parsed['items'])) {
+                throw new RuntimeException('A nota fiscal não contém itens para importar.');
+            }
+
+            $normalizedDoc = preg_replace('/\D/', '', (string) ($parsed['supplier']['document'] ?? ''));
+
+            // Fornecedor: busca por documento normalizado (só dígitos), depois por nome (incluindo arquivados), cria se não existir.
+            $supplier = null;
+            if ($normalizedDoc !== '') {
+                $supplier = Supplier::withoutGlobalScopes()
+                    ->where('company_id', $companyId)
+                    ->where('document', $normalizedDoc)
+                    ->first();
+
+                if (! $supplier) {
+                    $supplier = Supplier::withoutGlobalScopes()
+                        ->withTrashed()
+                        ->where('company_id', $companyId)
+                        ->whereNotNull('document')
+                        ->where('document', '!=', '')
+                        ->get()
+                        ->sortBy(fn (Supplier $s) => $s->trashed() ? 1 : 0)
+                        ->first(fn (Supplier $s) => preg_replace('/\D/', '', (string) $s->document) === $normalizedDoc);
+
+                    if ($supplier && $supplier->trashed()) {
+                        $supplier->restore();
+                    }
+                }
+            }
 
             if (! $supplier) {
                 $supplierName = trim((string) $parsed['supplier']['name']);
@@ -281,14 +344,14 @@ class StockEntryService
                     if ($supplier->trashed()) {
                         $supplier->restore();
                     }
-                    if (! $supplier->document && $parsed['supplier']['document']) {
-                        $supplier->update(['document' => $parsed['supplier']['document']]);
+                    if (! $supplier->document && $normalizedDoc !== '') {
+                        $supplier->update(['document' => $normalizedDoc]);
                     }
                 } else {
                     $supplier = Supplier::create([
                         'company_id' => $companyId,
                         'name' => $supplierName,
-                        'document' => $parsed['supplier']['document'],
+                        'document' => $normalizedDoc !== '' ? $normalizedDoc : ($parsed['supplier']['document'] ?? null),
                     ]);
                 }
             }
@@ -311,11 +374,15 @@ class StockEntryService
             $company = $branch->company;
 
             foreach ($parsed['items'] as $item) {
-                // Busca vínculo salvo anteriormente.
-                $link = StockItemSupplier::withoutGlobalScopes()
-                    ->where('supplier_id', $supplier->id)
-                    ->where('supplier_code', $item['supplier_code'])
-                    ->first();
+                $supplierCode = trim((string) ($item['supplier_code'] ?? ''));
+
+                // Busca vínculo salvo anteriormente apenas quando há código do fornecedor.
+                $link = $supplierCode !== ''
+                    ? StockItemSupplier::withoutGlobalScopes()
+                        ->where('supplier_id', $supplier->id)
+                        ->where('supplier_code', $supplierCode)
+                        ->first()
+                    : null;
 
                 $stockItemId = $link?->stock_item_id;
                 $productId = $link?->product_id;
@@ -358,7 +425,7 @@ class StockEntryService
                     'company_id' => $companyId,
                     'stock_item_id' => $stockItemId,
                     'product_id' => $productId,
-                    'supplier_code' => $item['supplier_code'],
+                    'supplier_code' => $supplierCode !== '' ? $supplierCode : null,
                     'supplier_name' => $item['supplier_name'],
                     'supplier_ean' => $itemEan,
                     'purchase_unit_name' => $purchaseUnitName,
@@ -369,26 +436,28 @@ class StockEntryService
                     'expires_at' => $item['expires_at'] ?? null,
                 ]);
 
-                // Persiste o vínculo para próximas notas.
-                if ($stockItemId || $productId) {
-                    StockItemSupplier::withoutGlobalScopes()->updateOrCreate(
-                        ['supplier_id' => $supplier->id, 'supplier_code' => $item['supplier_code']],
-                        [
-                            'company_id' => $companyId,
-                            'supplier_name' => $item['supplier_name'],
-                            'stock_item_id' => $stockItemId,
-                            'product_id' => $productId,
-                        ]
-                    );
-                } else {
-                    // Cria vínculo sem item, para ser preenchido pelo usuário na UI.
-                    StockItemSupplier::withoutGlobalScopes()->firstOrCreate(
-                        ['supplier_id' => $supplier->id, 'supplier_code' => $item['supplier_code']],
-                        [
-                            'company_id' => $companyId,
-                            'supplier_name' => $item['supplier_name'],
-                        ]
-                    );
+                // Persiste o vínculo para próximas notas apenas quando há código do fornecedor.
+                if ($supplierCode !== '') {
+                    if ($stockItemId || $productId) {
+                        StockItemSupplier::withoutGlobalScopes()->updateOrCreate(
+                            ['supplier_id' => $supplier->id, 'supplier_code' => $supplierCode],
+                            [
+                                'company_id' => $companyId,
+                                'supplier_name' => $item['supplier_name'],
+                                'stock_item_id' => $stockItemId,
+                                'product_id' => $productId,
+                            ]
+                        );
+                    } else {
+                        // Cria vínculo sem item, para ser preenchido pelo usuário na UI.
+                        StockItemSupplier::withoutGlobalScopes()->firstOrCreate(
+                            ['supplier_id' => $supplier->id, 'supplier_code' => $supplierCode],
+                            [
+                                'company_id' => $companyId,
+                                'supplier_name' => $item['supplier_name'],
+                            ]
+                        );
+                    }
                 }
             }
 
@@ -423,6 +492,9 @@ class StockEntryService
                     'company_id' => $entry->company_id,
                     'stock_item_id' => $line->stock_item_id,
                     'product_id' => $line->product_id,
+                    'supplier_code' => $line->supplier_code,
+                    'supplier_name' => $line->supplier_name,
+                    'supplier_ean' => $line->supplier_ean,
                     'purchase_unit_name' => $line->purchase_unit_name,
                     'purchase_unit_factor' => $line->purchase_unit_factor,
                     'quantity' => $line->quantity,

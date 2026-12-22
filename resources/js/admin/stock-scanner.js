@@ -101,9 +101,28 @@ function flashElement(selector) {
     }, 900);
 }
 
+const NUMERIC_BURST_MAX_GAP_MS = 50;
+const numericInputState = new WeakMap();
+
+function isNumericInput(el) {
+    return Boolean(
+        el &&
+        el.tagName === 'INPUT' &&
+        (el.type === 'number' || el.dataset.numericInput !== undefined),
+    );
+}
+
 function bindStockScannerGlobalsOnce() {
     if (stockScannerGlobalBound || typeof window === 'undefined') return;
     stockScannerGlobalBound = true;
+
+    window.addEventListener('focusin', (e) => {
+        const target = e.target;
+        if (!isNumericInput(target)) return;
+        const val = String(target.value ?? '');
+        target.dataset.prevValue = val;
+        numericInputState.set(target, { prevValue: val, lastKeyTime: 0 });
+    });
 
     window.addEventListener('keydown', (e) => {
         const instance = activeStockScanner;
@@ -114,7 +133,7 @@ function bindStockScannerGlobalsOnce() {
         const isInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable;
 
         // Atalho de teclado na retaguarda: "/" foca scanner/busca; Alt+N abre novo registro.
-        if (!isInput && !e.ctrlKey && !e.metaKey) {
+        if (!isInput && !e.ctrlKey && !e.metaKey && !document.querySelector('dialog[open]')) {
             if (e.key === '/' && !e.altKey) {
                 const input = instance.$el.querySelector('[data-barcode-input]');
                 if (input) {
@@ -125,7 +144,8 @@ function bindStockScannerGlobalsOnce() {
                 }
             }
             if (e.altKey && e.code === 'KeyN') {
-                const newBtn = document.querySelector('[data-stock-new-btn]');
+                const newBtn = [...document.querySelectorAll('[data-stock-new-btn]')]
+                    .find((el) => el.offsetParent !== null);
                 if (newBtn) {
                     e.preventDefault();
                     newBtn.click();
@@ -135,24 +155,42 @@ function bindStockScannerGlobalsOnce() {
         }
 
         // Proteção contra bipagem acidental dentro de campo numérico (quantidade/custo).
-        if (
-            isInput &&
-            tag === 'INPUT' &&
-            (target.type === 'number' || target.dataset.numericInput !== undefined) &&
-            e.key === 'Enter' &&
-            looksLikeBarcode(target.value)
-        ) {
-            const scanned = String(target.value).trim();
-            e.preventDefault();
-            target.value = target.dataset.prevValue ?? '';
-            target.dispatchEvent(new Event('input', { bubbles: true }));
-            instance.submitCode(scanned);
-            return;
-        }
+        if (isNumericInput(target)) {
+            const state = numericInputState.get(target) ?? {
+                prevValue: String(target.dataset.prevValue ?? target.value ?? ''),
+                lastKeyTime: 0,
+            };
 
-        // Captura valor anterior em inputs numéricos para restaurar em caso de bipagem acidental.
-        if (isInput && tag === 'INPUT' && target.type === 'number' && !looksLikeBarcode(target.value)) {
-            target.dataset.prevValue = target.value;
+            if (e.key === 'Enter' && looksLikeBarcode(target.value)) {
+                const prev = String(state.prevValue ?? '');
+                let scanned = String(target.value).trim();
+                if (prev !== '' && scanned.startsWith(prev)) {
+                    const stripped = scanned.slice(prev.length).trim();
+                    if (looksLikeBarcode(stripped)) {
+                        scanned = stripped;
+                    }
+                }
+                e.preventDefault();
+                target.value = prev;
+                state.lastKeyTime = 0;
+                numericInputState.set(target, state);
+                target.dispatchEvent(new Event('input', { bubbles: true }));
+                instance.submitCode(scanned);
+                return;
+            }
+
+            // Só atualiza prevValue durante digitação humana lenta (gap >= maxGapMs), nunca durante rajada HID.
+            if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && String(e.key ?? '').length === 1) {
+                const now = Date.now();
+                const gap = state.lastKeyTime > 0 ? now - state.lastKeyTime : Infinity;
+                if (gap >= NUMERIC_BURST_MAX_GAP_MS && !looksLikeBarcode(target.value)) {
+                    const currentVal = String(target.value ?? '');
+                    state.prevValue = currentVal;
+                    target.dataset.prevValue = currentVal;
+                }
+                state.lastKeyTime = now;
+                numericInputState.set(target, state);
+            }
         }
 
         // Se o foco está num input comum (inclusive o campo manual de código), não intercepta rajada global.

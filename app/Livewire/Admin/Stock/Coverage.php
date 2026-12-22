@@ -2,24 +2,33 @@
 
 namespace App\Livewire\Admin\Stock;
 
-use App\Models\Branch;
+use App\Jobs\SyncOrderSuppliesJob;
+use App\Livewire\Admin\Stock\Concerns\EnsuresSupplyStockModule;
 use App\Models\MarketplaceItemLink;
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\RecipeLine;
 use App\Models\StockItem;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 class Coverage extends Component
 {
     use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
+    use EnsuresSupplyStockModule;
 
+    #[Url(as: 'from')]
     public string $dateFrom = '';
 
+    #[Url(as: 'to')]
     public string $dateTo = '';
 
+    #[Url(as: 'branch')]
     public ?int $branchFilter = null;
+
+    public bool $showReconcilePrompt = false;
 
     // Modal: vincular item avulso a um item de estoque
     public bool $showLinkModal = false;
@@ -43,24 +52,55 @@ class Coverage extends Component
 
     public string $quickItemUnit = 'un';
 
-    public function hydrate(): void
-    {
-        $company = app()->bound('current.company') ? app('current.company') : null;
-        abort_unless($company && $company->canUseSupplyStock() && $company->stock_module_enabled, 403);
-    }
-
     public function mount(): void
     {
-        $company = app()->bound('current.company') ? app('current.company') : null;
-        abort_unless($company && $company->canUseSupplyStock() && $company->stock_module_enabled, 403);
+        $company = $this->ensureSupplyStockModule();
 
         $user = auth()->user();
         if (! $user->isSuperAdmin()) {
             abort_unless($user->hasPermission('supplies.view', $company), 403);
         }
 
-        $this->dateFrom = now()->subDays(30)->format('Y-m-d');
-        $this->dateTo = now()->format('Y-m-d');
+        if ($this->validDate($this->dateFrom) === null) {
+            $this->dateFrom = now()->subDays(30)->format('Y-m-d');
+        }
+        if ($this->validDate($this->dateTo) === null) {
+            $this->dateTo = now()->format('Y-m-d');
+        }
+    }
+
+    public function reconcileRecentOrders(): void
+    {
+        $company = $this->ensureSupplyStockModule();
+        $this->authorize('supplies.manage');
+
+        $allowedBranchIds = $this->stockEnabledBranches($company)->pluck('id')->all();
+        if ($allowedBranchIds === []) {
+            session()->flash('status', 'Nenhuma filial com módulo de estoque encontrada.');
+
+            return;
+        }
+
+        $effectiveBranchId = $this->resolveScopedStockBranchId($company, $this->branchFilter);
+
+        $orderIds = Order::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->whereIn('branch_id', $effectiveBranchId ? [$effectiveBranchId] : $allowedBranchIds)
+            ->where('created_at', '>=', now()->subHours(48))
+            ->whereNotIn('status', ['cancelled', 'refunded'])
+            ->pluck('id');
+
+        foreach ($orderIds as $orderId) {
+            SyncOrderSuppliesJob::dispatch((int) $orderId);
+        }
+
+        $this->showReconcilePrompt = false;
+        session()->flash(
+            'status',
+            $orderIds->isEmpty()
+                ? 'Nenhum pedido encontrado nas últimas 48h para reconciliar.'
+                : $orderIds->count().' pedido(s) das últimas 48h enviados para reconciliação de consumo.'
+        );
     }
 
     public function resetFilters(): void
@@ -144,6 +184,18 @@ class Coverage extends Component
         $this->quickItemName = '';
     }
 
+    private function validDate(string $value): ?string
+    {
+        $trimmed = trim($value);
+        if ($trimmed === '' || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $trimmed)) {
+            return null;
+        }
+
+        $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $trimmed);
+
+        return $parsed && $parsed->format('Y-m-d') === $trimmed ? $trimmed : null;
+    }
+
     public function saveLink(): void
     {
         $this->authorize('supplies.manage');
@@ -161,19 +213,31 @@ class Coverage extends Component
             ->exists();
         abort_unless($itemBelongs, 403);
 
-        MarketplaceItemLink::withoutGlobalScopes()->updateOrCreate(
-            [
-                'company_id' => $company->id,
-                'channel' => $this->linkChannel,
-                'external_name' => $this->linkExternalName,
-            ],
-            [
+        $normalizedName = mb_strtolower(trim($this->linkExternalName));
+        $existing = MarketplaceItemLink::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('channel', $this->linkChannel)
+            ->get()
+            ->first(fn (MarketplaceItemLink $l) => mb_strtolower(trim($l->external_name)) === $normalizedName);
+
+        if ($existing) {
+            $existing->update([
+                'external_name' => $normalizedName,
                 'stock_item_id' => (int) $this->linkStockItemId,
                 'quantity_per_unit' => (float) $this->linkQty,
-            ]
-        );
+            ]);
+        } else {
+            MarketplaceItemLink::withoutGlobalScopes()->create([
+                'company_id' => $company->id,
+                'channel' => $this->linkChannel,
+                'external_name' => $normalizedName,
+                'stock_item_id' => (int) $this->linkStockItemId,
+                'quantity_per_unit' => (float) $this->linkQty,
+            ]);
+        }
 
         $this->showLinkModal = false;
+        $this->showReconcilePrompt = true;
         session()->flash('status', 'Vínculo salvo. Próximos pedidos já baixarão o insumo.');
     }
 
@@ -182,12 +246,22 @@ class Coverage extends Component
         $this->authorize('supplies.manage');
 
         $company = $this->currentCompany();
+        $normalizedName = mb_strtolower(trim($externalName));
 
-        MarketplaceItemLink::withoutGlobalScopes()
+        $idsToDelete = MarketplaceItemLink::withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->where('channel', $channel)
-            ->where('external_name', $externalName)
-            ->delete();
+            ->get(['id', 'external_name'])
+            ->filter(fn (MarketplaceItemLink $l) => mb_strtolower(trim($l->external_name)) === $normalizedName)
+            ->pluck('id')
+            ->all();
+
+        if ($idsToDelete !== []) {
+            MarketplaceItemLink::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->whereIn('id', $idsToDelete)
+                ->delete();
+        }
     }
 
     public function render()
@@ -196,20 +270,17 @@ class Coverage extends Component
         $lockedBranchId = auth()->user()?->lockedBranchId($company);
         $effectiveBranchId = $lockedBranchId ?? $this->branchFilter;
 
-        $branches = Branch::withoutGlobalScopes()
-            ->where('company_id', $company->id)
-            ->where('active', true)
-            ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
-            ->orderBy('name')
-            ->get();
+        $branches = $this->stockEnabledBranches($company);
+        $allowedBranchIds = $branches->pluck('id')->all();
 
-        $dateFrom = $this->dateFrom ?: now()->subDays(30)->format('Y-m-d');
-        $dateTo = $this->dateTo ?: now()->format('Y-m-d');
+        $dateFrom = $this->validDate($this->dateFrom) ?? now()->subDays(30)->format('Y-m-d');
+        $dateTo = $this->validDate($this->dateTo) ?? now()->format('Y-m-d');
 
-        // Produtos com order_items no período (ignora pedidos cancelados/estornados).
+        // Produtos com order_items no período (ignora pedidos cancelados/estornados e filiais sem módulo stock).
         $orderItemQuery = DB::table('order_items')
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
             ->where('orders.company_id', $company->id)
+            ->whereIn('orders.branch_id', $allowedBranchIds ?: [0])
             ->whereNotIn('orders.status', ['cancelled', 'refunded'])
             ->whereBetween('orders.created_at', [$dateFrom.' 00:00:00', $dateTo.' 23:59:59']);
 
@@ -227,6 +298,7 @@ class Coverage extends Component
         $productIds = $productData->pluck('product_id')->unique();
         $withRecipe = RecipeLine::withoutGlobalScopes()
             ->where('company_id', $company->id)
+            ->whereNull('product_option_id')
             ->whereIn('product_id', $productIds)
             ->pluck('product_id')
             ->unique();
@@ -269,7 +341,7 @@ class Coverage extends Component
 
             $activeIds = $activeProducts->pluck('id');
             $activeWithRecipe = $activeIds->isNotEmpty()
-                ? RecipeLine::withoutGlobalScopes()->where('company_id', $company->id)->whereIn('product_id', $activeIds)->pluck('product_id')->unique()
+                ? RecipeLine::withoutGlobalScopes()->where('company_id', $company->id)->whereNull('product_option_id')->whereIn('product_id', $activeIds)->pluck('product_id')->unique()
                 : collect();
             $activeTracked = $activeIds->isNotEmpty()
                 ? DB::table('branch_product')->whereIn('product_id', $activeIds)->where('track_stock', true)->pluck('product_id')->unique()

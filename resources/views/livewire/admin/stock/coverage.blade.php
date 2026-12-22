@@ -5,8 +5,19 @@
     <x-admin.stock-nav current="coverage" />
 
     @if (session('status'))
-        <div role="status" class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm dark:bg-green-900/30 dark:border-green-700 dark:text-green-400">
-            {{ session('status') }}
+        <x-admin.alert variant="success">{{ session('status') }}</x-admin.alert>
+    @endif
+
+    @if ($showReconcilePrompt && $canManageLinks)
+        <div role="status" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-200 bg-brand-50/70 px-4 py-3 text-sm text-brand-900 dark:border-brand-800 dark:bg-brand-950/30 dark:text-brand-200">
+            <span>Quer recalcular o consumo dos pedidos recentes (últimas 48h) com este vínculo?</span>
+            <div class="flex items-center gap-2">
+                <flux:button size="sm" variant="primary" icon="arrow-path" wire:click="reconcileRecentOrders" wire:loading.attr="disabled" wire:target="reconcileRecentOrders">
+                    <span wire:loading.remove wire:target="reconcileRecentOrders">Reconciliar pedidos recentes (48h)</span>
+                    <span wire:loading wire:target="reconcileRecentOrders">Reconciliando...</span>
+                </flux:button>
+                <flux:button size="sm" variant="ghost" wire:click="$set('showReconcilePrompt', false)">Agora não</flux:button>
+            </div>
         </div>
     @endif
 
@@ -55,12 +66,12 @@
         </div>
         <div class="bg-white border rounded-xl shadow-sm p-4 dark:bg-zinc-800 dark:border-zinc-700">
             <span class="text-xs font-medium text-neutral-500 uppercase tracking-wide dark:text-neutral-400">Sem ficha</span>
-            <p class="text-2xl font-bold mt-1 {{ $noRecipe > 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400' }}">{{ $noRecipe }}</p>
+            <p class="text-2xl font-bold mt-1 {{ $noRecipe > 0 ? 'text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400' }}">{{ $noRecipe }}</p>
         </div>
     </div>
 
     {{-- Produtos sem ficha --}}
-    <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
+    <div wire:loading.class="opacity-60 transition-opacity" wire:target="dateFrom,dateTo,branchFilter,resetFilters" class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
         <div class="px-4 py-3 border-b dark:border-zinc-700">
             <h2 class="text-base font-semibold text-neutral-700 dark:text-neutral-200">Produtos sem ficha técnica</h2>
         </div>
@@ -71,20 +82,20 @@
             <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
                 <thead class="bg-neutral-50 dark:bg-zinc-700/50">
                     <tr class="text-xs font-medium text-neutral-600 dark:text-neutral-300 uppercase tracking-wide">
-                        <th class="px-4 py-2.5 text-left">Produto</th>
-                        <th class="px-4 py-2.5 text-right">Qtd vendida</th>
-                        <th class="px-4 py-2.5 text-right">Ação</th>
+                        <th scope="col" class="px-4 py-2.5 text-left">Produto</th>
+                        <th scope="col" class="px-4 py-2.5 text-right">Qtd vendida</th>
+                        <th scope="col" class="px-4 py-2.5 text-right">Ação</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                     @foreach ($productsWithoutRecipe->sortByDesc('qty') as $row)
-                        <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/40">
+                        <tr wire:key="no-recipe-{{ $row['id'] }}" class="hover:bg-neutral-50 dark:hover:bg-zinc-700/40">
                             <td data-label="Produto" class="px-4 py-3 text-sm font-medium text-neutral-800 dark:text-neutral-100">{{ $row['name'] }}</td>
                             <td data-label="Qtd vendida" class="px-4 py-3 text-sm font-mono text-right text-neutral-600 dark:text-neutral-300">{{ $row['qty'] }}</td>
                             <td class="px-4 py-3 text-right">
                                 @if ($canOpenRecipe)
-                                    <a href="{{ route('admin.products.recipe', $setupStep !== null ? [$row['id'], ...array_filter(['origem' => 'guia', 'passo' => $setupStep, 'filial' => $setupBranchId, 'sub' => $setupTab])] : $row['id']) }}" @if ($setupStep === null) wire:navigate @endif
-                                        class="tap text-xs font-medium text-brand-600 hover:underline dark:text-brand-400">
+                                    <a href="{{ route('admin.products.recipe', $setupStep !== null ? [$row['id'], ...array_filter(['origem' => 'guia', 'passo' => $setupStep, 'filial' => $setupBranchId, 'sub' => $setupTab])] : [$row['id'], 'from' => 'coverage']) }}" @if ($setupStep === null) wire:navigate @endif
+                                        class="tap inline-flex min-h-9 max-sm:min-h-11 items-center text-xs font-medium text-brand-600 hover:underline dark:text-brand-400">
                                         Cadastrar ficha →
                                     </a>
                                 @else
@@ -110,11 +121,11 @@
             <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
                 <thead class="bg-neutral-50 dark:bg-zinc-700/50">
                     <tr class="text-xs font-medium text-neutral-600 dark:text-neutral-300 uppercase tracking-wide">
-                        <th class="px-4 py-2.5 text-left">Canal</th>
-                        <th class="px-4 py-2.5 text-left">Nome externo</th>
-                        <th class="px-4 py-2.5 text-right">Qtd vendida</th>
-                        <th class="px-4 py-2.5 text-right">Insumo</th>
-                        <th class="px-4 py-2.5 text-right">Ações</th>
+                        <th scope="col" class="px-4 py-2.5 text-left">Canal</th>
+                        <th scope="col" class="px-4 py-2.5 text-left">Nome externo</th>
+                        <th scope="col" class="px-4 py-2.5 text-right">Qtd vendida</th>
+                        <th scope="col" class="px-4 py-2.5 text-right">Insumo</th>
+                        <th scope="col" class="px-4 py-2.5 text-right">Ações</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
@@ -129,15 +140,15 @@
                                 default => ucfirst((string) $av->channel),
                             };
                         @endphp
-                        <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/40">
+                        <tr wire:key="avulso-{{ md5($linkKey) }}" class="hover:bg-neutral-50 dark:hover:bg-zinc-700/40">
                             <td data-label="Canal" class="px-4 py-3 text-xs font-medium text-neutral-700 dark:text-neutral-300">{{ $channelLabel }}</td>
                             <td data-label="Nome externo" class="px-4 py-3 text-sm text-neutral-600 dark:text-neutral-300">{{ $av->external_name }}</td>
                             <td data-label="Qtd vendida" class="px-4 py-3 text-sm font-mono text-right text-neutral-600 dark:text-neutral-300">{{ (int) $av->total_qty }}</td>
                             <td data-label="Insumo" class="px-4 py-3 text-sm text-right">
                                 @if ($link)
-                                    <span class="text-green-600 dark:text-green-400 font-medium">
+                                    <span class="text-green-700 dark:text-green-400 font-medium">
                                         {{ $link->stockItem->name ?? '—' }}
-                                        <span class="text-neutral-400 font-normal">(× {{ number_format((float) $link->quantity_per_unit, 3) }})</span>
+                                        <span class="text-neutral-600 dark:text-neutral-400 font-normal">(× {{ number_format((float) $link->quantity_per_unit, 3) }})</span>
                                     </span>
                                 @else
                                     <span class="text-neutral-500 dark:text-neutral-400 text-xs">sem vínculo</span>
@@ -148,7 +159,9 @@
                                     @if ($link)
                                         <flux:button size="xs" variant="ghost" class="!text-red-600 dark:!text-red-400"
                                             wire:click="removeLink('{{ $av->channel }}', '{{ addslashes($av->external_name) }}')"
-                                            wire:confirm="O vínculo entre este item externo e o produto será removido."
+                                            wire:loading.attr="disabled"
+                                            wire:target="removeLink"
+                                            wire:confirm="O vínculo entre este item externo e o insumo será removido."
                                             data-confirm-title="Remover vínculo?"
                                             data-confirm-action="Remover"
                                             data-confirm-variant="danger">
@@ -189,7 +202,7 @@
                             wire:click="toggleInlineItemForm"
                             class="text-xs font-medium text-brand-600 hover:text-brand-700 hover:underline dark:text-brand-400"
                         >
-                            {{ $showInlineItemForm ? 'Fechar cadastro rápido' : '+ Novo insumo' }}
+                            {{ $showInlineItemForm ? 'Fechar cadastro rápido' : 'Novo insumo' }}
                         </button>
                     </div>
                     <flux:select id="coverage-stock-item-select" aria-label="Item de estoque" wire:model="linkStockItemId">
@@ -198,6 +211,7 @@
                             <flux:select.option value="{{ $si->id }}">{{ $si->name }} ({{ $si->unit }})</flux:select.option>
                         @endforeach
                     </flux:select>
+                    @error('linkStockItemId') <p role="alert" class="text-xs text-red-600 dark:text-red-400 mt-1">{{ $message }}</p> @enderror
 
                     @if ($showInlineItemForm)
                         <div x-reveal x-enter-next="$wire.saveInlineItem()" class="mt-2.5 rounded-xl border border-amber-200 bg-amber-50/50 dark:bg-zinc-900/50 dark:border-amber-800/50 p-3 space-y-2.5">

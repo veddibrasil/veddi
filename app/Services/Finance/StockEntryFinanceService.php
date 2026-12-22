@@ -6,6 +6,7 @@ use App\Exceptions\Finance\FinanceException;
 use App\Models\Company;
 use App\Models\FinanceEntry;
 use App\Models\StockEntry;
+use App\Support\Modules\ModuleAccess;
 use App\Support\Money;
 use Illuminate\Support\Facades\Log;
 
@@ -158,7 +159,11 @@ class StockEntryFinanceService
             return (int) $supplierCategory;
         }
 
-        $key = $company->canUseSupplyStock() && $company->stock_module_enabled ? 'off.stock_purchases' : 'cogs.purchases';
+        $hasBranchStock = $company->canUseSupplyStock()
+            && $company->stock_module_enabled
+            && ($entry->branch_id === null || app(ModuleAccess::class)->has((int) $entry->branch_id, 'stock'));
+
+        $key = $hasBranchStock ? 'off.stock_purchases' : 'cogs.purchases';
 
         return $this->setup->categoryId($company->id, $key);
     }

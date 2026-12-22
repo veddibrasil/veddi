@@ -3,7 +3,9 @@
 namespace App\Livewire\Admin\Stock;
 
 use App\Contracts\CnpjLookupInterface;
+use App\Livewire\Admin\Stock\Concerns\EnsuresSupplyStockModule;
 use App\Models\Supplier;
+use App\Support\Stock\StockCsvBuilder;
 use Flux\Flux;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
@@ -12,10 +14,14 @@ use Livewire\WithPagination;
 
 class Suppliers extends Component
 {
+    use EnsuresSupplyStockModule;
     use WithPagination;
 
     #[Url(as: 'search')]
     public string $search = '';
+
+    #[Url(as: 'archived')]
+    public bool $showArchived = false;
 
     #[Locked]
     public ?int $editingId = null;
@@ -62,10 +68,11 @@ class Suppliers extends Component
 
     public function mount(): void
     {
+        $company = $this->ensureSupplyStockModule();
+
         $user = auth()->user();
         if (! $user->isSuperAdmin()) {
-            $company = app()->bound('current.company') ? app('current.company') : null;
-            abort_unless($company && $user->hasPermission('supplies.view', $company), 403);
+            abort_unless($user->hasPermission('supplies.view', $company), 403);
             $this->canManage = $user->hasPermission('suppliers.manage', $company);
         } else {
             $this->canManage = true;
@@ -77,9 +84,15 @@ class Suppliers extends Component
         $this->resetPage();
     }
 
+    public function updatingShowArchived(): void
+    {
+        $this->resetPage();
+    }
+
     public function resetFilters(): void
     {
         $this->search = '';
+        $this->showArchived = false;
         $this->resetPage();
     }
 
@@ -151,6 +164,7 @@ class Suppliers extends Component
         $this->form_notes = (string) ($sup->notes ?? '');
         $this->form_pix_key = (string) ($sup->pix_key ?? '');
         $this->form_default_category_id = (string) ($sup->default_category_id ?? '');
+        $this->cnpjFeedback = '';
         $this->resetErrorBag();
         Flux::modal('supplier-form')->show();
     }
@@ -161,6 +175,28 @@ class Suppliers extends Component
         $data = $this->validate($this->rules(), $this->messages());
         $company = $this->currentCompany();
         $name = trim($data['form_name']);
+        $docDigits = preg_replace('/\D/', '', trim((string) ($data['form_document'] ?? ''))) ?? '';
+
+        if ($docDigits !== '') {
+            $duplicateDoc = Supplier::withoutGlobalScopes()
+                ->withTrashed()
+                ->where('company_id', $company->id)
+                ->whereNotNull('document')
+                ->when($this->editingId, fn ($q) => $q->where('id', '!=', $this->editingId))
+                ->get(['id', 'document', 'deleted_at'])
+                ->first(fn (Supplier $s) => (preg_replace('/\D/', '', (string) $s->document) ?? '') === $docDigits);
+
+            if ($duplicateDoc) {
+                $this->addError(
+                    'form_document',
+                    $duplicateDoc->trashed()
+                        ? 'Já existe um fornecedor arquivado com este CNPJ/CPF nesta empresa.'
+                        : 'Já existe um fornecedor com este CNPJ/CPF nesta empresa.'
+                );
+
+                return;
+            }
+        }
 
         $existing = Supplier::withoutGlobalScopes()
             ->withTrashed()
@@ -183,7 +219,7 @@ class Suppliers extends Component
         $fill = [
             'company_id' => $company->id,
             'name' => $name,
-            'document' => $data['form_document'] ?: null,
+            'document' => $docDigits !== '' ? $docDigits : null,
             'phone' => $data['form_phone'] ?: null,
             'email' => $data['form_email'] ?: null,
             'notes' => $data['form_notes'] ?: null,
@@ -216,6 +252,47 @@ class Suppliers extends Component
         session()->flash('status', 'Fornecedor arquivado.');
     }
 
+    public function restore(int $id): void
+    {
+        abort_unless($this->canManage, 403);
+        $sup = Supplier::withoutGlobalScopes()->withTrashed()->findOrFail($id);
+        abort_unless($sup->company_id === $this->currentCompany()->id, 404);
+        $sup->restore();
+        session()->flash('status', 'Fornecedor restaurado.');
+    }
+
+    public function exportCsv(): mixed
+    {
+        $company = $this->ensureSupplyStockModule();
+        $user = auth()->user();
+        if (! $user->isSuperAdmin()) {
+            abort_unless($user->hasPermission('supplies.view', $company), 403);
+        }
+
+        $query = Supplier::withoutGlobalScopes()
+            ->when($this->showArchived, fn ($q) => $q->onlyTrashed())
+            ->where('company_id', $company->id)
+            ->when($this->search, fn ($q) => $q->where('name', 'like', '%'.$this->search.'%'))
+            ->orderBy('name');
+
+        return StockCsvBuilder::streamDownload(
+            'fornecedores.csv',
+            ['nome', 'documento', 'telefone', 'email', 'observacoes', 'status'],
+            function (callable $emit) use ($query): void {
+                foreach ($query->cursor() as $sup) {
+                    $emit([
+                        $sup->name,
+                        $sup->document ?? '',
+                        $sup->phone ?? '',
+                        $sup->email ?? '',
+                        $sup->notes ?? '',
+                        $sup->trashed() ? 'Arquivado' : 'Ativo',
+                    ]);
+                }
+            }
+        );
+    }
+
     private function findSupplier(int $id): Supplier
     {
         $sup = Supplier::withoutGlobalScopes()->findOrFail($id);
@@ -234,6 +311,7 @@ class Suppliers extends Component
         $company = $this->currentCompany();
 
         $suppliers = Supplier::withoutGlobalScopes()
+            ->when($this->showArchived, fn ($q) => $q->onlyTrashed())
             ->where('company_id', $company->id)
             ->when($this->search, fn ($q) => $q->where('name', 'like', '%'.$this->search.'%'))
             ->orderBy('name')

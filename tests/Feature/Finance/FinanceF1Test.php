@@ -298,7 +298,9 @@ it('tela de contas cria conta e mostra saldo inicial', function () {
 });
 
 it('fornecedor guarda Pix e categoria padrão só com o módulo e só de categoria da empresa', function () {
+    config(['stock.enabled' => true, 'stock.company_ids' => []]);
     $w = f1World();
+    $w['company']->forceFill(['stock_module_enabled' => true])->save();
     $other = f1World();
     app(\App\Services\Finance\FinanceSetupService::class)->ensure($w['company']);
     app(\App\Services\Finance\FinanceSetupService::class)->ensure($other['company']);

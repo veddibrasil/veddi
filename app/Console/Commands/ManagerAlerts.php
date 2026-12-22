@@ -11,6 +11,7 @@ use App\Models\ManagerAlertPreference;
 use App\Models\Order;
 use App\Models\PdvCashSession;
 use App\Support\CompanyFeature;
+use App\Support\Modules\ModuleAccess;
 use App\Support\Money;
 use Illuminate\Console\Command;
 
@@ -84,17 +85,37 @@ class ManagerAlerts extends Command
             $notify('fiscal', 'Nota fiscal com rejeição', 'admin.fiscal.control');
         }
 
-        if ($prefs->critical_stock_enabled && $company->canUseSupplyStock() && $company->stock_module_enabled && $user->hasPermission('supplies.view', $company)
-            && BranchStockItem::withoutGlobalScopes()
-                ->join('stock_items', 'stock_items.id', '=', 'branch_stock_item.stock_item_id')
-                ->where('branch_stock_item.company_id', $company->id)
-                ->when($branch, fn ($q) => $q->where('branch_stock_item.branch_id', $branch))
-                ->where('stock_items.active', true)
-                ->whereNull('stock_items.deleted_at')
-                ->where(fn ($q) => $q->where('branch_stock_item.quantity', '<', 0)
-                    ->orWhere(fn ($q) => $q->where('branch_stock_item.min_quantity', '>', 0)->whereColumn('branch_stock_item.quantity', '<=', 'branch_stock_item.min_quantity')))
-                ->exists()) {
-            $notify('stock', 'Estoque em nível crítico', 'admin.stock.shopping');
+        if ($prefs->critical_stock_enabled && $company->canUseSupplyStock() && $company->stock_module_enabled && $user->hasPermission('supplies.view', $company)) {
+            $access = app(ModuleAccess::class);
+            $stockBranchIds = $branch !== null
+                ? ($access->has($branch, 'stock') ? [$branch] : [])
+                : $access->branchesWith($company, 'stock')->pluck('id')->all();
+
+            $hasCriticalSupply = $stockBranchIds !== []
+                && BranchStockItem::withoutGlobalScopes()
+                    ->join('stock_items', 'stock_items.id', '=', 'branch_stock_item.stock_item_id')
+                    ->where('branch_stock_item.company_id', $company->id)
+                    ->whereIn('branch_stock_item.branch_id', $stockBranchIds)
+                    ->where('stock_items.active', true)
+                    ->whereNull('stock_items.deleted_at')
+                    ->where(fn ($q) => $q->where('branch_stock_item.quantity', '<', 0)
+                        ->orWhere(fn ($q) => $q->where('branch_stock_item.min_quantity', '>', 0)->whereColumn('branch_stock_item.quantity', '<=', 'branch_stock_item.min_quantity')))
+                    ->exists();
+
+            $hasCriticalResale = $stockBranchIds !== []
+                && \Illuminate\Support\Facades\DB::table('branch_product')
+                    ->join('products', 'products.id', '=', 'branch_product.product_id')
+                    ->where('products.company_id', $company->id)
+                    ->where('products.active', true)
+                    ->whereIn('branch_product.branch_id', $stockBranchIds)
+                    ->where('branch_product.track_stock', true)
+                    ->where('branch_product.min_quantity', '>', 0)
+                    ->whereColumn('branch_product.quantity', '<=', 'branch_product.min_quantity')
+                    ->exists();
+
+            if ($hasCriticalSupply || $hasCriticalResale) {
+                $notify('stock', 'Estoque em nível crítico', 'admin.stock.shopping');
+            }
         }
 
         if ($user->canManageClosing($company)) {

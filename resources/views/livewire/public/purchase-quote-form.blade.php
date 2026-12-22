@@ -16,6 +16,38 @@
         @endif
     </header>
 
+    @if ($unavailableReason)
+        <div role="status" class="rounded-xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-950 space-y-2">
+            <p class="text-base font-semibold">
+                @switch($unavailableReason)
+                    @case('converted')
+                        Esta cotação já foi encerrada e convertida em pedido de compra
+                        @break
+                    @case('cancelled')
+                        Esta cotação foi cancelada pela empresa
+                        @break
+                    @case('closed')
+                        Esta cotação foi encerrada pela empresa
+                        @break
+                    @default
+                        O prazo desta cotação expirou
+                @endswitch
+            </p>
+            <p class="text-amber-900">
+                @if ($unavailableReason === 'expired' && $quote->expires_at)
+                    O envio de propostas estava aberto até {{ $quote->expires_at->format('d/m/Y \à\s H:i') }}.
+                @else
+                    Não é mais possível enviar ou alterar preços por este link.
+                @endif
+                Caso precise atualizar alguma condição, entre em contato diretamente com <strong>{{ $quote->company?->name }}</strong>.
+            </p>
+            @if ($alreadyAnswered)
+                <p class="text-xs text-amber-800 pt-1">
+                    Sua última proposta foi registrada em {{ $invite->responded_at->format('d/m/Y \à\s H:i') }}.
+                </p>
+            @endif
+        </div>
+    @else
     @if ($submitted)
         <div x-ref="done" tabindex="-1" role="status" class="rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-900 outline-none">
             <p class="font-semibold">Proposta enviada. Obrigado!</p>
@@ -93,4 +125,5 @@
             <span wire:loading wire:target="submit">Enviando...</span>
         </button>
     </form>
+    @endif
 </div>

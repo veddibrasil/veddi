@@ -1,4 +1,8 @@
 <div class="space-y-4">
+    <x-admin.unsaved-guard
+        :save="['saveLine', 'adjustLineBy', 'confirmExpected', 'closeCount', 'closeCountPanel']"
+        :ignore="['branchFilter', 'openFilter', 'activeSearch', 'activeFilter', 'scanMode', 'showViewModal', 'viewingCountId', 'new_branch_id', 'new_scope', 'new_blind']"
+    />
 
     <div class="print:hidden space-y-4">
         <x-admin.page-header title="Contagens" description="Conte o estoque físico e acerte o saldo do sistema.">
@@ -117,27 +121,27 @@
                     </div>
 
                     <div class="flex flex-wrap items-center justify-between gap-2 pt-1 print:hidden">
-                        <div class="inline-flex rounded-lg border border-neutral-200 dark:border-zinc-700 p-0.5 bg-neutral-50 dark:bg-zinc-900">
+                        <div data-unsaved-ignore class="inline-flex flex-wrap rounded-lg border border-neutral-200 dark:border-zinc-700 p-0.5 bg-neutral-50 dark:bg-zinc-900">
                             <button type="button" wire:click="$set('activeFilter', 'all')"
                                 aria-pressed="{{ $activeFilter === 'all' ? 'true' : 'false' }}"
-                                class="min-h-9 px-3 rounded-md text-xs font-medium {{ $activeFilter === 'all' ? 'bg-brand-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
+                                class="min-h-9 max-sm:min-h-11 px-3 rounded-md text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 {{ $activeFilter === 'all' ? 'bg-brand-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
                                 Todos ({{ $totalActiveLines }})
                             </button>
                             <button type="button" wire:click="$set('activeFilter', 'pending')"
                                 aria-pressed="{{ $activeFilter === 'pending' ? 'true' : 'false' }}"
-                                class="min-h-9 px-3 rounded-md text-xs font-medium {{ $activeFilter === 'pending' ? 'bg-brand-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
+                                class="min-h-9 max-sm:min-h-11 px-3 rounded-md text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 {{ $activeFilter === 'pending' ? 'bg-brand-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
                                 Pendentes ({{ $totalActiveLines - $countedActiveLines }})
                             </button>
                             @if (! $activeCount->blind)
                                 <button type="button" wire:click="$set('activeFilter', 'divergent')"
                                     aria-pressed="{{ $activeFilter === 'divergent' ? 'true' : 'false' }}"
-                                    class="min-h-9 px-3 rounded-md text-xs font-medium {{ $activeFilter === 'divergent' ? 'bg-brand-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
+                                    class="min-h-9 max-sm:min-h-11 px-3 rounded-md text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 {{ $activeFilter === 'divergent' ? 'bg-brand-500 text-white' : 'text-neutral-600 dark:text-neutral-300' }}">
                                     Com divergência
                                 </button>
                             @endif
                         </div>
 
-                        <div class="w-full sm:w-64">
+                        <div data-unsaved-ignore class="w-full sm:w-64">
                             <flux:input wire:model.live.debounce.200ms="activeSearch" size="sm" icon="magnifying-glass" aria-label="Filtrar item na contagem" placeholder="Filtrar item na contagem..." clearable />
                         </div>
                     </div>
@@ -149,21 +153,21 @@
                     <table class="table-stack w-full text-sm">
                         <thead class="bg-neutral-50 dark:bg-zinc-700/50 text-neutral-500 dark:text-neutral-400 text-xs uppercase tracking-wide">
                             <tr>
-                                <th class="text-left px-3 py-2.5">Item</th>
-                                <th class="text-left px-3 py-2.5 w-16">Unid.</th>
+                                <th scope="col" class="text-left px-3 py-2.5">Item</th>
+                                <th scope="col" class="text-left px-3 py-2.5 w-16">Unid.</th>
                                 @if (!$activeCount->blind)
-                                    <th class="text-right px-3 py-2.5 w-28">Esperado</th>
+                                    <th scope="col" class="text-right px-3 py-2.5 w-28">Esperado</th>
                                 @endif
-                                <th class="text-right px-3 py-2.5 w-32">Contado</th>
+                                <th scope="col" class="text-right px-3 py-2.5 w-32">Contado</th>
                                 @if (!$activeCount->blind)
-                                    <th class="text-right px-3 py-2.5 w-28">Diferença</th>
+                                    <th scope="col" class="text-right px-3 py-2.5 w-28">Diferença</th>
                                 @endif
-                                <th class="w-20 print:hidden"><span class="sr-only">Ações</span></th>
+                                <th scope="col" class="w-20 print:hidden"><span class="sr-only">Ações</span></th>
                             </tr>
                         </thead>
-                        <tbody x-enter-next class="divide-y divide-neutral-100 dark:divide-zinc-700">
+                        <tbody x-enter-next="document.activeElement?.blur()" class="divide-y divide-neutral-100 dark:divide-zinc-700">
                             @foreach ($activeCountLines as $line)
-                                <tr id="count-line-{{ $line->id }}" class="{{ $line->counted_at ? 'bg-green-50 dark:bg-green-900/10' : '' }}">
+                                <tr id="count-line-{{ $line->id }}" wire:key="count-line-{{ $line->id }}" class="{{ $line->counted_at ? 'bg-green-50 dark:bg-green-900/10' : '' }}">
                                     <td data-label="Item" class="px-3 py-2 font-medium dark:text-neutral-200">
                                         {{ $line->stockItem?->name ?? '—' }}
                                         @if ($line->counted_at)
@@ -194,30 +198,31 @@
                                             @if ($canCount)
                                                 <button type="button" wire:click="adjustLineBy({{ $line->id }}, -1)"
                                                     aria-label="Subtrair 1 de {{ $si?->name }}"
-                                                    class="inline-flex items-center justify-center min-h-11 min-w-11 sm:min-h-8 sm:min-w-8 rounded-lg border border-neutral-200 text-neutral-600 hover:bg-neutral-100 dark:border-zinc-600 dark:text-neutral-300 dark:hover:bg-zinc-700 text-sm font-semibold">
+                                                    class="inline-flex items-center justify-center min-h-11 min-w-11 sm:min-h-8 sm:min-w-8 rounded-lg border border-neutral-200 text-neutral-600 hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:border-zinc-600 dark:text-neutral-300 dark:hover:bg-zinc-700 text-sm font-semibold">
                                                     -
                                                 </button>
                                             @endif
                                             <flux:input id="count-input-{{ $line->id }}" type="number" step="0.001" min="0" size="sm"
                                                         aria-label="Quantidade contada de {{ $si?->name }}"
                                                         wire:model.blur="counted.{{ $line->id }}"
-                                                        wire:keydown.enter="saveLine({{ $line->id }})"
-                                                        data-then-next
                                                         class="text-right w-full min-w-[76px]"
                                                         placeholder="0,000" />
                                             @if ($canCount)
                                                 <button type="button" wire:click="adjustLineBy({{ $line->id }}, 1)"
                                                     aria-label="Somar 1 em {{ $si?->name }}"
-                                                    class="inline-flex items-center justify-center min-h-11 min-w-11 sm:min-h-8 sm:min-w-8 rounded-lg border border-neutral-200 text-neutral-600 hover:bg-neutral-100 dark:border-zinc-600 dark:text-neutral-300 dark:hover:bg-zinc-700 text-sm font-semibold">
+                                                    class="inline-flex items-center justify-center min-h-11 min-w-11 sm:min-h-8 sm:min-w-8 rounded-lg border border-neutral-200 text-neutral-600 hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:border-zinc-600 dark:text-neutral-300 dark:hover:bg-zinc-700 text-sm font-semibold">
                                                     +
                                                 </button>
                                             @endif
                                         </div>
+                                        @error("counted.{$line->id}")
+                                            <p role="alert" class="text-[11px] text-red-600 dark:text-red-400 mt-1 text-right">{{ $message }}</p>
+                                        @enderror
                                         @if ($canCount && $hasPurchaseUnit)
                                             <div class="mt-1 flex justify-end print:hidden">
                                                 <button type="button"
                                                     wire:click="adjustLineBy({{ $line->id }}, {{ (float) $si->purchase_unit_factor }})"
-                                                    class="px-2 py-0.5 rounded text-[11px] font-medium bg-brand-50 text-brand-800 border border-brand-200 hover:bg-brand-100 dark:bg-brand-900/30 dark:text-brand-300 dark:border-brand-800">
+                                                    class="inline-flex items-center max-sm:min-h-11 px-2.5 py-0.5 rounded text-[11px] font-medium bg-brand-50 text-brand-800 border border-brand-200 hover:bg-brand-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:bg-brand-900/30 dark:text-brand-300 dark:border-brand-800">
                                                     +1 {{ $si->purchase_unit_name }} ({{ (float) $si->purchase_unit_factor }} {{ $si->unit }})
                                                 </button>
                                             </div>
@@ -241,22 +246,30 @@
                                                 @if (! $activeCount->blind)
                                                     <button type="button"
                                                         wire:click="confirmExpected({{ $line->id }})"
+                                                        wire:loading.attr="disabled"
+                                                        wire:target="confirmExpected({{ $line->id }})"
                                                         title="Confirmar igual ao esperado"
                                                         aria-label="Confirmar {{ $line->stockItem?->name }} igual ao esperado"
-                                                        class="inline-flex items-center justify-center gap-1 min-h-9 px-2.5 sm:min-h-8 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:border-emerald-700 dark:text-emerald-300 text-xs font-medium">
+                                                        class="inline-flex items-center justify-center gap-1 min-h-9 max-sm:min-h-11 px-2.5 sm:min-h-8 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:bg-emerald-900/30 dark:border-emerald-700 dark:text-emerald-300 text-xs font-medium disabled:opacity-50">
                                                         ✓ <span>Igual</span>
                                                     </button>
                                                 @endif
-                                                @if ($lastSavedLineId === $line->id)
-                                                    <span role="status" class="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 px-1.5">Salvo ✓</span>
-                                                @elseif ($line->counted_at)
-                                                    <span class="text-[11px] text-neutral-500 dark:text-neutral-400 px-1">Contado</span>
-                                                @else
-                                                    <flux:button size="xs" variant="ghost"
-                                                                 wire:click="saveLine({{ $line->id }})">
-                                                        Gravar
-                                                    </flux:button>
-                                                @endif
+                                                <span wire:loading wire:target="counted.{{ $line->id }},saveLine({{ $line->id }}),adjustLineBy({{ $line->id }}),confirmExpected({{ $line->id }})" class="text-[11px] text-neutral-500 dark:text-neutral-400 px-1.5">Salvando...</span>
+                                                <span wire:loading.remove wire:target="counted.{{ $line->id }},saveLine({{ $line->id }}),adjustLineBy({{ $line->id }}),confirmExpected({{ $line->id }})">
+                                                    @if ($lastSavedLineId === $line->id)
+                                                        <span role="status" class="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 px-1.5 transition-opacity">Salvo ✓</span>
+                                                    @elseif ($line->counted_at)
+                                                        <span class="text-[11px] text-neutral-500 dark:text-neutral-400 px-1">Contado</span>
+                                                    @else
+                                                        <flux:button size="xs" variant="ghost"
+                                                                     class="max-sm:min-h-11"
+                                                                     wire:click="saveLine({{ $line->id }})"
+                                                                     wire:loading.attr="disabled"
+                                                                     wire:target="saveLine({{ $line->id }})">
+                                                            Gravar
+                                                        </flux:button>
+                                                    @endif
+                                                </span>
                                             </div>
                                         @endif
                                     </td>
@@ -317,18 +330,18 @@
                 <table class="table-stack w-full text-sm">
                     <thead class="bg-neutral-50 dark:bg-zinc-700/50 text-neutral-500 dark:text-neutral-400 text-xs uppercase tracking-wide">
                         <tr>
-                            <th class="text-left px-4 py-3">#</th>
-                            <th class="text-left px-4 py-3">Filial</th>
-                            <th class="text-left px-4 py-3">Local</th>
-                            <th class="text-center px-4 py-3">Cega</th>
-                            <th class="text-center px-4 py-3">Status</th>
-                            <th class="text-left px-4 py-3">Fechada em</th>
-                            <th class="text-right px-4 py-3">Ações</th>
+                            <th scope="col" class="text-left px-4 py-3">#</th>
+                            <th scope="col" class="text-left px-4 py-3">Filial</th>
+                            <th scope="col" class="text-left px-4 py-3">Local</th>
+                            <th scope="col" class="text-center px-4 py-3">Cega</th>
+                            <th scope="col" class="text-center px-4 py-3">Status</th>
+                            <th scope="col" class="text-left px-4 py-3">Fechada em</th>
+                            <th scope="col" class="text-right px-4 py-3">Ações</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                         @foreach ($counts as $count)
-                            <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/30">
+                            <tr wire:key="count-{{ $count->id }}" class="hover:bg-neutral-50 dark:hover:bg-zinc-700/30">
                                 <td data-label="#" class="px-4 py-3 text-neutral-500 dark:text-neutral-400">#{{ $count->id }}</td>
                                 <td data-label="Filial" class="px-4 py-3 dark:text-neutral-200">{{ $count->branch?->name ?? '—' }}</td>
                                 <td data-label="Local" class="px-4 py-3 text-neutral-500 dark:text-neutral-400">{{ $count->scope ?? '—' }}</td>
@@ -359,6 +372,8 @@
                                             @if ($canCount)
                                                 <flux:button size="xs" variant="ghost" class="!text-red-600 dark:!text-red-400"
                                                              wire:click="discardCount({{ $count->id }})"
+                                                             wire:loading.attr="disabled"
+                                                             wire:target="discardCount({{ $count->id }})"
                                                              wire:confirm="Esta contagem em andamento será descartada sem alterar os saldos."
                                                              data-confirm-title="Descartar contagem?"
                                                              data-confirm-action="Descartar"
@@ -396,6 +411,10 @@
             </div>
 
             <div class="space-y-4">
+    <x-admin.unsaved-guard
+        :save="['saveLine', 'adjustLineBy', 'confirmExpected', 'closeCount', 'closeCountPanel']"
+        :ignore="['branchFilter', 'openFilter', 'activeSearch', 'activeFilter', 'scanMode', 'showViewModal', 'viewingCountId', 'new_branch_id', 'new_scope', 'new_blind']"
+    />
                 <flux:select wire:model="new_branch_id" label="Filial *">
                     @foreach ($branches as $branch)
                         <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
@@ -440,6 +459,10 @@
     {{-- Micro-modal: vincular código desconhecido a item da contagem --}}
     <flux:modal wire:model.self="showBarcodeLinkModal" class="w-full max-w-md">
         <div class="space-y-4">
+    <x-admin.unsaved-guard
+        :save="['saveLine', 'adjustLineBy', 'confirmExpected', 'closeCount', 'closeCountPanel']"
+        :ignore="['branchFilter', 'openFilter', 'activeSearch', 'activeFilter', 'scanMode', 'showViewModal', 'viewingCountId', 'new_branch_id', 'new_scope', 'new_blind']"
+    />
             <div>
                 <flux:heading size="lg">Vincular código de barras</flux:heading>
                 <flux:subheading class="mt-1">
@@ -462,7 +485,7 @@
                         @endforeach
                     @endif
                 </select>
-                @error('linkStockItemId') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
+                @error('linkStockItemId') <p role="alert" class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
             </div>
 
             <div class="flex justify-end gap-2 pt-2 border-t dark:border-zinc-700">
@@ -479,6 +502,10 @@
     <flux:modal wire:model.self="showViewModal" @close="closeView" class="w-full max-w-2xl">
         @if ($viewingCount)
             <div class="space-y-4">
+    <x-admin.unsaved-guard
+        :save="['saveLine', 'adjustLineBy', 'confirmExpected', 'closeCount', 'closeCountPanel']"
+        :ignore="['branchFilter', 'openFilter', 'activeSearch', 'activeFilter', 'scanMode', 'showViewModal', 'viewingCountId', 'new_branch_id', 'new_scope', 'new_blind']"
+    />
                 <div class="flex flex-wrap items-start justify-between gap-2">
                     <div>
                         <flux:heading size="lg">Contagem #{{ $viewingCount->id }} — {{ $viewingCount->branch?->name ?? '—' }}</flux:heading>
@@ -497,10 +524,10 @@
                     <table class="table-stack w-full text-sm">
                         <thead class="bg-neutral-50 dark:bg-zinc-700/50 text-xs uppercase tracking-wide text-neutral-600 dark:text-neutral-300">
                             <tr>
-                                <th class="text-left px-3 py-2">Item</th>
-                                <th class="text-right px-3 py-2">Esperado</th>
-                                <th class="text-right px-3 py-2">Contado</th>
-                                <th class="text-right px-3 py-2">Diferença</th>
+                                <th scope="col" class="text-left px-3 py-2">Item</th>
+                                <th scope="col" class="text-right px-3 py-2">Esperado</th>
+                                <th scope="col" class="text-right px-3 py-2">Contado</th>
+                                <th scope="col" class="text-right px-3 py-2">Diferença</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
@@ -509,7 +536,7 @@
                                     $vUnit = $vl->stockItem?->unit ?? 'un';
                                     $vDiff = $vl->counted !== null ? (float) $vl->counted - (float) ($vl->expected ?? 0) : null;
                                 @endphp
-                                <tr>
+                                <tr wire:key="view-count-line-{{ $vl->id }}">
                                     <td data-label="Item" class="px-3 py-2 text-neutral-800 dark:text-neutral-100">{{ $vl->stockItem?->name ?? '—' }}</td>
                                     <td data-label="Esperado" class="px-3 py-2 text-right font-mono text-xs text-neutral-600 dark:text-neutral-300">
                                         {{ \App\Support\StockUnit::format((float) ($vl->expected ?? 0), $vUnit) }}

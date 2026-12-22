@@ -38,23 +38,25 @@ export function createBarcodeWedge({
     }
 
     /**
-     * Processa um evento de teclado simplificado ({ key, ctrlKey, metaKey, altKey }).
+     * Processa um evento de teclado simplificado ({ key, ctrlKey, metaKey, altKey, repeat }).
      * Retorna o código detectado quando o leitor fecha a rajada, ou null.
      */
     function handleKey(event) {
-        if (!event || event.ctrlKey || event.metaKey || event.altKey) {
+        if (!event || event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
             return null;
         }
 
         const key = String(event.key ?? '');
         const timestamp = now();
-        const gap = lastKeyTime > 0 ? timestamp - lastKeyTime : 0;
+        const prevKeyTime = lastKeyTime;
+        const gap = prevKeyTime > 0 ? timestamp - prevKeyTime : 0;
         lastKeyTime = timestamp;
 
         if (terminators.includes(key)) {
             const candidate = buffer.trim();
+            const isRecent = prevKeyTime > 0 && gap < maxGapMs;
             reset();
-            if (candidate.length >= minLength) {
+            if (isRecent && candidate.length >= minLength) {
                 if (typeof onScan === 'function') {
                     onScan(candidate);
                 }
@@ -76,6 +78,7 @@ export function createBarcodeWedge({
             if (timeoutMs > 0) {
                 clearTimer = setTimeout(() => {
                     buffer = '';
+                    lastKeyTime = 0;
                     clearTimer = null;
                 }, timeoutMs);
             }

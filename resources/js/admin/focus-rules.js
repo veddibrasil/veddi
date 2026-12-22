@@ -49,7 +49,16 @@ export function isSameScreen(redirect, current) {
 
 export const isPageAction = (name) => ['gotoPage', 'nextPage', 'previousPage'].includes(name);
 
-// Tela filha de uma lista: criar, editar ou detalhe de um registro dela.
+// Tela filha de uma lista: criar, editar ou detalhe de um registro dela,
+// incluindo transições entre /admin/stock/* e /admin/products/* (ficha técnica / edição).
 export function isChildPath(child, parent) {
-    return child.startsWith(`${parent}/`) && /^(create|\d+)(\/|$)/.test(child.slice(parent.length + 1));
+    if (child.startsWith(`${parent}/`) && /^(create|\d+)(\/|$)/.test(child.slice(parent.length + 1))) {
+        return true;
+    }
+
+    if (parent.startsWith('/admin/stock') && /^\/admin\/products\/\d+(\/(edit|recipe))?\/?$/.test(child)) {
+        return true;
+    }
+
+    return false;
 }

@@ -6,6 +6,7 @@ use App\Enums\Food99CancelReason;
 use App\Exceptions\Food99ApiException;
 use App\Models\Order;
 use App\Services\Food99\Food99OrderActionService;
+use App\Support\Stock\OrderSupplyCancelPolicy;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -27,6 +28,10 @@ trait HandlesFood99Orders
 
     /** Entrega própria: libera os motivos de entrega (sem entregador, fora da área...). */
     public bool $food99CancelSelfDelivery = false;
+
+    public bool $food99CancelAsksProduction = false;
+
+    public bool $food99CancelProductionKept = true;
 
     /** Pedido da tela, já filtrado por empresa/filial do usuário. */
     abstract protected function food99ActionableOrder(int $orderId): Order;
@@ -109,6 +114,8 @@ trait HandlesFood99Orders
         $this->food99CancelOrderId = $order->id;
         $this->food99CancelAccepted = ! $details->awaitingConfirmation();
         $this->food99CancelSelfDelivery = $details->isSelfDelivery();
+        $this->food99CancelAsksProduction = OrderSupplyCancelPolicy::requiresProductionPrompt($order);
+        $this->food99CancelProductionKept = true;
         $this->food99CancelReason = '';
         $this->food99CancelText = '';
     }
@@ -118,6 +125,8 @@ trait HandlesFood99Orders
         $this->food99CancelOrderId = null;
         $this->food99CancelAccepted = false;
         $this->food99CancelSelfDelivery = false;
+        $this->food99CancelAsksProduction = false;
+        $this->food99CancelProductionKept = true;
         $this->food99CancelReason = '';
         $this->food99CancelText = '';
     }
@@ -134,6 +143,10 @@ trait HandlesFood99Orders
         $reasonId = (int) $this->food99CancelReason;
         $text = $this->food99CancelText;
         $wasAccepted = $this->food99CancelAccepted;
+
+        if ($this->food99CancelAsksProduction) {
+            $order->update(['supply_kept_on_cancel' => $this->food99CancelProductionKept]);
+        }
 
         $done = $this->runFood99Action(
             fn () => app(Food99OrderActionService::class)->cancel($order, $reasonId, $text, auth()->id()),

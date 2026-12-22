@@ -64,7 +64,10 @@ class NfeXmlParser
         $xpath->registerNamespace('nfe', 'http://www.portalfiscal.inf.br/nfe');
 
         // Aceita XML com e sem namespace.
-        $root = $xpath->query('//nfe:infNFe') ?: $xpath->query('//infNFe');
+        $root = $xpath->query('//nfe:infNFe');
+        if (! $root || $root->length === 0) {
+            $root = $xpath->query('//infNFe');
+        }
 
         if (! $root || $root->length === 0) {
             throw new RuntimeException('Estrutura de NF-e não reconhecida (infNFe ausente).');
@@ -169,7 +172,13 @@ class NfeXmlParser
      */
     private function parseItems(DOMXPath $xpath): array
     {
-        $detNodes = $xpath->query('//nfe:det') ?: $xpath->query('//det');
+        $detNodes = $xpath->query('//nfe:det');
+        if (! $detNodes || $detNodes->length === 0) {
+            $detNodes = $xpath->query('//det');
+        }
+        if (! $detNodes || $detNodes->length === 0) {
+            return [];
+        }
         $items = [];
 
         foreach ($detNodes as $det) {

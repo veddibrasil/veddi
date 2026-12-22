@@ -4,6 +4,7 @@ namespace App\Livewire\Admin\Stock;
 
 use App\Contracts\CnpjLookupInterface;
 use App\Contracts\GtinLookupInterface;
+use App\Livewire\Admin\Stock\Concerns\EnsuresSupplyStockModule;
 use App\Models\Branch;
 use App\Models\BranchStockItem;
 use App\Models\CompanyFiscalConfig;
@@ -18,6 +19,7 @@ use App\Services\Supply\BarcodeResolver;
 use App\Services\Supply\FocusReceivedNfeService;
 use App\Services\Supply\NfeXmlParser;
 use App\Services\Supply\StockEntryService;
+use App\Support\Stock\StockCsvBuilder;
 use App\Support\Stock\StockUserPreferences;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -30,6 +32,7 @@ use Livewire\WithPagination;
 class Entries extends Component
 {
     use \App\Livewire\Admin\Concerns\EmbeddedInSetup;
+    use EnsuresSupplyStockModule;
     use WithFileUploads;
     use WithPagination;
 
@@ -252,6 +255,28 @@ class Entries extends Component
 
         $company = app('current.company');
         $name = trim($validated['quickSupplierName']);
+        $docDigits = preg_replace('/\D/', '', trim((string) ($validated['quickSupplierDocument'] ?? ''))) ?? '';
+
+        if ($docDigits !== '') {
+            $duplicateDoc = Supplier::withoutGlobalScopes()
+                ->withTrashed()
+                ->where('company_id', $company->id)
+                ->whereNotNull('document')
+                ->get(['id', 'document', 'deleted_at'])
+                ->first(fn (Supplier $s) => (preg_replace('/\D/', '', (string) $s->document) ?? '') === $docDigits);
+
+            if ($duplicateDoc) {
+                $this->addError(
+                    'quickSupplierDocument',
+                    $duplicateDoc->trashed()
+                        ? 'Já existe um fornecedor arquivado com este CNPJ/CPF.'
+                        : 'Já existe um fornecedor com este CNPJ/CPF.'
+                );
+
+                return;
+            }
+        }
+
         $existing = Supplier::withoutGlobalScopes()
             ->withTrashed()
             ->where('company_id', $company->id)
@@ -271,7 +296,7 @@ class Entries extends Component
             $supplier = Supplier::create([
                 'company_id' => $company->id,
                 'name' => $name,
-                'document' => trim((string) ($validated['quickSupplierDocument'] ?? '')) ?: null,
+                'document' => $docDigits !== '' ? $docDigits : null,
                 'phone' => trim((string) ($validated['quickSupplierPhone'] ?? '')) ?: null,
             ]);
         }
@@ -593,30 +618,34 @@ class Entries extends Component
             ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
             ->findOrFail($id);
 
-        $newEntry = StockEntry::create([
-            'company_id' => $company->id,
-            'branch_id' => $source->branch_id,
-            'supplier_id' => $source->supplier_id,
-            'reference_number' => null,
-            'access_key' => null,
-            'entry_date' => now()->toDateString(),
-            'total' => $source->total,
-            'status' => 'draft',
-            'source' => 'manual',
-            'notes' => $source->notes,
-        ]);
-
-        foreach ($source->lines as $line) {
-            $newEntry->lines()->create([
+        $newEntry = DB::transaction(function () use ($company, $source) {
+            $entry = StockEntry::create([
                 'company_id' => $company->id,
-                'stock_item_id' => $line->stock_item_id,
-                'product_id' => $line->product_id,
-                'purchase_unit_name' => $line->purchase_unit_name,
-                'purchase_unit_factor' => $line->purchase_unit_factor,
-                'quantity' => $line->quantity,
-                'unit_cost' => $line->unit_cost,
+                'branch_id' => $source->branch_id,
+                'supplier_id' => $source->supplier_id,
+                'reference_number' => null,
+                'access_key' => null,
+                'entry_date' => now()->toDateString(),
+                'total' => $source->total,
+                'status' => 'draft',
+                'source' => 'manual',
+                'notes' => $source->notes,
             ]);
-        }
+
+            foreach ($source->lines as $line) {
+                $entry->lines()->create([
+                    'company_id' => $company->id,
+                    'stock_item_id' => $line->stock_item_id,
+                    'product_id' => $line->product_id,
+                    'purchase_unit_name' => $line->purchase_unit_name,
+                    'purchase_unit_factor' => $line->purchase_unit_factor,
+                    'quantity' => $line->quantity,
+                    'unit_cost' => $line->unit_cost,
+                ]);
+            }
+
+            return $entry;
+        });
 
         $this->openEdit($newEntry->id);
         session()->flash('status', 'Entrada duplicada como novo rascunho. Revise e lance.');
@@ -661,6 +690,7 @@ class Entries extends Component
                         : ($l->product?->name ?? ''),
                     'qty' => (string) (float) $l->quantity,
                     'unit_name' => $l->purchase_unit_name ?? '',
+                    'base_unit' => $l->stock_item_id ? ($l->stockItem?->unit ?? 'un') : 'un',
                     'factor' => (string) (float) $l->purchase_unit_factor,
                     'unit_cost' => (string) $cost,
                     'last_unit_cost' => $cost,
@@ -935,7 +965,20 @@ class Entries extends Component
                 ->where('company_id', $company->id)
                 ->findOrFail((int) substr($this->linkTarget, 5));
 
-            if (! $item->barcode && ! $resolver->isBarcodeTakenInCompany($company->id, $code, $item->id)) {
+            $takenByOtherItem = $resolver->isBarcodeTakenInCompany($company->id, $code, $item->id);
+            $takenByProduct = Product::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->whereNull('deleted_at')
+                ->where('barcode', $code)
+                ->exists();
+
+            if ($takenByOtherItem || $takenByProduct) {
+                $this->addError('linkTarget', 'Este código de barras já está em uso por outro item ou produto desta empresa.');
+
+                return;
+            }
+
+            if (! $item->barcode) {
                 $item->update(['barcode' => $code]);
             } elseif ($item->barcode !== $code && ! $resolver->isBarcodeTakenInCompany($company->id, $code)) {
                 StockItemBarcode::create([
@@ -957,6 +1000,12 @@ class Entries extends Component
             $product = Product::withoutGlobalScopes()
                 ->where('company_id', $company->id)
                 ->findOrFail((int) substr($this->linkTarget, 8));
+
+            if ($resolver->isProductBarcodeTakenInCompany($company->id, $code, $product->id)) {
+                $this->addError('linkTarget', 'Este código de barras já está em uso por outro item ou produto desta empresa.');
+
+                return;
+            }
 
             if (! $product->barcode) {
                 $product->update(['barcode' => $code]);
@@ -982,11 +1031,35 @@ class Entries extends Component
         ]);
 
         $company = app('current.company');
+        $itemName = trim($this->quickItemName);
+
+        $existingByName = StockItem::withoutGlobalScopes()
+            ->withTrashed()
+            ->where('company_id', $company->id)
+            ->where('name', $itemName)
+            ->first();
+
+        if ($existingByName) {
+            $this->addError(
+                'quickItemName',
+                $existingByName->trashed()
+                    ? 'Já existe um insumo arquivado com este nome. Restaure-o na aba Itens.'
+                    : 'Já existe um insumo cadastrado com este nome.'
+            );
+
+            return;
+        }
+
         $code = BarcodeResolver::normalize($this->unknownBarcode);
+        if ($code !== '' && app(BarcodeResolver::class)->isProductBarcodeTakenInCompany($company->id, $code)) {
+            $this->addError('quickItemName', 'Este código de barras já está em uso por outro item ou produto desta empresa.');
+
+            return;
+        }
 
         $item = StockItem::create([
             'company_id' => $company->id,
-            'name' => trim($this->quickItemName),
+            'name' => $itemName,
             'kind' => $this->quickItemKind,
             'unit' => $this->quickItemUnit,
             'purchase_unit_factor' => 1,
@@ -1131,95 +1204,100 @@ class Entries extends Component
             abort_unless($validCount === count($productIds), 403);
         }
 
-        if ($this->editingId) {
-            $entry = StockEntry::where('company_id', $company->id)
-                ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
-                ->where('status', 'draft')
-                ->findOrFail($this->editingId);
+        $entry = DB::transaction(function () use ($company, $lockedBranchId, $branch, $supplierId) {
+            if ($this->editingId) {
+                $entry = StockEntry::where('company_id', $company->id)
+                    ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
+                    ->where('status', 'draft')
+                    ->findOrFail($this->editingId);
 
-            $entry->update([
-                'branch_id' => $branch->id,
-                'supplier_id' => $supplierId,
-                'reference_number' => $this->form_reference_number ?: null,
-                'entry_date' => $this->form_entry_date,
-                'notes' => $this->form_notes ?: null,
-            ]);
+                $entry->update([
+                    'branch_id' => $branch->id,
+                    'supplier_id' => $supplierId,
+                    'reference_number' => $this->form_reference_number ?: null,
+                    'entry_date' => $this->form_entry_date,
+                    'notes' => $this->form_notes ?: null,
+                ]);
 
-            // Frete, IPI, ST e descontos da nota (vNF menos a soma das linhas) não são linha do rascunho: sem guardar
-            // essa diferença, salvar o rascunho derrubava o total da nota e as duplicatas deixavam de bater.
-            $previousLinesSum = (float) $entry->lines()->get()->sum(fn ($line) => (float) $line->quantity * (float) $line->unit_cost);
-            $noteExtras = (float) $entry->total > 0 ? round((float) $entry->total - $previousLinesSum, 2) : 0.0;
-            if (abs($noteExtras) < 0.01) {
-                $noteExtras = 0.0; // arredondamento do total, não frete
+                // Frete, IPI, ST e descontos da nota (vNF menos a soma das linhas) não são linha do rascunho: sem guardar
+                // essa diferença, salvar o rascunho derrubava o total da nota e as duplicatas deixavam de bater.
+                $previousLinesSum = (float) $entry->lines()->get()->sum(fn ($line) => (float) $line->quantity * (float) $line->unit_cost);
+                $noteExtras = (float) $entry->total > 0 ? round((float) $entry->total - $previousLinesSum, 2) : 0.0;
+                if (abs($noteExtras) < 0.01) {
+                    $noteExtras = 0.0; // arredondamento do total, não frete
+                }
+
+                $entry->lines()->delete();
+            } else {
+                $entry = StockEntry::create([
+                    'company_id' => $company->id,
+                    'branch_id' => $branch->id,
+                    'supplier_id' => $supplierId,
+                    'reference_number' => $this->form_reference_number ?: null,
+                    'entry_date' => $this->form_entry_date,
+                    'status' => 'draft',
+                    'source' => 'manual',
+                    'notes' => $this->form_notes ?: null,
+                ]);
             }
 
-            $entry->lines()->delete();
-        } else {
-            $entry = StockEntry::create([
-                'company_id' => $company->id,
-                'branch_id' => $branch->id,
-                'supplier_id' => $supplierId,
-                'reference_number' => $this->form_reference_number ?: null,
-                'entry_date' => $this->form_entry_date,
-                'status' => 'draft',
-                'source' => 'manual',
-                'notes' => $this->form_notes ?: null,
-            ]);
-        }
+            $resolver = app(BarcodeResolver::class);
 
-        $resolver = app(BarcodeResolver::class);
+            foreach ($this->lines as $l) {
+                $lineStockItemId = ! empty($l['stock_item_id']) ? (int) $l['stock_item_id'] : null;
+                $lineProductId = ! empty($l['product_id']) ? (int) $l['product_id'] : null;
+                $supplierCode = $l['supplier_code'] ?? null;
+                $supplierName = $l['supplier_name'] ?? null;
+                $supplierEan = ! empty($l['supplier_ean']) ? (string) $l['supplier_ean'] : null;
 
-        foreach ($this->lines as $l) {
-            $lineStockItemId = ! empty($l['stock_item_id']) ? (int) $l['stock_item_id'] : null;
-            $lineProductId = ! empty($l['product_id']) ? (int) $l['product_id'] : null;
-            $supplierCode = $l['supplier_code'] ?? null;
-            $supplierName = $l['supplier_name'] ?? null;
-            $supplierEan = ! empty($l['supplier_ean']) ? (string) $l['supplier_ean'] : null;
+                $entry->lines()->create([
+                    'company_id' => $company->id,
+                    'stock_item_id' => $lineStockItemId,
+                    'product_id' => $lineProductId,
+                    'supplier_code' => $supplierCode,
+                    'supplier_name' => $supplierName,
+                    'supplier_ean' => $supplierEan,
+                    'purchase_unit_name' => $l['unit_name'] ?: null,
+                    'purchase_unit_factor' => (float) ($l['factor'] ?: 1),
+                    'quantity' => (float) $l['qty'],
+                    'checked_quantity' => (float) ($l['checked_qty'] ?? 0),
+                    'unit_cost' => (float) $l['unit_cost'],
+                    'lot_code' => ! empty($l['lot_code']) ? mb_substr(trim((string) $l['lot_code']), 0, 64) : null,
+                    'expires_at' => ! empty($l['expires_at']) ? $l['expires_at'] : null,
+                ]);
 
-            $entry->lines()->create([
-                'company_id' => $company->id,
-                'stock_item_id' => $lineStockItemId,
-                'product_id' => $lineProductId,
-                'supplier_code' => $supplierCode,
-                'supplier_name' => $supplierName,
-                'supplier_ean' => $supplierEan,
-                'purchase_unit_name' => $l['unit_name'] ?: null,
-                'purchase_unit_factor' => (float) ($l['factor'] ?: 1),
-                'quantity' => (float) $l['qty'],
-                'checked_quantity' => (float) ($l['checked_qty'] ?? 0),
-                'unit_cost' => (float) $l['unit_cost'],
-                'lot_code' => ! empty($l['lot_code']) ? mb_substr(trim((string) $l['lot_code']), 0, 64) : null,
-                'expires_at' => ! empty($l['expires_at']) ? $l['expires_at'] : null,
-            ]);
+                // Backfill automático de barcode no insumo quando a linha de NF-e tem cEAN válido e o item ainda não possui código.
+                if ($supplierEan && $lineStockItemId) {
+                    $targetItem = StockItem::withoutGlobalScopes()
+                        ->where('company_id', $company->id)
+                        ->find($lineStockItemId);
+                    if ($targetItem && empty($targetItem->barcode) && ! $resolver->isBarcodeTakenInCompany($company->id, $supplierEan, $targetItem->id)) {
+                        $targetItem->update(['barcode' => $supplierEan]);
+                    }
+                }
 
-            // Backfill automático de barcode no insumo quando a linha de NF-e tem cEAN válido e o item ainda não possui código.
-            if ($supplierEan && $lineStockItemId) {
-                $targetItem = StockItem::withoutGlobalScopes()
-                    ->where('company_id', $company->id)
-                    ->find($lineStockItemId);
-                if ($targetItem && empty($targetItem->barcode) && ! $resolver->isBarcodeTakenInCompany($company->id, $supplierEan, $targetItem->id)) {
-                    $targetItem->update(['barcode' => $supplierEan]);
+                // Se a linha veio de XML/Focus e o usuário vinculou ao item, lembra o vínculo para as próximas notas.
+                if ($supplierId && $supplierCode && ($lineStockItemId || $lineProductId)) {
+                    StockItemSupplier::withoutGlobalScopes()->updateOrCreate(
+                        ['supplier_id' => $supplierId, 'supplier_code' => $supplierCode],
+                        [
+                            'company_id' => $company->id,
+                            'supplier_name' => $supplierName,
+                            'stock_item_id' => $lineStockItemId,
+                            'product_id' => $lineProductId,
+                        ]
+                    );
                 }
             }
 
-            // Se a linha veio de XML/Focus e o usuário vinculou ao item, lembra o vínculo para as próximas notas.
-            if ($supplierId && $supplierCode && ($lineStockItemId || $lineProductId)) {
-                StockItemSupplier::withoutGlobalScopes()->updateOrCreate(
-                    ['supplier_id' => $supplierId, 'supplier_code' => $supplierCode],
-                    [
-                        'company_id' => $company->id,
-                        'supplier_name' => $supplierName,
-                        'stock_item_id' => $lineStockItemId,
-                        'product_id' => $lineProductId,
-                    ]
-                );
-            }
-        }
+            $total = collect($this->lines)
+                ->sum(fn ($l) => (float) $l['qty'] * (float) $l['unit_cost']);
 
-        $total = collect($this->lines)
-            ->sum(fn ($l) => (float) $l['qty'] * (float) $l['unit_cost']);
+            $entry->update(['total' => max(0, round($total + ($noteExtras ?? 0.0), 2))]);
 
-        $entry->update(['total' => max(0, round($total + ($noteExtras ?? 0.0), 2))]);
+            return $entry;
+        });
+
         StockUserPreferences::rememberBranchId(auth()->user(), $company, $branch->id);
 
         return $entry;
@@ -1277,9 +1355,17 @@ class Entries extends Component
             ->where('status', 'posted')
             ->findOrFail($id);
 
-        app(StockEntryService::class)->reverse($entry);
+        $keptFinanceEntries = app(StockEntryService::class)->reverse($entry);
 
-        session()->flash('status', 'Entrada estornada.');
+        if ($keptFinanceEntries > 0) {
+            session()->flash('status', 'Entrada estornada.');
+            session()->flash(
+                'warning',
+                "Atenção: {$keptFinanceEntries} título(s) financeiro(s) vinculado(s) a esta entrada já estava(m) pago(s) ou em mês fechado e permanece(m) ativo(s) no Financeiro."
+            );
+        } else {
+            session()->flash('status', 'Entrada estornada.');
+        }
     }
 
     public function correct(int $id): void
@@ -1343,10 +1429,10 @@ class Entries extends Component
 
         $this->validate([
             'xmlBranchId' => ['required', 'integer'],
-            'xmlFile' => ['required', 'file', 'mimes:xml', 'max:2048'],
+            'xmlFile' => ['required', 'file', 'extensions:xml', 'max:2048'],
         ], [
             'xmlFile.required' => 'Selecione um arquivo XML.',
-            'xmlFile.mimes' => 'O arquivo deve ser XML.',
+            'xmlFile.extensions' => 'O arquivo deve ter extensão .xml.',
             'xmlFile.max' => 'O arquivo não pode ter mais de 2 MB.',
         ]);
 
@@ -1363,7 +1449,7 @@ class Entries extends Component
             $entry = $entryService->importFromXml($branch, $parsed);
 
             $this->closeXmlImport();
-            session()->flash('status', 'Nota importada. Confira os itens antes de postar.');
+            session()->flash('status', 'Nota importada. Confira os itens antes de lançar.');
             $this->openEdit($entry->id);
         } catch (\RuntimeException $e) {
             $this->xmlError = $e->getMessage();
@@ -1380,8 +1466,11 @@ class Entries extends Component
         $configs = CompanyFiscalConfig::withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->where('received_nfe_enabled', true)
-            ->when($lockedBranchId !== null, fn ($q) => $q->where(fn ($w) => $w->where('branch_id', $lockedBranchId)->orWhereNull('branch_id')))
             ->get();
+
+        if ($lockedBranchId !== null) {
+            $configs = $configs->filter(fn (CompanyFiscalConfig $config) => $this->fiscalConfigResolvesToBranch($config, $lockedBranchId));
+        }
 
         $created = 0;
         foreach ($configs as $config) {
@@ -1397,6 +1486,29 @@ class Entries extends Component
         session()->flash('status', $created > 0
             ? "{$created} rascunho(s) recebido(s) da Focus NFe."
             : 'Nenhuma nota nova completa encontrada na Focus NFe.');
+    }
+
+    private function fiscalConfigResolvesToBranch(CompanyFiscalConfig $config, int $targetBranchId): bool
+    {
+        if ($config->branch_id !== null) {
+            return (int) $config->branch_id === $targetBranchId;
+        }
+
+        $cnpj = preg_replace('/\D/', '', (string) $config->issuer_cnpj);
+        $branches = Branch::withoutGlobalScopes()
+            ->where('company_id', $config->company_id)
+            ->where('active', true)
+            ->orderBy('id')
+            ->get(['id', 'cnpj']);
+
+        if ($cnpj !== '') {
+            $matched = $branches->first(fn (Branch $b) => preg_replace('/\D/', '', (string) $b->cnpj) === $cnpj);
+            if ($matched) {
+                return (int) $matched->id === $targetBranchId;
+            }
+        }
+
+        return (int) ($branches->first()?->id ?? 0) === $targetBranchId;
     }
 
     public function branches()
@@ -1465,6 +1577,45 @@ class Entries extends Component
             ->get(['id', 'name', 'barcode']);
     }
 
+    public function exportCsv(): mixed
+    {
+        $company = $this->ensureSupplyStockModule();
+        if (! Gate::allows('supplies.view') && ! Gate::allows('supplies.receive')) {
+            abort(403);
+        }
+
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+        $effectiveBranchId = $lockedBranchId ?? $this->branchFilter;
+
+        $query = StockEntry::with(['supplier', 'branch'])
+            ->withCount('lines')
+            ->where('company_id', $company->id)
+            ->when($this->statusFilter, fn ($q) => $q->where('status', $this->statusFilter))
+            ->when($effectiveBranchId, fn ($q) => $q->where('branch_id', $effectiveBranchId))
+            ->when($this->entryFilter, fn ($q) => $q->whereKey($this->entryFilter));
+
+        return StockCsvBuilder::streamDownload(
+            'entradas-estoque.csv',
+            ['id', 'data', 'filial', 'fornecedor', 'numero_nota', 'origem', 'status', 'qtd_itens', 'total', 'observacoes'],
+            function (callable $emit) use ($query): void {
+                foreach ($query->lazyByIdDesc(500) as $entry) {
+                    $emit([
+                        $entry->id,
+                        $entry->entry_date?->format('Y-m-d') ?? '',
+                        $entry->branch?->name ?? '',
+                        $entry->supplier?->name ?? '',
+                        $entry->reference_number ?? '',
+                        $entry->source ?? 'manual',
+                        $entry->status,
+                        (string) ($entry->lines_count ?? 0),
+                        StockCsvBuilder::money((float) $entry->total),
+                        $entry->notes ?? '',
+                    ]);
+                }
+            }
+        );
+    }
+
     public function render()
     {
         $company = app('current.company');
@@ -1479,11 +1630,14 @@ class Entries extends Component
             ->latest('entry_date')
             ->latest('id');
 
-        $hasFocusReceivedNfe = CompanyFiscalConfig::withoutGlobalScopes()
+        $focusConfigs = CompanyFiscalConfig::withoutGlobalScopes()
             ->where('company_id', $company->id)
             ->where('received_nfe_enabled', true)
-            ->when($lockedBranchId !== null, fn ($q) => $q->where(fn ($w) => $w->where('branch_id', $lockedBranchId)->orWhereNull('branch_id')))
-            ->exists();
+            ->get();
+
+        $hasFocusReceivedNfe = $lockedBranchId !== null
+            ? $focusConfigs->contains(fn (CompanyFiscalConfig $config) => $this->fiscalConfigResolvesToBranch($config, $lockedBranchId))
+            : $focusConfigs->isNotEmpty();
 
         $viewingEntry = null;
         if ($this->viewingEntryId) {

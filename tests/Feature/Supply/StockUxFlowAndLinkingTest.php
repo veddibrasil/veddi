@@ -86,6 +86,7 @@ test('StockNavigation ordena abas no ciclo cadastro -> operacao -> auditoria -> 
         'suppliers',
         'entries',
         'shopping',
+        'quotes',
         'counts',
         'losses',
         'movements',

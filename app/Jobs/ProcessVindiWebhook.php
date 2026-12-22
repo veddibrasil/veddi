@@ -378,7 +378,7 @@ class ProcessVindiWebhook implements ShouldBeUnique, ShouldQueue
 
             $update = ['status' => 'cancelled'];
             if ($order->supply_kept_on_cancel === null) {
-                $update['supply_kept_on_cancel'] = SupplyStockService::shouldKeepOnCancel($previousStatus);
+                $update['supply_kept_on_cancel'] = SupplyStockService::shouldKeepOnCancel($previousStatus, $order);
             }
 
             $order->update($update);

@@ -25,7 +25,7 @@ class StockInitialize extends Command
         }
 
         DB::table('branch_product')->update([
-            'quantity' => DB::raw('COALESCE(quantity, 0)'),
+            'quantity' => DB::raw('CASE WHEN quantity IS NULL OR quantity < 0 THEN 0 ELSE quantity END'),
             'min_quantity' => DB::raw('COALESCE(min_quantity, 0)'),
             'track_stock' => DB::raw('COALESCE(track_stock, 0)'),
         ]);

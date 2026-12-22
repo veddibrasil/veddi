@@ -2,11 +2,17 @@
 
     <x-admin.page-header title="Fornecedores" description="De quem você compra os insumos.">
         <x-slot:actions>
-            @if ($canManage)
-                <flux:button variant="primary" icon="plus" wire:click="openCreate" data-stock-new-btn>
-                    Novo fornecedor
+            <div class="flex flex-wrap items-center gap-2">
+                <flux:button variant="ghost" icon="arrow-down-tray" wire:click="exportCsv" wire:loading.attr="disabled" wire:target="exportCsv">
+                    <span wire:loading.remove wire:target="exportCsv">Exportar CSV</span>
+                    <span wire:loading wire:target="exportCsv">Exportando...</span>
                 </flux:button>
-            @endif
+                @if ($canManage)
+                    <flux:button variant="primary" icon="plus" wire:click="openCreate" data-stock-new-btn>
+                        Novo fornecedor
+                    </flux:button>
+                @endif
+            </div>
         </x-slot:actions>
     </x-admin.page-header>
 
@@ -20,18 +26,27 @@
 
     {{-- Filtros --}}
     <section class="bg-white border rounded-xl shadow-sm p-4 space-y-3 dark:bg-zinc-800 dark:border-zinc-700" aria-labelledby="suppliers-filters-title">
-        <div class="flex items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
                 <h2 id="suppliers-filters-title" class="text-sm font-semibold text-neutral-800 dark:text-neutral-100">Filtrar fornecedores</h2>
                 <p class="text-xs text-neutral-500 dark:text-neutral-400" aria-live="polite">
                     {{ $suppliers->total() }} {{ $suppliers->total() === 1 ? 'fornecedor encontrado' : 'fornecedores encontrados' }}
+                    @if ($showArchived) (arquivados) @endif
                 </p>
             </div>
-            @if ($search !== '')
-                <flux:button wire:click="resetFilters" variant="ghost" size="sm" icon="x-mark">
-                    Limpar filtros
-                </flux:button>
-            @endif
+            <div class="flex flex-wrap items-center gap-3">
+                @if ($canManage)
+                    <label for="suppliers-show-archived" class="inline-flex items-center gap-2 text-xs font-medium text-neutral-700 dark:text-neutral-300 cursor-pointer">
+                        <flux:checkbox wire:model.live="showArchived" id="suppliers-show-archived" aria-label="Mostrar fornecedores arquivados" />
+                        <span>Mostrar arquivados</span>
+                    </label>
+                @endif
+                @if ($search !== '' || $showArchived)
+                    <flux:button wire:click="resetFilters" variant="ghost" size="sm" icon="x-mark">
+                        Limpar filtros
+                    </flux:button>
+                @endif
+            </div>
         </div>
 
         <div class="max-w-md">
@@ -45,7 +60,7 @@
         </div>
     </section>
 
-    <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
+    <div wire:loading.class="opacity-60 transition-opacity" wire:target="search,showArchived,resetFilters" class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
         @if ($suppliers->isEmpty())
             <div class="text-center py-14 px-4 text-neutral-600 dark:text-neutral-400 space-y-3">
                 <p class="text-sm">Nenhum fornecedor cadastrado.</p>
@@ -62,16 +77,16 @@
             <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
                 <thead class="bg-neutral-50 dark:bg-zinc-700/50">
                     <tr class="text-xs font-medium text-neutral-600 dark:text-neutral-300 uppercase tracking-wide">
-                        <th class="px-4 py-2.5 text-left">Nome</th>
-                        <th class="px-4 py-2.5 text-left">Documento</th>
-                        <th class="px-4 py-2.5 text-left">Telefone</th>
-                        <th class="px-4 py-2.5 text-left">E-mail</th>
-                        <th class="px-4 py-2.5 text-right">Ações</th>
+                        <th scope="col" class="px-4 py-2.5 text-left">Nome</th>
+                        <th scope="col" class="px-4 py-2.5 text-left">Documento</th>
+                        <th scope="col" class="px-4 py-2.5 text-left">Telefone</th>
+                        <th scope="col" class="px-4 py-2.5 text-left">E-mail</th>
+                        <th scope="col" class="px-4 py-2.5 text-right">Ações</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                     @foreach ($suppliers as $sup)
-                        <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/40">
+                        <tr wire:key="supplier-{{ $sup->id }}" class="hover:bg-neutral-50 dark:hover:bg-zinc-700/40">
                             <td data-label="Nome" class="px-4 py-3 text-sm font-medium text-neutral-800 dark:text-neutral-100">{{ $sup->name }}</td>
                             <td data-label="Documento" class="px-4 py-3 text-sm text-neutral-500 dark:text-neutral-400">{{ $sup->document ?? '—' }}</td>
                             <td data-label="Telefone" class="px-4 py-3 text-sm text-neutral-500 dark:text-neutral-400">{{ $sup->phone ?? '—' }}</td>
@@ -81,7 +96,14 @@
                                     @php
                                         $canReceive = auth()->user()?->isSuperAdmin() || auth()->user()?->hasPermission('supplies.receive', app('current.company'));
                                     @endphp
-                                    @if ($canManage)
+                                    @if ($canManage && $sup->trashed())
+                                        <flux:button size="xs" variant="ghost" icon="arrow-uturn-left"
+                                            wire:click="restore({{ $sup->id }})"
+                                            wire:loading.attr="disabled"
+                                            wire:target="restore({{ $sup->id }})">
+                                            Restaurar
+                                        </flux:button>
+                                    @elseif ($canManage)
                                         <x-admin.row-action icon="pencil-square" tip="Editar" aria-label="Editar {{ $sup->name }}" wire:click="edit({{ $sup->id }})" />
                                         <x-admin.row-menu label="Mais ações de {{ $sup->name }}">
                                             <flux:menu.item icon="cube" :href="route('admin.stock.index', ['supplier' => $sup->id])" wire:navigate>Itens</flux:menu.item>

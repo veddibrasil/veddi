@@ -147,6 +147,14 @@ class Food99OrderEventProcessor implements Food99EventHandler
         $history[] = $cancellation + ['at' => now()->toIso8601String(), 'source' => 'food99_event'];
         $this->sync->mergeMetadata($order, ['partial_cancellations' => $history]);
 
+        $cancelledByMdu = [];
+        foreach ($refunded as $item) {
+            if ($item['mdu_id'] !== '' && $item['amount'] > 0) {
+                $cancelledByMdu[$item['mdu_id']] = (int) $item['amount'];
+            }
+        }
+        $this->sync->applyPartialCancellationStock($order, $cancelledByMdu, cumulative: true);
+
         $this->notify($order, 'Itens cancelados no pedido 99Food #'.$details->displayId(), 'Parte dos itens foi cancelada e reembolsada ao cliente. Confira no pedido.');
 
         return true;

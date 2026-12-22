@@ -2,17 +2,24 @@
 
 namespace App\Livewire\Admin\Stock;
 
+use App\Livewire\Admin\Stock\Concerns\EnsuresSupplyStockModule;
 use App\Models\Branch;
 use App\Models\PurchaseQuote;
 use App\Models\StockItem;
 use App\Models\Supplier;
 use App\Services\Supply\PurchaseQuoteService;
+use App\Support\Stock\StockCsvBuilder;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 class Quotes extends Component
 {
+    use EnsuresSupplyStockModule;
+    use WithPagination;
+
     #[Url(as: 'branch')]
     public ?int $branchId = null;
 
@@ -28,17 +35,73 @@ class Quotes extends Component
 
     public ?int $selectedQuoteId = null;
 
+    // Micro-modal: adicionar WhatsApp ao fornecedor sem sair de Cotações (M2.5)
+    public bool $showPhoneModal = false;
+
+    public ?int $phoneSupplierId = null;
+
+    public string $phoneSupplierName = '';
+
+    public string $phoneInput = '';
+
     public function mount(): void
     {
         abort_unless(config('stock.quotes_enabled', true), 404);
+        $company = $this->ensureSupplyStockModule();
+
         if (! Gate::allows('supplies.view')) {
             abort(403);
         }
 
-        $company = app('current.company');
         $locked = auth()->user()?->lockedBranchId($company);
-        $this->branchId = $locked ?? $this->branchId ?? $company->branches()->where('active', true)->value('id');
+        $allowedBranchIds = Branch::withModule('stock')->withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('active', true)
+            ->when($locked !== null, fn ($q) => $q->whereKey($locked))
+            ->orderBy('name')
+            ->pluck('id');
+
+        if ($locked !== null) {
+            $this->branchId = $allowedBranchIds->contains($locked) ? $locked : null;
+        } elseif (! $this->branchId || ! $allowedBranchIds->contains($this->branchId)) {
+            $this->branchId = $allowedBranchIds->first();
+        }
+
         $this->title = 'Cotação '.now()->format('d/m/Y');
+
+        $prefill = session()->pull('stock.quote_prefill');
+        if (is_array($prefill) && (int) ($prefill['company_id'] ?? 0) === $company->id) {
+            $prefillBranch = isset($prefill['branch_id']) ? (int) $prefill['branch_id'] : null;
+            if ($prefillBranch && $allowedBranchIds->contains($prefillBranch)) {
+                $this->branchId = $prefillBranch;
+            }
+            if (! empty($prefill['title'])) {
+                $this->title = mb_substr((string) $prefill['title'], 0, 140);
+            }
+            $validItemIds = StockItem::where('company_id', $company->id)->active()->pluck('id')->flip();
+            $lines = [];
+            foreach ((array) ($prefill['items'] ?? []) as $line) {
+                $itemId = (int) ($line['stock_item_id'] ?? 0);
+                $qty = (float) ($line['quantity'] ?? 0);
+                if ($itemId > 0 && $qty > 0 && $validItemIds->has($itemId)) {
+                    $lines[] = [
+                        'stock_item_id' => (string) $itemId,
+                        'quantity' => (string) round($qty, 3),
+                    ];
+                }
+            }
+            if ($lines !== []) {
+                $this->quoteLines = $lines;
+            }
+            $validSupplierIds = Supplier::where('company_id', $company->id)->pluck('id')->flip();
+            $prefillSuppliers = array_values(array_filter(
+                array_map('intval', (array) ($prefill['supplier_ids'] ?? [])),
+                fn (int $id) => $validSupplierIds->has($id),
+            ));
+            if ($prefillSuppliers !== []) {
+                $this->selectedSupplierIds = $prefillSuppliers;
+            }
+        }
     }
 
     public function addLine(): void
@@ -103,6 +166,141 @@ class Quotes extends Component
     public function selectQuote(int $quoteId): void
     {
         $this->selectedQuoteId = $this->findQuote($quoteId)->id;
+    }
+
+    public function closeQuote(int $quoteId, PurchaseQuoteService $service): void
+    {
+        $this->authorize('supplies.receive');
+
+        try {
+            $service->closeQuote($this->findQuote($quoteId));
+            session()->flash('status', 'Cotação encerrada. Novos envios pelos fornecedores foram bloqueados.');
+        } catch (ValidationException $e) {
+            session()->flash('error', collect($e->errors())->flatten()->first() ?: 'Não foi possível encerrar a cotação.');
+        }
+    }
+
+    public function cancelQuote(int $quoteId, PurchaseQuoteService $service): void
+    {
+        $this->authorize('supplies.receive');
+
+        try {
+            $service->cancelQuote($this->findQuote($quoteId));
+            session()->flash('status', 'Cotação cancelada.');
+        } catch (ValidationException $e) {
+            session()->flash('error', collect($e->errors())->flatten()->first() ?: 'Não foi possível cancelar a cotação.');
+        }
+    }
+
+    public function reopenQuote(int $quoteId, PurchaseQuoteService $service): void
+    {
+        $this->authorize('supplies.receive');
+
+        try {
+            $service->reopenQuote($this->findQuote($quoteId));
+            session()->flash('status', 'Cotação reaberta para novas respostas.');
+        } catch (ValidationException $e) {
+            session()->flash('error', collect($e->errors())->flatten()->first() ?: 'Não foi possível reabrir a cotação.');
+        }
+    }
+
+    public function openSupplierPhoneModal(int $supplierId): void
+    {
+        $this->authorize('suppliers.manage');
+
+        $company = app('current.company');
+        $supplier = Supplier::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->findOrFail($supplierId);
+
+        $this->phoneSupplierId = $supplier->id;
+        $this->phoneSupplierName = $supplier->name;
+        $this->phoneInput = (string) ($supplier->phone ?? '');
+        $this->resetErrorBag(['phoneInput']);
+        $this->showPhoneModal = true;
+    }
+
+    public function saveSupplierPhone(): void
+    {
+        $this->authorize('suppliers.manage');
+
+        $validated = $this->validate([
+            'phoneInput' => ['required', 'string', 'max:20'],
+        ], [
+            'phoneInput.required' => 'Informe o telefone/WhatsApp do fornecedor.',
+        ]);
+
+        $company = app('current.company');
+        $supplier = Supplier::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->findOrFail((int) $this->phoneSupplierId);
+
+        $supplier->update(['phone' => trim($validated['phoneInput'])]);
+
+        $this->showPhoneModal = false;
+        $this->phoneSupplierId = null;
+        $this->phoneSupplierName = '';
+        $this->phoneInput = '';
+        session()->flash('status', "WhatsApp de '{$supplier->name}' atualizado.");
+    }
+
+    public function exportCsv(?int $quoteId = null, ?PurchaseQuoteService $service = null): mixed
+    {
+        $this->ensureSupplyStockModule();
+        abort_unless(Gate::allows('supplies.view'), 403);
+
+        $targetId = $quoteId ?? $this->selectedQuoteId;
+        $quote = $targetId
+            ? $this->findQuote($targetId)->load(['items.stockItem', 'invites.supplier', 'invites.responses'])
+            : null;
+
+        if (! $quote) {
+            session()->flash('error', 'Selecione uma cotação para exportar.');
+
+            return null;
+        }
+
+        $service ??= app(PurchaseQuoteService::class);
+        $comparison = $service->compare($quote);
+        $header = ['item', 'quantidade', 'unidade'];
+        foreach ($quote->invites as $inv) {
+            $header[] = ($inv->supplier?->name ?? "Fornecedor #{$inv->supplier_id}").' (R$)';
+        }
+
+        return StockCsvBuilder::streamDownload(
+            "cotacao-{$quote->id}.csv",
+            $header,
+            function (callable $emit) use ($quote, $comparison): void {
+                foreach ($quote->items as $item) {
+                    $row = [
+                        $item->stockItem?->name ?? '',
+                        StockCsvBuilder::decimal((float) $item->quantity, 3),
+                        $item->unit_name ?? '',
+                    ];
+                    foreach ($quote->invites as $inv) {
+                        $resp = $inv->responses->firstWhere('quote_item_id', $item->id);
+                        if ($resp && $resp->available && $resp->unit_price_cents > 0) {
+                            $row[] = StockCsvBuilder::money($resp->unit_price_cents / 100);
+                        } elseif ($resp && ! $resp->available) {
+                            $row[] = 'Indisponivel';
+                        } else {
+                            $row[] = '';
+                        }
+                    }
+                    $emit($row);
+                }
+
+                $freightRow = ['Frete', '', ''];
+                $totalRow = ['Total com frete', '', ''];
+                foreach ($quote->invites as $inv) {
+                    $freightRow[] = $inv->responded_at ? StockCsvBuilder::money($inv->freight_cents / 100) : '';
+                    $totalCents = $comparison['totals_by_invite'][$inv->id] ?? null;
+                    $totalRow[] = $totalCents !== null ? StockCsvBuilder::money($totalCents / 100) : '';
+                }
+                $emit($freightRow);
+                $emit($totalRow);
+            }
+        );
     }
 
     /** Cada insumo vai para o fornecedor de menor preço (pode gerar mais de uma entrada). */
@@ -179,26 +377,46 @@ class Quotes extends Component
         $locked = auth()->user()?->lockedBranchId($company);
         $id = $locked ?? $this->branchId;
 
-        return $id ? Branch::withoutGlobalScopes()->where('company_id', $company->id)->find($id) : null;
+        return $id
+            ? Branch::withModule('stock')->withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->where('active', true)
+                ->when($locked !== null, fn ($q) => $q->whereKey($locked))
+                ->find($id)
+            : null;
     }
 
     public function render(PurchaseQuoteService $service)
     {
         $company = app('current.company');
-        $branches = Branch::withoutGlobalScopes()->where('company_id', $company->id)->where('active', true)->orderBy('name')->get();
-        $branch = $this->resolveBranch();
-
-        $quotes = PurchaseQuote::query()
+        $locked = auth()->user()?->lockedBranchId($company);
+        $branches = Branch::withModule('stock')->withoutGlobalScopes()
             ->where('company_id', $company->id)
-            ->when($branch, fn ($q) => $q->where('branch_id', $branch->id))
-            ->with(['items.stockItem', 'invites.supplier', 'invites.responses'])
-            ->latest('id')
-            ->limit(20)
+            ->where('active', true)
+            ->when($locked !== null, fn ($q) => $q->whereKey($locked))
+            ->orderBy('name')
             ->get();
+        $branch = $this->resolveBranch();
+        $allowedBranchIds = $branches->pluck('id')->all();
+
+        $quotes = $allowedBranchIds !== []
+            ? PurchaseQuote::query()
+                ->where('company_id', $company->id)
+                ->whereIn('branch_id', $allowedBranchIds)
+                ->when($branch, fn ($q) => $q->where('branch_id', $branch->id))
+                ->with(['items.stockItem', 'invites.supplier', 'invites.responses'])
+                ->latest('id')
+                ->paginate(15)
+            : new \Illuminate\Pagination\LengthAwarePaginator([], 0, 15);
 
         $activeQuote = $this->selectedQuoteId
-            ? $quotes->firstWhere('id', $this->selectedQuoteId)
-            : $quotes->first();
+            ? ($quotes->getCollection()->firstWhere('id', $this->selectedQuoteId)
+                ?? PurchaseQuote::query()
+                    ->where('company_id', $company->id)
+                    ->whereIn('branch_id', $allowedBranchIds)
+                    ->with(['items.stockItem', 'invites.supplier', 'invites.responses'])
+                    ->find($this->selectedQuoteId))
+            : $quotes->getCollection()->first();
 
         $comparison = $activeQuote ? $service->compare($activeQuote) : null;
 
@@ -211,6 +429,7 @@ class Quotes extends Component
             'activeQuote' => $activeQuote,
             'comparison' => $comparison,
             'canReceive' => Gate::allows('supplies.receive'),
+            'canManageSuppliers' => Gate::allows('suppliers.manage'),
         ])->layout('layouts.app', ['title' => 'Cotações de compra']);
     }
 }

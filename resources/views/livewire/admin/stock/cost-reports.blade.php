@@ -21,12 +21,13 @@
         </x-slot:description>
         <x-slot:actions>
             @if ($results)
-                <flux:button variant="ghost" icon="arrow-down-tray" wire:click="exportCsv">
-                    Exportar CSV
+                <flux:button variant="ghost" icon="arrow-down-tray" wire:click="exportCsv" wire:loading.attr="disabled" wire:target="exportCsv">
+                    <span wire:loading.remove wire:target="exportCsv">Exportar CSV</span>
+                    <span wire:loading wire:target="exportCsv">Exportando...</span>
                 </flux:button>
             @endif
             <flux:button variant="ghost" icon="clipboard-document-check" :href="route('admin.stock.coverage')" wire:navigate>
-                Cobertura de fichas
+                Fichas pendentes
             </flux:button>
             <flux:button variant="ghost" icon="list-bullet" :href="route('admin.stock.movements')" wire:navigate>
                 Extrato
@@ -87,7 +88,7 @@
                         </thead>
                         <tbody class="divide-y dark:divide-zinc-700">
                             @foreach ($results[$report] as $row)
-                                <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/30">
+                                <tr wire:key="report-{{ $report }}-{{ $loop->index }}-{{ md5(($row['reason'] ?? '').'|'.$row['name']) }}" class="hover:bg-neutral-50 dark:hover:bg-zinc-700/30">
                                     @if ($report === 'losses')
                                         <td data-label="Motivo" class="px-4 py-2.5">{{ $row['reason'] }}</td>
                                     @endif
@@ -131,7 +132,7 @@
                     </thead>
                     <tbody class="divide-y dark:divide-zinc-700">
                         @foreach ($results['margins'] as $row)
-                            <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/30">
+                            <tr wire:key="margin-{{ $row['product_id'] ?? $loop->index }}" class="hover:bg-neutral-50 dark:hover:bg-zinc-700/30">
                                 <td data-label="Produto" class="px-4 py-2.5 font-medium">{{ $row['name'] }}</td>
                                 <td data-label="Vendidos" class="px-4 py-2.5 text-right">{{ number_format($row['quantity'], 0, ',', '.') }}</td>
                                 <td data-label="Receita bruta" class="px-4 py-2.5 text-right">{{ $money($row['revenue']) }}</td>
@@ -193,7 +194,7 @@
                     <tbody class="divide-y dark:divide-zinc-700">
                         @foreach ($results['comparison'] as $row)
                             @php $diffCmv = ($row['real'] !== null && $row['theoretical'] !== null) ? ($row['real'] - $row['theoretical']) : null; @endphp
-                            <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/30">
+                            <tr wire:key="cmv-{{ $row['stock_item_id'] ?? $loop->index }}" class="hover:bg-neutral-50 dark:hover:bg-zinc-700/30">
                                 <td data-label="Insumo" class="px-4 py-2.5 font-medium">{{ $row['name'] }}</td>
                                 <td data-label="Contagens" class="px-4 py-2.5">
                                     {{ \Carbon\CarbonImmutable::parse($row['from'])->format('d/m/Y H:i') }}

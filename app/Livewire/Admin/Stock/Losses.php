@@ -2,15 +2,20 @@
 
 namespace App\Livewire\Admin\Stock;
 
+use App\Livewire\Admin\Stock\Concerns\EnsuresSupplyStockModule;
 use App\Models\Branch;
 use App\Models\BranchStockItem;
 use App\Models\Product;
 use App\Models\StockItem;
 use App\Models\StockItemBarcode;
+use App\Models\StockItemLot;
 use App\Models\StockItemMovement;
-use App\Services\Order\StockService;
 use App\Services\Supply\BarcodeResolver;
+use App\Services\Supply\StockLossService;
+use App\Support\Modules\ModuleAccess;
+use App\Support\Stock\StockCsvBuilder;
 use App\Support\Stock\StockUserPreferences;
+use DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
@@ -20,6 +25,7 @@ use Livewire\WithPagination;
 
 class Losses extends Component
 {
+    use EnsuresSupplyStockModule;
     use WithPagination;
 
     #[Url(as: 'branch')]
@@ -36,6 +42,8 @@ class Losses extends Component
     public string $form_branch_id = '';
 
     public ?int $form_stock_item_id = null;
+
+    public ?int $form_lot_id = null;
 
     public ?int $form_product_id = null;
 
@@ -68,6 +76,8 @@ class Losses extends Component
 
     public function mount(): void
     {
+        $company = $this->ensureSupplyStockModule();
+
         $this->canLoss = Gate::allows('supplies.loss');
         $this->canManage = Gate::allows('supplies.manage');
 
@@ -75,7 +85,6 @@ class Losses extends Component
             abort(403);
         }
 
-        $company = app('current.company');
         $defaultBranch = StockUserPreferences::defaultBranchId(auth()->user(), $company, $this->branches());
         $this->form_branch_id = $defaultBranch ? (string) $defaultBranch : '';
     }
@@ -132,6 +141,16 @@ class Losses extends Component
         ];
     }
 
+    public function updatedFormBranchId(): void
+    {
+        $this->form_lot_id = null;
+    }
+
+    public function updatedFormStockItemId(): void
+    {
+        $this->form_lot_id = null;
+    }
+
     public function openForm(): void
     {
         $this->authorize('supplies.loss');
@@ -142,6 +161,7 @@ class Losses extends Component
         $this->form_target_type = 'supply';
         $this->form_branch_id = $defaultBranch ? (string) $defaultBranch : '';
         $this->form_stock_item_id = null;
+        $this->form_lot_id = null;
         $this->form_product_id = null;
         $this->form_quantity = '';
         $this->form_reason = '';
@@ -308,6 +328,7 @@ class Losses extends Component
         $this->persistLoss();
         // Preserva filial e motivo para lançamentos em sequência (ex.: vários itens vencidos).
         $this->form_stock_item_id = null;
+        $this->form_lot_id = null;
         $this->form_product_id = null;
         $this->form_quantity = '';
         $this->form_notes = '';
@@ -327,30 +348,29 @@ class Losses extends Component
             ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
             ->findOrFail($this->form_branch_id);
 
+        $lossService = app(StockLossService::class);
+
         if ($this->form_target_type === 'resale') {
             $product = Product::withoutGlobalScopes()
                 ->where('company_id', $company->id)
                 ->findOrFail($this->form_product_id);
 
-            $tracks = DB::table('branch_product')
-                ->where('branch_id', $branch->id)
-                ->where('product_id', $product->id)
-                ->where('track_stock', true)
-                ->exists();
-
-            if (! $tracks) {
-                $this->addError('form_product_id', 'Este produto não está com controle de estoque ativo nesta filial.');
+            try {
+                $lossService->recordResaleLoss(
+                    $branch,
+                    $product,
+                    (int) $this->form_quantity,
+                    $this->form_reason,
+                    $this->form_notes ?: null,
+                    auth()->user(),
+                );
+            } catch (DomainException $e) {
+                $this->addError('form_product_id', $e->getMessage());
                 throw \Illuminate\Validation\ValidationException::withMessages([
-                    'form_product_id' => 'Este produto não está com controle de estoque ativo nesta filial.',
+                    'form_product_id' => $e->getMessage(),
                 ]);
             }
 
-            $note = 'Perda ('.trim($this->form_reason).')';
-            if (trim($this->form_notes) !== '') {
-                $note .= ' — '.trim($this->form_notes);
-            }
-
-            app(StockService::class)->adjust($branch, $product, -((int) $this->form_quantity), $note, auth()->user());
             StockUserPreferences::rememberBranchId(auth()->user(), $company, $branch->id);
 
             return;
@@ -359,44 +379,16 @@ class Losses extends Component
         $item = StockItem::where('company_id', $company->id)
             ->findOrFail($this->form_stock_item_id);
 
-        $qty = (float) $this->form_quantity;
-
-        DB::transaction(function () use ($company, $branch, $item, $qty) {
-            $pivot = BranchStockItem::where('branch_id', $branch->id)
-                ->where('stock_item_id', $item->id)
-                ->lockForUpdate()
-                ->first();
-
-            $currentQty = $pivot ? (float) $pivot->quantity : 0.0;
-            $newQty = round($currentQty - $qty, 3);
-
-            if ($pivot) {
-                $pivot->update(['quantity' => $newQty]);
-            } else {
-                BranchStockItem::create([
-                    'company_id' => $company->id,
-                    'branch_id' => $branch->id,
-                    'stock_item_id' => $item->id,
-                    'quantity' => $newQty,
-                    'avg_cost' => null,
-                ]);
-            }
-
-            StockItemMovement::create([
-                'company_id' => $company->id,
-                'branch_id' => $branch->id,
-                'stock_item_id' => $item->id,
-                'type' => StockItemMovement::TYPE_LOSS,
-                'quantity' => -$qty,
-                'quantity_after' => $newQty,
-                'unit_cost' => $pivot?->avg_cost,
-                'user_id' => auth()->id(),
-                'reason' => $this->form_reason,
-                'notes' => $this->form_notes ?: null,
-            ]);
-
-            \App\Jobs\PauseProductsBySupplyJob::dispatch($branch->id, $company->id)->afterCommit();
-        });
+        $lossService->recordSupplyLoss(
+            $company,
+            $branch,
+            $item,
+            (float) $this->form_quantity,
+            $this->form_reason,
+            $this->form_notes ?: null,
+            $this->form_lot_id,
+            auth()->id(),
+        );
 
         StockUserPreferences::rememberBranchId(auth()->user(), $company, $branch->id);
     }
@@ -413,58 +405,7 @@ class Losses extends Component
             ->where('type', StockItemMovement::TYPE_LOSS)
             ->findOrFail($movementId);
 
-        $qty = abs((float) $movement->quantity);
-        $reversalReason = "Estorno da perda #{$movement->id}";
-
-        $reversed = DB::transaction(function () use ($company, $movement, $qty, $reversalReason) {
-            $pivot = BranchStockItem::where('branch_id', $movement->branch_id)
-                ->where('stock_item_id', $movement->stock_item_id)
-                ->lockForUpdate()
-                ->first();
-
-            $alreadyReversed = StockItemMovement::withoutGlobalScopes()
-                ->where('company_id', $company->id)
-                ->where('branch_id', $movement->branch_id)
-                ->where('stock_item_id', $movement->stock_item_id)
-                ->where('type', StockItemMovement::TYPE_LOSS_REVERSAL)
-                ->where('reason', $reversalReason)
-                ->exists();
-
-            if ($alreadyReversed) {
-                return false;
-            }
-
-            $currentQty = $pivot ? (float) $pivot->quantity : 0.0;
-            $newQty = round($currentQty + $qty, 3);
-
-            if ($pivot) {
-                $pivot->update(['quantity' => $newQty]);
-            } else {
-                BranchStockItem::create([
-                    'company_id' => $company->id,
-                    'branch_id' => $movement->branch_id,
-                    'stock_item_id' => $movement->stock_item_id,
-                    'quantity' => $newQty,
-                    'avg_cost' => null,
-                ]);
-            }
-
-            StockItemMovement::create([
-                'company_id' => $company->id,
-                'branch_id' => $movement->branch_id,
-                'stock_item_id' => $movement->stock_item_id,
-                'type' => StockItemMovement::TYPE_LOSS_REVERSAL,
-                'quantity' => $qty,
-                'quantity_after' => $newQty,
-                'unit_cost' => $movement->unit_cost,
-                'user_id' => auth()->id(),
-                'reason' => $reversalReason,
-            ]);
-
-            \App\Jobs\PauseProductsBySupplyJob::dispatch($movement->branch_id, $company->id)->afterCommit();
-
-            return true;
-        });
+        $reversed = app(StockLossService::class)->reverseSupplyLoss($company, $movement, auth()->id());
 
         session()->flash('status', $reversed ? 'Perda estornada.' : 'Esta perda já foi estornada anteriormente.');
     }
@@ -479,48 +420,36 @@ class Losses extends Component
         $lockedBranchId = auth()->user()?->lockedBranchId($company);
         $effectiveBranchId = $lockedBranchId ?? $this->branchFilter;
 
-        $rows = StockItemMovement::with(['stockItem', 'branch', 'user'])
+        $query = StockItemMovement::with(['stockItem', 'branch', 'user'])
             ->where('company_id', $company->id)
             ->whereIn('type', [StockItemMovement::TYPE_LOSS, StockItemMovement::TYPE_LOSS_REVERSAL])
             ->when($effectiveBranchId, fn ($q) => $q->where('branch_id', $effectiveBranchId))
-            ->when($this->itemFilter, fn ($q) => $q->where('stock_item_id', $this->itemFilter))
-            ->latest('id')
-            ->limit(5000)
-            ->get();
+            ->when($this->itemFilter, fn ($q) => $q->where('stock_item_id', $this->itemFilter));
 
-        $cell = fn (mixed $v): string => preg_match('/^[=+\-@\t\r]/', (string) $v) ? "'{$v}" : (string) $v;
-
-        return response()->streamDownload(function () use ($rows, $cell) {
-            $handle = fopen('php://output', 'w');
-            fwrite($handle, "\xEF\xBB\xBF");
-            fputcsv($handle, ['data', 'item', 'unidade', 'filial', 'tipo', 'quantidade', 'motivo', 'observacoes', 'usuario'], ';');
-            foreach ($rows as $mov) {
-                fputcsv($handle, [
-                    $mov->created_at?->format('Y-m-d H:i:s') ?? '',
-                    $cell($mov->stockItem?->name ?? ''),
-                    $mov->stockItem?->unit ?? '',
-                    $cell($mov->branch?->name ?? ''),
-                    $mov->type === StockItemMovement::TYPE_LOSS ? 'Perda' : 'Estorno',
-                    number_format((float) $mov->quantity, 3, '.', ''),
-                    $cell($mov->reason ?? ''),
-                    $cell($mov->notes ?? ''),
-                    $cell($mov->user?->name ?? ''),
-                ], ';');
+        return StockCsvBuilder::streamDownload(
+            'perdas-estoque.csv',
+            ['data', 'item', 'unidade', 'filial', 'tipo', 'quantidade', 'motivo', 'observacoes', 'usuario'],
+            function (callable $emit) use ($query): void {
+                foreach ($query->lazyByIdDesc(500) as $mov) {
+                    $emit([
+                        $mov->created_at?->format('Y-m-d H:i:s') ?? '',
+                        $mov->stockItem?->name ?? '',
+                        $mov->stockItem?->unit ?? '',
+                        $mov->branch?->name ?? '',
+                        $mov->type === StockItemMovement::TYPE_LOSS ? 'Perda' : 'Estorno',
+                        StockCsvBuilder::decimal((float) $mov->quantity, 3),
+                        $mov->reason ?? '',
+                        $mov->notes ?? '',
+                        $mov->user?->name ?? '',
+                    ]);
+                }
             }
-            fclose($handle);
-        }, 'perdas-estoque.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        );
     }
 
     public function branches()
     {
-        $company = app('current.company');
-        $lockedBranchId = auth()->user()?->lockedBranchId($company);
-
-        return Branch::withModule('stock')->where('company_id', $company->id)
-            ->where('active', true)
-            ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
-            ->orderBy('name')
-            ->get();
+        return $this->stockEnabledBranches();
     }
 
     public function render()
@@ -539,7 +468,7 @@ class Losses extends Component
         $stockItems = StockItem::where('company_id', $company->id)
             ->where('active', true)
             ->orderBy('name')
-            ->get(['id', 'name', 'unit']);
+            ->get(['id', 'name', 'unit', 'track_expiration']);
 
         $movements = $query->paginate(20);
         $lossIds = $movements->where('type', StockItemMovement::TYPE_LOSS)->pluck('id');
@@ -600,20 +529,32 @@ class Losses extends Component
                 ->get(['products.id', 'products.name', 'branch_product.quantity'])
             : collect();
 
+        $allowedBranches = $this->branches();
+        $allowedBranchIds = $allowedBranches->pluck('id')->all();
+        $moduleAccess = app(ModuleAccess::class);
+
         // Lotes dentro da janela de aviso de cada insumo (`expiration_alert_days`, padrão 7) ou já vencidos.
-        $expiringLots = config('stock.fefo_enabled', true)
-            ? \App\Models\StockItemLot::query()
+        $expiringLots = config('stock.fefo_enabled', true) && $allowedBranchIds !== []
+            ? StockItemLot::query()
                 ->with(['stockItem', 'branch'])
                 ->where('company_id', $company->id)
+                ->whereIn('branch_id', $allowedBranchIds)
                 ->when($effectiveBranchId, fn ($q) => $q->where('branch_id', $effectiveBranchId))
-                ->whereIn('status', [\App\Models\StockItemLot::STATUS_OPEN, \App\Models\StockItemLot::STATUS_EXPIRED])
+                ->whereHas('stockItem', fn ($q) => $q->withoutGlobalScopes()->whereNull('deleted_at')->where('active', true))
+                ->whereIn('status', [StockItemLot::STATUS_OPEN, StockItemLot::STATUS_EXPIRED])
                 ->where('remaining_quantity', '>', 0)
                 ->whereDate('expires_at', '<=', now()->addDays(365)->toDateString())
                 ->orderBy('expires_at')
                 ->limit(300)
                 ->get()
-                ->filter(function (\App\Models\StockItemLot $lot) {
-                    $days = max(1, (int) ($lot->stockItem?->expiration_alert_days ?: 7));
+                ->filter(function (StockItemLot $lot) use ($moduleAccess) {
+                    if (! $lot->stockItem || ! $lot->stockItem->active || $lot->stockItem->trashed()) {
+                        return false;
+                    }
+                    if (! $moduleAccess->has((int) $lot->branch_id, 'stock')) {
+                        return false;
+                    }
+                    $days = max(1, (int) ($lot->stockItem->expiration_alert_days ?: 7));
 
                     return $lot->expires_at->lte(now()->addDays($days)->endOfDay());
                 })
@@ -621,10 +562,23 @@ class Losses extends Component
                 ->values()
             : collect();
 
+        $availableLots = ($this->form_target_type === 'supply' && $this->form_stock_item_id && $effectiveFormBranchId !== null && config('stock.fefo_enabled', true))
+            ? StockItemLot::query()
+                ->where('company_id', $company->id)
+                ->where('branch_id', $effectiveFormBranchId)
+                ->where('stock_item_id', $this->form_stock_item_id)
+                ->whereIn('status', [StockItemLot::STATUS_OPEN, StockItemLot::STATUS_EXPIRED])
+                ->where('remaining_quantity', '>', 0)
+                ->orderBy('expires_at')
+                ->orderBy('id')
+                ->get(['id', 'lot_code', 'expires_at', 'remaining_quantity', 'status'])
+            : collect();
+
         return view('livewire.admin.stock.losses', [
             'movements' => $movements,
             'expiringLots' => $expiringLots,
-            'branches' => $this->branches(),
+            'availableLots' => $availableLots,
+            'branches' => $allowedBranches,
             'stockItems' => $stockItems,
             'resaleProducts' => $resaleProducts,
             'reversedReasons' => $reversedReasons,

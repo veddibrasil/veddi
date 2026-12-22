@@ -35,7 +35,7 @@ class StockItemLot extends Model
         'expires_at' => 'date',
         'initial_quantity' => 'decimal:3',
         'remaining_quantity' => 'decimal:3',
-        'unit_cost' => 'decimal:4',
+        'unit_cost' => 'decimal:6',
     ];
 
     public function branch(): BelongsTo

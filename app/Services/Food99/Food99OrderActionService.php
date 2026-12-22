@@ -207,6 +207,12 @@ class Food99OrderActionService
         $history[] = ['items' => $items, 'sold_out' => $soldOutType, 'at' => now()->toIso8601String(), 'user_id' => $userId, 'source' => 'veddi'];
         $this->sync->mergeMetadata($order, ['partial_cancellations' => $history]);
 
+        $cancelledByMdu = [];
+        foreach ($items as $item) {
+            $cancelledByMdu[$item['mdu_id']] = (int) $item['cancel_amount'];
+        }
+        $this->sync->applyPartialCancellationStock($order, $cancelledByMdu, cumulative: false);
+
         $this->log('itens cancelados parcialmente', $order, $userId, ['linhas' => count($items)]);
     }
 

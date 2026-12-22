@@ -18,11 +18,22 @@ class FocusReceivedNfeWebhookController extends Controller
         $accessKey = preg_replace('/\D/', '', (string) ($data['chave_nfe'] ?? $data['chave'] ?? ''));
         $token = (string) $request->header('x-focus-nfe-token', '');
 
-        $configs = $cnpj !== ''
+        $candidates = array_values(array_unique(array_filter([
+            $cnpj,
+            strlen($cnpj) === 14
+                ? preg_replace('/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/', '$1.$2.$3/$4-$5', $cnpj)
+                : null,
+        ])));
+
+        $configs = $candidates !== []
             ? CompanyFiscalConfig::withoutGlobalScopes()
-                ->whereNotNull('issuer_cnpj')
+                ->where(function ($query) use ($candidates, $cnpj) {
+                    $query->whereIn('issuer_cnpj', $candidates)
+                        ->orWhereRaw("REPLACE(REPLACE(REPLACE(issuer_cnpj, '.', ''), '/', ''), '-', '') = ?", [$cnpj]);
+                })
+                ->orderByDesc('received_nfe_enabled')
+                ->orderBy('id')
                 ->get()
-                ->filter(fn (CompanyFiscalConfig $cfg) => preg_replace('/\D/', '', (string) $cfg->issuer_cnpj) === $cnpj)
             : collect();
 
         $matchedConfig = $configs->first(function (CompanyFiscalConfig $cfg) use ($token): bool {

@@ -1,13 +1,18 @@
 <div class="space-y-4">
     <x-admin.page-header
-        :back-route="route('admin.products.edit', $product)"
-        back-label="Voltar para o produto"
+        :back-route="$from === 'coverage' ? route('admin.stock.coverage') : route('admin.products.edit', $product)"
+        :back-label="$from === 'coverage' ? 'Voltar para Fichas pendentes' : 'Voltar para o produto'"
         title="Ficha técnica"
         :description="'Insumos que cada venda de '.$product->name.' consome do estoque.'"
     >
         <x-slot:actions>
+            @if ($nextPendingProduct)
+                <flux:button variant="outline" icon-trailing="arrow-right" wire:click="quickAddLineAndNextPending" wire:loading.attr="disabled" wire:target="quickAddLineAndNextPending">
+                    Salvar e ir para o próximo sem ficha
+                </flux:button>
+            @endif
             <flux:button variant="ghost" icon="clipboard-document-check" :href="route('admin.stock.coverage')" wire:navigate>
-                Cobertura
+                Fichas pendentes
             </flux:button>
             <flux:button variant="ghost" icon="document-duplicate"
                 x-on:click="$flux.modal('copy-recipe').show()">
@@ -88,11 +93,10 @@
                         <flux:select.option value="{{ $si->id }}">{{ $si->name }} ({{ $si->unit }})</flux:select.option>
                     @endforeach
                 </flux:select>
-                @error('quick_stock_item_id') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
+                @error('quick_stock_item_id') <p role="alert" class="text-xs text-red-600 dark:text-red-400 mt-1">{{ $message }}</p> @enderror
             </div>
             <div class="sm:col-span-3">
                 <flux:input wire:model="quick_quantity" label="Quantidade" type="number" step="0.001" min="0.001" placeholder="Ex: 150" />
-                @error('quick_quantity') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
             </div>
             <div class="sm:col-span-2">
                 <flux:select wire:model="quick_context" label="Contexto">
@@ -120,16 +124,16 @@
             <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
                 <thead class="bg-neutral-50 dark:bg-zinc-700/50">
                     <tr class="text-xs font-medium text-neutral-600 dark:text-neutral-300 uppercase tracking-wide">
-                        <th class="px-4 py-2.5 text-left">Insumo</th>
-                        <th class="px-4 py-2.5 text-left">Quantidade</th>
-                        <th class="px-4 py-2.5 text-left">Contexto</th>
-                        <th class="px-4 py-2.5 text-left">Adicional</th>
-                        <th class="px-4 py-2.5 text-right">Ações</th>
+                        <th scope="col" class="px-4 py-2.5 text-left">Insumo</th>
+                        <th scope="col" class="px-4 py-2.5 text-left">Quantidade</th>
+                        <th scope="col" class="px-4 py-2.5 text-left">Contexto</th>
+                        <th scope="col" class="px-4 py-2.5 text-left">Adicional</th>
+                        <th scope="col" class="px-4 py-2.5 text-right">Ações</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                     @foreach ($lines as $line)
-                        <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/40">
+                        <tr wire:key="recipe-line-{{ $line->id }}" class="hover:bg-neutral-50 dark:hover:bg-zinc-700/40">
                             <td data-label="Insumo" class="px-4 py-3 text-sm font-medium text-neutral-800 dark:text-neutral-100">
                                 {{ $line->stockItem?->name ?? '—' }}
                             </td>
@@ -149,6 +153,8 @@
                                     </flux:button>
                                     <flux:button size="sm" variant="ghost" class="!text-red-600 dark:!text-red-400"
                                         wire:click="removeLine({{ $line->id }})"
+                                        wire:loading.attr="disabled"
+                                        wire:target="removeLine({{ $line->id }})"
                                         wire:confirm="Este insumo será removido da ficha técnica do produto."
                                         data-confirm-title="Remover linha da ficha?"
                                         data-confirm-action="Remover"
@@ -190,6 +196,7 @@
                             <flux:select.option value="{{ $item->id }}">{{ $item->name }} ({{ $item->unit }})</flux:select.option>
                         @endforeach
                     </flux:select>
+                    @error('form_stock_item_id') <p role="alert" class="text-xs text-red-600 dark:text-red-400 mt-1">{{ $message }}</p> @enderror
                 </div>
 
                 <flux:input wire:model="form_quantity" label="Quantidade *" type="number" step="0.001" min="0.001" />
@@ -239,10 +246,12 @@
             @if ($copyProducts->isNotEmpty())
                 <ul class="border rounded-xl divide-y dark:border-zinc-700 dark:divide-zinc-700 max-h-60 overflow-y-auto">
                     @foreach ($copyProducts as $p)
-                        <li class="px-3 py-2 flex items-center justify-between hover:bg-neutral-50 dark:hover:bg-zinc-700">
+                        <li wire:key="copy-product-{{ $p->id }}" class="px-3 py-2 flex items-center justify-between hover:bg-neutral-50 dark:hover:bg-zinc-700">
                             <span class="text-sm text-neutral-800 dark:text-neutral-100">{{ $p->name }}</span>
                             <flux:button size="sm" variant="ghost"
                                 wire:click="$set('copyFromProductId', {{ $p->id }}); copyFromProduct()"
+                                wire:loading.attr="disabled"
+                                wire:target="copyFromProduct"
                                 wire:confirm="Substituir todas as linhas atuais desta ficha técnica pelas de “{{ $p->name }}”?"
                                 data-confirm-title="Substituir ficha técnica?"
                                 data-confirm-action="Substituir"
@@ -279,7 +288,7 @@
 
             <div class="max-h-64 overflow-y-auto border rounded-xl divide-y dark:border-zinc-700 dark:divide-zinc-700">
                 @forelse ($batchProducts as $bp)
-                    <label class="flex items-center gap-2.5 px-3 py-2 text-sm text-neutral-800 dark:text-neutral-100 hover:bg-neutral-50 dark:hover:bg-zinc-700/40 cursor-pointer">
+                    <label wire:key="batch-product-{{ $bp->id }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-neutral-800 dark:text-neutral-100 hover:bg-neutral-50 dark:hover:bg-zinc-700/40 cursor-pointer">
                         <input type="checkbox" wire:model.live="batchTargetProductIds" value="{{ $bp->id }}" class="rounded border-neutral-300 text-brand-600 focus:ring-brand-500" />
                         <span>{{ $bp->name }}</span>
                     </label>
@@ -293,6 +302,7 @@
                     <flux:button variant="ghost">Cancelar</flux:button>
                 </flux:modal.close>
                 <flux:button variant="primary" wire:click="applyBatchCopy"
+                    :disabled="empty($batchTargetProductIds)"
                     wire:confirm="Substituir a ficha técnica de {{ count($batchTargetProductIds) }} produto(s) selecionado(s)?"
                     data-confirm-title="Aplicar ficha em lote?"
                     data-confirm-action="Aplicar ficha"
@@ -318,7 +328,6 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div class="sm:col-span-2">
                     <flux:input wire:model="quickItemName" label="Nome *" placeholder="Ex: Queijo cheddar" />
-                    @error('quickItemName') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
                 </div>
                 <flux:select wire:model="quickItemKind" label="Tipo *">
                     <flux:select.option value="ingredient">Ingrediente</flux:select.option>

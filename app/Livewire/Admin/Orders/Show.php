@@ -79,6 +79,10 @@ class Show extends Component
 
     public string $ifoodCancelReason = '';
 
+    public bool $ifoodCancelAsksProduction = false;
+
+    public bool $ifoodCancelProductionKept = true;
+
     public array $ifoodCancellationReasons = [];
 
     // ── Plataforma de Negociação iFood ──────────────────────────────────────
@@ -647,6 +651,8 @@ class Show extends Component
         abort_unless($this->canUpdate && ! $this->userStation, 403);
 
         $this->ifoodCancelReason = '';
+        $this->ifoodCancelAsksProduction = \App\Support\Stock\OrderSupplyCancelPolicy::requiresProductionPrompt($this->order);
+        $this->ifoodCancelProductionKept = true;
         try {
             $this->ifoodCancellationReasons = app(IfoodOrderActionService::class)->getCancellationReasons($this->order);
         } catch (Throwable $e) {
@@ -661,6 +667,8 @@ class Show extends Component
     {
         $this->showIfoodCancelModal = false;
         $this->ifoodCancelReason = '';
+        $this->ifoodCancelAsksProduction = false;
+        $this->ifoodCancelProductionKept = true;
     }
 
     /**
@@ -678,6 +686,8 @@ class Show extends Component
 
         $reason = $this->ifoodCancelReason;
         $wasAccepted = ! $this->order->ifoodDetails()?->awaitingConfirmation();
+        $asksProduction = $this->ifoodCancelAsksProduction;
+        $productionKept = $this->ifoodCancelProductionKept;
 
         $this->closeIfoodCancelModal();
 
@@ -685,6 +695,9 @@ class Show extends Component
             $service = app(IfoodOrderActionService::class);
 
             if ($wasAccepted) {
+                if ($asksProduction) {
+                    $this->order->update(['supply_kept_on_cancel' => $productionKept]);
+                }
                 $service->requestCancellation($this->order, $reason, auth()->id());
                 session()->flash('status', 'Cancelamento solicitado ao iFood — aguardando confirmação.');
             } else {
@@ -1684,7 +1697,12 @@ class Show extends Component
         // RefundService::markSucceeded; até lá segue pago, sem devolver estoque.
         $awaitsTerminal = $this->manualRefundType === 'gateway' && $payments->contains('payment_gateway', 'connecttef');
 
-        if (! $awaitsTerminal && $this->order->status !== 'cancelled') {
+        if ($awaitsTerminal && $this->manualRefundAsksProduction && $this->order->status !== 'cancelled') {
+            // Guarda a escolha de insumos ("Já foi produzido?") agora para que RefundService::markSucceeded
+            // respeite exatamente o que o operador escolheu quando a maquininha confirmar o estorno.
+            $this->order->update(['supply_kept_on_cancel' => $this->manualRefundProductionKept]);
+            $this->order->refresh();
+        } elseif (! $awaitsTerminal && $this->order->status !== 'cancelled') {
             $previousStatus = $this->order->status;
             $cancellationReason = $this->manualRefundType === 'offline'
                 ? $this->manualRefundJustification

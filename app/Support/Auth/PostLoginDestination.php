@@ -47,10 +47,15 @@ class PostLoginDestination
             return false;
         }
 
-        // Só telas (componentes Livewire): endpoint de JSON, PDF ou impressão que uma aba velha
-        // chamou sem sessão não pode virar o destino do login.
+        // Só telas (componentes Livewire ou ponto de entrada do estoque): endpoint de JSON, PDF ou
+        // impressão que uma aba velha chamou sem sessão não pode virar o destino do login.
         $action = $route->getActionName();
-        if (! is_string($action) || ! is_subclass_of($action, \Livewire\Component::class)) {
+        $controller = is_string($action) ? strtok($action, '@') : '';
+        $isScreen = $controller !== '' && (
+            is_subclass_of($controller, \Livewire\Component::class)
+            || $controller === \App\Http\Controllers\Admin\StockEntrypointController::class
+        );
+        if (! $isScreen) {
             return false;
         }
 
@@ -164,6 +169,11 @@ class PostLoginDestination
             'admin.fiscal.config' => $company->canUseFiscalNotes() && $user->hasPermission('fiscal.settings', $company),
             'admin.fiscal.templates' => $company->canUseFiscalNotes()
                 && \App\Support\Fiscal\FiscalCorrectionLinks::canEditProducts($user, $company),
+            'admin.stock.index' => ($company->canUseSupplyStock() && $company->stock_module_enabled)
+                ? ($user->hasPermission('stock.view', $company)
+                    || $user->hasPermission('supplies.view', $company)
+                    || $user->hasPermission('supplies.manage', $company))
+                : $user->hasPermission('stock.view', $company),
             'admin.stock.products' => $user->hasPermission('stock.view', $company),
             'admin.stock.suppliers', 'admin.stock.coverage', 'admin.stock.shopping', 'admin.stock.movements' => $user->hasPermission('supplies.view', $company),
             'admin.stock.entries' => $user->hasPermission('supplies.receive', $company) || $user->hasPermission('supplies.view', $company),

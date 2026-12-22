@@ -7,6 +7,8 @@ use App\Models\Company;
 use App\Models\FinanceEntry;
 use App\Models\Order;
 use App\Models\StockItemMovement;
+use App\Models\StockMovement;
+use App\Support\Modules\ModuleAccess;
 use App\Support\Money;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
@@ -68,7 +70,7 @@ class ChannelProfitabilityService
             ->when($cash, fn ($q) => $q->whereIn('id', array_keys($received)),
                 fn ($q) => $q->whereIn('status', Order::CONFIRMED_STATUSES)->whereBetween('created_at', [$start, $end]))
             ->when($branchId !== null, fn ($q) => $q->where('branch_id', $branchId))
-            ->get(['id', 'channel', 'order_type', 'table_label', 'restaurant_table_id', 'total', 'discount', 'manual_discount', 'fee']);
+            ->get(['id', 'branch_id', 'channel', 'order_type', 'table_label', 'restaurant_table_id', 'total', 'discount', 'manual_discount', 'fee', 'created_at']);
 
         $orderIds = $orders->pluck('id')->all();
 
@@ -113,15 +115,21 @@ class ChannelProfitabilityService
             }
         }
 
-        // CMV por pedido via consumo real de insumos (quando Estoque Geral ativo).
-        $cmvEnabled = $company->canUseSupplyStock() && (bool) $company->stock_module_enabled;
+        // CMV por pedido via consumo real de insumos (quando Estoque Geral ativo na filial).
+        $access = app(ModuleAccess::class);
+        $stockBranchIds = ($company->canUseSupplyStock() && (bool) $company->stock_module_enabled)
+            ? ($branchId !== null
+                ? ($access->has($branchId, 'stock') ? [$branchId] : [])
+                : $access->branchesWith($company, 'stock')->pluck('id')->map(fn ($id) => (int) $id)->all())
+            : [];
+        $cmvEnabled = $stockBranchIds !== [];
         $cmvIncomplete = false;
         $orderCmvCents = collect();
 
         if ($cmvEnabled && $orderIds !== []) {
             $cmvRows = DB::table('stock_item_movements')
                 ->where('company_id', $company->id)
-                ->when($branchId !== null, fn ($q) => $q->where('branch_id', $branchId))
+                ->whereIn('branch_id', $stockBranchIds)
                 ->whereIn('order_id', $orderIds)
                 ->whereIn('type', [StockItemMovement::TYPE_SALE, StockItemMovement::TYPE_SALE_RESTORE])
                 ->selectRaw('order_id, SUM(CASE WHEN unit_cost IS NULL THEN 1 ELSE 0 END) as missing_cost, -SUM(quantity * COALESCE(unit_cost, 0)) as total_cost')
@@ -133,6 +141,50 @@ class ChannelProfitabilityService
                     $cmvIncomplete = true;
                 }
                 $orderCmvCents[(int) $row->order_id] = max(0, Money::toCents((float) $row->total_cost));
+            }
+
+            // CMV de produtos de revenda (alinhado ao StockCostReport / DRE).
+            $resaleRows = DB::table('stock_movements')
+                ->where('company_id', $company->id)
+                ->whereIn('branch_id', $stockBranchIds)
+                ->whereIn('order_id', $orderIds)
+                ->whereIn('type', [StockMovement::TYPE_ORDER_DEDUCTION, StockMovement::TYPE_ORDER_RESTORE])
+                ->selectRaw('order_id, branch_id, product_id, -SUM(quantity) as quantity')
+                ->groupBy('order_id', 'branch_id', 'product_id')
+                ->havingRaw('SUM(quantity) < 0')
+                ->get();
+
+            if ($resaleRows->isNotEmpty()) {
+                $orderCreatedAt = $orders->mapWithKeys(fn ($o) => [(int) $o->id => (string) $o->created_at]);
+                $resaleProductIds = $resaleRows->pluck('product_id')->unique()->values();
+                $resaleEntries = DB::table('stock_entry_lines as lines')
+                    ->join('stock_entries as entries', 'entries.id', '=', 'lines.stock_entry_id')
+                    ->where('lines.company_id', $company->id)
+                    ->where('entries.company_id', $company->id)
+                    ->whereIn('entries.branch_id', $stockBranchIds)
+                    ->where('entries.status', 'posted')
+                    ->whereNull('entries.deleted_at')
+                    ->whereIn('lines.product_id', $resaleProductIds)
+                    ->selectRaw('entries.branch_id, lines.product_id, entries.entry_date as posted_at')
+                    ->selectRaw('CASE WHEN COUNT(*) = COUNT(lines.unit_cost) THEN 1.0 * SUM(lines.quantity * lines.unit_cost) / NULLIF(SUM(lines.quantity * lines.purchase_unit_factor), 0) END as unit_cost')
+                    ->groupBy('entries.branch_id', 'lines.product_id', 'entries.entry_date', 'entries.id')
+                    ->orderByDesc('entries.entry_date')
+                    ->orderByDesc('entries.id')
+                    ->get()
+                    ->groupBy(fn ($r) => $r->branch_id.'|'.$r->product_id);
+
+                foreach ($resaleRows as $resale) {
+                    $createdAt = $orderCreatedAt->get((int) $resale->order_id, '');
+                    $entry = $resaleEntries->get($resale->branch_id.'|'.$resale->product_id)
+                        ?->first(fn ($cost) => $cost->posted_at <= $createdAt);
+
+                    if ($entry && $entry->unit_cost !== null) {
+                        $resaleCents = max(0, Money::toCents((float) $resale->quantity * (float) $entry->unit_cost));
+                        $orderCmvCents[(int) $resale->order_id] = (int) ($orderCmvCents[(int) $resale->order_id] ?? 0) + $resaleCents;
+                    } else {
+                        $cmvIncomplete = true;
+                    }
+                }
             }
         }
 

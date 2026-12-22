@@ -95,7 +95,7 @@ class PurchaseQuoteService
         });
     }
 
-    public function findValidInviteByToken(string $token): ?PurchaseQuoteInvite
+    public function findInviteByToken(string $token): ?PurchaseQuoteInvite
     {
         if (strlen($token) < 20) {
             return null;
@@ -106,11 +106,17 @@ class PurchaseQuoteService
             ->with(['quote.items.stockItem', 'quote.branch', 'quote.company', 'supplier', 'responses'])
             ->first();
 
+        return ($invite && $invite->quote) ? $invite : null;
+    }
+
+    public function findValidInviteByToken(string $token): ?PurchaseQuoteInvite
+    {
+        $invite = $this->findInviteByToken($token);
         if (! $invite || ! $invite->quote) {
             return null;
         }
 
-        if (in_array($invite->quote->status, ['closed', 'converted'], true)) {
+        if (in_array($invite->quote->status, ['closed', 'converted', 'cancelled'], true)) {
             return null;
         }
 
@@ -119,6 +125,45 @@ class PurchaseQuoteService
         }
 
         return $invite;
+    }
+
+    public function closeQuote(PurchaseQuote $quote): PurchaseQuote
+    {
+        if ($quote->status === 'converted') {
+            throw ValidationException::withMessages(['quote' => 'Esta cotação já foi convertida em entrada de compra.']);
+        }
+
+        $quote->update(['status' => 'closed']);
+
+        return $quote->fresh();
+    }
+
+    public function cancelQuote(PurchaseQuote $quote): PurchaseQuote
+    {
+        if ($quote->status === 'converted') {
+            throw ValidationException::withMessages(['quote' => 'Esta cotação já foi convertida em entrada e não pode ser cancelada.']);
+        }
+
+        $quote->update(['status' => 'cancelled']);
+
+        return $quote->fresh();
+    }
+
+    public function reopenQuote(PurchaseQuote $quote, ?CarbonInterface $expiresAt = null): PurchaseQuote
+    {
+        if ($quote->status === 'converted') {
+            throw ValidationException::withMessages(['quote' => 'Esta cotação já foi convertida em entrada e não pode ser reaberta.']);
+        }
+
+        $newExpiresAt = $expiresAt
+            ?? ($quote->expires_at && $quote->expires_at->isFuture() ? $quote->expires_at : now()->addDays(3));
+
+        $quote->update([
+            'status' => 'sent',
+            'expires_at' => $newExpiresAt,
+        ]);
+
+        return $quote->fresh();
     }
 
     /**
@@ -131,10 +176,27 @@ class PurchaseQuoteService
         ?int $deliveryDays = null,
         ?string $notes = null,
     ): PurchaseQuoteInvite {
-        $firstResponse = $invite->responded_at === null;
+        $firstResponse = false;
 
-        $result = DB::transaction(function () use ($invite, $responsesByItemId, $freightCents, $deliveryDays, $notes) {
-            $validItemIds = $invite->quote->items()->pluck('id')->all();
+        $result = DB::transaction(function () use ($invite, $responsesByItemId, $freightCents, $deliveryDays, $notes, &$firstResponse) {
+            $lockedQuote = PurchaseQuote::withoutGlobalScopes()
+                ->lockForUpdate()
+                ->findOrFail($invite->purchase_quote_id);
+
+            if (! in_array($lockedQuote->status, ['open', 'sent'], true)) {
+                throw ValidationException::withMessages(['quote' => 'Esta cotação não está mais aberta para respostas.']);
+            }
+
+            if ($lockedQuote->expires_at && $lockedQuote->expires_at->isPast()) {
+                throw ValidationException::withMessages(['quote' => 'O prazo desta cotação já expirou.']);
+            }
+
+            $lockedInvite = PurchaseQuoteInvite::withoutGlobalScopes()
+                ->lockForUpdate()
+                ->findOrFail($invite->id);
+
+            $firstResponse = $lockedInvite->responded_at === null;
+            $validItemIds = $lockedQuote->items()->pluck('id')->all();
 
             foreach ($responsesByItemId as $itemId => $data) {
                 $itemId = (int) $itemId;
@@ -144,11 +206,11 @@ class PurchaseQuoteService
 
                 PurchaseQuoteResponse::withoutGlobalScopes()->updateOrCreate(
                     [
-                        'invite_id' => $invite->id,
+                        'invite_id' => $lockedInvite->id,
                         'quote_item_id' => $itemId,
                     ],
                     [
-                        'company_id' => $invite->company_id,
+                        'company_id' => $lockedInvite->company_id,
                         'unit_price_cents' => max(0, (int) ($data['unit_price_cents'] ?? 0)),
                         'available' => (bool) ($data['available'] ?? true),
                         'brand_note' => isset($data['brand_note']) ? mb_substr(trim((string) $data['brand_note']), 0, 120) : null,
@@ -156,14 +218,14 @@ class PurchaseQuoteService
                 );
             }
 
-            $invite->update([
+            $lockedInvite->update([
                 'freight_cents' => max(0, $freightCents),
                 'delivery_days' => $deliveryDays !== null ? max(0, $deliveryDays) : null,
                 'notes' => $notes ? mb_substr(trim($notes), 0, 1000) : null,
                 'responded_at' => now(),
             ]);
 
-            return $invite->refresh()->load('responses');
+            return $lockedInvite->refresh()->load('responses');
         });
 
         if ($firstResponse) {
@@ -256,23 +318,36 @@ class PurchaseQuoteService
      */
     public function convertToDraftEntries(PurchaseQuote $quote, array $inviteIdByItemId = []): array
     {
-        $quote->loadMissing(['items.stockItem', 'invites.responses']);
-
-        if ($inviteIdByItemId === []) {
-            $comparison = $this->compare($quote);
-            foreach ($comparison['best_price_by_item'] as $itemId => $winner) {
-                $inviteIdByItemId[$itemId] = $winner['invite_id'];
-            }
-        }
-
-        if ($inviteIdByItemId === []) {
-            throw ValidationException::withMessages(['quote' => 'Nenhuma resposta disponível para converter em entrada de compra.']);
-        }
-
         return DB::transaction(function () use ($quote, $inviteIdByItemId) {
-            $invites = $quote->invites->keyBy('id');
-            $items = $quote->items->keyBy('id');
+            $lockedQuote = PurchaseQuote::withoutGlobalScopes()
+                ->lockForUpdate()
+                ->findOrFail($quote->id);
+
+            if (in_array($lockedQuote->status, ['converted', 'cancelled'], true)) {
+                throw ValidationException::withMessages([
+                    'quote' => $lockedQuote->status === 'cancelled'
+                        ? 'Esta cotação foi cancelada.'
+                        : 'Esta cotação já foi convertida em entrada de compra.',
+                ]);
+            }
+
+            $lockedQuote->load(['items.stockItem', 'invites.responses']);
+
+            if ($inviteIdByItemId === []) {
+                $comparison = $this->compare($lockedQuote);
+                foreach ($comparison['best_price_by_item'] as $itemId => $winner) {
+                    $inviteIdByItemId[$itemId] = $winner['invite_id'];
+                }
+            }
+
+            if ($inviteIdByItemId === []) {
+                throw ValidationException::withMessages(['quote' => 'Nenhuma resposta disponível para converter em entrada de compra.']);
+            }
+
+            $invites = $lockedQuote->invites->keyBy('id');
+            $items = $lockedQuote->items->keyBy('id');
             $linesBySupplier = [];
+            $freightBySupplier = [];
 
             foreach ($inviteIdByItemId as $itemId => $inviteId) {
                 $item = $items->get((int) $itemId);
@@ -293,42 +368,64 @@ class PurchaseQuoteService
                     'quantity' => (float) $item->quantity,
                     'unit_cost_cents' => (int) $response->unit_price_cents,
                 ];
+                $freightBySupplier[$invite->supplier_id] = max(0, (int) $invite->freight_cents);
+            }
+
+            if ($linesBySupplier === []) {
+                throw ValidationException::withMessages(['quote' => 'Nenhuma resposta disponível para converter em entrada de compra.']);
             }
 
             $created = [];
             foreach ($linesBySupplier as $supplierId => $lines) {
-                $totalCents = 0;
+                $itemsTotalCents = 0;
                 foreach ($lines as $l) {
-                    $totalCents += (int) round($l['unit_cost_cents'] * $l['quantity']);
+                    $itemsTotalCents += (int) round($l['unit_cost_cents'] * $l['quantity']);
                 }
 
+                $freightCents = (int) ($freightBySupplier[$supplierId] ?? 0);
+                $totalCents = $itemsTotalCents + $freightCents;
+
                 $entry = StockEntry::withoutGlobalScopes()->create([
-                    'company_id' => $quote->company_id,
-                    'branch_id' => $quote->branch_id,
+                    'company_id' => $lockedQuote->company_id,
+                    'branch_id' => $lockedQuote->branch_id,
                     'supplier_id' => $supplierId,
                     'entry_date' => now()->toDateString(),
                     'total' => Money::toDecimal($totalCents),
                     'status' => 'draft',
                     'source' => 'manual',
-                    'notes' => "Gerada pela cotação #{$quote->id} — {$quote->title}",
+                    'notes' => "Gerada pela cotação #{$lockedQuote->id} — {$lockedQuote->title}",
                 ]);
 
-                foreach ($lines as $l) {
+                $remainingFreightCents = $freightCents;
+                $lineCount = count($lines);
+
+                foreach ($lines as $idx => $l) {
+                    $lineBaseCents = (int) round($l['unit_cost_cents'] * $l['quantity']);
+                    if ($freightCents > 0 && $itemsTotalCents > 0 && $l['quantity'] > 0) {
+                        $lineFreightCents = ($idx === $lineCount - 1)
+                            ? $remainingFreightCents
+                            : (int) round($freightCents * ($lineBaseCents / $itemsTotalCents));
+                        $remainingFreightCents -= $lineFreightCents;
+                        $unitCost = round((($lineBaseCents + $lineFreightCents) / 100) / $l['quantity'], 6);
+                    } else {
+                        $unitCost = Money::toDecimal($l['unit_cost_cents']);
+                    }
+
                     $entry->lines()->create([
-                        'company_id' => $quote->company_id,
+                        'company_id' => $lockedQuote->company_id,
                         'stock_item_id' => $l['stock_item_id'],
                         'product_id' => null,
                         'purchase_unit_name' => $l['purchase_unit_name'],
                         'purchase_unit_factor' => $l['purchase_unit_factor'],
                         'quantity' => $l['quantity'],
-                        'unit_cost' => Money::toDecimal($l['unit_cost_cents']),
+                        'unit_cost' => $unitCost,
                     ]);
                 }
 
                 $created[] = $entry;
             }
 
-            $quote->update([
+            $lockedQuote->update([
                 'status' => 'converted',
                 'selected_supplier_id' => count($created) === 1 ? $created[0]->supplier_id : null,
             ]);

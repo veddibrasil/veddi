@@ -64,12 +64,7 @@ class BarcodeResolver
             return new BarcodeResolution(found: false, normalizedCode: '');
         }
 
-        $candidates = array_values(array_unique(array_filter([
-            $code,
-            // EAN-13 com zero à esquerda vs UPC-A (12 dígitos)
-            strlen($code) === 13 && str_starts_with($code, '0') ? substr($code, 1) : null,
-            strlen($code) === 12 && ctype_digit($code) ? '0'.$code : null,
-        ])));
+        $candidates = self::equivalentCodes($code);
 
         // 1. Insumo pelo código principal
         $stockItem = StockItem::withoutGlobalScopes()
@@ -145,23 +140,42 @@ class BarcodeResolver
     }
 
     /**
-     * Verifica se um código já está em uso em stock_items ou stock_item_barcodes da empresa.
+     * Retorna o código normalizado e seu equivalente EAN-13/UPC-A (zero à esquerda em 12/13 dígitos).
+     *
+     * @return list<string>
+     */
+    private static function equivalentCodes(string $code): array
+    {
+        return array_values(array_unique(array_filter([
+            $code,
+            // EAN-13 com zero à esquerda vs UPC-A (12 dígitos)
+            strlen($code) === 13 && ctype_digit($code) && str_starts_with($code, '0') ? substr($code, 1) : null,
+            strlen($code) === 12 && ctype_digit($code) ? '0'.$code : null,
+        ])));
+    }
+
+    /**
+     * Verifica se um código (ou equivalente EAN-13/UPC-A) já está em uso em stock_items,
+     * stock_item_barcodes ou products da empresa.
      */
     public function isBarcodeTakenInCompany(
         int $companyId,
         string $rawCode,
         ?int $ignoreStockItemId = null,
-        ?int $ignoreStockItemBarcodeId = null
+        ?int $ignoreStockItemBarcodeId = null,
+        ?int $ignoreProductId = null
     ): bool {
         $code = self::normalize($rawCode);
         if ($code === '') {
             return false;
         }
 
+        $candidates = self::equivalentCodes($code);
+
         $inItems = StockItem::withoutGlobalScopes()
             ->where('company_id', $companyId)
             ->whereNull('deleted_at')
-            ->where('barcode', $code)
+            ->whereIn('barcode', $candidates)
             ->when($ignoreStockItemId !== null, fn ($q) => $q->where('id', '!=', $ignoreStockItemId))
             ->exists();
 
@@ -173,30 +187,27 @@ class BarcodeResolver
             ->join('stock_items', 'stock_items.id', '=', 'stock_item_barcodes.stock_item_id')
             ->where('stock_item_barcodes.company_id', $companyId)
             ->whereNull('stock_items.deleted_at')
-            ->where('stock_item_barcodes.barcode', $code)
+            ->whereIn('stock_item_barcodes.barcode', $candidates)
             ->when($ignoreStockItemBarcodeId !== null, fn ($q) => $q->where('stock_item_barcodes.id', '!=', $ignoreStockItemBarcodeId))
             ->exists();
 
-        return $inExtra;
+        if ($inExtra) {
+            return true;
+        }
+
+        return Product::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->whereNull('deleted_at')
+            ->whereIn('barcode', $candidates)
+            ->when($ignoreProductId !== null, fn ($q) => $q->where('id', '!=', $ignoreProductId))
+            ->exists();
     }
 
     /**
-     * Verifica se um código já está em uso em produtos ou insumos da empresa.
+     * Verifica se um código (ou equivalente EAN-13/UPC-A) já está em uso em produtos ou insumos da empresa.
      */
     public function isProductBarcodeTakenInCompany(int $companyId, string $rawCode, ?int $ignoreProductId = null): bool
     {
-        $code = self::normalize($rawCode);
-        if ($code === '') {
-            return false;
-        }
-
-        $inProducts = Product::withoutGlobalScopes()
-            ->where('company_id', $companyId)
-            ->whereNull('deleted_at')
-            ->where('barcode', $code)
-            ->when($ignoreProductId !== null, fn ($q) => $q->where('id', '!=', $ignoreProductId))
-            ->exists();
-
-        return $inProducts || $this->isBarcodeTakenInCompany($companyId, $code);
+        return $this->isBarcodeTakenInCompany($companyId, $rawCode, ignoreProductId: $ignoreProductId);
     }
 }

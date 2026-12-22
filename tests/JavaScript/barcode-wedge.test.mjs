@@ -70,3 +70,56 @@ test('looksLikeBarcode reconhece EAN/GTIN numerico com 7+ digitos', () => {
     assert.equal(looksLikeBarcode('12.50'), false);
     assert.equal(looksLikeBarcode('1234'), false);
 });
+
+test('ignora eventos repetidos (event.repeat) ao segurar tecla', () => {
+    let now = 1000;
+    const wedge = createBarcodeWedge({ maxGapMs: 50, minLength: 4, timeoutMs: 0, now: () => now });
+
+    wedge.handleKey({ key: '7', repeat: false });
+    for (let i = 0; i < 10; i++) {
+        now += 15;
+        assert.equal(wedge.handleKey({ key: '7', repeat: true }), null);
+    }
+    now += 15;
+    assert.equal(wedge.getBuffer(), '7');
+    assert.equal(wedge.handleKey({ key: 'Enter', repeat: false }), null);
+});
+
+test('descarta terminador tardio apos intervalo maior que maxGapMs', () => {
+    let now = 1000;
+    const scanned = [];
+    const wedge = createBarcodeWedge({
+        maxGapMs: 50,
+        minLength: 4,
+        timeoutMs: 0,
+        now: () => now,
+        onScan: (code) => scanned.push(code),
+    });
+
+    for (const ch of '7894900011517') {
+        now += 10;
+        wedge.handleKey({ key: ch });
+    }
+    // Pausa longa antes do Enter (usuário pressiona Enter manualmente depois)
+    now += 200;
+    assert.equal(wedge.handleKey({ key: 'Enter' }), null);
+    assert.equal(wedge.getBuffer(), '');
+    assert.deepEqual(scanned, []);
+});
+
+test('reset limpa o buffer e impede disparo no Enter seguinte', () => {
+    let now = 1000;
+    const wedge = createBarcodeWedge({ maxGapMs: 50, minLength: 4, timeoutMs: 0, now: () => now });
+
+    for (const ch of '78949000') {
+        now += 10;
+        wedge.handleKey({ key: ch });
+    }
+    assert.equal(wedge.getBuffer(), '78949000');
+
+    wedge.reset();
+    assert.equal(wedge.getBuffer(), '');
+
+    now += 10;
+    assert.equal(wedge.handleKey({ key: 'Enter' }), null);
+});

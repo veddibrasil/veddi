@@ -59,8 +59,17 @@ class StockTransferService
             }
         }
 
-        DB::transaction(function () use ($companyId, $fromBranch, $toBranch, $lines, $userId, $reference, $cleanNotes) {
-            foreach ($lines as $line) {
+        // Ordena por stock_item_id crescente para lock determinístico e prevenção de deadlocks.
+        $sortedLines = array_values($lines);
+        usort(
+            $sortedLines,
+            fn (array $a, array $b): int => ((int) ($a['stock_item_id'] ?? 0)) <=> ((int) ($b['stock_item_id'] ?? 0))
+        );
+
+        DB::transaction(function () use ($companyId, $fromBranch, $toBranch, $sortedLines, $userId, $reference, $cleanNotes) {
+            $lotService = app(StockLotService::class);
+
+            foreach ($sortedLines as $line) {
                 $itemId = (int) ($line['stock_item_id'] ?? 0);
                 $qty = round((float) ($line['quantity'] ?? 0), 3);
 
@@ -108,10 +117,23 @@ class StockTransferService
                     ]);
                 }
 
+                $lotTransfers = $lotService->transferFefo(
+                    $companyId,
+                    $fromBranch->id,
+                    $toBranch->id,
+                    $item->id,
+                    $qty,
+                    $fromUnitCost,
+                );
+                $singleLotTransfer = count($lotTransfers) === 1 && abs($lotTransfers[0]['quantity'] - $qty) < 0.001
+                    ? $lotTransfers[0]
+                    : null;
+
                 StockItemMovement::create([
                     'company_id' => $companyId,
                     'branch_id' => $fromBranch->id,
                     'stock_item_id' => $item->id,
+                    'stock_item_lot_id' => $singleLotTransfer['from_lot']->id ?? null,
                     'type' => StockItemMovement::TYPE_TRANSFER_OUT,
                     'quantity' => -$qty,
                     'quantity_after' => $fromNewQty,
@@ -153,6 +175,7 @@ class StockTransferService
                     'company_id' => $companyId,
                     'branch_id' => $toBranch->id,
                     'stock_item_id' => $item->id,
+                    'stock_item_lot_id' => $singleLotTransfer['to_lot']->id ?? null,
                     'type' => StockItemMovement::TYPE_TRANSFER_IN,
                     'quantity' => $qty,
                     'quantity_after' => $toNewQty,

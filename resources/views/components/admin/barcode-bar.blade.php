@@ -22,7 +22,7 @@
             class="w-full min-h-11 pl-9 pr-3 py-2 text-sm border border-neutral-200 rounded-lg bg-white text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-brand-400 dark:bg-zinc-700 dark:border-zinc-600 dark:text-neutral-100"
         />
         <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-neutral-500 dark:text-neutral-400" aria-hidden="true">
-            <flux:icon name="qr-code" class="size-4" />
+            <flux:icon name="qr-code" class="size-4" aria-hidden="true" />
         </span>
     </div>
 
@@ -30,10 +30,10 @@
         <button
             type="button"
             x-on:click="openCamera()"
-            class="inline-flex items-center justify-center gap-1.5 min-h-11 min-w-11 px-3 rounded-lg text-sm font-medium bg-brand-500 text-white hover:bg-brand-600 transition-colors"
+            class="inline-flex items-center justify-center gap-1.5 min-h-11 min-w-11 px-3 rounded-lg text-sm font-medium bg-brand-500 text-white hover:bg-brand-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             aria-label="Ler código pela câmera"
         >
-            <flux:icon name="camera" class="size-4" />
+            <flux:icon name="camera" class="size-4" aria-hidden="true" />
             <span class="hidden sm:inline">Câmera</span>
         </button>
 
@@ -43,12 +43,12 @@
                 x-on:click="showHelp = !showHelp"
                 x-bind:aria-expanded="showHelp ? 'true' : 'false'"
                 aria-label="Configurações e ajuda do leitor"
-                class="inline-flex items-center gap-1.5 min-h-11 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:text-emerald-300 dark:border-emerald-800 dark:hover:bg-emerald-900/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                class="inline-flex items-center gap-1.5 min-h-11 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:text-emerald-300 dark:border-emerald-800 dark:hover:bg-emerald-900/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             >
                 <span class="size-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true"></span>
                 <span class="hidden sm:inline">Leitor pronto</span>
-                <span x-show="!muted" aria-hidden="true"><flux:icon name="speaker-wave" class="size-3.5 opacity-70" /></span>
-                <span x-show="muted" x-cloak aria-hidden="true"><flux:icon name="speaker-x-mark" class="size-3.5 opacity-40" /></span>
+                <span x-show="!muted" aria-hidden="true"><flux:icon name="speaker-wave" class="size-3.5 opacity-70" aria-hidden="true" /></span>
+                <span x-show="muted" x-cloak aria-hidden="true"><flux:icon name="speaker-x-mark" class="size-3.5 opacity-40" aria-hidden="true" /></span>
             </button>
 
             <div
@@ -58,12 +58,12 @@
                 x-on:keydown.escape.window="showHelp = false"
                 role="dialog"
                 aria-label="Configurações e ajuda do leitor"
-                class="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-neutral-200 bg-white p-3.5 text-xs text-neutral-600 shadow-lg z-30 space-y-3 dark:bg-zinc-800 dark:border-zinc-700 dark:text-neutral-300"
+                class="absolute left-0 sm:left-auto sm:right-0 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-xl border border-neutral-200 bg-white p-3.5 text-xs text-neutral-600 shadow-lg z-30 space-y-3 dark:bg-zinc-800 dark:border-zinc-700 dark:text-neutral-300"
             >
                 <div class="flex items-center justify-between gap-2">
                     <p class="font-semibold text-neutral-800 dark:text-neutral-100">Leitor de código de barras</p>
-                    <button type="button" x-on:click="showHelp = false" aria-label="Fechar" class="text-neutral-500 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-200">
-                        <flux:icon name="x-mark" class="size-4" />
+                    <button type="button" x-on:click="showHelp = false" aria-label="Fechar" class="rounded text-neutral-500 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+                        <flux:icon name="x-mark" class="size-4" aria-hidden="true" />
                     </button>
                 </div>
 
@@ -73,13 +73,13 @@
                         type="button"
                         x-on:click.stop="toggleMute()"
                         x-bind:aria-pressed="muted ? 'true' : 'false'"
-                        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors"
+                        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                         :class="muted
                             ? 'border-neutral-200 text-neutral-600 dark:border-zinc-600 dark:text-neutral-400'
                             : 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'"
                     >
-                        <span x-show="!muted" aria-hidden="true"><flux:icon name="speaker-wave" class="size-3.5" /></span>
-                        <span x-show="muted" x-cloak aria-hidden="true"><flux:icon name="speaker-x-mark" class="size-3.5" /></span>
+                        <span x-show="!muted" aria-hidden="true"><flux:icon name="speaker-wave" class="size-3.5" aria-hidden="true" /></span>
+                        <span x-show="muted" x-cloak aria-hidden="true"><flux:icon name="speaker-x-mark" class="size-3.5" aria-hidden="true" /></span>
                         <span x-text="muted ? 'Mudo' : 'Ligado'"></span>
                     </button>
                 </div>

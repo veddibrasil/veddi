@@ -20,6 +20,9 @@ class Recipe extends Component
     #[Locked]
     public int $productId;
 
+    #[Url(as: 'from')]
+    public string $from = '';
+
     // Form de linha
     #[Locked]
     public ?int $editingLineId = null;
@@ -262,6 +265,7 @@ class Recipe extends Component
             session()->flash('status', 'Linha adicionada.');
         }
 
+        $this->dispatchSupplyPauseRecheck($company->id);
         $this->editingLineId = null;
         Flux::modal('line-form')->close();
     }
@@ -314,6 +318,7 @@ class Recipe extends Component
             'product_option_id' => null,
         ]);
 
+        $this->dispatchSupplyPauseRecheck($company->id);
         $this->quick_stock_item_id = null;
         $this->quick_quantity = '';
         $this->resetErrorBag(['quick_stock_item_id', 'quick_quantity']);
@@ -363,31 +368,37 @@ class Recipe extends Component
         $applied = 0;
         $skipped = 0;
 
-        foreach ($targets as $target) {
-            $tracksUnit = DB::table('branch_product')
-                ->where('product_id', $target->id)
-                ->where('track_stock', true)
-                ->exists();
+        DB::transaction(function () use ($targets, $sourceLines, $company, &$applied, &$skipped) {
+            foreach ($targets as $target) {
+                $tracksUnit = DB::table('branch_product')
+                    ->where('product_id', $target->id)
+                    ->where('track_stock', true)
+                    ->exists();
 
-            if ($tracksUnit) {
-                $skipped++;
+                if ($tracksUnit) {
+                    $skipped++;
 
-                continue;
+                    continue;
+                }
+
+                RecipeLine::withoutGlobalScopes()
+                    ->where('product_id', $target->id)
+                    ->whereNull('product_option_id')
+                    ->delete();
+
+                foreach ($sourceLines as $line) {
+                    RecipeLine::create([
+                        'company_id' => $company->id,
+                        'product_id' => $target->id,
+                        'stock_item_id' => $line->stock_item_id,
+                        'quantity' => $line->quantity,
+                        'context' => $line->context,
+                        'product_option_id' => null,
+                    ]);
+                }
+                $applied++;
             }
-
-            RecipeLine::withoutGlobalScopes()->where('product_id', $target->id)->delete();
-            foreach ($sourceLines as $line) {
-                RecipeLine::create([
-                    'company_id' => $company->id,
-                    'product_id' => $target->id,
-                    'stock_item_id' => $line->stock_item_id,
-                    'quantity' => $line->quantity,
-                    'context' => $line->context,
-                    'product_option_id' => null,
-                ]);
-            }
-            $applied++;
-        }
+        });
 
         if ($applied > 0) {
             $this->dispatchSupplyPauseRecheck($company->id);
@@ -437,31 +448,91 @@ class Recipe extends Component
             ->all();
 
         // Remove linhas existentes e copia as da fonte (mantendo apenas opções que existem neste produto).
-        RecipeLine::withoutGlobalScopes()->where('product_id', $this->productId)->delete();
-
         $sourceLines = RecipeLine::withoutGlobalScopes()
             ->where('product_id', $source->id)
             ->get();
 
-        foreach ($sourceLines as $line) {
-            if ($line->product_option_id !== null && ! in_array($line->product_option_id, $allowedOptionIds, true)) {
-                continue;
+        DB::transaction(function () use ($company, $sourceLines, $allowedOptionIds) {
+            RecipeLine::withoutGlobalScopes()->where('product_id', $this->productId)->delete();
+
+            foreach ($sourceLines as $line) {
+                if ($line->product_option_id !== null && ! in_array($line->product_option_id, $allowedOptionIds, true)) {
+                    continue;
+                }
+                RecipeLine::create([
+                    'company_id' => $company->id,
+                    'product_id' => $this->productId,
+                    'stock_item_id' => $line->stock_item_id,
+                    'quantity' => $line->quantity,
+                    'context' => $line->context,
+                    'product_option_id' => $line->product_option_id,
+                ]);
             }
-            RecipeLine::create([
-                'company_id' => $company->id,
-                'product_id' => $this->productId,
-                'stock_item_id' => $line->stock_item_id,
-                'quantity' => $line->quantity,
-                'context' => $line->context,
-                'product_option_id' => $line->product_option_id,
-            ]);
-        }
+        });
 
         $this->dispatchSupplyPauseRecheck($company->id);
         $this->copyFromProductId = null;
         $this->copySearch = '';
         session()->flash('status', 'Ficha copiada de "'.$source->name.'".');
         Flux::modal('copy-recipe')->close();
+    }
+
+    public function quickAddLineAndNextPending(): void
+    {
+        if ($this->quick_stock_item_id || trim($this->quick_quantity) !== '') {
+            $this->quickAddLine();
+            if ($this->getErrorBag()->isNotEmpty()) {
+                return;
+            }
+        }
+
+        $next = $this->findNextPendingProduct($this->currentCompany());
+        if (! $next) {
+            session()->flash('status', 'Parabéns! Todos os produtos ativos já possuem ficha técnica.');
+            $this->redirectRoute('admin.stock.coverage', navigate: true);
+
+            return;
+        }
+
+        $this->redirectRoute('admin.products.recipe', [
+            'product' => $next->id,
+            'from' => $this->from ?: 'coverage',
+        ], navigate: true);
+    }
+
+    private function findNextPendingProduct(Company $company): ?Product
+    {
+        $lockedBranchId = auth()->user()?->lockedBranchId($company);
+
+        $withRecipeIds = RecipeLine::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->whereNull('product_option_id')
+            ->distinct()
+            ->pluck('product_id');
+
+        $trackedResaleIds = DB::table('branch_product')
+            ->where('track_stock', true)
+            ->when($lockedBranchId !== null, fn ($q) => $q->where('branch_id', $lockedBranchId))
+            ->distinct()
+            ->pluck('product_id');
+
+        $excludeIds = $withRecipeIds
+            ->merge($trackedResaleIds)
+            ->push($this->productId)
+            ->unique()
+            ->values()
+            ->all();
+
+        return Product::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('active', true)
+            ->whereNotIn('id', $excludeIds)
+            ->when($lockedBranchId !== null, fn ($q) => $q->where(fn ($bq) => $bq
+                ->whereDoesntHave('branches')
+                ->orWhereHas('branches', fn ($b) => $b->where('branches.id', $lockedBranchId))
+            ))
+            ->orderBy('name')
+            ->first(['id', 'name']);
     }
 
     private function dispatchSupplyPauseRecheck(int $companyId): void
@@ -580,9 +651,10 @@ class Recipe extends Component
             ->get(['id', 'name']);
 
         $contexts = ['always' => 'Sempre', 'to_go' => 'Viagem', 'dine_in' => 'Salão'];
+        $nextPendingProduct = $this->findNextPendingProduct($company);
 
         return view('livewire.admin.products.recipe', compact(
-            'product', 'lines', 'stockItems', 'productOptions', 'copyProducts', 'batchProducts', 'branches', 'contexts', 'totalCost', 'hasCost'
+            'product', 'lines', 'stockItems', 'productOptions', 'copyProducts', 'batchProducts', 'branches', 'contexts', 'totalCost', 'hasCost', 'nextPendingProduct'
         ))->layout('layouts.app', ['title' => 'Ficha técnica — '.$product->name]);
     }
 }

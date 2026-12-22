@@ -35,7 +35,7 @@
                                 href="{{ route($tab['route']) }}"
                                 wire:navigate
                                 @if ($isCurrent) aria-current="page" @endif
-                                class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 {{ $isCurrent
+                                class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 max-sm:min-h-11 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 {{ $isCurrent
                                     ? 'border-brand-200 bg-brand-50 text-brand-700 dark:border-brand-400/40 dark:bg-brand-400/10 dark:text-brand-300'
                                     : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-300 hover:text-neutral-900 dark:border-zinc-700 dark:bg-transparent dark:text-neutral-300 dark:hover:border-zinc-500 dark:hover:text-neutral-100' }}"
                             >

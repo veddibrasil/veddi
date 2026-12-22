@@ -1,9 +1,10 @@
 <div class="space-y-4">
 
-    <x-admin.page-header title="Extrato de Estoque" description="Cada entrada e saída, com data, motivo e responsável.">
+    <x-admin.page-header title="Extrato de estoque" description="Cada entrada e saída, com data, motivo e responsável.">
         <x-slot:actions>
-            <flux:button variant="ghost" icon="arrow-down-tray" wire:click="exportCsv">
-                Exportar CSV
+            <flux:button variant="ghost" icon="arrow-down-tray" wire:click="exportCsv" wire:loading.attr="disabled" wire:target="exportCsv">
+                <span wire:loading.remove wire:target="exportCsv">Exportar CSV</span>
+                <span wire:loading wire:target="exportCsv">Exportando...</span>
             </flux:button>
         </x-slot:actions>
     </x-admin.page-header>
@@ -72,7 +73,7 @@
     </section>
 
     {{-- Tabela --}}
-    <div class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
+    <div wire:loading.class="opacity-60 transition-opacity" wire:target="branchFilter,itemFilter,typeFilter,fromFilter,toFilter,orderFilter,resetFilters" class="bg-white border rounded-xl shadow-sm overflow-hidden dark:bg-zinc-800 dark:border-zinc-700">
         @if ($movements->isEmpty())
             <div class="text-center text-neutral-600 dark:text-neutral-400 py-10 text-sm space-y-2">
                 <p>Nenhum movimento encontrado.</p>
@@ -85,22 +86,22 @@
                 <table class="table-stack w-full text-sm">
                     <thead class="bg-neutral-50 dark:bg-zinc-700/50 text-neutral-600 dark:text-neutral-300 text-xs uppercase tracking-wide">
                         <tr>
-                            <th class="text-left px-4 py-3">Data</th>
-                            <th class="text-left px-4 py-3">Item</th>
-                            <th class="text-left px-4 py-3">Filial</th>
-                            <th class="text-left px-4 py-3">Tipo</th>
-                            <th class="text-right px-4 py-3">Qtd</th>
+                            <th scope="col" class="text-left px-4 py-3">Data</th>
+                            <th scope="col" class="text-left px-4 py-3">Item</th>
+                            <th scope="col" class="text-left px-4 py-3">Filial</th>
+                            <th scope="col" class="text-left px-4 py-3">Tipo</th>
+                            <th scope="col" class="text-right px-4 py-3">Qtd</th>
                             @if ($showCost)
-                                <th class="text-right px-4 py-3">Custo unit.</th>
-                                <th class="text-right px-4 py-3">Saldo após</th>
+                                <th scope="col" class="text-right px-4 py-3">Custo unit.</th>
+                                <th scope="col" class="text-right px-4 py-3">Saldo após</th>
                             @endif
-                            <th class="text-left px-4 py-3">Ref.</th>
-                            <th class="text-left px-4 py-3">Usuário</th>
+                            <th scope="col" class="text-left px-4 py-3">Ref.</th>
+                            <th scope="col" class="text-left px-4 py-3">Usuário</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
                         @foreach ($movements as $mov)
-                            <tr class="hover:bg-neutral-50 dark:hover:bg-zinc-700/30">
+                            <tr wire:key="movement-{{ $mov->id }}" class="hover:bg-neutral-50 dark:hover:bg-zinc-700/30">
                                 <td data-label="Data" class="px-4 py-3 text-neutral-500 dark:text-neutral-400 text-xs whitespace-nowrap">
                                     {{ $mov->created_at->format('d/m/Y H:i') }}
                                 </td>

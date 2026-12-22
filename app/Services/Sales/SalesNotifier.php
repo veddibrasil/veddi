@@ -8,6 +8,7 @@ use App\Models\BranchStockItem;
 use App\Models\Company;
 use App\Models\CompanyNotification;
 use App\Models\Order;
+use App\Support\Modules\ModuleAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
@@ -207,27 +208,57 @@ class SalesNotifier
         $reminderFrom = $today->subDays(self::REMINDER_DAYS);
         $state = (array) ($company->stock_notifications_state ?? []);
         $sent = (array) ($state['low'] ?? []);
+        $stockBranchIds = app(ModuleAccess::class)
+            ->branchesWith($company, 'stock')
+            ->pluck('id')
+            ->all();
 
-        $low = BranchStockItem::query()
-            ->join('stock_items', 'stock_items.id', '=', 'branch_stock_item.stock_item_id')
-            ->join('branches', 'branches.id', '=', 'branch_stock_item.branch_id')
-            ->where('branch_stock_item.company_id', $company->id)
-            ->whereNull('stock_items.deleted_at')
-            ->where('stock_items.active', true)
-            ->where('branches.active', true)
-            ->whereNotNull('branch_stock_item.min_quantity')
-            ->whereRaw('branch_stock_item.quantity <= branch_stock_item.min_quantity')
-            ->select(
-                'branch_stock_item.stock_item_id',
-                'branch_stock_item.branch_id',
-                'branch_stock_item.quantity',
-                'branch_stock_item.min_quantity',
-                'stock_items.name as item_name',
-                'stock_items.unit',
-                'branches.name as branch_name',
-            )
-            ->orderBy('stock_items.name')
-            ->get();
+        $low = $stockBranchIds !== []
+            ? BranchStockItem::query()
+                ->join('stock_items', 'stock_items.id', '=', 'branch_stock_item.stock_item_id')
+                ->join('branches', 'branches.id', '=', 'branch_stock_item.branch_id')
+                ->where('branch_stock_item.company_id', $company->id)
+                ->whereIn('branch_stock_item.branch_id', $stockBranchIds)
+                ->whereNull('stock_items.deleted_at')
+                ->where('stock_items.active', true)
+                ->where('branches.active', true)
+                ->whereNotNull('branch_stock_item.min_quantity')
+                ->whereRaw('branch_stock_item.quantity <= branch_stock_item.min_quantity')
+                ->select(
+                    'branch_stock_item.stock_item_id',
+                    'branch_stock_item.branch_id',
+                    'branch_stock_item.quantity',
+                    'branch_stock_item.min_quantity',
+                    'stock_items.name as item_name',
+                    'stock_items.unit',
+                    'branches.name as branch_name',
+                )
+                ->orderBy('stock_items.name')
+                ->get()
+            : collect();
+
+        $lowResale = $stockBranchIds !== []
+            ? \Illuminate\Support\Facades\DB::table('branch_product')
+                ->join('products', 'products.id', '=', 'branch_product.product_id')
+                ->join('branches', 'branches.id', '=', 'branch_product.branch_id')
+                ->where('products.company_id', $company->id)
+                ->where('products.active', true)
+                ->where('branches.active', true)
+                ->whereIn('branch_product.branch_id', $stockBranchIds)
+                ->where('branch_product.track_stock', true)
+                ->where('branch_product.min_quantity', '>', 0)
+                ->whereColumn('branch_product.quantity', '<=', 'branch_product.min_quantity')
+                ->select(
+                    'branch_product.product_id',
+                    'branch_product.branch_id',
+                    'branch_product.quantity',
+                    'branch_product.min_quantity',
+                    'products.name as product_name',
+                    'branches.name as branch_name',
+                )
+                ->orderBy('products.name')
+                ->get()
+            : collect();
 
         $created = 0;
 
@@ -257,8 +288,36 @@ class SalesNotifier
             $created++;
         }
 
+        foreach ($lowResale as $row) {
+            if ($created >= self::MAX_DAILY) {
+                break;
+            }
+
+            $key = 'resale:'.$row->product_id.'|'.$row->branch_id;
+
+            if (isset($sent[$key]) && CarbonImmutable::parse($sent[$key])->greaterThan($reminderFrom)) {
+                continue;
+            }
+
+            CompanyNotification::create([
+                'company_id' => $company->id,
+                'type' => 'stock_low',
+                'is_admin_only' => true,
+                'title' => Str::limit('Estoque baixo (revenda): '.$row->product_name, 250),
+                'subtitle' => Str::limit($row->branch_name.' — '.((int) $row->quantity).' un (mín. '.((int) $row->min_quantity).' un)', 250),
+                'link' => route('admin.stock.products', absolute: false),
+            ]);
+
+            $sent[$key] = $today->toDateString();
+            $created++;
+        }
+
         // Remove chaves de itens que voltaram acima do mínimo
-        $activeKeys = $low->map(fn ($r) => $r->stock_item_id.'|'.$r->branch_id)->flip()->all();
+        $activeKeys = $low->toBase()
+            ->map(fn ($r) => $r->stock_item_id.'|'.$r->branch_id)
+            ->merge($lowResale->map(fn ($r) => 'resale:'.$r->product_id.'|'.$r->branch_id))
+            ->flip()
+            ->all();
         $sent = array_intersect_key($sent, $activeKeys);
 
         // Alertas de saldo negativo há mais de 3 dias ("conte este item").
@@ -269,6 +328,7 @@ class SalesNotifier
             ->join('stock_items', 'stock_items.id', '=', 'branch_stock_item.stock_item_id')
             ->join('branches', 'branches.id', '=', 'branch_stock_item.branch_id')
             ->where('branch_stock_item.company_id', $company->id)
+            ->whereIn('branch_stock_item.branch_id', $stockBranchIds)
             ->whereNull('stock_items.deleted_at')
             ->where('stock_items.active', true)
             ->where('branches.active', true)

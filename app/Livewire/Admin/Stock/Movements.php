@@ -2,9 +2,10 @@
 
 namespace App\Livewire\Admin\Stock;
 
-use App\Models\Branch;
+use App\Livewire\Admin\Stock\Concerns\EnsuresSupplyStockModule;
 use App\Models\StockItem;
 use App\Models\StockItemMovement;
+use App\Support\Stock\StockCsvBuilder;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -12,6 +13,7 @@ use Livewire\WithPagination;
 
 class Movements extends Component
 {
+    use EnsuresSupplyStockModule;
     use WithPagination;
 
     #[Url(as: 'branch')]
@@ -34,9 +36,23 @@ class Movements extends Component
 
     public function mount(): void
     {
+        $this->ensureSupplyStockModule();
+
         if (! Gate::allows('supplies.view')) {
             abort(403);
         }
+    }
+
+    private function validDate(string $value): ?string
+    {
+        $trimmed = trim($value);
+        if ($trimmed === '' || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $trimmed)) {
+            return null;
+        }
+
+        $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $trimmed);
+
+        return $parsed && $parsed->format('Y-m-d') === $trimmed ? $trimmed : null;
     }
 
     public function updatingBranchFilter(): void
@@ -91,63 +107,50 @@ class Movements extends Component
         $effectiveBranchId = $lockedBranchId ?? $this->branchFilter;
         $showCost = Gate::allows('supplies.manage') || Gate::allows('supplies.receive');
 
-        $rows = StockItemMovement::with(['stockItem', 'branch', 'user'])
+        $from = $this->validDate($this->fromFilter);
+        $to = $this->validDate($this->toFilter);
+
+        $query = StockItemMovement::with(['stockItem', 'branch', 'user'])
             ->where('company_id', $company->id)
             ->when($effectiveBranchId, fn ($q) => $q->where('branch_id', $effectiveBranchId))
             ->when($this->itemFilter, fn ($q) => $q->where('stock_item_id', $this->itemFilter))
             ->when($this->typeFilter, fn ($q) => $q->where('type', $this->typeFilter))
-            ->when($this->fromFilter, fn ($q) => $q->whereDate('created_at', '>=', $this->fromFilter))
-            ->when($this->toFilter, fn ($q) => $q->whereDate('created_at', '<=', $this->toFilter))
-            ->when($this->orderFilter, fn ($q) => $q->where('order_id', $this->orderFilter))
-            ->latest('id')
-            ->limit(5000)
-            ->get();
+            ->when($from, fn ($q) => $q->whereDate('created_at', '>=', $from))
+            ->when($to, fn ($q) => $q->whereDate('created_at', '<=', $to))
+            ->when($this->orderFilter, fn ($q) => $q->where('order_id', $this->orderFilter));
 
-        $cell = fn (mixed $v): string => preg_match('/^[=+\-@\t\r]/', (string) $v) ? "'{$v}" : (string) $v;
+        $header = ['data', 'item', 'unidade', 'filial', 'tipo', 'quantidade', 'saldo_apos'];
+        if ($showCost) {
+            $header[] = 'custo_unitario';
+        }
+        $header = array_merge($header, ['pedido_id', 'motivo', 'observacoes', 'usuario']);
 
-        return response()->streamDownload(function () use ($rows, $showCost, $cell) {
-            $handle = fopen('php://output', 'w');
-            fwrite($handle, "\xEF\xBB\xBF");
-            $header = ['data', 'item', 'unidade', 'filial', 'tipo', 'quantidade', 'saldo_apos'];
-            if ($showCost) {
-                $header[] = 'custo_unitario';
-            }
-            $header = array_merge($header, ['pedido_id', 'motivo', 'observacoes', 'usuario']);
-            fputcsv($handle, $header, ';');
-
-            foreach ($rows as $mov) {
+        return StockCsvBuilder::streamDownload('extrato-estoque.csv', $header, function (callable $emit) use ($query, $showCost): void {
+            foreach ($query->lazyByIdDesc(500) as $mov) {
                 $line = [
                     $mov->created_at?->format('Y-m-d H:i:s') ?? '',
-                    $cell($mov->stockItem?->name ?? ''),
+                    $mov->stockItem?->name ?? '',
                     $mov->stockItem?->unit ?? '',
-                    $cell($mov->branch?->name ?? ''),
+                    $mov->branch?->name ?? '',
                     $mov->type,
-                    number_format((float) $mov->quantity, 3, '.', ''),
-                    $mov->quantity_after !== null ? number_format((float) $mov->quantity_after, 3, '.', '') : '',
+                    StockCsvBuilder::decimal((float) $mov->quantity, 3),
+                    $mov->quantity_after !== null ? StockCsvBuilder::decimal((float) $mov->quantity_after, 3) : '',
                 ];
                 if ($showCost) {
-                    $line[] = $mov->unit_cost !== null ? number_format((float) $mov->unit_cost, 6, '.', '') : '';
+                    $line[] = $mov->unit_cost !== null ? StockCsvBuilder::decimal((float) $mov->unit_cost, 6) : '';
                 }
                 $line[] = $mov->order_id ?? '';
-                $line[] = $cell($mov->reason ?? '');
-                $line[] = $cell($mov->notes ?? '');
-                $line[] = $cell($mov->user?->name ?? '');
-                fputcsv($handle, $line, ';');
+                $line[] = $mov->reason ?? '';
+                $line[] = $mov->notes ?? '';
+                $line[] = $mov->user?->name ?? '';
+                $emit($line);
             }
-            fclose($handle);
-        }, 'extrato-estoque.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        });
     }
 
     public function branches()
     {
-        $company = app('current.company');
-        $lockedBranchId = auth()->user()?->lockedBranchId($company);
-
-        return Branch::withModule('stock')->where('company_id', $company->id)
-            ->where('active', true)
-            ->when($lockedBranchId !== null, fn ($q) => $q->whereKey($lockedBranchId))
-            ->orderBy('name')
-            ->get();
+        return $this->stockEnabledBranches();
     }
 
     public function render()
@@ -157,13 +160,16 @@ class Movements extends Component
         $effectiveBranchId = $lockedBranchId ?? $this->branchFilter;
         $showCost = Gate::allows('supplies.manage') || Gate::allows('supplies.receive');
 
+        $from = $this->validDate($this->fromFilter);
+        $to = $this->validDate($this->toFilter);
+
         $query = StockItemMovement::with(['stockItem', 'branch', 'user', 'order'])
             ->where('company_id', $company->id)
             ->when($effectiveBranchId, fn ($q) => $q->where('branch_id', $effectiveBranchId))
             ->when($this->itemFilter, fn ($q) => $q->where('stock_item_id', $this->itemFilter))
             ->when($this->typeFilter, fn ($q) => $q->where('type', $this->typeFilter))
-            ->when($this->fromFilter, fn ($q) => $q->whereDate('created_at', '>=', $this->fromFilter))
-            ->when($this->toFilter, fn ($q) => $q->whereDate('created_at', '<=', $this->toFilter))
+            ->when($from, fn ($q) => $q->whereDate('created_at', '>=', $from))
+            ->when($to, fn ($q) => $q->whereDate('created_at', '<=', $to))
             ->when($this->orderFilter, fn ($q) => $q->where('order_id', $this->orderFilter))
             ->latest();
 
