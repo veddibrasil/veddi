@@ -14,9 +14,9 @@
                     <flux:select.option value="{{ $c->value }}">{{ $c->label() }}</flux:select.option>
                 @endforeach
             </flux:select>
-            <div class="sm:col-span-2">
-                <flux:input type="file" wire:model="upload" accept=".csv,.txt" label="Relatório de repasse (CSV do portal, até 5 MB)" />
-                @error('upload') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+            <div class="min-w-0 sm:col-span-2" wire:key="report-{{ $channel }}">
+                <flux:input type="file" class="w-full min-w-0 max-w-full" wire:model="upload" accept=".csv,.txt" label="Relatório de repasse (CSV do portal, até 5 MB)" />
+                @error('upload') <p role="alert" class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
             </div>
         </div>
 
@@ -25,20 +25,21 @@
                 <p class="text-sm font-medium">Qual coluna é cada informação?</p>
                 <div class="grid gap-3 sm:grid-cols-3">
                     @foreach (['order' => 'Número do pedido *', 'commission' => 'Comissão cobrada', 'gross' => 'Valor bruto', 'net' => 'Valor líquido repassado', 'ref' => 'Código do repasse (opcional)'] as $key => $label)
-                        <flux:select wire:model="map.{{ $key }}" :label="$label">
+                        <flux:select wire:model.live="map.{{ $key }}" :label="$label">
                             <flux:select.option value="">-</flux:select.option>
                             @foreach ($header as $i => $name)
                                 <flux:select.option value="{{ $i + 1 }}">{{ $name }}</flux:select.option>
                             @endforeach
                         </flux:select>
                     @endforeach
-                    <flux:select wire:model="map.has_header" label="Primeira linha">
+                    <flux:select wire:model.live="map.has_header" label="Primeira linha">
                         <flux:select.option value="1">É cabeçalho</flux:select.option>
                         <flux:select.option value="0">Já é pedido</flux:select.option>
                     </flux:select>
                 </div>
-                <p class="text-xs text-zinc-500">Sem a coluna de comissão, ela sai de bruto menos líquido. O número do pedido é o do marketplace (o mesmo que aparece no pedido importado).</p>
-                @error('map') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
+                <x-admin.finance-csv-preview :rows="$this->previewRows" />
+                <p class="text-xs text-zinc-600 dark:text-zinc-300">Sem a coluna de comissão, ela sai de bruto menos líquido. O número do pedido é o do marketplace (o mesmo que aparece no pedido importado).</p>
+                @error('map') <p role="alert" class="text-sm text-red-600">{{ $message }}</p> @enderror
             </div>
         @endif
 
@@ -65,14 +66,14 @@
                 <flux:select.option value="matched">Bateram</flux:select.option>
             </flux:select>
         </div>
-        <table class="min-w-full text-sm table-stack">
+        <table aria-label="Repasses do marketplace" class="min-w-full text-sm table-stack">
             <thead>
                 <tr class="text-xs uppercase tracking-wide text-neutral-500">
-                    <th class="px-4 py-2 text-left font-medium">Pedido</th>
-                    <th class="px-4 py-2 text-right font-medium">Previsto</th>
-                    <th class="px-4 py-2 text-right font-medium">Cobrado</th>
-                    <th class="px-4 py-2 text-right font-medium">Diferença</th>
-                    <th class="px-4 py-2 text-left font-medium">Situação</th>
+                    <th scope="col" class="px-4 py-2 text-left font-medium">Pedido</th>
+                    <th scope="col" class="px-4 py-2 text-right font-medium">Previsto</th>
+                    <th scope="col" class="px-4 py-2 text-right font-medium">Cobrado</th>
+                    <th scope="col" class="px-4 py-2 text-right font-medium">Diferença</th>
+                    <th scope="col" class="px-4 py-2 text-left font-medium">Situação</th>
                 </tr>
             </thead>
             <tbody>

@@ -19,7 +19,7 @@ class FinanceMarketplaceSettlement extends Model
     protected $table = 'finance_marketplace_settlements';
 
     protected $fillable = [
-        'company_id', 'channel', 'ref', 'order_ref', 'order_id', 'source', 'gross', 'commission', 'net', 'expected_fee',
+        'company_id', 'channel', 'ref', 'csv_row_hash', 'order_ref', 'order_id', 'source', 'gross', 'commission', 'net', 'expected_fee',
         'difference', 'status', 'reason', 'entry_id', 'adjustment_entry_id', 'user_id',
     ];
 

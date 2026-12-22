@@ -4,13 +4,7 @@
     $labels = ['irpj' => 'IRPJ', 'csll' => 'CSLL', 'cofins' => 'Cofins', 'pis' => 'PIS', 'cpp' => 'CPP', 'icms' => 'ICMS', 'icms_notes' => 'sendo das notas', 'cbs' => 'CBS', 'ibs' => 'IBS', 'das_mei' => 'DAS-MEI', 'quarterly' => 'IRPJ/CSLL do trimestre'];
 @endphp
 <div class="space-y-4">
-    <x-admin.page-header title="Impostos" description="Estimativa do imposto do mês por CNPJ, para provisionar o caixa.">
-        <x-slot:actions>
-            @if ($canEdit || auth()->user()->hasPermission('finance.manage', app('current.company')))
-                <x-admin.button icon="arrow-path" wire:click="recalculate">Recalcular</x-admin.button>
-            @endif
-        </x-slot:actions>
-    </x-admin.page-header>
+    <x-admin.page-header title="Impostos" description="Estimativa do imposto do mês por CNPJ, para provisionar o caixa." />
 
     <x-admin.finance-nav current="taxes" />
 
@@ -18,13 +12,17 @@
 
     <x-admin.alert variant="warning">Estimativa para planejamento, não é apuração. O sistema não gera guia nem transmite declaração. Confirme os valores com seu contador.</x-admin.alert>
 
+    @if ($canEdit || auth()->user()->hasPermission('finance.manage', app('current.company')))
+        <x-admin.button icon="arrow-path" wire:click="recalculate">Recalcular</x-admin.button>
+    @endif
+
     @foreach ($profileModels as $profile)
         @php $rows = $estimates->get($profile->id, collect()); @endphp
         <x-admin.form-card padding="p-4 space-y-4" wire:key="profile-{{ $profile->id }}">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
                 <div>
-                    <h2 class="font-medium">{{ $profile->name ?: 'Perfil' }} <span class="text-sm text-zinc-500">CNPJ raiz {{ $profile->cnpj_root }}</span></h2>
-                    <p class="text-xs text-zinc-500">Filiais: {{ $profile->branches->pluck('name')->join(', ') ?: 'nenhuma' }}</p>
+                    <h2 class="font-medium">{{ $profile->name ?: 'Perfil' }} <span class="text-sm text-zinc-600 dark:text-zinc-300">CNPJ raiz {{ $profile->cnpj_root }}</span></h2>
+                    <p class="text-xs text-zinc-600 dark:text-zinc-300">Filiais: {{ $profile->branches->pluck('name')->join(', ') ?: 'nenhuma' }}</p>
                 </div>
             </div>
 
@@ -44,7 +42,7 @@
                 </flux:select>
                 <flux:input wire:model="profiles.{{ $profile->id }}.opening" type="month" label="Início da atividade" :disabled="! $canEdit" />
                 <flux:input wire:model="profiles.{{ $profile->id }}.state" label="UF" maxlength="2" :disabled="! $canEdit" />
-                <flux:input wire:model="profiles.{{ $profile->id }}.icms" label="ICMS padrão (%)" placeholder="Presumido" :disabled="! $canEdit" />
+                <flux:input wire:model="profiles.{{ $profile->id }}.icms" label="ICMS padrão (%)" inputmode="decimal" placeholder="Presumido" :disabled="! $canEdit" />
             </div>
             @if (($profiles[$profile->id]['regime'] ?? '') === 'simples')
                 <flux:checkbox wire:model="profiles.{{ $profile->id }}.ibs_outside" label="Recolho CBS e IBS fora do DAS (opção feita em setembro de 2026, vale a partir de 01/2027)" :disabled="! $canEdit" />
@@ -58,7 +56,7 @@
             @endif
 
             @if ($rows->isEmpty())
-                <p class="text-sm text-zinc-500">Nenhuma estimativa ainda. Clique em Recalcular.</p>
+                <p class="text-sm text-zinc-600 dark:text-zinc-300">Nenhuma estimativa ainda. Clique em Recalcular.</p>
             @else
                 <div class="overflow-x-auto">
                     <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
@@ -123,12 +121,12 @@
             <flux:checkbox wire:model="provision" label="Provisionar o imposto como conta a pagar (vence dia 20 do mês seguinte)" />
             <flux:checkbox wire:model="excludeServiceFee" label="Tirar a taxa de serviço da receita (só se repassada integralmente aos funcionários)" />
             <flux:checkbox wire:model="segregateMonophasic" label="Separar a receita de bebidas frias monofásicas (vale só até 12/2026)" />
-            <p class="text-xs text-zinc-500">Desligado por padrão: o imposto estimado fica maior, nunca menor. Ligue só depois de confirmar com seu contador que a empresa é varejista (75% da receita a consumidor final) e que as bebidas estão na lista da Lei 13.097/2015. Taxa de serviço não repassada integralmente aos funcionários conta como receita.</p>
+            <p class="text-xs text-zinc-600 dark:text-zinc-300">Desligado por padrão: o imposto estimado fica maior, nunca menor. Ligue só depois de confirmar com seu contador que a empresa é varejista (75% da receita a consumidor final) e que as bebidas estão na lista da Lei 13.097/2015. Taxa de serviço não repassada integralmente aos funcionários conta como receita.</p>
             <flux:button size="sm" wire:click="saveOptions">Salvar opções</flux:button>
         </x-admin.form-card>
 
         <x-admin.form-card title="Histórico de receita" padding="p-4 space-y-3">
-            <p class="text-sm text-zinc-500">Receita dos meses antes do Veddi (ou que o Veddi não viu). O Simples soma os 12 meses anteriores; mês com histórico usa este valor no lugar das vendas do sistema.</p>
+            <p class="text-sm text-zinc-600 dark:text-zinc-300">Receita dos meses antes do Veddi (ou que o Veddi não viu). O Simples soma os 12 meses anteriores; mês com histórico usa este valor no lugar das vendas do sistema.</p>
             <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
                 <flux:select wire:model="histProfileId" label="Perfil">
                     <flux:select.option value="">Escolha</flux:select.option>
@@ -137,15 +135,16 @@
                     @endforeach
                 </flux:select>
                 <flux:input wire:model="histMonth" type="month" label="Mês" />
-                <flux:input wire:model="histAmount" label="Receita bruta (R$)" placeholder="0,00" />
+                <flux:input wire:model="histAmount" label="Receita bruta (R$)" inputmode="decimal" placeholder="0,00" />
                 <flux:button wire:click="addHistory">Registrar</flux:button>
             </div>
             @error('histProfileId') <p class="text-sm text-red-600">Escolha o perfil.</p> @enderror
+            @error('histMonth') <p role="alert" class="text-sm text-red-700 dark:text-red-300">Informe um mês válido.</p> @enderror
             @error('histAmount') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
 
             <div class="border-t border-neutral-100 dark:border-zinc-700 pt-3 space-y-2">
                 <p class="text-sm font-semibold">Importar vários meses por CSV</p>
-                <p class="text-xs text-zinc-500">Duas colunas por linha: mês (MM/AAAA ou AAAA-MM) e receita bruta. Cabeçalho é opcional; separador ; , ou tabulação. Mês já registrado é atualizado.</p>
+                <p class="text-xs text-zinc-600 dark:text-zinc-300">Duas colunas por linha: mês (MM/AAAA ou AAAA-MM) e receita bruta. Cabeçalho é opcional; separador ; , ou tabulação. Mês já registrado é atualizado.</p>
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                     <flux:select wire:model="csvProfileId" label="Perfil">
                         <flux:select.option value="">Escolha</flux:select.option>
@@ -153,8 +152,8 @@
                             <flux:select.option value="{{ $profile->id }}">{{ $profile->name ?: $profile->cnpj_root }} ({{ $profile->cnpj_root }})</flux:select.option>
                         @endforeach
                     </flux:select>
-                    <flux:input type="file" wire:model="csvUpload" accept=".csv,.txt" label="Arquivo (até 512 KB)" />
-                    <flux:button wire:click="importHistoryCsv">Importar</flux:button>
+                    <flux:input type="file" class="w-full min-w-0 max-w-full" wire:model="csvUpload" accept=".csv,.txt" label="Arquivo (até 512 KB)" />
+                    <flux:button wire:click="importHistoryCsv" wire:loading.attr="disabled" wire:target="csvUpload,importHistoryCsv">Importar</flux:button>
                 </div>
                 @error('csvProfileId') <p class="text-sm text-red-600">Escolha o perfil.</p> @enderror
                 @error('csvUpload') <p class="text-sm text-red-600">{{ $message }}</p> @enderror

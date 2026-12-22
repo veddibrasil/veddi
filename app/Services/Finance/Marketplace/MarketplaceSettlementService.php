@@ -27,7 +27,7 @@ class MarketplaceSettlementService
     public function __construct(private readonly FinanceLedger $ledger, private readonly FinanceSetupService $setup) {}
 
     /**
-     * @param  list<array{ref:string, order_ref:string, gross:int, commission:int, net:int}>  $rows  valores em centavos
+     * @param  list<array{csv_row_hash?:?string, ref:string, order_ref:string, gross:int, commission:int, net:int}>  $rows  valores em centavos
      * @return array{matched:int, adjusted:int, unmatched:int, skipped:int, difference:int}
      */
     public function reconcile(Company $company, OrderChannel $channel, array $rows, string $source = 'csv', ?int $userId = null): array
@@ -55,12 +55,19 @@ class MarketplaceSettlementService
     {
         return DB::transaction(function () use ($company, $channel, $row, $source, $userId) {
             $exists = FinanceMarketplaceSettlement::withoutGlobalScopes()
-                ->where('company_id', $company->id)->where('channel', $channel->value)->where('ref', $row['ref'])->lockForUpdate()->exists();
+                ->where('company_id', $company->id)->where('channel', $channel->value)
+                ->where(function ($query) use ($row) {
+                    $query->where('ref', $row['ref']);
+                    if (isset($row['csv_row_hash'])) {
+                        $query->orWhere('csv_row_hash', $row['csv_row_hash']);
+                    }
+                })->lockForUpdate()->exists();
             if ($exists) {
                 return ['outcome' => 'skipped', 'difference' => 0];
             }
 
             $base = [
+                'csv_row_hash' => $row['csv_row_hash'] ?? null,
                 'company_id' => $company->id, 'channel' => $channel->value, 'ref' => $row['ref'], 'order_ref' => $row['order_ref'],
                 'source' => $source, 'gross' => Money::toDecimal($row['gross']), 'commission' => Money::toDecimal($row['commission']),
                 'net' => Money::toDecimal($row['net']), 'user_id' => $userId,

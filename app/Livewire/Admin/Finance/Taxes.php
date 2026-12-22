@@ -89,7 +89,7 @@ class Taxes extends Component
             "profiles.{$id}.regime" => ['required', 'in:mei,simples,presumido,real'],
             "profiles.{$id}.annex" => ['nullable', 'in:I,IS'],
             "profiles.{$id}.state" => ['nullable', 'alpha', 'size:2'],
-            "profiles.{$id}.icms" => ['nullable', 'string', 'max:8'],
+            "profiles.{$id}.icms" => ['nullable', 'string', 'max:8', 'regex:/^\d+(?:[.,]\d+)?$/D'],
             "profiles.{$id}.opening" => ['nullable', 'date_format:Y-m'],
             "profiles.{$id}.ibs_outside" => ['boolean'],
         ]);
@@ -104,7 +104,7 @@ class Taxes extends Component
         $profile->update([
             'regime' => $row['regime'], 'simples_annex' => $row['annex'] ?: 'I', 'state' => $row['state'] !== '' ? strtoupper($row['state']) : null,
             'ibs_cbs_mode' => ! empty($row['ibs_outside']) ? ['regular' => true, 'from' => '2027-01'] : null,
-            'icms_rate_default' => $icms, 'opening_month' => $row['opening'] !== '' ? Carbon::createFromFormat('Y-m', $row['opening'])->startOfMonth()->toDateString() : null,
+            'icms_rate_default' => $icms, 'opening_month' => $row['opening'] !== '' ? Carbon::createFromFormat('!Y-m', $row['opening'])->startOfMonth()->toDateString() : null,
         ]);
 
         session()->flash('status', 'Perfil tributário salvo.');
@@ -140,7 +140,7 @@ class Taxes extends Component
             return;
         }
 
-        $month = Carbon::createFromFormat('Y-m', $this->histMonth)->startOfMonth();
+        $month = Carbon::createFromFormat('!Y-m', $this->histMonth)->startOfMonth();
         $row = TaxRevenueHistory::query()->where('cnpj_root', $profile->cnpj_root)->whereDate('month', $month->toDateString())->first();
         $data = ['amount' => Money::toDecimal($cents), 'source' => 'manual'];
         $row ? $row->update($data) : TaxRevenueHistory::create($data + ['company_id' => $profile->company_id, 'cnpj_root' => $profile->cnpj_root, 'month' => $month->toDateString()]);

@@ -13,7 +13,66 @@ use Illuminate\Support\Carbon;
  */
 class CsvStatementParser
 {
+    protected const HEADERS = [
+        'date' => ['data', 'data lancamento', 'data do lancamento'],
+        'description' => ['descricao', 'historico', 'lancamento'],
+        'amount' => ['valor', 'valor com sinal'],
+        'credit' => ['credito', 'entrada'],
+        'debit' => ['debito', 'saida'],
+        'document' => ['documento', 'doc'],
+    ];
+
     public const MAX_BYTES = 5 * 1024 * 1024;
+
+    /** Índices da interface começam em 1. Nunca escolher entre dois candidatos. */
+    public function suggest(array $header): array
+    {
+        $columns = array_map($this->normalizeHeader(...), $header);
+        $suggestions = [];
+        foreach (static::HEADERS as $key => $names) {
+            $matches = array_intersect($columns, $names);
+            if (count($matches) === 1) {
+                $suggestions[$key] = (string) (array_key_first($matches) + 1);
+            }
+        }
+        if (isset($suggestions['amount']) && (isset($suggestions['credit']) || isset($suggestions['debit']))) {
+            unset($suggestions['amount'], $suggestions['credit'], $suggestions['debit']);
+        }
+
+        return $suggestions;
+    }
+
+    public function ambiguous(array $header): array
+    {
+        $labels = array_map($this->normalizeHeader(...), $header);
+        $ambiguous = [];
+        foreach (static::HEADERS as $key => $names) {
+            if (count(array_intersect($labels, $names)) > 1) {
+                $ambiguous[] = $key;
+            }
+        }
+
+        return $ambiguous;
+    }
+
+    private function normalizeHeader(string $label): string
+    {
+        return trim(preg_replace('/[^a-z0-9]+/', ' ', strtolower(\Illuminate\Support\Str::ascii($label))));
+    }
+
+    public function mappedSample(array $sample, array $map): array
+    {
+        if (! empty($map['has_header'])) {
+            array_shift($sample);
+        }
+
+        return array_map(fn ($row) => $this->sampleLine($row, $map), array_slice($sample, 0, 5));
+    }
+
+    protected function sampleLine(array $row, array $map): ?array
+    {
+        return $this->parseRows([$row], $map)[0] ?? null;
+    }
 
     /** @return array{delimiter:string, header:list<string>, sample:list<list<string>>} para montar o assistente de colunas */
     public function preview(string $content, int $rows = 5): array
@@ -30,6 +89,18 @@ class CsvStatementParser
         $rows = $table['rows'];
         if (! empty($map['has_header'])) {
             array_shift($rows);
+        }
+
+        $lines = $this->parseRows($rows, $map);
+        $dates = array_column($lines, 'posted_at');
+
+        return ['period_start' => $dates ? min($dates) : null, 'period_end' => $dates ? max($dates) : null, 'lines' => $lines];
+    }
+
+    protected function parseRows(array $rows, array $map): array
+    {
+        if (! isset($map['date'], $map['description'])) {
+            return [];
         }
 
         $format = (string) ($map['date_format'] ?? 'd/m/Y');
@@ -59,9 +130,7 @@ class CsvStatementParser
             ];
         }
 
-        $dates = array_column($lines, 'posted_at');
-
-        return ['period_start' => $dates ? min($dates) : null, 'period_end' => $dates ? max($dates) : null, 'lines' => $lines];
+        return $lines;
     }
 
     private function value(array $row, array $map): ?int

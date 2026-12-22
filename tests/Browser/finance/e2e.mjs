@@ -1,9 +1,9 @@
 import { chromium } from 'playwright';
-import { boot } from './harness.mjs';
+import { boot, scenario } from './harness.mjs';
 import assert from 'node:assert/strict';
 
 const app = await boot();
-const browser = await chromium.launch(process.env.HEADED ? { headless: false, slowMo: Number(process.env.SLOWMO || 80) } : {});
+const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL, headless: !process.env.HEADED, slowMo: Number(process.env.SLOWMO || 0) }).catch(error => { app.stop(); throw error; });
 const ctx = await browser.newContext({ baseURL: app.base, viewport: { width: 1440, height: 900 } });
 const page = await ctx.newPage();
 const problems = [];
@@ -12,7 +12,8 @@ page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|
 page.on('response', r => { if (r.status() >= 500) problems.push(`HTTP ${r.status()} ${r.url()}`); });
 await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
 const shot = name => page.screenshot({ path: `${app.out}/${name}.png`, fullPage: true });
-const step = async (name, fn) => { try { await fn(); console.log('PASS', name); } catch (e) { console.log('FAIL', name, '\n   ', e.message.split('\n')[0]); problems.push(`step ${name}: ${e.message.split('\n')[0]}`); await shot(`fail-${name.replace(/\W+/g, '-')}`).catch(() => {}); } };
+const step = scenario(page, problems, app.out);
+
 
 try {
     await step('login', async () => {
@@ -339,10 +340,11 @@ try {
         await page.setViewportSize({ width: 1440, height: 900 });
     });
 
-    await step('papel contador: lê, baixa pacote e não grava', async () => {
+    await step('papel contador: lê, baixa pacote e não grava', async capture => {
         app.act('accountant-user');
         const ctx2 = await browser.newContext({ baseURL: app.base, viewport: { width: 1440, height: 900 } });
         const p2 = await ctx2.newPage();
+        capture(p2, 'contador');
         await p2.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
         await p2.goto('/admin/login', { waitUntil: 'domcontentloaded' });
         await p2.locator('input[name=email]').fill('contador@fin.test');
@@ -356,10 +358,12 @@ try {
         await p2.screenshot({ path: `${app.out}/91-contador.png`, fullPage: true });
         for (const path of ['/settings', '/taxes', '/accounts']) {
             const r = await p2.goto('/admin/finance' + path, { waitUntil: 'domcontentloaded' });
-            console.log('   contador', path, '->', r.status());
+            assert.equal(r.status(), path === '/settings' ? 403 : 200, path);
         }
         // não pode lançar nem baixar
         const r = await p2.goto('/admin/finance/payables', { waitUntil: 'networkidle' });
+        assert.equal(r.status(), 200);
+        assert.equal(await p2.getByRole('button', { name: /nova conta|novo lançamento|lançar/i }).count(), 0);
         console.log('   contador /payables ->', r.status(), '| botão Nova conta:', await p2.getByRole('button', { name: /nova conta|novo lançamento|lançar/i }).count());
         await ctx2.close();
     });

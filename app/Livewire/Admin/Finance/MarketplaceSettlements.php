@@ -8,6 +8,7 @@ use App\Models\FinanceMarketplaceSettlement;
 use App\Services\Finance\FinanceSetupService;
 use App\Services\Finance\Marketplace\MarketplaceSettlementCsvParser;
 use App\Services\Finance\Marketplace\MarketplaceSettlementService;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -38,12 +39,21 @@ class MarketplaceSettlements extends Component
     #[Locked]
     public array $header = [];
 
+    #[Locked]
+    public array $csvSample = [];
+
     /** @var array<string, string> */
     public array $map = ['order' => '', 'gross' => '', 'commission' => '', 'net' => '', 'ref' => '', 'has_header' => '1'];
 
     /** @var array<string, int>|null */
     #[Locked]
     public ?array $result = null;
+
+    #[Computed]
+    public function previewRows(): array
+    {
+        return app(MarketplaceSettlementCsvParser::class)->mappedSample($this->csvSample, $this->settlementMap());
+    }
 
     public function mount(): void
     {
@@ -64,9 +74,22 @@ class MarketplaceSettlements extends Component
         return $channel?->isMarketplace() ? $channel : OrderChannel::Ifood;
     }
 
+    public function updatedChannel(): void
+    {
+        $this->reset('upload');
+        $this->updatedUpload();
+        $this->resetPage();
+    }
+
+    public function updatedStatusFilter(): void
+    {
+        $this->resetPage();
+    }
+
     public function updatedUpload(): void
     {
-        $this->reset('needsMap', 'header', 'result');
+        $this->reset('needsMap', 'header', 'csvSample', 'result', 'map');
+        $this->resetValidation();
     }
 
     public function import(MarketplaceSettlementCsvParser $parser, MarketplaceSettlementService $service): void
@@ -81,14 +104,23 @@ class MarketplaceSettlements extends Component
 
             if (! $this->needsMap) {
                 $preview = $parser->preview($content);
+                $this->csvSample = [$preview['header'], ...$preview['sample']];
+                $this->map = $parser->suggest($preview['header']) + $this->map;
                 $this->header = array_map(fn ($h, $i) => ($i + 1).' · '.mb_substr((string) $h, 0, 30), $preview['header'], array_keys($preview['header']));
                 $this->needsMap = true;
 
                 return;
             }
 
-            $col = fn (string $key) => $this->map[$key] === '' ? null : ((int) $this->map[$key] - 1);
-            $map = ['order' => $col('order'), 'gross' => $col('gross'), 'commission' => $col('commission'), 'net' => $col('net'), 'ref' => $col('ref'), 'has_header' => $this->map['has_header'] === '1'];
+            $map = $this->settlementMap();
+
+            $selected = array_filter($map, 'is_int');
+            $ambiguous = $map['has_header'] ? $parser->ambiguous($this->csvSample[0]) : [];
+            if (array_diff($ambiguous, array_keys($selected)) || count($selected) !== count(array_unique($selected))) {
+                $this->addError('map', 'Escolha manualmente as colunas repetidas. Use uma coluna diferente para cada informação.');
+
+                return;
+            }
 
             if ($map['order'] === null || ($map['commission'] === null && ($map['gross'] === null || $map['net'] === null))) {
                 $this->addError('map', 'Indique a coluna do pedido e a da comissão (ou as de valor bruto e líquido).');
@@ -104,10 +136,18 @@ class MarketplaceSettlements extends Component
             }
 
             $this->result = $service->reconcile($company, $this->validChannel($this->channel), $rows, 'csv', auth()->id());
-            $this->reset('upload', 'needsMap', 'header');
+            $this->reset('upload', 'needsMap', 'header', 'csvSample', 'map');
+            $this->resetPage();
         } catch (FinanceException $e) {
             $this->addError('upload', $e->getMessage());
         }
+    }
+
+    private function settlementMap(): array
+    {
+        $col = fn (string $key) => $this->map[$key] === '' ? null : ((int) $this->map[$key] - 1);
+
+        return ['order' => $col('order'), 'gross' => $col('gross'), 'commission' => $col('commission'), 'net' => $col('net'), 'ref' => $col('ref'), 'has_header' => $this->map['has_header'] === '1'];
     }
 
     public function render()

@@ -192,7 +192,7 @@
             @if ($settling)
                 <div x-enter-next="$wire.settle()" class="space-y-5">
                     <div>
-                        <flux:heading size="lg">{{ $isOut ? 'Pagar' : 'Receber' }}: {{ $settling->description }}</flux:heading>
+                        <flux:heading size="lg">{{ $settling->status === 'settled' ? 'Histórico de baixas' : ($isOut ? 'Pagar' : 'Receber') }} · {{ $settling->description }}</flux:heading>
                         <flux:subheading>Valor {{ \App\Support\Money::format($settling->amountCents()) }} · em aberto {{ \App\Support\Money::format($settling->openCents()) }}</flux:subheading>
                     </div>
 
@@ -225,14 +225,19 @@
                     @if ($settling->settlements->isNotEmpty())
                         <div class="space-y-2">
                             <h3 class="text-sm font-semibold">Baixas registradas</h3>
+                            @error('reversal') <p role="alert" class="text-sm text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
                             @foreach ($settling->settlements as $s)
                                 <div wire:key="settlement-{{ $s->id }}" class="flex items-center justify-between gap-2 text-sm border rounded-lg px-3 py-2 dark:border-zinc-700">
                                     <div>
-                                        {{ $s->settled_at->format('d/m/Y') }} · {{ $s->account?->name }} · {{ \App\Support\Money::format(\App\Support\Money::toCents($s->amount)) }}
+                                        {{ $s->settled_at->format('d/m/Y') }} · {{ $s->account?->name ?? 'Conta indisponível' }} · {{ \App\Support\Money::format(\App\Support\Money::toCents($s->amount)) }}
                                         @if ($s->reverses_id) <span class="text-xs text-neutral-500">(estorno)</span> @endif
                                     </div>
                                     @if (! $s->reverses_id && ! $settling->settlements->contains('reverses_id', $s->id))
-                                        <flux:button size="xs" variant="ghost" wire:click="reverseSettlement({{ $s->id }})" wire:confirm="Estornar esta baixa?">Estornar</flux:button>
+                                        @if ($matchedIds->contains($s->id))
+                                            <span class="text-xs">Conciliada · desfaça na conciliação bancária</span>
+                                        @elseif ($s->account)
+                                            <flux:button size="xs" variant="ghost" wire:click="reverseSettlement({{ $s->id }})" wire:confirm="Estornar esta baixa?" aria-label="Estornar baixa de {{ \App\Support\Money::format(\App\Support\Money::toCents($s->amount)) }} em {{ $s->settled_at->format('d/m/Y') }}">Estornar</flux:button>
+                                        @endif
                                     @endif
                                 </div>
                             @endforeach

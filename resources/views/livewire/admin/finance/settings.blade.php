@@ -23,16 +23,16 @@
             </x-admin.empty-state>
         @else
             <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
-                <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
+                <table aria-label="Taxas da maquininha" class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
                     <thead class="bg-neutral-50 dark:bg-zinc-700/50">
                         <tr class="text-xs font-medium text-neutral-600 dark:text-neutral-300 uppercase tracking-wide">
-                            <th class="px-4 py-2.5 text-left">Maquininha</th>
-                            <th class="px-4 py-2.5 text-left">Forma</th>
-                            <th class="px-4 py-2.5 text-left">Bandeira</th>
-                            <th class="px-4 py-2.5 text-left">Parcelas</th>
-                            <th class="px-4 py-2.5 text-right">Taxa</th>
-                            <th class="px-4 py-2.5 text-right">Recebe em</th>
-                            <th class="px-4 py-2.5 text-right">Ações</th>
+                            <th scope="col" class="px-4 py-2.5 text-left">Maquininha</th>
+                            <th scope="col" class="px-4 py-2.5 text-left">Forma</th>
+                            <th scope="col" class="px-4 py-2.5 text-left">Bandeira</th>
+                            <th scope="col" class="px-4 py-2.5 text-left">Parcelas</th>
+                            <th scope="col" class="px-4 py-2.5 text-right">Taxa</th>
+                            <th scope="col" class="px-4 py-2.5 text-right">Recebe em</th>
+                            <th scope="col" class="px-4 py-2.5 text-right">Ações</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
@@ -79,7 +79,7 @@
                         @endforeach
                     </flux:select>
                     <flux:input wire:model="marketplaces.{{ $key }}.payout_delay_days" label="Carência antes do repasse (dias)" inputmode="numeric" placeholder="0" />
-                    @error("marketplaces.{$key}.commission_pct") <p class="text-sm text-red-600">{{ $message }}</p> @enderror
+                    @error("marketplaces.{$key}.*") <p role="alert" class="text-sm text-red-700 dark:text-red-300">{{ $message }}</p> @enderror
                 </div>
             @endforeach
         </div>
@@ -99,14 +99,14 @@
                         @endforeach
                     </flux:select>
                 </div>
-                <flux:select wire:model="rule_method" label="Forma *">
+                <flux:select wire:model.live="rule_method" label="Forma *">
                     @foreach (\App\Livewire\Admin\Finance\Settings::METHODS as $value => $name)
                         <flux:select.option value="{{ $value }}">{{ $name }}</flux:select.option>
                     @endforeach
                 </flux:select>
                 <flux:input wire:model="rule_brand" label="Bandeira" placeholder="Todas" description="Visa, Mastercard, Elo..." />
                 <flux:input wire:model="rule_installments_from" type="number" min="1" max="24" label="Parcelas de *" />
-                <flux:input wire:model="rule_installments_to" type="number" min="1" max="24" label="Parcelas até *" />
+                <flux:input wire:model.live.debounce.250ms="rule_installments_to" type="number" min="1" max="24" label="Parcelas até *" />
                 <flux:input wire:model="rule_fee_rate" label="Taxa (%) *" inputmode="decimal" placeholder="3,19" />
                 <flux:input wire:model="rule_fee_fixed" label="Tarifa fixa (R$)" inputmode="decimal" placeholder="0,00" />
                 <flux:input wire:model="rule_settlement_days" type="number" min="0" label="Recebe em (dias) *" />

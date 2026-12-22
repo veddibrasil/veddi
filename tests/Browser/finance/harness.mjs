@@ -30,3 +30,22 @@ export async function boot() {
     const stop = () => { try { process.kill(-server.pid, 'SIGTERM'); } catch {} };
     return { base: isolated.values.APP_URL, act, stop, out, dir: isolated.directory };
 }
+
+export function scenario(page, problems, out, profile = 'admin') {
+    return async (name, run) => {
+        let active = page;
+        let role = profile;
+        const before = problems.length;
+        try {
+            await run((target, user) => { active = target; role = user; });
+            if (problems.length > before) throw new Error(problems[before]);
+            console.log('PASS', role, name);
+        } catch (error) {
+            const label = role + '-' + name;
+            const message = label + ': ' + error.message.replace(/\s+/g, ' ').slice(0, 600);
+            console.error('FAIL', message);
+            problems.push(message);
+            await active.screenshot({ path: join(out, 'fail-' + label.replace(/\W+/g, '-') + '.png'), fullPage: true }).catch(() => {});
+        }
+    };
+}

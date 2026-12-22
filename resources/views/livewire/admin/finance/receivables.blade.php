@@ -9,8 +9,9 @@
 
     <x-admin.finance-nav current="sales-receivables" />
 
+    <p class="text-sm text-neutral-600 dark:text-neutral-300">Pendências da conta selecionada, independentemente da situação e das datas da lista. Os próximos períodos incluem hoje.</p>
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        @foreach ([['Vencidos sem baixa', $summary['overdue']], ['Hoje', $summary['today']], ['Próximos 7 dias', $summary['week']], ['Próximos 30 dias', $summary['month']]] as [$label, $cents])
+        @foreach ([['Vencidos em aberto', $summary['overdue']], ['Hoje', $summary['today']], ['Próximos 7 dias', $summary['week']], ['Próximos 30 dias', $summary['month']]] as [$label, $cents])
             <x-admin.stat-card wire:key="sum-{{ $loop->index }}" :label="$label" :value="\App\Support\Money::format($cents)" hint="líquido previsto" />
         @endforeach
     </div>
@@ -31,22 +32,26 @@
         <flux:input wire:model.live="dueTo" type="date" label="Previsto até" />
     </x-admin.filter-card>
 
+    @if ($periodError)
+        <p role="alert" class="text-sm text-red-700 dark:text-red-300">{{ $periodError }}</p>
+    @else
+
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
         @if ($entries->isEmpty())
             <x-admin.empty-state icon="banknotes" title="Nenhum recebível neste filtro">
                 As vendas pagas pelo sistema aparecem aqui sozinhas, agrupadas por dia e conta. Ajuste a situação ou o período para ver outros.
             </x-admin.empty-state>
         @else
-            <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
+            <table aria-label="Recebíveis das vendas" class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
                 <thead class="bg-neutral-50 dark:bg-zinc-700/50">
                     <tr class="text-xs font-medium text-neutral-600 dark:text-neutral-300 uppercase tracking-wide">
-                        <th class="px-4 py-2.5 text-left">Previsto para</th>
-                        <th class="px-4 py-2.5 text-left">Descrição</th>
-                        <th class="px-4 py-2.5 text-left">Conta</th>
-                        <th class="px-4 py-2.5 text-right">Bruto</th>
-                        <th class="px-4 py-2.5 text-right">Taxa</th>
-                        <th class="px-4 py-2.5 text-right">Líquido</th>
-                        <th class="px-4 py-2.5 text-left">Situação</th>
+                        <th scope="col" class="px-4 py-2.5 text-left">Previsto para</th>
+                        <th scope="col" class="px-4 py-2.5 text-left">Descrição</th>
+                        <th scope="col" class="px-4 py-2.5 text-left">Conta</th>
+                        <th scope="col" class="px-4 py-2.5 text-right">Bruto</th>
+                        <th scope="col" class="px-4 py-2.5 text-right">Taxa</th>
+                        <th scope="col" class="px-4 py-2.5 text-right">Líquido</th>
+                        <th scope="col" class="px-4 py-2.5 text-left">Situação</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
@@ -78,4 +83,5 @@
             @endif
         @endif
     </div>
+    @endif
 </div>

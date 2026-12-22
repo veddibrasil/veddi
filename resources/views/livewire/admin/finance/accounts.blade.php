@@ -15,14 +15,14 @@
     <x-admin.stat-card label="Saldo total das contas ativas" :value="$total" class="sm:max-w-xs" />
 
     <div class="bg-white border rounded-xl shadow-sm overflow-x-auto dark:bg-zinc-800 dark:border-zinc-700">
-        <table class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
+        <table aria-label="Contas financeiras" class="table-stack min-w-full divide-y divide-neutral-200 dark:divide-zinc-700">
             <thead class="bg-neutral-50 dark:bg-zinc-700/50">
                 <tr class="text-xs font-medium text-neutral-600 dark:text-neutral-300 uppercase tracking-wide">
-                    <th class="px-4 py-2.5 text-left">Conta</th>
-                    <th class="px-4 py-2.5 text-left">Tipo</th>
-                    <th class="px-4 py-2.5 text-left">Filial</th>
-                    <th class="px-4 py-2.5 text-right">Saldo</th>
-                    <th class="px-4 py-2.5 text-right">Ações</th>
+                    <th scope="col" class="px-4 py-2.5 text-left">Conta</th>
+                    <th scope="col" class="px-4 py-2.5 text-left">Tipo</th>
+                    <th scope="col" class="px-4 py-2.5 text-left">Filial</th>
+                    <th scope="col" class="px-4 py-2.5 text-right">Saldo</th>
+                    <th scope="col" class="px-4 py-2.5 text-right">Ações</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-neutral-100 dark:divide-zinc-700">
@@ -66,7 +66,7 @@
                         @endif
                     </flux:select>
                     @if ($branches->isNotEmpty())
-                        <flux:select wire:model="form_branch_id" label="Filial">
+                        <flux:select wire:model="form_branch_id" label="Filial" :disabled="$systemAccount">
                             <flux:select.option value="">Empresa toda</flux:select.option>
                             @foreach ($branches as $branch)
                                 <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>

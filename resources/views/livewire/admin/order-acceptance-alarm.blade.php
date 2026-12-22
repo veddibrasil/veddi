@@ -19,10 +19,14 @@
         </button>
 
         @if ($awaitingOrders->isNotEmpty())
-            <section data-testid="order-acceptance-alert" class="fixed top-20 right-4 z-[60] w-80 max-w-[calc(100vw-2rem)] max-h-[60vh] overflow-y-auto rounded-xl border border-red-300 bg-white p-3 shadow-xl dark:border-red-700 dark:bg-zinc-800">
+            <section data-testid="order-acceptance-alert" x-data="{ below: window.location.pathname.startsWith('/admin/finance') }"
+                     x-bind:class="below ? 'bottom-4' : 'top-20'"
+                     class="fixed right-4 z-[60] w-80 max-w-[calc(100vw-2rem)] max-h-[60vh] overflow-y-auto rounded-xl border border-red-300 bg-white p-3 shadow-xl dark:border-red-700 dark:bg-zinc-800">
+                <button type="button" class="float-right ml-2 rounded p-2 text-sm font-medium underline" x-on:click="below = !below"
+                        x-text="below ? 'Mover para cima' : 'Mover para baixo'"></button>
                 <p role="alert" class="text-sm font-bold text-red-700 dark:text-red-300">{{ $awaitingOrders->count() }} {{ $awaitingOrders->count() === 1 ? 'pedido aguardando aceite' : 'pedidos aguardando aceite' }}</p>
                 @foreach ($awaitingOrders as $pending)
-                    <div wire:key="order-awaiting-{{ $pending->id }}" class="mt-3 space-y-2 border-t border-neutral-200 pt-3 dark:border-zinc-700">
+                    <div wire:key="order-awaiting-{{ $pending->id }}" class="clear-both mt-3 space-y-2 border-t border-neutral-200 pt-3 dark:border-zinc-700">
                         <a href="{{ route('admin.orders.show', $pending) }}" wire:navigate class="block text-sm font-semibold text-neutral-800 hover:underline dark:text-neutral-100">{{ $pending->displayNumber() }} · {{ $pending->customer?->name ?? 'Cliente' }}</a>
                         <p class="text-xs text-neutral-600 dark:text-neutral-300">R$ {{ number_format($pending->total, 2, ',', '.') }} · {{ $pending->origin_label }}</p>
                         @if ($pending->scheduled_at)

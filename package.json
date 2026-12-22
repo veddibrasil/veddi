@@ -6,6 +6,7 @@
         "build": "vite build",
         "dev": "vite",
         "test:js": "node --test tests/JavaScript/*.test.mjs",
+        "test:finance": "node tests/Browser/finance/e2e.mjs && node tests/Browser/finance/e2e-extra.mjs && node tests/Browser/finance/ux.mjs",
         "test:pdv": "node tests/Browser/pdv/run.mjs",
         "test:operational": "node tests/Operational/mysql/run.mjs"
     },

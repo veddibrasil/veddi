@@ -290,3 +290,12 @@ it('avisa por e-mail quem pediu o pacote e os contadores quando fica pronto, sem
     $html = (new \App\Mail\AccountingPackageReady($admin, $company, $package->refresh()))->render();
     expect($html)->toContain($company->name)->toContain('/admin/finance/accountant');
 });
+
+it('trocar o mês descarta a confirmação de pendências e o motivo da reabertura anterior', function () {
+    [, , , $user] = f6World();
+    Livewire::actingAs($user)->test(Accountant::class)
+        ->set('acceptPending', true)->set('reopenReason', 'Ajuste do mês anterior')
+        ->set('month', '')->assertSet('acceptPending', false)->assertSet('reopenReason', '')
+        ->assertSee('Selecione um mês válido')->assertDontSee('Mês aberto')
+        ->set('month', '2026-01')->assertSee('Mês aberto');
+});

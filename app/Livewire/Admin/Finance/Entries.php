@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin\Finance;
 
 use App\Exceptions\Finance\FinanceException;
+use App\Models\BankTransactionMatch;
 use App\Models\Branch;
 use App\Models\FinanceAccount;
 use App\Models\FinanceCategory;
@@ -15,6 +16,7 @@ use App\Services\Finance\FinanceSetupService;
 use App\Services\Finance\ManualEntryService;
 use App\Support\Money;
 use Flux\Flux;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
@@ -229,7 +231,17 @@ class Entries extends Component
 
         $branchId = $this->resolveBranchId();
         $categoryId = $this->ownedId(FinanceCategory::class, $this->form_category_id, ['direction' => $this->direction]);
-        $accountId = $this->ownedId(FinanceAccount::class, $this->form_account_id);
+        $accountId = $this->availableAccounts()->whereKey((int) $this->form_account_id)->value('id');
+        if ($this->form_account_id !== '' && ! $accountId) {
+            $this->addError('form_account_id', 'Escolha uma conta ativa disponível para sua filial.');
+
+            return;
+        }
+        if (! $this->lockedBranchId && $this->form_branch_id !== '' && ! $branchId) {
+            $this->addError('form_branch_id', 'Escolha uma filial válida.');
+
+            return;
+        }
         $supplierId = $this->direction === 'out' ? $this->ownedId(Supplier::class, $this->form_supplier_id) : null;
 
         $data = [
@@ -275,12 +287,13 @@ class Entries extends Component
         $this->guard('finance.settle');
         $entry = $this->findEntry($id);
 
-        if (! in_array($entry->status, [FinanceEntry::STATUS_OPEN, FinanceEntry::STATUS_PARTIAL], true)) {
+        if (! in_array($entry->status, [FinanceEntry::STATUS_OPEN, FinanceEntry::STATUS_PARTIAL, FinanceEntry::STATUS_SETTLED], true)) {
             return;
         }
 
         $this->settlingId = $entry->id;
-        $this->settle_account_id = (string) ($entry->account_id ?? '');
+        $this->settle_account_id = $entry->account_id && $this->availableAccounts()->whereKey($entry->account_id)->exists()
+            ? (string) $entry->account_id : '';
         $this->settle_date = today()->toDateString();
         $this->settle_amount = number_format($entry->openCents() / 100, 2, ',', '.');
         $this->settle_interest = $this->settle_fine = $this->settle_discount = $this->settle_fee = $this->settle_notes = '';
@@ -299,8 +312,8 @@ class Entries extends Component
             'settle_amount' => ['required', 'string'],
         ], [], ['settle_account_id' => 'conta', 'settle_date' => 'data', 'settle_amount' => 'valor']);
 
-        $accountId = $this->ownedId(FinanceAccount::class, $this->settle_account_id);
-        if (! $accountId) {
+        $account = $this->availableAccounts()->find((int) $this->settle_account_id);
+        if (! $account) {
             $this->addError('settle_account_id', 'Conta inválida.');
 
             return;
@@ -309,7 +322,7 @@ class Entries extends Component
         try {
             app(FinanceLedger::class)->settle(
                 $entry,
-                FinanceAccount::findOrFail($accountId),
+                $account,
                 Money::toCents($this->settle_amount),
                 $this->settle_date,
                 [
@@ -337,15 +350,24 @@ class Entries extends Component
         $this->guard('finance.settle');
         $settlement = FinanceSettlement::findOrFail($settlementId);
         $this->findEntry($settlement->entry_id);
+        abort_if($this->lockedBranchId && $settlement->account?->branch_id !== $this->lockedBranchId, 404);
 
-        try {
-            app(FinanceLedger::class)->reverseSettlement($settlement, auth()->id());
-        } catch (FinanceException $e) {
-            $this->addError('settle_amount', $e->getMessage());
+        $this->resetErrorBag();
+        if (BankTransactionMatch::where('settlement_id', $settlement->id)->exists()) {
+            $this->addError('reversal', 'Desfaça a conciliação bancária antes de estornar esta baixa.');
 
             return;
         }
 
+        try {
+            app(FinanceLedger::class)->reverseSettlement($settlement, auth()->id());
+        } catch (FinanceException $e) {
+            $this->addError('reversal', $e->getMessage());
+
+            return;
+        }
+
+        $this->openSettle($settlement->entry_id);
         session()->flash('status', 'Baixa estornada.');
     }
 
@@ -445,6 +467,12 @@ class Entries extends Component
         return $model::query()->where($where)->whereKey((int) $value)->value('id');
     }
 
+    private function availableAccounts(): Builder
+    {
+        return FinanceAccount::query()->where('active', true)
+            ->when($this->lockedBranchId, fn ($q) => $q->where('branch_id', $this->lockedBranchId));
+    }
+
     private function resetForm(): void
     {
         $this->reset([
@@ -482,16 +510,19 @@ class Entries extends Component
         $openCents = Money::toCents((clone $query)->whereIn('status', ['open', 'partial'])->sum('amount'))
             - Money::toCents((clone $query)->whereIn('status', ['open', 'partial'])->sum('settled_amount'));
 
-        $settling = $this->settlingId ? FinanceEntry::with('settlements.account:id,name')->find($this->settlingId) : null;
+        $settling = $this->settlingId ? FinanceEntry::with([
+            'settlements.account' => fn ($q) => $q->select('id', 'name')->when($this->lockedBranchId, fn ($q) => $q->where('branch_id', $this->lockedBranchId)),
+        ])->when($this->lockedBranchId, fn ($q) => $q->where('branch_id', $this->lockedBranchId))->find($this->settlingId) : null;
 
         return view('livewire.admin.finance.entries', [
             'entries' => $entries,
             'openTotal' => Money::format($openCents),
             'categories' => FinanceCategory::where('direction', $this->direction)->whereNotNull('parent_id')->where('active', true)->orderBy('sort')->get(['id', 'name']),
             'suppliers' => $this->direction === 'out' ? Supplier::orderBy('name')->get(['id', 'name']) : collect(),
-            'accounts' => FinanceAccount::where('active', true)->orderBy('name')->get(['id', 'name']),
+            'accounts' => $this->availableAccounts()->orderBy('name')->get(['id', 'name']),
             'branches' => $this->lockedBranchId ? collect() : Branch::orderBy('name')->get(['id', 'name']),
             'settling' => $settling,
+            'matchedIds' => $settling ? BankTransactionMatch::whereIn('settlement_id', $settling->settlements->modelKeys())->pluck('settlement_id') : collect(),
         ])->layout('layouts.app', ['title' => $this->direction === 'out' ? 'Contas a pagar' : 'Contas a receber']);
     }
 }

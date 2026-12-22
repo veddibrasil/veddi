@@ -152,3 +152,38 @@ it('CMV pelo consumo do Estoque Geral substitui as compras no DRE e avisa quando
     expect($again['cmv_mode'])->toBe('purchases')
         ->and(collect($again['sections'])->firstWhere('key', 'cogs')['total'])->toBe(32000);
 });
+
+it('mantém no DRE e no CSV as categorias que zeraram no período atual', function () {
+    $world = f4xWorld();
+    f4xEntry($world, 'out', 'occupancy.rent', 12345, '2026-11-10');
+    $this->actingAs($world[3]);
+
+    $component = Livewire::test(Dre::class)->set('from', '2026-12-01')->set('to', '2026-12-30')
+        ->set('compare', 'previous')->assertSee('Aluguel')->call('exportCsv');
+
+    expect(base64_decode($component->effects['download']['content']))->toContain('Aluguel')->toContain(';0,00;123,45;');
+});
+
+it('impede baixar um relatório com período invertido ou inválido', function ($screen) {
+    $world = f4xWorld();
+    $this->actingAs($world[3]);
+
+    Livewire::test($screen)->set('from', '2026-12-01')->set('to', '2026-11-30')
+        ->assertSee('A data final deve ser igual ou posterior à inicial.')
+        ->call('exportCsv')->assertNoFileDownloaded()
+        ->set('to', '2026-02-30')->assertSee('Informe datas válidas')
+        ->set('to', '2026-12-01')->assertSee('Exportar CSV');
+})->with([[Dre::class], [CashFlow::class]]);
+
+it('propaga período e apenas filial ativa entre os relatórios', function (string $screen) {
+    [$company, $branch, , $user] = f4xWorld();
+    $inactive = Branch::create(['company_id' => $company->id, 'name' => 'Fechada', 'active' => false]);
+    $params = ['filial' => (string) $branch->id, 'de' => '2026-02-01', 'ate' => '2026-02-28'];
+    $component = Livewire::actingAs($user)->withQueryParams($params)->test($screen);
+    foreach (['dre', 'cash-flow', 'channel-results'] as $target) {
+        $component->assertSeeHtml(e(route('admin.finance.'.$target, $params)));
+    }
+    $component->set('branchFilter', (string) $inactive->id)->assertSet('branchFilter', '')
+        ->set('to', '2027-12-01')->assertDontSeeHtml('/cash-flow?de=')
+        ->set('to', '2026-01-01')->assertDontSeeHtml('/dre?de=');
+})->with([Dre::class, CashFlow::class, \App\Livewire\Admin\Finance\ChannelResults::class]);

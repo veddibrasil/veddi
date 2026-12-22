@@ -90,7 +90,8 @@ class Settings extends Component
             $paymentFee = $this->percent($row['payment_fee_pct'] ?? '');
 
             if ($commission === false || $paymentFee === false) {
-                $this->addError("marketplaces.{$key}.commission_pct", 'Percentual inválido (use de 0 a 100).');
+                $field = $commission === false ? 'commission_pct' : 'payment_fee_pct';
+                $this->addError("marketplaces.{$key}.{$field}", 'Percentual inválido (use de 0 a 100).');
 
                 return;
             }
@@ -164,7 +165,13 @@ class Settings extends Component
         }
 
         try {
-            $fixed = Money::toDecimal(Money::toCents($this->rule_fee_fixed));
+            $fixedCents = Money::toCents($this->rule_fee_fixed);
+            if ($fixedCents < 0) {
+                $this->addError('rule_fee_fixed', 'A tarifa fixa não pode ser negativa.');
+
+                return;
+            }
+            $fixed = Money::toDecimal($fixedCents);
         } catch (\InvalidArgumentException) {
             $this->addError('rule_fee_fixed', 'Valor inválido.');
 
@@ -172,7 +179,7 @@ class Settings extends Component
         }
 
         // Só conta de maquininha da própria empresa (o escopo de tenant barra id de outra).
-        $account = FinanceAccount::where('type', 'acquirer')->whereKey((int) $this->rule_account_id)->first();
+        $account = FinanceAccount::where('type', 'acquirer')->where('active', true)->whereKey((int) $this->rule_account_id)->first();
         if (! $account) {
             $this->addError('rule_account_id', 'Escolha uma maquininha da lista.');
 

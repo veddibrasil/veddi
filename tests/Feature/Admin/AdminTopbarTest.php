@@ -50,7 +50,7 @@ test('busca, tema, sino e conta ficam na barra do topo, fora da sidebar', functi
 
     $topbar = '//*[@data-veddi-topbar]';
     expect($xpath->query($topbar)->length)->toBe(1);
-    expect($xpath->query($topbar.'//button[@aria-label="Buscar no painel"]')->length)->toBe(1);
+    expect($xpath->query($topbar.'//button[@aria-keyshortcuts="Control+K Meta+K" and .//span[normalize-space(.)="Buscar telas, pedidos e produtos"]]')->length)->toBe(1);
     expect($xpath->query($topbar.'//button[@aria-label="Aparência do painel"]')->length)->toBe(1);
     expect($xpath->query($topbar.'//button[@aria-label="Notificações"]')->length)->toBe(1);
     expect($xpath->query($topbar.'//*[@data-test="logout-button"]')->length)->toBe(1);

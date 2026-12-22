@@ -17,6 +17,9 @@ use Livewire\Component;
  */
 class Dre extends Component
 {
+    use ChecksReportPeriod;
+    use ReportNavigation;
+
     #[Url(as: 'de')]
     public string $from = '';
 
@@ -41,8 +44,8 @@ class Dre extends Component
 
         app(FinanceSetupService::class)->ensure($company);
 
-        $this->from = $this->validDate($this->from) ?? now()->startOfMonth()->toDateString();
-        $this->to = $this->validDate($this->to) ?? now()->toDateString();
+        $this->from = $this->from !== '' ? $this->from : now()->startOfMonth()->toDateString();
+        $this->to = $this->to !== '' ? $this->to : now()->toDateString();
         $this->basis = $this->basis === FinanceReportService::BASIS_CASH ? FinanceReportService::BASIS_CASH : FinanceReportService::BASIS_ACCRUAL;
         $this->compare = in_array($this->compare, ['previous', 'year'], true) ? $this->compare : '';
     }
@@ -56,21 +59,12 @@ class Dre extends Component
         };
     }
 
-    private function validDate(string $value): ?string
-    {
-        try {
-            return $value === '' ? null : Carbon::createFromFormat('Y-m-d', $value)->toDateString();
-        } catch (\Throwable) {
-            return null;
-        }
-    }
-
     /**
      * DRE do período escolhido e, se pedido, o do período comparado.
      *
-     * @return array{dre:array, compare:?array, compareRange:?string, branches:\Illuminate\Support\Collection, locked:bool}
+     * @return array{periodError:?string, dre:?array, compare:?array, compareRange:?string, branches:\Illuminate\Support\Collection, locked:bool}
      */
-    private function data(FinanceReportService $reports): array
+    private function data(FinanceReportService $reports, bool $withComparison = true): array
     {
         $company = app('current.company');
         $locked = auth()->user()->lockedBranchId($company);
@@ -78,19 +72,20 @@ class Dre extends Component
         $branches = Branch::query()->where('active', true)
             ->when($locked, fn ($q) => $q->whereKey($locked))->orderBy('name')->get(['id', 'name']);
 
-        $branchId = $locked ?: ($this->branchFilter !== '' && $branches->contains('id', (int) $this->branchFilter) ? (int) $this->branchFilter : null);
+        $branchId = $this->reportBranch($branches, $locked);
 
-        $from = Carbon::parse($this->validDate($this->from) ?? now()->startOfMonth()->toDateString());
-        $to = Carbon::parse($this->validDate($this->to) ?? now()->toDateString());
-        if ($to->lt($from)) {
-            $to = $from->copy();
+        if ($periodError = $this->periodError($this->from, $this->to)) {
+            return ['periodError' => $periodError, 'dre' => null, 'compare' => null, 'compareRange' => null, 'branches' => $branches, 'locked' => (bool) $locked];
         }
+
+        $from = Carbon::parse($this->from);
+        $to = Carbon::parse($this->to);
 
         $dre = $reports->dre($company, $from, $to, $this->basis, $branchId);
         $compare = null;
         $range = null;
 
-        if (in_array($this->compare, ['previous', 'year'], true)) {
+        if ($withComparison && in_array($this->compare, ['previous', 'year'], true)) {
             if ($this->compare === 'year') {
                 $cFrom = $from->copy()->subYearNoOverflow();
                 $cTo = $to->copy()->subYearNoOverflow();
@@ -101,10 +96,20 @@ class Dre extends Component
             }
 
             $compare = $reports->dre($company, $cFrom, $cTo, $this->basis, $branchId);
+            // Mantenha linhas que zeraram no período atual na tela e no CSV.
+            $before = collect($compare['sections'])->keyBy('key');
+            foreach ($dre['sections'] as $index => $section) {
+                $current = collect($section['lines'])->keyBy(fn ($line) => $line['category_id'] ?? $line['label']);
+                foreach ($before[$section['key']]['lines'] ?? [] as $line) {
+                    if (! $current->has($line['category_id'] ?? $line['label'])) {
+                        $dre['sections'][$index]['lines'][] = ['cents' => 0] + $line;
+                    }
+                }
+            }
             $range = $cFrom->format('d/m/Y').' a '.$cTo->format('d/m/Y');
         }
 
-        return ['dre' => $dre, 'compare' => $compare, 'compareRange' => $range, 'branches' => $branches, 'locked' => (bool) $locked];
+        return ['periodError' => null, 'dre' => $dre, 'compare' => $compare, 'compareRange' => $range, 'branches' => $branches, 'locked' => (bool) $locked];
     }
 
     /** Chave estável de cada valor do DRE para casar período e comparação. */
@@ -114,7 +119,7 @@ class Dre extends Component
         foreach ($dre['sections'] as $section) {
             $map['sec:'.$section['key']] = $section['total'];
             foreach ($section['lines'] as $line) {
-                $map['line:'.$section['key'].':'.$line['label']] = $line['cents'];
+                $map['line:'.$section['key'].':'.($line['category_id'] ?? $line['label'])] = $line['cents'];
             }
         }
         foreach ($dre['subtotals'] as $key => $cents) {
@@ -126,6 +131,10 @@ class Dre extends Component
 
     public function exportCsv(FinanceReportService $reports)
     {
+        if ($this->periodError($this->from, $this->to)) {
+            return;
+        }
+
         $data = $this->data($reports);
         $dre = $data['dre'];
         $previous = $data['compare'] ? $this->flatten($data['compare']) : null;
@@ -151,7 +160,7 @@ class Dre extends Component
         foreach ($dre['sections'] as $section) {
             $row($section['label'], 'Total', 'sec:'.$section['key'], $section['total']);
             foreach ($section['lines'] as $line) {
-                $row($section['label'], $line['label'], 'line:'.$section['key'].':'.$line['label'], $line['cents']);
+                $row($section['label'], $line['label'], 'line:'.$section['key'].':'.($line['category_id'] ?? $line['label']), $line['cents']);
             }
             if (isset($subAfter[$section['key']])) {
                 $key = $subAfter[$section['key']];
@@ -166,7 +175,11 @@ class Dre extends Component
 
     public function exportPdf(FinanceReportService $reports)
     {
-        $data = $this->data($reports);
+        if ($this->periodError($this->from, $this->to)) {
+            return;
+        }
+
+        $data = $this->data($reports, withComparison: false);
         $dre = $data['dre'];
         $from = Carbon::parse($dre['from']);
         $to = Carbon::parse($dre['to']);
@@ -187,6 +200,7 @@ class Dre extends Component
         $data = $this->data($reports);
 
         return view('livewire.admin.finance.dre', [
+            'periodError' => $data['periodError'],
             'dre' => $data['dre'],
             'previous' => $data['compare'] ? $this->flatten($data['compare']) : null,
             'compareRange' => $data['compareRange'],

@@ -245,3 +245,13 @@ it('painel avisa quando há recebível sem taxa cadastrada', function () {
     \Livewire\Livewire::test(\App\Livewire\Admin\Finance\Dashboard::class)
         ->assertSee('sem taxa cadastrada')->assertSee('Cadastrar taxas e repasses');
 });
+
+it('mostra a opção de recebimento mensal e valida tarifa e percentual no campo correto', function () {
+    $w = f2bWorld();
+    app(\App\Services\Finance\FinanceSetupService::class)->acquirerAccount($w['company'], 'stone');
+    \Livewire\Livewire::actingAs(f2bAdmin($w))->test(\App\Livewire\Admin\Finance\Settings::class)
+        ->call('openRuleCreate')->set('rule_installments_to', '3')->assertSee('Recebo uma parcela por mês')
+        ->set('rule_method', 'debit')->assertDontSee('Recebo uma parcela por mês')
+        ->set('rule_fee_rate', '2')->set('rule_fee_fixed', '-1.50')->call('saveRule')->assertHasErrors('rule_fee_fixed')
+        ->set('marketplaces.ifood.payment_fee_pct', '150')->call('saveMarketplaces')->assertHasErrors('marketplaces.ifood.payment_fee_pct');
+});

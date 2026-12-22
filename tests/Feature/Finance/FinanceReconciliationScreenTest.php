@@ -113,3 +113,48 @@ it('quem não tem finance.reconcile recebe 403', function () {
 
     Livewire::test(Reconciliation::class)->assertForbidden();
 });
+
+it('descarta a confirmação do extrato anterior ao cancelar ou trocar de arquivo', function () {
+    $w = recoWorld();
+    Livewire::actingAs($w['user'])->test(Reconciliation::class)
+        ->set('accountId', (string) $w['bank']->id)
+        ->set('upload', UploadedFile::fake()->createWithContent('x.ofx', recoOfx('0237', '9999', '1')))
+        ->call('import')->assertSet('mismatch', true)
+        ->set('upload', null)->assertSet('mismatch', false)
+        ->set('upload', UploadedFile::fake()->createWithContent('y.ofx', recoOfx('0237', '9999', '2')))
+        ->call('confirmMismatch');
+
+    expect(BankTransaction::withoutGlobalScopes()->count())->toBe(0);
+});
+
+it('exige escolha para valores ambíguos, mostra linhas inválidas e impede duplicação', function () {
+    $w = recoWorld();
+    $csv = "Data;Histórico;Valor;Valor\n01/12/2026;Pix;10,23;20,00\n31/02/2026;Erro;10;11\n";
+    $component = Livewire::actingAs($w['user'])->test(Reconciliation::class)
+        ->set('accountId', (string) $w['bank']->id);
+    foreach ([1, 2] as $round) {
+        $component->set('upload', UploadedFile::fake()->createWithContent('extrato.csv', $csv))
+            ->call('import')->assertSet('csvMap.date', '1')->assertSet('csvMap.description', '2')
+            ->assertSet('csvMap.amount', '')->set('csvMap.amount', '3')
+            ->assertSee('10,23')->assertSee('Linha inválida')->call('import')->assertHasNoErrors()
+            ->assertSet('csvSample', []);
+    }
+    expect(BankTransaction::count())->toBe(1)
+        ->and(BankTransaction::first()->amount)->toEqual('10.23');
+});
+
+it('descarta confirmação e prévia ao trocar de conta', function () {
+    $w = recoWorld();
+    $other = $w['bank']->replicate();
+    $other->name = 'Banco B';
+    $other->save();
+    Livewire::actingAs($w['user'])->test(Reconciliation::class)
+        ->set('accountId', (string) $w['bank']->id)
+        ->set('upload', UploadedFile::fake()->createWithContent('extrato.ofx', recoOfx(acct: '9999')))
+        ->call('import')->assertSet('mismatch', true)
+        ->set('accountId', (string) $other->id)->assertSet('mismatch', false)->assertSet('upload', null)
+        ->set('upload', UploadedFile::fake()->createWithContent('extrato.csv', "Data;Descrição;Valor\n01/12/2026;Teste;21,03"))
+        ->call('import')->assertSee('21,03')
+        ->set('accountId', (string) $w['bank']->id)->assertSet('csvSample', [])->assertSet('csvMap.amount', '')
+        ->assertSet('needsCsvMap', false)->assertSet('upload', null);
+});

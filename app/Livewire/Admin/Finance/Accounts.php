@@ -26,6 +26,9 @@ class Accounts extends Component
     #[Locked]
     public ?int $editingId = null;
 
+    #[Locked]
+    public bool $systemAccount = false;
+
     public string $form_name = '';
 
     public string $form_type = 'bank';
@@ -58,7 +61,7 @@ class Accounts extends Component
     public function openCreate(): void
     {
         $this->guard();
-        $this->reset('editingId', 'form_name', 'form_bank_code', 'form_agency', 'form_account_number', 'form_opening_balance', 'form_opening_date', 'form_branch_id');
+        $this->reset('editingId', 'systemAccount', 'form_name', 'form_bank_code', 'form_agency', 'form_account_number', 'form_opening_balance', 'form_opening_date', 'form_branch_id');
         $this->form_type = 'bank';
         $this->form_branch_id = (string) ($this->lockedBranchId ?? '');
         $this->resetErrorBag();
@@ -71,6 +74,7 @@ class Accounts extends Component
         $account = $this->findAccount($id);
 
         $this->editingId = $account->id;
+        $this->systemAccount = (bool) $account->system_key;
         $this->form_name = $account->name;
         $this->form_type = $account->type;
         $this->form_branch_id = (string) ($account->branch_id ?? '');
@@ -110,6 +114,12 @@ class Accounts extends Component
         $branchId = $this->lockedBranchId
             ?: (ctype_digit($this->form_branch_id) ? Branch::whereKey((int) $this->form_branch_id)->value('id') : null);
 
+        if ($this->form_branch_id !== '' && ! $branchId) {
+            $this->addError('form_branch_id', 'Escolha uma filial válida.');
+
+            return;
+        }
+
         $data = [
             'name' => trim($this->form_name),
             'branch_id' => $branchId,
@@ -122,6 +132,11 @@ class Accounts extends Component
 
         if ($this->editingId) {
             $account = $this->findAccount($this->editingId);
+            if ($account->system_key && $account->branch_id !== $branchId) {
+                $this->addError('form_branch_id', 'A filial de uma conta do sistema não pode ser alterada.');
+
+                return;
+            }
             $account->update($data);
         } else {
             abort_unless(in_array($this->form_type, self::MANUAL_TYPES, true), 422);

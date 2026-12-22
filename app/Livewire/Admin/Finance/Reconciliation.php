@@ -14,6 +14,7 @@ use App\Services\Finance\Bank\CsvStatementParser;
 use App\Services\Finance\FinanceSetupService;
 use App\Support\Money;
 use Flux\Flux;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -53,6 +54,9 @@ class Reconciliation extends Component
     public array $csvHeader = [];
 
     #[Locked]
+    public array $csvSample = [];
+
+    #[Locked]
     public ?int $quickId = null;
 
     public string $quick_category_id = '';
@@ -67,6 +71,12 @@ class Reconciliation extends Component
     public string $rule_category_id = '';
 
     public bool $rule_auto = false;
+
+    #[Computed]
+    public function previewRows(): array
+    {
+        return app(CsvStatementParser::class)->mappedSample($this->csvSample, $this->csvMapForImport());
+    }
 
     public function mount(): void
     {
@@ -86,7 +96,12 @@ class Reconciliation extends Component
     {
         if (in_array($property, ['accountId', 'tab'], true)) {
             $this->resetPage();
-            $this->reset('upload', 'mismatch', 'needsCsvMap');
+            $this->reset('upload');
+        }
+
+        if (in_array($property, ['accountId', 'tab', 'upload'], true)) {
+            $this->reset('mismatch', 'needsCsvMap', 'csvHeader', 'csvSample', 'csvMap');
+            $this->resetValidation('upload');
         }
     }
 
@@ -116,7 +131,12 @@ class Reconciliation extends Component
         abort_unless(auth()->user()->hasPermission('finance.reconcile', app('current.company')), 403);
     }
 
-    public function import(bool $force = false): void
+    public function import(): void
+    {
+        $this->importStatement(false);
+    }
+
+    private function importStatement(bool $force): void
     {
         $this->guard();
         $account = $this->account();
@@ -129,15 +149,45 @@ class Reconciliation extends Component
 
         $map = null;
         if ($format === 'csv') {
-            $saved = (array) data_get($account->settings, 'csv_map');
-            $map = $this->needsCsvMap ? $this->csvMapForImport() : ($saved ?: null);
+            $parser = app(CsvStatementParser::class);
 
-            if ($map === null) {
-                $preview = app(CsvStatementParser::class)->preview($content);
+            if (! $this->needsCsvMap) {
+                $preview = $parser->preview($content);
+                $this->csvSample = [$preview['header'], ...$preview['sample']];
+                $saved = (array) data_get($account->settings, 'csv_map');
+                if (($saved['header_hash'] ?? null) === hash('sha256', serialize($preview['header']))) {
+                    foreach (['date', 'description', 'amount', 'credit', 'debit', 'document'] as $key) {
+                        $this->csvMap[$key] = isset($saved[$key]) ? (string) ($saved[$key] + 1) : '';
+                    }
+                    $this->csvMap['date_format'] = $saved['date_format'];
+                } else {
+                    $this->csvMap = $parser->suggest($preview['header']) + $this->csvMap;
+                }
+                foreach ($parser->ambiguous($preview['header']) as $key) {
+                    $this->csvMap[$key] = '';
+                }
                 $this->csvHeader = array_map(fn ($h, $i) => ($i + 1).' · '.mb_substr((string) $h, 0, 30), $preview['header'], array_keys($preview['header']));
                 $this->needsCsvMap = true;
 
                 return;
+            }
+
+            $map = $this->csvMapForImport();
+            $selected = array_filter($map, 'is_int');
+            $ambiguous = $map['has_header'] ? $parser->ambiguous($this->csvSample[0]) : [];
+            if (array_diff($ambiguous, array_keys($selected))) {
+                $this->addError('upload', 'Escolha manualmente as colunas repetidas do extrato.');
+
+                return;
+            }
+            if (count($selected) !== count(array_unique($selected))
+                || (isset($map['amount']) && (isset($map['credit']) || isset($map['debit'])))) {
+                $this->addError('upload', 'Use colunas distintas. Escolha valor ou crédito e débito.');
+
+                return;
+            }
+            if ($map['has_header']) {
+                $map['header_hash'] = hash('sha256', serialize($this->csvSample[0]));
             }
         }
 
@@ -156,7 +206,7 @@ class Reconciliation extends Component
             return;
         }
 
-        $this->reset('upload', 'needsCsvMap', 'mismatch');
+        $this->reset('upload', 'needsCsvMap', 'mismatch', 'csvHeader', 'csvSample', 'csvMap');
 
         session()->flash('status', $result['status'] === 'duplicate_file'
             ? 'Este arquivo já foi importado.'
@@ -170,7 +220,9 @@ class Reconciliation extends Component
     /** Importa mesmo com a conta divergente (o lojista confirmou). */
     public function confirmMismatch(): void
     {
-        $this->import(true);
+        if ($this->mismatch && $this->upload) {
+            $this->importStatement(true);
+        }
     }
 
     /** @return array<string, mixed> */

@@ -139,3 +139,78 @@ it('tela mostra os grupos e só as abas do grupo ativo', function () {
         ->and($html)->toContain('href="'.route('admin.finance.channel-results').'"')
         ->and($html)->not->toContain('Seções do financeiro: Dia a dia');
 });
+
+it('abre cada cartão do painel com o mesmo recorte de vencimento', function () {
+    [, $user] = fnavWorld();
+    $this->freezeTime();
+    $response = $this->actingAs($user)->get(route('admin.finance.dashboard'))->assertOk();
+
+    foreach (['admin.finance.payables', 'admin.finance.receivables'] as $route) {
+        $response->assertSee(route($route, ['status' => 'overdue']));
+        foreach ([7, 30] as $days) {
+            $response->assertSee(route($route, ['de' => today()->toDateString(), 'ate' => today()->addDays($days)->toDateString()]));
+        }
+    }
+});
+
+it('gerente restrito à filial encontra conciliação mas não repasses de toda a empresa', function () {
+    [$company, $manager] = fnavWorld('branch_manager');
+    $manager->companies()->updateExistingPivot($company->id, ['branch_id' => Branch::firstOrFail()->id]);
+    $manager = $manager->fresh();
+
+    expect(FinanceNavigation::tabs($manager, $company))->toHaveKey('reconciliation')->not->toHaveKey('marketplace-settlements');
+    $this->actingAs($manager)->get(route('admin.finance.marketplace-settlements'))->assertForbidden();
+});
+
+it('resultado por canal impede exportação de período invertido e permite corrigir pelo atalho', function () {
+    [, $user] = fnavWorld();
+    \Livewire\Livewire::actingAs($user)->test(\App\Livewire\Admin\Finance\ChannelResults::class)
+        ->set('from', '2026-04-30')->set('to', '2026-04-01')
+        ->assertSee('A data final deve ser igual ou posterior à inicial.')
+        ->call('exportCsv')->assertNoFileDownloaded()
+        ->call('preset', 'last_7d')->call('exportCsv')->assertFileDownloaded();
+});
+
+it('menu móvel inclui cada destino permitido uma vez e marca apenas a tela atual', function (string $role) {
+    [$company, $user] = fnavWorld($role);
+    $html = $this->actingAs($user)->get(route('admin.finance.cash-flow'))->assertOk()->getContent();
+    $document = new DOMDocument;
+    @$document->loadHTML('<?xml encoding="UTF-8">'.$html);
+    $xpath = new DOMXPath($document);
+    $menu = $xpath->query('//nav[@aria-label="Navegação do financeiro"]')->item(0);
+
+    expect($menu)->not->toBeNull();
+    $links = $xpath->query('.//a', $menu);
+    $period = ['de' => now()->subDays(7)->toDateString(), 'ate' => now()->addDays(30)->toDateString()];
+    $expected = collect(FinanceNavigation::tabs($user, $company))->map(fn ($tab, $key) => route(
+        $tab['route'], in_array($key, ['dre', 'cash-flow', 'channel-results'], true) ? $period : []
+    ))->values()->all();
+    expect(collect($links)->map(fn ($link) => $link->getAttribute('href'))->all())->toBe($expected);
+    $current = $xpath->query('.//a[@aria-current="page"]', $menu);
+    expect($current->length)->toBe(1)->and($current->item(0)->getAttribute('href'))->toBe(route('admin.finance.cash-flow', $period));
+})->with(['company_admin', 'contador']);
+
+it('mantém o período do link de recebíveis ao recarregar a tela', function () {
+    [, $user] = fnavWorld();
+    $this->actingAs($user)->get(route('admin.finance.sales-receivables', ['de' => '2026-02-28', 'ate' => '2026-02-01']))
+        ->assertOk()->assertSee('A data final deve ser igual ou posterior à inicial.');
+});
+
+it('inclui hoje e o último dia de cada cartão e separa vencidos', function () {
+    [$company, $user] = fnavWorld();
+    $this->freezeTime();
+    foreach ([-1, 0, 7, 8, 30, 31] as $day) {
+        app(\App\Services\Finance\FinanceLedger::class)->createEntry($company, [
+            'direction' => 'out', 'description' => "Título [{$day}]", 'amount' => 100,
+            'competence_date' => today()->toDateString(), 'due_date' => today()->addDays($day)->toDateString(),
+        ]);
+    }
+
+    $this->actingAs($user)->get(route('admin.finance.payables', ['status' => 'overdue']))
+        ->assertOk()->assertSee('Título [-1]')->assertDontSee('Título [0]');
+    foreach ([7, 30] as $days) {
+        $this->get(route('admin.finance.payables', ['de' => today()->toDateString(), 'ate' => today()->addDays($days)->toDateString()]))
+            ->assertOk()->assertSee('Título [0]')->assertSee("Título [{$days}]")
+            ->assertDontSee('Título [-1]')->assertDontSee('Título ['.($days + 1).']');
+    }
+});

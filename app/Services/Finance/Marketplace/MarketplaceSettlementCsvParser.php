@@ -13,7 +13,15 @@ use App\Services\Finance\Bank\CsvStatementParser;
  */
 class MarketplaceSettlementCsvParser extends CsvStatementParser
 {
-    /** @return list<array{ref:string, order_ref:string, gross:int, commission:int, net:int}> */
+    protected const HEADERS = [
+        'order' => ['pedido', 'numero do pedido', 'id do pedido', 'order id'],
+        'gross' => ['bruto', 'valor bruto'],
+        'commission' => ['comissao', 'comissao cobrada', 'valor da comissao'],
+        'net' => ['liquido', 'valor liquido', 'valor liquido repassado'],
+        'ref' => ['repasse', 'codigo do repasse', 'id do repasse'],
+    ];
+
+    /** @return list<array{csv_row_hash:?string, ref:string, order_ref:string, gross:int, commission:int, net:int}> */
     public function parseSettlements(string $content, array $map): array
     {
         $rows = $this->rows($this->toUtf8($content))['rows'];
@@ -21,10 +29,29 @@ class MarketplaceSettlementCsvParser extends CsvStatementParser
             array_shift($rows);
         }
 
+        return $this->parseRows($rows, $map);
+    }
+
+    protected function sampleLine(array $row, array $map): ?array
+    {
+        $line = parent::sampleLine($row, $map);
+        if ($line && ! isset($map['gross'])) {
+            $line['gross'] = null;
+            if (! isset($map['net'])) {
+                $line['net'] = null;
+            }
+        }
+
+        return $line;
+    }
+
+    protected function parseRows(array $rows, array $map): array
+    {
         $cell = fn (array $row, string $key) => isset($map[$key]) && $map[$key] !== '' && $map[$key] !== null ? trim((string) ($row[$map[$key]] ?? '')) : '';
 
         $lines = [];
         $seen = [];
+        $occurrences = [];
 
         foreach ($rows as $row) {
             $order = $cell($row, 'order');
@@ -47,7 +74,16 @@ class MarketplaceSettlementCsvParser extends CsvStatementParser
             $base = $cell($row, 'ref') !== '' ? mb_substr($cell($row, 'ref'), 0, 56) : 'm'.substr(sha1("{$order}|{$gross}|{$commission}|{$net}"), 0, 24);
             $seen[$base] = ($seen[$base] ?? 0) + 1;
 
+            // A mesma linha pode voltar sem as colunas opcionais mapeadas. Preserve repetições no próprio arquivo.
+            $fingerprint = null;
+            if ($cell($row, 'ref') === '') {
+                $key = hash('sha256', serialize([$order, abs($commission), $row]));
+                $occurrences[$key] = ($occurrences[$key] ?? 0) + 1;
+                $fingerprint = hash('sha256', $key.'#'.$occurrences[$key]);
+            }
+
             $lines[] = [
+                'csv_row_hash' => $fingerprint,
                 'ref' => $seen[$base] > 1 ? "{$base}#{$seen[$base]}" : $base,
                 'order_ref' => mb_substr($order, 0, 64),
                 'gross' => abs($gross),

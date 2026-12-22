@@ -17,6 +17,7 @@ use Livewire\WithPagination;
  */
 class Receivables extends Component
 {
+    use ChecksReportPeriod;
     use WithPagination;
 
     #[Url(as: 'conta')]
@@ -25,8 +26,10 @@ class Receivables extends Component
     #[Url(as: 'status')]
     public string $statusFilter = 'open';
 
+    #[Url(as: 'de')]
     public string $dueFrom = '';
 
+    #[Url(as: 'ate')]
     public string $dueTo = '';
 
     public function mount(): void
@@ -37,8 +40,10 @@ class Receivables extends Component
 
         app(FinanceSetupService::class)->ensure($company);
 
-        $this->dueFrom = now()->subDays(7)->toDateString();
-        $this->dueTo = now()->addDays(30)->toDateString();
+        if (! request()->has('de') && ! request()->has('ate')) {
+            $this->dueFrom = now()->subDays(7)->toDateString();
+            $this->dueTo = now()->addDays(30)->toDateString();
+        }
     }
 
     public function updated(string $property): void
@@ -55,35 +60,43 @@ class Receivables extends Component
         return FinanceEntry::query()
             ->where('direction', 'in')->where('source_type', 'daily_receivable')
             ->where('status', '!=', FinanceEntry::STATUS_CANCELLED)
+            ->when($this->accountFilter !== '', fn ($q) => $q->where('account_id', (int) $this->accountFilter))
             ->when($branchId, fn ($q) => $q->where('branch_id', $branchId));
     }
 
     public function render()
     {
         $today = now()->toDateString();
-        $accounts = FinanceAccount::query()->where('active', true)->orderBy('name')->get(['id', 'name']);
+        $periodError = $this->periodError($this->dueFrom, $this->dueTo, optional: true);
+        $branchId = auth()->user()->lockedBranchId(app('current.company'));
+        $accounts = FinanceAccount::query()->where('active', true)
+            ->when($branchId, fn ($q) => $q->where(fn ($scope) => $scope->whereNull('branch_id')->orWhere('branch_id', $branchId)))
+            ->orderBy('name')->get(['id', 'name']);
 
         // Líquido ainda por receber (em aberto ou parcial), por janela de vencimento.
         $pending = fn () => $this->base()->whereIn('status', [FinanceEntry::STATUS_OPEN, FinanceEntry::STATUS_PARTIAL]);
-        $net = fn ($q) => Money::toCents($q->sum('expected_net')) - Money::toCents($q->sum('settled_amount'));
+        $net = fn ($q) => Money::toCents($q->sum(\Illuminate\Support\Facades\DB::raw(
+            "CASE WHEN status = 'open' THEN COALESCE(expected_net, amount) ELSE amount - settled_amount END"
+        )));
         $summary = [
-            'overdue' => $net($pending()->where('due_date', '<', $today)),
-            'today' => $net($pending()->where('due_date', $today)),
-            'week' => $net($pending()->whereBetween('due_date', [$today, now()->addDays(7)->toDateString()])),
-            'month' => $net($pending()->whereBetween('due_date', [$today, now()->addDays(30)->toDateString()])),
+            'overdue' => $net($pending()->whereDate('due_date', '<', $today)),
+            'today' => $net($pending()->whereDate('due_date', $today)),
+            'week' => $net($pending()->whereDate('due_date', '>=', $today)->whereDate('due_date', '<=', now()->addDays(7)->toDateString())),
+            'month' => $net($pending()->whereDate('due_date', '>=', $today)->whereDate('due_date', '<=', now()->addDays(30)->toDateString())),
         ];
 
         $entries = $this->base()
             ->with(['account:id,name,type', 'branch:id,name'])
-            ->when($this->accountFilter !== '', fn ($q) => $q->where('account_id', (int) $this->accountFilter))
+            ->when($periodError, fn ($q) => $q->whereRaw('1 = 0'))
             ->when($this->statusFilter === 'open', fn ($q) => $q->whereIn('status', [FinanceEntry::STATUS_OPEN, FinanceEntry::STATUS_PARTIAL]))
             ->when($this->statusFilter === 'received', fn ($q) => $q->where('status', FinanceEntry::STATUS_SETTLED))
-            ->when($this->dueFrom !== '', fn ($q) => $q->where('due_date', '>=', $this->dueFrom))
-            ->when($this->dueTo !== '', fn ($q) => $q->where('due_date', '<=', $this->dueTo))
+            ->when(! $periodError && $this->dueFrom !== '', fn ($q) => $q->whereDate('due_date', '>=', $this->dueFrom))
+            ->when(! $periodError && $this->dueTo !== '', fn ($q) => $q->whereDate('due_date', '<=', $this->dueTo))
             ->orderBy('due_date')->orderBy('id')
             ->paginate(20);
 
         return view('livewire.admin.finance.receivables', [
+            'periodError' => $periodError,
             'entries' => $entries,
             'accounts' => $accounts,
             'summary' => $summary,

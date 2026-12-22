@@ -68,6 +68,20 @@ jobs:
         if: matrix.php-version == '8.4'
         run: npx playwright install --with-deps chromium
 
+      - name: Finance browser regression
+        if: matrix.php-version == '8.4'
+        run: npm run test:finance
+        env:
+          TZ: America/Sao_Paulo
+
+      - name: Upload finance failures
+        if: failure() && matrix.php-version == '8.4'
+        uses: actions/upload-artifact@v4
+        with:
+          name: finance-browser-evidence
+          path: test-results/finance/
+          retention-days: 7
+
       - name: PDV browser regression
         if: matrix.php-version == '8.4'
         run: npm run test:pdv

@@ -31,11 +31,11 @@
     }
 }" @keydown.window="if (($event.metaKey || $event.ctrlKey) && $event.key.toLowerCase() === 'k') { $event.preventDefault(); open() }">
     {{-- Fica na barra do topo: campo de busca no computador, só a lupa no celular. --}}
-    <button type="button" @click="open()" aria-label="Buscar no painel" aria-keyshortcuts="Control+K Meta+K"
+    <button type="button" @click="open()" aria-keyshortcuts="Control+K Meta+K"
         class="flex h-9 items-center justify-center gap-2 rounded-lg border border-zinc-200 bg-white px-2.5 text-sm text-zinc-600 transition hover:border-zinc-300 hover:text-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 max-sm:size-11 sm:w-64 sm:justify-start lg:w-80 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300 dark:hover:text-white">
         <flux:icon.magnifying-glass variant="mini" class="shrink-0" aria-hidden="true" />
         <span class="truncate max-sm:sr-only">Buscar telas, pedidos e produtos</span>
-        <kbd class="ms-auto shrink-0 rounded border border-zinc-200 px-1.5 font-sans text-xs text-zinc-600 max-sm:hidden dark:border-white/15 dark:text-zinc-300" x-text="/Mac|iP(hone|ad)/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'">Ctrl K</kbd>
+        <kbd aria-hidden="true" class="ms-auto shrink-0 rounded border border-zinc-200 px-1.5 font-sans text-xs text-zinc-600 max-sm:hidden dark:border-white/15 dark:text-zinc-300" x-text="/Mac|iP(hone|ad)/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'">Ctrl K</kbd>
     </button>
     <dialog x-ref="dialog" aria-label="Buscar no painel" @close="isOpen = false"
         class="m-auto w-[calc(100%-2rem)] max-w-lg rounded-xl border border-neutral-200 bg-white p-4 text-neutral-900 shadow-xl backdrop:bg-black/50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-neutral-100"

@@ -346,3 +346,21 @@ it('CSV do histórico: quem só lê (sem finance.settings) recebe 403', function
         ->set('csvUpload', Illuminate\Http\UploadedFile::fake()->createWithContent('h.csv', '01/2025;1,00'))
         ->call('importHistoryCsv')->assertForbidden();
 });
+
+it('preserva fevereiro ao lançar histórico e abertura no dia 31 e rejeita ICMS em texto', function () {
+    $this->travelTo(now()->setDate(2026, 3, 31));
+    [$company] = f5World();
+    $this->actingAs(f5User($company));
+    $component = Livewire\Livewire::test(App\Livewire\Admin\Finance\Taxes::class);
+    $profile = TaxProfile::query()->sole();
+
+    $component->set("profiles.{$profile->id}.icms", 'abc')->call('saveProfile', $profile->id)
+        ->assertHasErrors("profiles.{$profile->id}.icms")
+        ->set("profiles.{$profile->id}.icms", '12,5')
+        ->set("profiles.{$profile->id}.opening", '2026-02')->call('saveProfile', $profile->id)->assertHasNoErrors()
+        ->set('histProfileId', (string) $profile->id)->set('histMonth', '2026-02')->set('histAmount', '123,45')
+        ->call('addHistory')->assertHasNoErrors();
+
+    expect($profile->fresh()->opening_month->toDateString())->toBe('2026-02-01')
+        ->and(TaxRevenueHistory::query()->sole()->month->toDateString())->toBe('2026-02-01');
+});

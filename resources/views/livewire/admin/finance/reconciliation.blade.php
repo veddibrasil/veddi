@@ -21,9 +21,9 @@
                         <flux:select.option value="{{ $item->id }}">{{ $item->name }}</flux:select.option>
                     @endforeach
                 </flux:select>
-                <div>
-                    <flux:input type="file" wire:model="upload" accept=".ofx,.csv,.txt" label="Extrato (OFX ou CSV, até 5 MB)" />
-                    @error('upload') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                <div class="min-w-0">
+                    <flux:input type="file" class="w-full min-w-0 max-w-full" wire:model="upload" accept=".ofx,.csv,.txt" label="Extrato (OFX ou CSV, até 5 MB)" />
+                    @error('upload') <p role="alert" class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
             </div>
 
@@ -39,36 +39,37 @@
 
             @if ($needsCsvMap)
                 <div class="rounded-lg border border-zinc-200 p-3 space-y-3 dark:border-zinc-700">
-                    <p class="text-sm font-medium">Quais colunas do CSV são cada informação? (fica salvo para a próxima vez)</p>
+                    <p class="text-sm font-medium">Confira as colunas. O banco usará este modelo para o mesmo cabeçalho.</p>
                     <div class="grid gap-3 sm:grid-cols-3">
                         @foreach (['date' => 'Data *', 'description' => 'Descrição *', 'amount' => 'Valor (com sinal)', 'credit' => 'Crédito', 'debit' => 'Débito', 'document' => 'Documento'] as $key => $label)
-                            <flux:select wire:model="csvMap.{{ $key }}" :label="$label">
+                            <flux:select wire:model.live="csvMap.{{ $key }}" :label="$label">
                                 <flux:select.option value="">-</flux:select.option>
                                 @foreach ($csvHeader as $i => $header)
                                     <flux:select.option value="{{ $i + 1 }}">{{ $header }}</flux:select.option>
                                 @endforeach
                             </flux:select>
                         @endforeach
-                        <flux:select wire:model="csvMap.date_format" label="Formato da data">
+                        <flux:select wire:model.live="csvMap.date_format" label="Formato da data">
                             <flux:select.option value="d/m/Y">31/12/2026</flux:select.option>
                             <flux:select.option value="Y-m-d">2026-12-31</flux:select.option>
                             <flux:select.option value="d-m-Y">31-12-2026</flux:select.option>
                             <flux:select.option value="d/m/y">31/12/26</flux:select.option>
                         </flux:select>
-                        <flux:select wire:model="csvMap.has_header" label="Primeira linha">
+                        <flux:select wire:model.live="csvMap.has_header" label="Primeira linha">
                             <flux:select.option value="1">É cabeçalho</flux:select.option>
                             <flux:select.option value="0">Já é lançamento</flux:select.option>
                         </flux:select>
                     </div>
-                    <p class="text-xs text-zinc-500">Use "Valor" quando o extrato tem uma coluna só, ou "Crédito" e "Débito" quando tem duas.</p>
+                    <x-admin.finance-csv-preview :rows="$this->previewRows" />
+                    <p class="text-xs text-zinc-600 dark:text-zinc-300">Use "Valor" quando o extrato tem uma coluna só, ou "Crédito" e "Débito" quando tem duas.</p>
                 </div>
             @endif
 
             <div class="flex flex-wrap items-center gap-3">
-                <x-admin.button icon="arrow-up-tray" wire:click="import" wire:loading.attr="disabled" wire:target="import" :disabled="! $upload">Importar extrato</x-admin.button>
+                <x-admin.button icon="arrow-up-tray" wire:click="import" wire:loading.attr="disabled" wire:target="import" :disabled="! $upload">{{ $needsCsvMap ? 'Confirmar importação' : 'Importar extrato' }}</x-admin.button>
                 <flux:button icon="sparkles" wire:click="autoMatch" wire:loading.attr="disabled" wire:target="autoMatch">Conciliar sozinho</flux:button>
                 @if ($lastImport)
-                    <span class="text-xs text-zinc-500">Último arquivo: {{ $lastImport->file_name ?? '-' }} ({{ $lastImport->period_start?->format('d/m/Y') }} a {{ $lastImport->period_end?->format('d/m/Y') }})</span>
+                    <span class="text-xs text-zinc-600 dark:text-zinc-300">Último arquivo: {{ $lastImport->file_name ?? '-' }} ({{ $lastImport->period_start?->format('d/m/Y') }} a {{ $lastImport->period_end?->format('d/m/Y') }})</span>
                 @endif
             </div>
         </x-admin.form-card>

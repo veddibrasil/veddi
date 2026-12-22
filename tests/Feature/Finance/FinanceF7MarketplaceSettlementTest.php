@@ -183,7 +183,9 @@ it('tela: lê o arquivo, pede as colunas e concilia; contador não abre', functi
     Livewire::test(MarketplaceSettlements::class)
         ->set('upload', $file)->call('import')
         ->assertSet('needsMap', true)
-        ->call('import')->assertHasErrors('map')
+        ->assertSet('map.order', '1')->assertSet('map.commission', '2')
+        ->assertSee('Pedido IF-1')->assertSee('15,00')
+        ->set('map.order', '')->call('import')->assertHasErrors('map')
         ->set('map.order', '1')->set('map.commission', '2')
         ->call('import')
         ->assertSet('result.adjusted', 1)->assertSet('result.unmatched', 1)
@@ -192,4 +194,55 @@ it('tela: lê o arquivo, pede as colunas e concilia; contador não abre', functi
     $accountant = f7World('contador');
     $this->actingAs($accountant['user']);
     Livewire::test(MarketplaceSettlements::class)->assertForbidden();
+});
+
+it('limpa o arquivo e as colunas ao mudar de marketplace e volta à primeira página ao filtrar', function () {
+    $w = f7World();
+    Livewire::actingAs($w['user'])->test(MarketplaceSettlements::class)
+        ->set('upload', UploadedFile::fake()->createWithContent('repasse.csv', "pedido;taxa\n123;3,90"))
+        ->call('import')->assertSet('needsMap', true)
+        ->set('map.order', '1')->set('channel', 'keeta')
+        ->assertSet('upload', null)->assertSet('needsMap', false)->assertSet('map.order', '')
+        ->call('gotoPage', 3)->set('statusFilter', 'matched')->assertSet('paginators.page', 1);
+});
+
+it('reconhece o mesmo CSV com outro mapeamento das colunas opcionais', function () {
+    $w = f7World();
+    f7Order($w, 'IF-1');
+    $csv = "IF-1;15,00;100,00;85,00\nZZ;1,00;10,00;9,00\nZZ;1,00;10,00;9,00\n";
+    $parser = app(MarketplaceSettlementCsvParser::class);
+    $service = app(MarketplaceSettlementService::class);
+    $map = ['order' => 0, 'commission' => 1];
+    $first = $parser->parseSettlements($csv, $map + ['gross' => 2, 'net' => 3]);
+    $again = $parser->parseSettlements($csv, $map);
+
+    expect($service->reconcile($w['company'], OrderChannel::Ifood, $first))->toMatchArray(['adjusted' => 1, 'unmatched' => 2])
+        ->and($service->reconcile($w['company'], OrderChannel::Ifood, $again)['skipped'])->toBe(3)
+        ->and(FinanceMarketplaceSettlement::withoutGlobalScopes()->count())->toBe(3);
+});
+
+it('confere centavos e reimportação por canal com CSV sintético', function () {
+    $w = f7World();
+    $parser = app(MarketplaceSettlementCsvParser::class);
+    $service = app(MarketplaceSettlementService::class);
+    $csv = "Pedido;Valor bruto;Valor líquido\nA-1;1.234,56;1.112,11\n";
+    $rows = $parser->parseSettlements($csv, ['order' => 0, 'gross' => 1, 'net' => 2, 'has_header' => true]);
+    foreach ([OrderChannel::Ifood, OrderChannel::Food99, OrderChannel::Keeta] as $channel) {
+        expect($service->reconcile($w['company'], $channel, $rows)['unmatched'])->toBe(1)
+            ->and($service->reconcile($w['company'], $channel, $rows)['skipped'])->toBe(1);
+        $record = FinanceMarketplaceSettlement::where('channel', $channel->value)->sole();
+        expect($record->commission)->toEqual('122.45')->and($record->net)->toEqual('1112.11');
+    }
+});
+
+it('não infere comissão quando o arquivo possui duas candidatas', function () {
+    $w = f7World();
+    $csv = "Pedido;Bruto;Líquido;Comissão;Comissão\nA;100,00;88,00;8,00;12,00\n;2;1;1;1\n";
+    Livewire::actingAs($w['user'])->test(MarketplaceSettlements::class)
+        ->set('upload', UploadedFile::fake()->createWithContent('ambiguo.csv', $csv))
+        ->call('import')->assertSet('map.commission', '')->assertSee('Linha inválida')
+        ->call('import')->assertHasErrors('map')
+        ->set('map.commission', '5')->assertSee('12,00')
+        ->set('channel', 'keeta')->assertSet('csvSample', [])->assertSet('needsMap', false);
+    expect(FinanceMarketplaceSettlement::count())->toBe(0);
 });

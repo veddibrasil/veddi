@@ -14,14 +14,23 @@
 
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         @foreach ([
-            ['A pagar vencido', $due['payable_overdue'], 'admin.finance.payables', true],
-            ['A pagar em 7 dias', $due['payable_7'], 'admin.finance.payables', false],
-            ['A pagar em 30 dias', $due['payable_30'], 'admin.finance.payables', false],
-            ['A receber vencido', $due['receivable_overdue'], 'admin.finance.receivables', true],
-            ['A receber em 7 dias', $due['receivable_7'], 'admin.finance.receivables', false],
-            ['A receber em 30 dias', $due['receivable_30'], 'admin.finance.receivables', false],
-        ] as [$label, $cents, $route, $alert])
-            <x-admin.stat-card :href="route($route)" wire:key="due-{{ $loop->index }}" :label="$label" :value="\App\Support\Money::format($cents)" :value-class="$alert && $cents > 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-800 dark:text-neutral-100'" />
+            ['A pagar vencido', $due['payable_overdue'], 'admin.finance.payables', null],
+            ['A pagar em 7 dias', $due['payable_7'], 'admin.finance.payables', 7],
+            ['A pagar em 30 dias', $due['payable_30'], 'admin.finance.payables', 30],
+            ['A receber vencido', $due['receivable_overdue'], 'admin.finance.receivables', null],
+            ['A receber em 7 dias', $due['receivable_7'], 'admin.finance.receivables', 7],
+            ['A receber em 30 dias', $due['receivable_30'], 'admin.finance.receivables', 30],
+        ] as [$label, $cents, $route, $days])
+            <x-admin.stat-card
+                :href="route($route, $days === null
+                    ? ['status' => 'overdue']
+                    : ['de' => today()->toDateString(), 'ate' => today()->addDays($days)->toDateString()])"
+                wire:key="due-{{ $loop->index }}"
+                :label="$label"
+                :value="\App\Support\Money::format($cents)"
+                :hint="$route === 'admin.finance.receivables' ? 'Líquido previsto' : null"
+                :value-class="$days === null && $cents > 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-800 dark:text-neutral-100'"
+            />
         @endforeach
     </div>
 

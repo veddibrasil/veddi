@@ -1,13 +1,13 @@
 // Cobertura extra do Financeiro (telas não exercitadas por e2e.mjs): maquininha, repasse de marketplace, estorno,
 // cancelamento, DRE/fluxo comparativos e exports, MEI, histórico de receita, fechar/reabrir mês, filtros e layout.
 import { chromium } from 'playwright';
-import { boot } from './harness.mjs';
+import { boot, scenario } from './harness.mjs';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const app = await boot();
-const browser = await chromium.launch(process.env.HEADED ? { headless: false, slowMo: 80 } : {});
+const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL, headless: !process.env.HEADED, slowMo: Number(process.env.SLOWMO || 0) }).catch(error => { app.stop(); throw error; });
 const ctx = await browser.newContext({ baseURL: app.base, viewport: { width: 1440, height: 900 }, locale: 'pt-BR', acceptDownloads: true });
 const page = await ctx.newPage();
 const problems = [];
@@ -17,7 +17,8 @@ page.on('response', r => { if (r.status() >= 500) problems.push(`HTTP ${r.status
 page.on('dialog', d => d.accept());
 await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
 const shot = name => page.screenshot({ path: `${app.out}/x-${name}.png`, fullPage: true });
-const step = async (name, fn) => { try { await fn(); console.log('PASS', name); } catch (e) { const msg = e.message.replace(/\s+/g, ' ').slice(0, 600); console.log('FAIL', name, '\n   ', msg); problems.push(`step ${name}: ${msg}`); await shot(`fail-${name.replace(/\W+/g, '-')}`).catch(() => {}); } };
+const step = scenario(page, problems, app.out);
+
 const iso = (o = 0) => { const d = new Date(); d.setDate(d.getDate() + o); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const body = () => page.locator('body').innerText();
 const idle = () => page.waitForLoadState('networkidle');
@@ -26,12 +27,14 @@ const confirmModal = async () => { await page.waitForTimeout(1000); const b = pa
 const noHScroll = async label => assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `rolagem horizontal em ${label}`);
 
 try {
-    app.act('enable-finance');
-    await page.goto('/admin/login', { waitUntil: 'domcontentloaded' });
-    await page.locator('input[name=email]').fill('admin@fin.test');
-    await page.locator('input[name=password]').fill('secret1234');
-    await page.getByRole('button', { name: /entrar/i }).click();
-    await page.waitForURL(u => !u.pathname.endsWith('/login'), { waitUntil: 'domcontentloaded' });
+    await step('login e ativação do módulo', async () => {
+        app.act('enable-finance');
+        await page.goto('/admin/login', { waitUntil: 'domcontentloaded' });
+        await page.locator('input[name=email]').fill('admin@fin.test');
+        await page.locator('input[name=password]').fill('secret1234');
+        await page.getByRole('button', { name: /entrar/i }).click();
+        await page.waitForURL(u => !u.pathname.endsWith('/login'), { waitUntil: 'domcontentloaded' });
+    });
 
     await step('conta tipo Maquininha + taxa por bandeira/parcelas', async () => {
         await go('/accounts');
@@ -50,6 +53,7 @@ try {
         await page.getByRole('button', { name: /^salvar/i }).last().click();
         await idle();
         await page.waitForTimeout(400);
+        await page.getByText('3,5%', { exact: true }).first().waitFor();
         await shot('02-fee-saved');
         assert.match(await body(), /3,5%/);
         // editar e remover
@@ -65,7 +69,7 @@ try {
         await go('/settings');
         const field = page.locator('input[wire\\:model="marketplaces.ifood.commission_pct"]');
         await field.fill('12');
-        await page.getByRole('button', { name: /salvar/i }).filter({ hasText: /marketplace|repasse|comiss/i }).first().click().catch(async () => { await page.locator('button[wire\\:click="saveMarketplaces"]').click(); });
+        await page.getByRole('button', { name: 'Salvar termos', exact: true }).click();
         await idle(); await page.waitForTimeout(400);
         await page.reload({ waitUntil: 'networkidle' });
         assert.equal((await page.locator('input[wire\\:model="marketplaces.ifood.commission_pct"]').inputValue()).replace(',', '.'), '12');
@@ -94,6 +98,7 @@ try {
             await page.getByRole('button', { name: /conciliar repasse/i }).click();
             await idle(); await page.waitForTimeout(600);
         }
+        await page.getByText(/1 bateram/).first().waitFor();
         await shot('05-settle-result');
         const t = await body();
         console.log('   resultado:', (t.match(/\d+ bateram[^.]*\./) || ['(sem linha de resultado)'])[0]);
@@ -105,7 +110,8 @@ try {
         await page.getByText(/Qual coluna é cada informação/).waitFor({ timeout: 10000 });
         for (const [l, n] of [['Número do pedido', '1 · Pedido'], ['Comissão cobrada', '2 · Comissão']]) await page.getByLabel(l, { exact: false }).first().selectOption({ label: n });
         await page.getByRole('button', { name: /conciliar repasse/i }).click(); await idle(); await page.waitForTimeout(800);
-        assert.match(await body(), /3 já conciliados|2 já conciliados/);
+        await page.getByText(/3 já conciliados/).first().waitFor();
+        assert.match(await body(), /3 já conciliados/);
         await noHScroll('marketplace-settlements');
     });
 
@@ -132,14 +138,14 @@ try {
         await shot('06-settle-partial');
         await page.getByRole('button', { name: /registrar baixa/i }).click();
         await idle(); await page.waitForTimeout(500);
-        assert.match(await body(), /Baixa registrada/);
+        await page.getByText(/Baixa registrada/).first().waitFor();
         await shot('07-after-partial');
         assert.equal(await page.locator('[aria-label="Mais ações de Conta de luz"]').count(), 0, 'título parcial não deve ter menu ⋯ vazio');
         // ver baixas e estornar
         await page.locator('[aria-label="Baixar Conta de luz"]').first().click();
         await page.getByText('Baixas registradas').waitFor();
         await shot('08a-settlements-list');
-        await page.getByRole('button', { name: /^estornar$/i }).first().click();
+        await page.getByRole('button', { name: /^estornar baixa de /i }).first().click();
         await confirmModal();
         await shot('08-reversed');
         assert.match(await body(), /estorn/i);
@@ -157,7 +163,7 @@ try {
 
     await step('filtros de contas a pagar/receber', async () => {
         await go('/payables');
-        await page.getByLabel('Buscar').fill('luz');
+        await page.getByLabel('Buscar', { exact: true }).fill('luz');
         await page.waitForTimeout(700); await idle();
         const t = await body();
         assert.match(t, /luz/i); assert.doesNotMatch(t, /Equipamento forno/);
@@ -177,7 +183,7 @@ try {
         await page.getByLabel('Conta *').selectOption({ label: 'Banco X' });
         await page.getByRole('button', { name: /registrar baixa/i }).click();
         await idle(); await page.waitForTimeout(500);
-        assert.match(await body(), /Baixa registrada/);
+        await page.getByText(/Baixa registrada/).first().waitFor();
     });
 
     await step('recorrência pela tela e encerramento', async () => {
@@ -268,11 +274,12 @@ try {
 
     await step('Contador: fechar mês com pendência, bloquear lançamento, reabrir', async () => {
         await go('/accountant');
-        const last = new Date(); last.setMonth(last.getMonth() - 1);
+        const last = new Date(); last.setDate(10); last.setMonth(last.getMonth() - 1);
         await page.getByLabel('Mês', { exact: true }).fill(last.toISOString().slice(0, 7)); await idle(); await page.waitForTimeout(500);
         const accept = page.getByLabel(/Fechar mesmo com as pendências/);
         if (await accept.count()) await accept.check();
-        await page.getByRole('button', { name: /fechar mês e gerar pacote/i }).click(); await confirmModal(); await page.waitForTimeout(1200);
+        await page.getByRole('button', { name: /fechar mês e gerar pacote/i }).click(); await confirmModal();
+        await page.getByText('Mês fechado', { exact: true }).waitFor();
         await shot('20-month-closed');
         assert.match(await body(), /Mês fechado|fechado/i);
         // lançamento no mês fechado deve ser recusado
@@ -280,10 +287,11 @@ try {
         await page.getByRole('button', { name: /novo lançamento/i }).first().click();
         await page.getByLabel('Descrição *').fill('Lançamento em mês fechado');
         await page.getByLabel('Valor *').fill('10,00');
-        const d = new Date(); d.setMonth(d.getMonth() - 1); d.setDate(10);
+        const d = last;
         await page.getByLabel('Vencimento *').fill(d.toISOString().slice(0, 10));
         await page.getByLabel('Competência').fill(d.toISOString().slice(0, 10)).catch(() => {});
         await page.getByRole('button', { name: 'Salvar lançamento', exact: true }).click(); await idle(); await page.waitForTimeout(600);
+        await page.getByText(/está fechado/i).first().waitFor();
         await shot('21-closed-month-block');
         await page.keyboard.press('Escape');
         // reabrir
@@ -291,6 +299,7 @@ try {
         await page.getByLabel('Mês', { exact: true }).fill(last.toISOString().slice(0, 7)); await idle(); await page.waitForTimeout(500);
         await page.getByLabel('Motivo da reabertura').fill('Ajuste de teste');
         await page.getByRole('button', { name: /reabrir mês/i }).click(); await confirmModal(); await page.waitForTimeout(800);
+        await page.getByText('Mês aberto', { exact: true }).waitFor();
         await shot('22-month-reopened');
         assert.match(await body(), /Mês aberto|aberto/i);
     });
@@ -307,7 +316,7 @@ try {
     await step('Painel: cartões e atalhos; todas as telas em 768px e 390px sem rolagem horizontal', async () => {
         for (const vp of [{ width: 768, height: 900 }, { width: 390, height: 844 }]) {
             await page.setViewportSize(vp);
-            for (const p of ['', '/payables', '/receivables', '/receivables-sales', '/accounts', '/reconciliation', '/marketplace-settlements', '/dre', '/cash-flow', '/taxes', '/accountant', '/settings']) {
+            for (const p of ['', '/payables', '/receivables', '/receivables-sales', '/accounts', '/reconciliation', '/marketplace-settlements', '/dre', '/cash-flow', '/channel-results', '/taxes', '/accountant', '/settings']) {
                 await go(p);
                 const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
                 if (wide > 2) { await shot(`wide-${vp.width}${p.replace(/\W/g, '-')}`); assert.fail(`rolagem horizontal ${wide}px em ${p || '/'} @${vp.width}`); }

@@ -50,6 +50,12 @@ class Accountant extends Component
         $this->loadCodes();
     }
 
+    public function updatedMonth(): void
+    {
+        $this->reset('acceptPending', 'reopenReason');
+        $this->resetValidation(['month', 'reopenReason']);
+    }
+
     private function monthDate(): CarbonImmutable
     {
         $this->validate(['month' => ['required', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/']], [], ['month' => 'mês']);
@@ -220,20 +226,16 @@ class Accountant extends Component
     public function render()
     {
         $company = app('current.company');
-        $date = null;
-
-        try {
-            $date = CarbonImmutable::createFromFormat('Y-m-d', $this->month.'-01')->startOfMonth();
-        } catch (\Throwable) {
-            $date = CarbonImmutable::now()->subMonthNoOverflow()->startOfMonth();
-        }
+        $date = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', $this->month)
+            ? CarbonImmutable::createFromFormat('Y-m-d', $this->month.'-01')->startOfMonth()
+            : null;
 
         $packages = FinanceAccountingPackage::query()->with('requester:id,name')->latest('id')->limit(12)->get();
 
         $accountants = app(AccountantAccessService::class)->accountants($company);
 
         return view('livewire.admin.finance.accountant', [
-            'status' => app(PeriodCloseService::class)->status($company, $date),
+            'status' => $date ? app(PeriodCloseService::class)->status($company, $date) : null,
             'packages' => $packages,
             'polling' => $packages->contains(fn ($p) => in_array($p->status, [FinanceAccountingPackage::STATUS_PENDING, FinanceAccountingPackage::STATUS_BUILDING], true)),
             'logs' => FinancePeriodCloseLog::query()->with('user:id,name')->latest('id')->limit(10)->get(),

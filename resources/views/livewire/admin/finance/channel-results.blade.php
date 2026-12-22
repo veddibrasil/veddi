@@ -4,14 +4,17 @@
         description="Compare faturamento, taxas (maquininha, Pix e marketplaces), CMV e margem de contribuição entre canais."
     >
         <x-slot:actions>
-            <x-admin.button variant="outline" icon="arrow-down-tray" wire:click="exportCsv" wire:loading.attr="disabled" wire:target="exportCsv">Exportar CSV</x-admin.button>
+            @unless ($periodError)
+                <x-admin.button variant="outline" icon="arrow-down-tray" wire:click="exportCsv" wire:loading.attr="disabled" wire:target="exportCsv">Exportar CSV</x-admin.button>
+            @endunless
         </x-slot:actions>
     </x-admin.page-header>
 
-    <x-admin.finance-nav current="channel-results" />
+    <x-admin.finance-nav current="channel-results" :report-params="$this->reportParams()" />
+    <p class="text-sm text-zinc-600 dark:text-zinc-300">{{ $basis === 'cash' ? 'Caixa considera a data do recebimento.' : 'Competência considera a data de criação do pedido.' }}</p>
 
     {{-- Filtros --}}
-    <x-admin.filter-card :count="count($report['rows'])" cols="sm:grid-cols-2 lg:grid-cols-4">
+    <x-admin.filter-card :count="count($report['rows'] ?? [])" cols="sm:grid-cols-2 lg:grid-cols-4">
         <flux:select wire:model.live="basis" label="Regime">
             <flux:select.option value="accrual">Competência (data da venda)</flux:select.option>
             <flux:select.option value="cash">Caixa (data da baixa)</flux:select.option>
@@ -33,6 +36,9 @@
         </div>
     </x-admin.filter-card>
 
+    @if ($periodError)
+        <p role="alert" class="text-sm text-red-700 dark:text-red-300">{{ $periodError }}</p>
+    @else
     @if(! $report['cmv_enabled'])
         <x-admin.alert variant="warning" heading="CMV não incluído neste cálculo">
             Ative o módulo <strong>Estoque Geral</strong> com fichas técnicas para incluir o custo real dos insumos por canal. Enquanto isso, a margem reflete o faturamento líquido de taxas.
@@ -100,18 +106,18 @@
                 Ajuste as datas ou a filial para comparar o resultado entre canais.
             </x-admin.empty-state>
         @else
-            <table class="table-stack min-w-full divide-y divide-neutral-200 text-sm dark:divide-zinc-700">
+            <table aria-label="Resultado por canal" class="table-stack min-w-full divide-y divide-neutral-200 text-sm dark:divide-zinc-700">
                 <thead>
                     <tr class="bg-neutral-50 text-left text-xs font-semibold uppercase tracking-wide text-neutral-500 dark:bg-zinc-900/40 dark:text-neutral-400">
-                        <th class="px-4 py-3">Canal</th>
-                        <th class="px-4 py-3 text-right">Pedidos</th>
-                        <th class="px-4 py-3 text-right">Faturamento</th>
-                        <th class="px-4 py-3 text-right">Taxas</th>
+                        <th scope="col" class="px-4 py-3">Canal</th>
+                        <th scope="col" class="px-4 py-3 text-right">Pedidos</th>
+                        <th scope="col" class="px-4 py-3 text-right">Faturamento</th>
+                        <th scope="col" class="px-4 py-3 text-right">Taxas</th>
                         @if($report['cmv_enabled'])
-                            <th class="px-4 py-3 text-right">CMV</th>
+                            <th scope="col" class="px-4 py-3 text-right">CMV</th>
                         @endif
-                        <th class="px-4 py-3 text-right">Margem</th>
-                        <th class="px-4 py-3 text-right">Sobra / R$ 100</th>
+                        <th scope="col" class="px-4 py-3 text-right">Margem</th>
+                        <th scope="col" class="px-4 py-3 text-right">Sobra / R$ 100</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-neutral-200 dark:divide-zinc-700">
@@ -154,4 +160,5 @@
             </table>
         @endif
     </div>
+    @endif
 </div>

@@ -138,3 +138,32 @@ if ($action === 'entries') {
     echo json_encode(\Illuminate\Support\Facades\DB::table('finance_entries')->where('company_id', $company->id)
         ->get(['description', 'status', 'amount', 'expected_fee', 'source_type'])->map(fn ($e) => (array) $e)->all());
 }
+
+if ($action === 'ux') {
+    $other = $branch->replicate();
+    $other->name = 'Unidade Norte';
+    $other->cnpj = '11222333000262';
+    $other->save();
+    $manager = \App\Models\User::factory()->create(['email' => 'gerente@fin.test', 'password' => bcrypt('secret1234'), 'email_verified_at' => now()]);
+    $manager->companies()->attach($company->id, ['role' => 'branch_manager', 'branch_id' => $branch->id]);
+    \App\Services\Company\UserPermissionService::assignRolePermissions($manager, $company, 'branch_manager');
+
+    $bank = \App\Models\FinanceAccount::create(['company_id' => $company->id, 'branch_id' => $branch->id, 'type' => 'bank', 'name' => 'Banco Matriz', 'active' => true]);
+    $ledger = app(\App\Services\Finance\FinanceLedger::class);
+    $entry = fn ($name, $id, $days) => $ledger->createEntry($company, [
+        'direction' => 'out', 'description' => $name, 'amount' => 10000, 'branch_id' => $id,
+        'competence_date' => today(), 'due_date' => today()->addDays($days),
+    ]);
+    $ledger->settle($entry('Parcial Matriz', $branch->id, 7), $bank, 2015, today());
+    $entry('Privado Norte', $other->id, 0);
+    $payment = $ledger->settle($entry('Luz conciliada', $branch->id, 0), $bank, 10000, today());
+    $tx = \App\Models\BankTransaction::create([
+        'company_id' => $company->id, 'account_id' => $bank->id, 'external_id' => 'ux',
+        'posted_at' => today(), 'amount' => '-100.00', 'memo' => 'Luz', 'status' => 'unmatched',
+    ]);
+    app(\App\Services\Finance\Bank\BankReconciliationService::class)->applySettlement($tx, $payment->id);
+    foreach (range(1, 30) as $index) {
+        $entry('Fornecedor '.$index.' '.str_repeat('abastecimento ', 10), $branch->id, 8);
+    }
+    echo json_encode(['branch' => $branch->id, 'other' => $other->id]);
+}

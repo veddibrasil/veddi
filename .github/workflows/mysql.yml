@@ -42,7 +42,9 @@ jobs:
           TEST_MYSQL_PORT: '3306'
           TEST_MYSQL_USER: root
           TEST_MYSQL_PASSWORD: isolated-tests
-        run: node tests/Operational/mysql/run.mjs
+        run: |
+          node tests/Operational/mysql/run.mjs
+          node tests/Operational/mysql/finance.mjs
       - name: Upload operational evidence
         if: always()
         uses: actions/upload-artifact@v4

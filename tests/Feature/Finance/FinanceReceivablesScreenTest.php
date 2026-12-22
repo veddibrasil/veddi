@@ -71,3 +71,16 @@ it('Recebíveis recusa quem não tem finance.view', function () {
 
     Livewire::test(Receivables::class)->assertForbidden();
 });
+
+it('inclui o último dia na lista e calcula o saldo parcial por conta', function () {
+    $w = recWorld('limite');
+    $this->actingAs($w['admin']);
+    $entry = FinanceEntry::query()->where('source_type', 'daily_receivable')->firstOrFail();
+    $entry->update(['due_date' => today(), 'status' => 'partial', 'settled_amount' => '40.00', 'expected_net' => '49.00']);
+
+    $screen = Livewire::test(Receivables::class)->set('dueTo', today()->toDateString());
+    expect($screen->viewData('entries')->total())->toBe(1)
+        ->and($screen->viewData('summary')['today'])->toBe(1000);
+    $screen->set('accountFilter', '999999');
+    expect($screen->viewData('summary')['today'])->toBe(0);
+});

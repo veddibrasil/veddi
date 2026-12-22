@@ -13,6 +13,9 @@ use Livewire\Component;
 
 class ChannelResults extends Component
 {
+    use ChecksReportPeriod;
+    use ReportNavigation;
+
     #[Url(as: 'de')]
     public string $from = '';
 
@@ -35,8 +38,8 @@ class ChannelResults extends Component
 
         app(FinanceSetupService::class)->ensure($company);
 
-        $this->from = $this->validDate($this->from) ?? now()->startOfMonth()->toDateString();
-        $this->to = $this->validDate($this->to) ?? now()->toDateString();
+        $this->from = $this->from !== '' ? $this->from : now()->startOfMonth()->toDateString();
+        $this->to = $this->to !== '' ? $this->to : now()->toDateString();
     }
 
     public function preset(string $name): void
@@ -55,6 +58,10 @@ class ChannelResults extends Component
 
         $company = app('current.company');
         abort_unless(auth()->user()->hasPermission('finance.view', $company) && auth()->user()->hasPermission('finance.reports', $company), 403);
+
+        if ($this->periodError($this->from, $this->to)) {
+            return;
+        }
 
         ['from' => $from, 'to' => $to, 'branchId' => $branchId, 'basis' => $basis] = $this->resolvedFilters($company);
         $report = $service->build($company, $from, $to, $branchId, $basis);
@@ -85,16 +92,7 @@ class ChannelResults extends Component
         }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
-    private function validDate(string $value): ?string
-    {
-        try {
-            return $value === '' ? null : Carbon::createFromFormat('Y-m-d', $value)->toDateString();
-        } catch (\Throwable) {
-            return null;
-        }
-    }
-
-    /** @return array{from: Carbon, to: Carbon, branchId: ?int, basis: string, branches: \Illuminate\Support\Collection, locked: bool} */
+    /** @return array{periodError?: string, from?: Carbon, to?: Carbon, branchId?: ?int, basis?: string, branches: \Illuminate\Support\Collection, locked: bool} */
     private function resolvedFilters(\App\Models\Company $company): array
     {
         $locked = auth()->user()->lockedBranchId($company);
@@ -104,24 +102,30 @@ class ChannelResults extends Component
             ->orderBy('name')
             ->get(['id', 'name']);
 
-        $branchId = $locked ?: ($this->branchFilter !== '' && $branches->contains('id', (int) $this->branchFilter) ? (int) $this->branchFilter : null);
+        $branchId = $this->reportBranch($branches, $locked);
 
-        $from = Carbon::parse($this->validDate($this->from) ?? now()->startOfMonth()->toDateString());
-        $to = Carbon::parse($this->validDate($this->to) ?? now()->toDateString());
-        if ($to->lt($from)) {
-            $to = $from->copy();
+        $periodError = $this->periodError($this->from, $this->to);
+        if ($periodError) {
+            return ['periodError' => $periodError, 'branches' => $branches, 'locked' => $locked !== null];
         }
 
+        $from = Carbon::parse($this->from);
+        $to = Carbon::parse($this->to);
         $basis = $this->basis === 'cash' ? 'cash' : 'accrual';
 
         return compact('from', 'to', 'branchId', 'basis', 'branches') + ['locked' => $locked !== null];
     }
 
-    /** @return array{report: array<string, mixed>, previous: array<string, mixed>, dreGross: int, branches: \Illuminate\Support\Collection, locked: bool} */
+    /** @return array{periodError: ?string, report?: array<string, mixed>, previous?: array<string, mixed>, dreGross?: int, branches: \Illuminate\Support\Collection, locked: bool} */
     private function data(ChannelProfitabilityService $service): array
     {
         $company = app('current.company');
-        ['from' => $from, 'to' => $to, 'branchId' => $branchId, 'basis' => $basis, 'branches' => $branches, 'locked' => $locked] = $this->resolvedFilters($company);
+        $filters = $this->resolvedFilters($company);
+        if (isset($filters['periodError'])) {
+            return $filters;
+        }
+
+        ['from' => $from, 'to' => $to, 'branchId' => $branchId, 'basis' => $basis, 'branches' => $branches, 'locked' => $locked] = $filters;
 
         $report = $service->build($company, $from, $to, $branchId, $basis);
         $previous = $service->build($company, $from->copy()->subDays((int) $from->diffInDays($to) + 1), $from->copy()->subDay(), $branchId, $basis);
@@ -129,6 +133,7 @@ class ChannelResults extends Component
         $dreGross = collect($dre['sections'])->firstWhere('key', 'gross_revenue')['total'] ?? 0;
 
         return [
+            'periodError' => null,
             'report' => $report,
             'previous' => $previous,
             'dreGross' => $dreGross,

@@ -17,6 +17,9 @@ use Livewire\Component;
  */
 class CashFlow extends Component
 {
+    use ChecksReportPeriod;
+    use ReportNavigation;
+
     #[Url(as: 'de')]
     public string $from = '';
 
@@ -40,21 +43,12 @@ class CashFlow extends Component
 
         app(FinanceSetupService::class)->ensure($company);
 
-        $this->from = $this->validDate($this->from) ?? now()->subDays(7)->toDateString();
-        $this->to = $this->validDate($this->to) ?? now()->addDays(30)->toDateString();
+        $this->from = $this->from !== '' ? $this->from : now()->subDays(7)->toDateString();
+        $this->to = $this->to !== '' ? $this->to : now()->addDays(30)->toDateString();
         $this->granularity = in_array($this->granularity, ['day', 'week', 'month'], true) ? $this->granularity : 'day';
     }
 
-    private function validDate(string $value): ?string
-    {
-        try {
-            return $value === '' ? null : Carbon::createFromFormat('Y-m-d', $value)->toDateString();
-        } catch (\Throwable) {
-            return null;
-        }
-    }
-
-    /** @return array{flow:array, accounts:\Illuminate\Support\Collection, branches:\Illuminate\Support\Collection, locked:bool} */
+    /** @return array{flow:?array, periodError:?string, accounts:\Illuminate\Support\Collection, branches:\Illuminate\Support\Collection, locked:bool} */
     private function data(FinanceReportService $reports): array
     {
         $company = app('current.company');
@@ -62,25 +56,29 @@ class CashFlow extends Component
 
         $branches = Branch::query()->where('active', true)
             ->when($locked, fn ($q) => $q->whereKey($locked))->orderBy('name')->get(['id', 'name']);
-        $branchId = $locked ?: ($this->branchFilter !== '' && $branches->contains('id', (int) $this->branchFilter) ? (int) $this->branchFilter : null);
+        $branchId = $this->reportBranch($branches, $locked);
 
         $accounts = FinanceAccount::query()->where('active', true)->whereNotIn('type', ['vindi', 'marketplace'])
             ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))->orderBy('name')->get(['id', 'name']);
         $accountId = $this->accountFilter !== '' && $accounts->contains('id', (int) $this->accountFilter) ? (int) $this->accountFilter : null;
 
-        $from = $this->validDate($this->from) ?? now()->subDays(7)->toDateString();
-        $to = $this->validDate($this->to) ?? now()->addDays(30)->toDateString();
-
         $granularity = in_array($this->granularity, ['day', 'week', 'month'], true) ? $this->granularity : 'day';
 
+        $periodError = $this->periodError($this->from, $this->to, maxDays: 366);
+
         return [
-            'flow' => $reports->cashFlow($company, Carbon::parse($from), Carbon::parse($to), $granularity, $accountId, $branchId),
+            'periodError' => $periodError,
+            'flow' => $periodError ? null : $reports->cashFlow($company, Carbon::parse($this->from), Carbon::parse($this->to), $granularity, $accountId, $branchId),
             'accounts' => $accounts, 'branches' => $branches, 'locked' => (bool) $locked,
         ];
     }
 
     public function exportCsv(FinanceReportService $reports)
     {
+        if ($this->periodError($this->from, $this->to, maxDays: 366)) {
+            return;
+        }
+
         $flow = $this->data($reports)['flow'];
         $csv = new CsvBuilder(['Período', 'Início', 'Fim', 'Entrou', 'Saiu', 'A entrar', 'A sair', 'Saldo do período', 'Saldo acumulado']);
 

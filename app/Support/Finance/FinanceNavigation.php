@@ -69,7 +69,9 @@ class FinanceNavigation
 
         if ($can('finance.reconcile')) {
             $tabs['reconciliation'] = ['label' => 'Conciliação', 'route' => 'admin.finance.reconciliation', 'icon' => 'scale'];
-            $tabs['marketplace-settlements'] = ['label' => 'Repasses', 'route' => 'admin.finance.marketplace-settlements', 'icon' => 'receipt-refund'];
+            if ($companyWide) {
+                $tabs['marketplace-settlements'] = ['label' => 'Repasses', 'route' => 'admin.finance.marketplace-settlements', 'icon' => 'receipt-refund'];
+            }
         }
 
         if ($can('finance.reports')) {

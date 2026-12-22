@@ -56,7 +56,7 @@
                     @php $isCurrent = $key === $current; @endphp
                     <li>
                         <a
-                            href="{{ route($tab['route']) }}"
+                            href="{{ route($tab['route'], $tab['params'] ?? []) }}"
                             wire:navigate
                             @if ($isCurrent) aria-current="{{ $currentMark }}" @endif
                             class="-mb-px inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 py-2.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 {{ $isCurrent
