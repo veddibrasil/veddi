@@ -66,7 +66,7 @@
         <div class="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 shadow-sm space-y-4">
             <div>
                 <h1 class="text-2xl sm:text-3xl font-bold text-zinc-900 tracking-tight">Central de Documentação Veddi</h1>
-                <p class="mt-1 text-sm text-zinc-600">Guias práticos para configurar sua loja, operar pedidos, PDV, maquininha, totem, estoque e notas fiscais.</p>
+                <p class="mt-1 text-sm text-zinc-600">Guias práticos para configurar sua loja, atender clientes, organizar a equipe e acompanhar vendas, estoque e finanças.</p>
             </div>
 
             <div class="relative">
@@ -74,7 +74,7 @@
                 <svg class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-zinc-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35m0 0A7.5 7.5 0 1 0 6.05 6.05a7.5 7.5 0 0 0 10.6 10.6Z"/>
                 </svg>
-                <input id="docs-search" type="search" autocomplete="off" placeholder="Buscar na documentação (ex.: frete, maquininha, CMV, impressora, nota) — atalho /"
+                <input id="docs-search" type="search" autocomplete="off" placeholder="Buscar por assunto (atalho /)"
                     class="w-full rounded-xl border border-zinc-200 bg-zinc-50 pl-10 pr-20 py-3 text-sm text-zinc-800 placeholder:text-zinc-500 focus:bg-white focus:border-purple-500 focus:outline-2 focus:outline-purple-500/20">
                 <button id="docs-search-clear" type="button" class="hidden absolute right-3 top-1/2 -translate-y-1/2 rounded-md px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-purple-600">
                     Limpar
@@ -91,6 +91,8 @@
                 <a href="#estoque-insumos" class="docs-quick-link">Estoque de insumos</a>
                 <a href="#totem" class="docs-quick-link">Totem</a>
                 <a href="#fiscal" class="docs-quick-link">Notas Fiscais</a>
+                <a href="#clientes" class="docs-quick-link">Clientes</a>
+                <a href="#financeiro" class="docs-quick-link">Financeiro</a>
                 <a href="#problemas" class="docs-quick-link">Dúvidas</a>
             </div>
         </div>
@@ -152,6 +154,7 @@
                             </div>
                         </div>
                     </div>
+                    <x-docs.demo name="visao-geral" alt="Dashboard com indicadores de vendas, pedidos e receita por canal" guide="Consultar pedidos e voltar ao Dashboard" />
                 </div>
             </div>
         </section>
@@ -593,6 +596,8 @@
             </div>
         </section>
 
+        @include('docs.catalogo')
+
         @include('docs.pausar-produtos')
 
         {{-- Estoque --}}
@@ -743,6 +748,7 @@
                         <p class="sub-title">Extrato <span class="font-mono text-purple-700 text-xs font-normal">/admin/stock/movements</span></p>
                         <p class="text-sm text-zinc-600">Histórico completo de todas as movimentações de insumo: vendas, devoluções, compras, transferências entre filiais, contagens, perdas e ajustes, com exportação CSV. Para produtos de revenda, clique em <strong>Histórico</strong> na aba Revenda.</p>
                     </div>
+                    <x-docs.demo name="estoque-insumos" alt="Estoque com unidades, saldos e fornecedores dos ingredientes" guide="Consultar o saldo de um ingrediente" />
                 </div>
             </div>
         </section>
@@ -963,6 +969,15 @@
                     </div>
                 </div>
                 <div class="mt-5 space-y-3">
+                    <div class="info-box">
+                        <p class="sub-title">Qual link compartilhar?</p>
+                        <p class="text-sm text-zinc-600">Substitua <code>{loja}</code> pelo identificador da empresa no link de pedidos.</p>
+                        <ul class="list">
+                            <li><strong>Pedidos</strong> — <code>/{loja}</code> abre o chat. Para consultar o andamento, use <code>/{loja}/acompanhar</code>.</li>
+                            <li><strong>Vitrine pública</strong> — <code>/loja/{loja}</code> apresenta o cardápio quando a vitrine está habilitada e a empresa está ativa.</li>
+                            <li><strong>Reservas e fila</strong> — compartilhe <code>/{loja}/reservas</code> depois de <a class="underline" href="#salao">configurar a filial</a>.</li>
+                        </ul>
+                    </div>
                     <div class="info-box">
                         <p class="sub-title">Dashboard <span class="font-mono text-purple-700 text-xs font-normal">/admin/dashboard</span></p>
                         <ul class="list">
@@ -1191,6 +1206,8 @@
             </div>
         </section>
 
+        @include('docs.operacao')
+
         @include('docs.canais')
 
         {{-- WhatsApp --}}
@@ -1214,7 +1231,7 @@
 
                     <div class="info-box">
                         <p class="sub-title">O que é</p>
-                        <p class="text-sm text-zinc-600">Cada restaurante conecta o <strong>próprio número de WhatsApp</strong>. A partir daí, o Veddi envia ao cliente mensagens pré-aprovadas pela Meta (dona do WhatsApp) sempre que o pedido muda de etapa: recebido, em preparo, saiu para entrega e assim por diante. A tela fica em Configurações &gt; WhatsApp e só o administrador da empresa consegue conectar, desconectar e ligar as notificações.</p>
+                        <p class="text-sm text-zinc-600">Cada restaurante conecta o <strong>próprio número de WhatsApp</strong>. A partir daí, o Veddi envia ao cliente mensagens pré-aprovadas pela Meta (dona do WhatsApp) sempre que o pedido muda de etapa: recebido, em preparo, saiu para entrega e assim por diante. A tela fica em Loja &gt; WhatsApp e só o administrador da empresa consegue conectar, desconectar e ligar as notificações.</p>
                     </div>
 
                     <div class="info-box">
@@ -1231,7 +1248,7 @@
                         <div class="space-y-2 mt-1">
                             <div class="flex gap-3 items-start">
                                 <span class="step-num bg-emerald-600 text-white text-xs">1</span>
-                                <p class="text-sm text-zinc-600">Abra <strong>Configurações &gt; WhatsApp</strong> e clique em <strong>Conectar WhatsApp</strong></p>
+                                <p class="text-sm text-zinc-600">Abra <strong>Loja &gt; WhatsApp</strong> e clique em <strong>Conectar WhatsApp</strong></p>
                             </div>
                             <div class="flex gap-3 items-start">
                                 <span class="step-num bg-emerald-600 text-white text-xs">2</span>
@@ -1362,6 +1379,13 @@
                     </div>
                 </div>
                 <div class="mt-5 space-y-3">
+                    <div class="info-box">
+                        <p class="sub-title">Onde as vendas param?</p>
+                        <ul class="list">
+                            <li>Em <strong>Funil do chat</strong>, filtre por filial e período da primeira visita. Compare as etapas consecutivas para localizar onde os clientes desistem.</li>
+                            <li>Em <strong>Engenharia de cardápio</strong>, compare popularidade e margem. Se um item vende muito e deixa pouca margem, confira o custo da ficha técnica antes de rever o preço.</li>
+                        </ul>
+                    </div>
                     <div class="grid sm:grid-cols-2 gap-3">
                         <div class="info-box">
                             <p class="sub-title">Filtros disponíveis <span class="font-mono text-purple-700 text-xs font-normal">/admin/orders/report</span></p>
@@ -1517,6 +1541,8 @@
         </section>
 
         {{-- Carteira --}}
+        @include('docs.gestao')
+
         <section id="carteira" class="scroll-mt-20">
             <div class="section-card">
                 <div class="section-head">
@@ -1526,7 +1552,8 @@
                         </svg>
                     </div>
                     <div>
-                        <h2 class="text-xl font-bold text-zinc-900">Carteira e Financeiro</h2>
+                        <h2 class="text-xl font-bold text-zinc-900">Carteira e repasses</h2>
+                        <p class="text-sm text-zinc-600">Com o módulo Financeiro ativo, consulte <a class="underline" href="#financeiro">Dia a dia › Recebíveis</a>.</p>
                         <div class="flex gap-2 mt-1">
                             <span class="badge bg-purple-100 text-purple-700">company_admin</span>
                         </div>
@@ -1620,6 +1647,13 @@
                                     @endif
                                 </li>
                             @endforeach
+                            <li>As opções variam por filial e disponibilidade. Quando aparecer <strong>Testar grátis</strong>, você pode experimentar o módulo por {{ (int) config('plans.module_trial_days', 14) }} dias. O teste vale uma vez por empresa e módulo, mesmo com várias filiais. Cancelar o teste desliga o módulo imediatamente.
+                                @if (! config('plans.module_trial_auto_convert', false))
+                                    Só há cobrança se você contratar.
+                                @else
+                                    Ao fim do teste, a cobrança mensal começa automaticamente. Para evitar a cobrança, cancele o teste em Assinatura antes do vencimento.
+                                @endif
+                            </li>
                             <li>Cada módulo é contratado e cobrado <strong>por filial</strong>: duas filiais com PDV pagam dois módulos PDV</li>
                             <li>Em <strong>Assinatura</strong>, cada módulo mostra as filiais para ativar ou cancelar. Ao ativar, o proporcional até o próximo vencimento é cobrado no cartão</li>
                             <li><strong>Maquininha integrada:</strong> {{ $money(\App\Services\Company\AddonModulePricing::terminalPrice()) }}/mês por maquininha vinculada (exige o PDV na filial)</li>
@@ -1787,6 +1821,7 @@
                                 <li><strong>Cozinha:</strong> fila de pedidos (preparando, pronto, saiu para entrega), venda direta, pausa de produtos e contagem/perdas no Estoque Geral; entra direto em Pedidos</li>
                                 <li><strong>Bar:</strong> fila de pedidos (preparando, pronto), pausa de produtos e contagem/perdas no Estoque Geral; entra direto em Pedidos</li>
                                 <li><strong>Entrega:</strong> só a fila de entregas (a caminho e entregue); entra direto em Minhas entregas</li>
+                                <li><strong>Contador:</strong> consulta dados fiscais e financeiros conforme as permissões concedidas e os módulos disponíveis</li>
                                 <li><strong>Garçom:</strong> só mesas e comandas (módulo Garçom); entra direto em Mesas/Comandas</li>
                             </ul>
                         </div>
@@ -1953,6 +1988,12 @@
         }
         setMobileNav(false);
     }));
+
+    document.querySelectorAll('[data-docs-demo]').forEach(demo => {
+        demo.addEventListener('toggle', () => {
+            if (!demo.open) demo.querySelector('video').pause();
+        });
+    });
 
     // Clique (ou Enter/espaço) numa foto abre em tamanho grande.
     const zoom = document.getElementById('docs-zoom');

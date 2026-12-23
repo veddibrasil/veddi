@@ -8,6 +8,7 @@ use App\DTOs\OnboardingDTO;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\User;
+use App\Services\Legal\LegalAcceptanceService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -89,11 +90,7 @@ class OnboardingService
             UserPermissionService::assignRolePermissions($user, $company, 'company_admin');
 
             if ($dto->termsAccepted) {
-                $company->forceFill([
-                    'terms_accepted_at' => now(),
-                    'terms_accepted_by_user_id' => $user->id,
-                    'terms_version' => now()->format('Y-m-d'),
-                ])->save();
+                app(LegalAcceptanceService::class)->record($company, $user->id, LegalAcceptanceService::CONTEXT_REGISTER);
             }
 
             return $company;

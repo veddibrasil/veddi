@@ -11,7 +11,7 @@
     </div>
     <div class="info-box">
         <p class="sub-title">Cancelamento automático (opcional)</p>
-        <p class="text-sm text-zinc-600">Em Configurações › Empresa, ligue <strong>Cancelar automaticamente pedidos não aceitos no prazo</strong> e informe os minutos. O prazo começa após o pagamento online, ou na criação do pedido para pagar ao receber; em pedidos agendados, no horário marcado. O cliente é avisado e o pagamento online é estornado.</p>
+        <p class="text-sm text-zinc-600">Em Loja › Empresa, ligue <strong>Cancelar automaticamente pedidos não aceitos no prazo</strong> e informe os minutos. O prazo começa após o pagamento online, ou na criação do pedido para pagar ao receber; em pedidos agendados, no horário marcado. O cliente é avisado e o pagamento online é estornado.</p>
     </div>
     <div class="info-box-amber">
         <p class="text-xs text-amber-700"><strong>Dica:</strong> deixe o painel aberto em um aparelho com o som ligado. O navegador só toca o alarme com a página aberta; clique na tela uma vez depois de abrir, para liberar o áudio.</p>

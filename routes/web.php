@@ -150,8 +150,16 @@ Route::view('/docs', 'docs')->name('docs');
 Route::view('/docs/api', 'docs-api')->name('docs.api');
 
 // --- Termos legais públicos ---
-Route::view('/termos-de-uso', 'legal.terms')->name('legal.terms');
-Route::view('/politica-de-privacidade', 'legal.privacy')->name('legal.privacy');
+// O texto completo e versionado mora no site institucional; o app aponta para a mesma versão
+// (config/legal.php) e preserva as rotas antigas. Redirect temporário: o destino pode mudar.
+foreach ([
+    'terms' => '/termos-de-uso',
+    'privacy' => '/politica-de-privacidade',
+    'cancellation' => '/politica-de-cancelamento',
+    'delivery' => '/politica-de-entrega',
+] as $document => $path) {
+    Route::get($path, fn () => redirect()->away(config("legal.documents.{$document}.url")))->name("legal.{$document}");
+}
 
 // --- Chat Público ---
 // --- Totem de autoatendimento (aparelho pareado; tenant vem do token, nunca da URL) ---

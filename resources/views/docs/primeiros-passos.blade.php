@@ -3,7 +3,7 @@
     $steps = [
         [
             'title' => 'Dados da empresa',
-            'where' => 'Configurações › Empresa',
+            'where' => 'Loja › Empresa',
             'link' => 'configuracoes',
             'required' => ['Nome da empresa', 'Prefixo dos pedidos', 'E-mail da empresa: o mesmo da conta Vindi'],
             'optional' => ['Logo', 'Cores e destaques do chat (planos pagos)', 'Slogan e texto do rodapé', 'Pixels de rastreamento', 'Prazo para aceite e agendamento de pedidos'],
@@ -140,6 +140,8 @@
 </x-docs.section>
 
 <x-docs.section id="mapa-do-menu" title="Onde fica cada coisa" icon="map" subtitle="Menu lateral do painel e para que serve cada item">
+    <p class="text-sm text-zinc-600">Use <strong>Ctrl+K</strong> no painel para procurar uma tela. Os itens variam conforme o perfil, a filial e os módulos ativos. Se aparecer <strong>Primeiros passos</strong> abaixo do Dashboard, abra o guia para acompanhar o que falta configurar.</p>
+    <p class="text-sm text-zinc-600">Consulte <strong>Novidades</strong> para acompanhar mudanças no painel. Se a <strong>Veddi IA</strong> estiver disponível, escolha uma filial ativa e use a busca de guias ou escreva sua pergunta.</p>
     <div class="overflow-x-auto">
         <table class="w-full text-sm border-collapse">
             <thead>
@@ -151,25 +153,34 @@
             </thead>
             <tbody class="text-zinc-600 divide-y divide-zinc-100">
                 @foreach ([
-                    ['Plataforma', 'Dashboard', 'ver o resumo do dia', 'painel-admin'],
-                    ['Pedidos', 'Pedidos', 'aceitar, acompanhar e cancelar pedidos', 'painel-admin'],
-                    ['Pedidos', 'Relatório', 'filtrar vendas e exportar CSV ou PDF', 'relatorios'],
-                    ['Pedidos', 'Itens vendidos', 'saber o que mais e o que menos vende', 'relatorios'],
-                    ['PDV', 'PDV e Relatório PDV', 'vender no balcão, mesa ou comanda e conferir caixa', 'pdv'],
+                    ['Início', 'Dashboard', 'ver o resumo do dia', 'painel-admin'],
+                    ['Vendas', 'Pedidos', 'aceitar, acompanhar e cancelar pedidos', 'painel-admin'],
+                    ['Vendas', 'Despacho', 'atribuir entregas e acompanhar saídas', 'despacho'],
+                    ['Vendas', 'Avaliações e Clientes', 'consultar avaliações e o histórico de compras', 'clientes'],
+                    ['Vendas', 'Reservas e fila', 'organizar o salão', 'salao'],
+                    ['Relatórios', 'Relatório de pedidos', 'filtrar vendas e exportar CSV ou PDF', 'relatorios'],
+                    ['Relatórios', 'Itens vendidos', 'saber o que mais e o que menos vende', 'relatorios'],
+                    ['Relatórios', 'Relatório PDV', 'conferir o caixa', 'pdv'],
+                    ['Relatórios', 'Funil do chat e Engenharia de cardápio', 'analisar conversão, popularidade e margem', 'relatorios'],
+                    ['PDV', 'PDV', 'vender no balcão, mesa ou comanda', 'pdv'],
                     ['Loja', 'Filiais (ou Minha filial para gerente)', 'endereço, horário, entrega, pagamentos, impressoras, maquininhas, mesas e pausas', 'filiais'],
                     ['Cardápio', 'Categorias, Produtos', 'montar o cardápio e fichas técnicas', 'cardapio'],
+                    ['Cardápio', 'Importar cardápio', 'revisar produtos antes de cadastrar em lote', 'importacao'],
                     ['Cardápio', 'Pausar produtos', 'tirar um item de venda na filial sem excluir', 'pausar-produtos'],
                     ['Cardápio', 'Cupons', 'criar promoções', 'cupons'],
                     ['Estoque', 'Estoque', 'controlar produtos de revenda ou gerir insumos, fornecedores, entradas, NF-e, compras, contagem, perdas e extrato (Estoque Geral)', 'estoque-insumos'],
                     ['Estoque', 'Relatórios de custo', 'acompanhar consumo, perdas, margem por produto e CMV (Estoque Geral)', 'relatorios'],
                     ['Fiscal', 'Controle de notas, Notas Fiscais, Tributação em lote, Dados fiscais', 'emitir, consultar, exportar e configurar notas', 'fiscal'],
                     ['Equipe', 'Usuários, Tipos de Usuário', 'dar e retirar acesso', 'usuarios'],
+                    ['Equipe', 'Escalas da equipe', 'organizar turnos', 'escalas'],
+                    ['Financeiro', 'Visão geral, Dia a dia, Bancos, Resultados, Impostos e contador, Configuração', 'acompanhar contas, conciliar extratos e fechar o mês', 'financeiro'],
                     ['Financeiro', 'Assinatura', 'trocar de plano e ligar módulos', 'faturamento'],
                     ['Financeiro', 'Carteira', 'conferir o que você tem a receber', 'carteira'],
                     ['Financeiro', 'Conciliar maquininha', 'resolver cobranças sem retorno, divergentes ou incompletas (mostra contador de pendências)', 'maquininha'],
-                    ['Configurações', 'Empresa', 'identidade, e-mail de repasse, aceite e agendamento', 'configuracoes'],
-                    ['Configurações', 'Integrações', 'ligar marketplaces', 'integracoes'],
-                    ['Configurações', 'Totens', 'cadastrar autoatendimento', 'totem'],
+                    ['Loja', 'Empresa', 'identidade, e-mail de repasse, aceite e agendamento', 'configuracoes'],
+                    ['Loja', 'Integrações', 'conectar marketplaces e consultar a API de pedidos', 'integracoes'],
+                    ['Loja', 'WhatsApp', 'conectar o número da loja', 'whatsapp'],
+                    ['Loja', 'Totens', 'cadastrar autoatendimento', 'totem'],
                 ] as [$menu, $item, $use, $anchor])
                     <tr>
                         <td class="py-2 pr-4 font-medium text-zinc-700">{{ $menu }}</td>
@@ -193,4 +204,5 @@
             <li><strong>Seu nome:</strong> Minha conta (dados, senha e verificação em duas etapas) e Sair</li>
         </ul>
     </div>
+    <x-docs.demo name="mapa-do-menu" alt="Busca do painel aberta com atalhos para as telas da loja" guide="Encontrar Clientes pela busca do painel" />
 </x-docs.section>

@@ -18,6 +18,7 @@ use App\Models\Subscription;
 use App\Services\Company\ActivationPaymentService;
 use App\Services\Company\AddonModulePricing;
 use App\Services\Company\SubscriptionBillingService;
+use App\Services\Legal\LegalAcceptanceService;
 use App\Support\Modules\ModuleAccess;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -413,7 +414,7 @@ class BillingSettings extends Component
             // caso de recusa ficam no serviço; aqui só a tela.
             $result = $billing->changePlanByCard($company, $targetPlan, $creditCard, $holderInfo, $creditCardToken);
 
-            $this->persistTermsAcceptance($company);
+            $this->persistTermsAcceptance($company, LegalAcceptanceService::CONTEXT_SUBSCRIPTION);
 
             // Refresh component state
             $this->plan = $targetPlan->value;
@@ -533,7 +534,7 @@ class BillingSettings extends Component
             return;
         }
 
-        $this->persistTermsAcceptance($company);
+        $this->persistTermsAcceptance($company, LegalAcceptanceService::CONTEXT_PLAN_MIGRATION);
         Cache::forget("asaas_payments_{$company->asaas_subscription_id}");
 
         $this->migrationDone = 'Plano alterado para o VEDDI: R$ '.number_format($result['monthly_total'], 2, ',', '.').'/mês. Nada foi cobrado agora.';
@@ -661,7 +662,7 @@ class BillingSettings extends Component
             // proporcional até o próximo vencimento — o plano já pago não é cobrado de novo.
             $result = $billing->activateModule($company, $module, $branch, $creditCard, $holderInfo, $creditCardToken);
 
-            $this->persistTermsAcceptance($company);
+            $this->persistTermsAcceptance($company, LegalAcceptanceService::CONTEXT_MODULE);
 
             Cache::forget("asaas_payments_{$result['subscription_id']}");
 
@@ -947,7 +948,7 @@ class BillingSettings extends Component
             return false;
         }
 
-        $this->persistTermsAcceptance($company);
+        $this->persistTermsAcceptance($company, LegalAcceptanceService::CONTEXT_SUBSCRIPTION);
 
         $billingType = match ($this->paymentMethod) {
             'credit_card' => 'CREDIT_CARD',
@@ -992,13 +993,9 @@ class BillingSettings extends Component
         return true;
     }
 
-    private function persistTermsAcceptance(Company $company): void
+    private function persistTermsAcceptance(Company $company, string $context): void
     {
-        $company->update([
-            'terms_accepted_at' => now(),
-            'terms_accepted_by_user_id' => auth()->id(),
-            'terms_version' => now()->format('Y-m-d'),
-        ]);
+        app(LegalAcceptanceService::class)->record($company, auth()->id(), $context);
     }
 
     // ---------------------------------------------------------------------

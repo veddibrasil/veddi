@@ -109,9 +109,13 @@
         {{-- Right panel footer --}}
         <div class="px-6 py-4 border-t border-zinc-100 text-center">
           <p class="text-center text-xs text-zinc-500">
-                Ao criar sua conta, você concorda com nossos
-                <a href="{{ route('legal.terms') }}" target="_blank" rel="noopener" class="text-[#7A00A3] hover:underline font-medium">Termos de Uso</a>
-                e
+                Ao criar sua conta, você aceita os
+                <a href="{{ route('legal.terms') }}" target="_blank" rel="noopener" class="text-[#7A00A3] hover:underline font-medium">Termos de Uso</a>,
+                a
+                <a href="{{ route('legal.cancellation') }}" target="_blank" rel="noopener" class="text-[#7A00A3] hover:underline font-medium">Política de Cancelamento</a>
+                e a
+                <a href="{{ route('legal.delivery') }}" target="_blank" rel="noopener" class="text-[#7A00A3] hover:underline font-medium">Política de Ativação e Entregas</a>
+                e declara ciência da
                 <a href="{{ route('legal.privacy') }}" target="_blank" rel="noopener" class="text-[#7A00A3] hover:underline font-medium">Política de Privacidade</a>.
             </p>
         </div>

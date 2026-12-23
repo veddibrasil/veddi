@@ -56,3 +56,51 @@ test('a documentação força modo claro sem interferir na preferência do paine
     $menu = file_get_contents(resource_path('views/components/desktop-user-menu.blade.php'));
     expect($menu)->not->toContain("route('docs')\" icon=\"book-open-text\" wire:navigate");
 });
+
+test('os menus da documentação incluem os guias de operação e gestão', function () {
+    $response = $this->get(route('docs'))->assertOk()
+        ->assertSee(route('docs.api'))
+        ->assertSee('Loja › Empresa')
+        ->assertDontSee('Configurações › Empresa')
+        ->assertSee('Engenharia de cardápio')
+        ->assertSee('Recebíveis');
+
+    preg_match_all('/<nav\b[^>]*>(.*?)<\/nav>/s', $response->getContent(), $menus);
+    expect($menus[1])->toHaveCount(2);
+
+    foreach ($menus[1] as $menu) {
+        foreach (['importacao', 'salao', 'cozinha', 'despacho', 'clientes', 'escalas', 'financeiro'] as $anchor) {
+            expect($menu)->toContain('href="#'.$anchor.'"');
+        }
+    }
+});
+
+test('o guia de teste dos módulos reflete a configuração de cobrança', function (bool $automatico) {
+    config(['plans.module_trial_auto_convert' => $automatico]);
+
+    $manual = 'Só há cobrança se você contratar.';
+    $automatic = 'a cobrança mensal começa automaticamente';
+
+    $this->get(route('docs'))->assertOk()
+        ->assertSee('uma vez por empresa e módulo')
+        ->assertSee($automatico ? $automatic : $manual)
+        ->assertDontSee($automatico ? $manual : $automatic);
+})->with([true, false]);
+
+test('cada tópico da documentação tem mídia disponível e as demonstrações incluem imagem e vídeo', function () {
+    $html = $this->get(route('docs'))->assertOk()->getContent();
+    preg_match_all('/<section id="([a-z0-9-]+)"[^>]*>(.*?)<\/section>/s', $html, $sections, PREG_SET_ORDER);
+    expect($sections)->not->toBeEmpty();
+
+    foreach ($sections as [, $id, $section]) {
+        preg_match_all('/<(?:img|video)\b[^>]*src="[^"]*\/images\/docs\/([^"]+)"/', $section, $media);
+        expect($media[1])->not->toBeEmpty("Tópico sem mídia: {$id}");
+        foreach ($media[1] as $file) {
+            expect(public_path("images/docs/{$file}"))->toBeFile();
+        }
+        if (str_contains($section, 'data-docs-demo')) {
+            expect($media[1])->toContain("{$id}.png", "{$id}.mp4");
+            expect($section)->toContain('preload="none"');
+        }
+    }
+});

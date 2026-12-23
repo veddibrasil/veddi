@@ -91,4 +91,8 @@
         </ul>
     </div>
     <x-docs.media file="integracoes.png" alt="Tela de integrações" />
+    <div class="info-box">
+        <p class="sub-title">API de pedidos para WhatsApp</p>
+        <p class="text-sm text-zinc-600">Para integrar um atendimento externo, abra Loja › Integrações e procure API de pedidos (WhatsApp). A opção depende da liberação para a empresa. Gere a chave e mantenha-a no servidor da integração. Consulte a <a href="{{ route('docs.api') }}" class="underline text-purple-700">referência da API</a> para consultar o cardápio, cotar a entrega, validar cupons e criar e acompanhar pedidos. Cartão online não está disponível nesse canal.</p>
+    </div>
 </x-docs.section>

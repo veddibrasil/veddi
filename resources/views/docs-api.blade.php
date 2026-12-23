@@ -89,7 +89,7 @@
         <section id="comecando" class="scroll-mt-20 section-card space-y-4">
             <h2 class="text-xl font-bold text-zinc-900">Começando</h2>
             <ol class="space-y-2">
-                <li class="flex gap-3"><span class="step-num">1</span><span>O restaurante entra em <strong>Painel → Integrações → API de pedidos (WhatsApp)</strong>, gera a chave e envia para você. A chave começa com <code>vdk_</code> e aparece uma vez só.</span></li>
+                <li class="flex gap-3"><span class="step-num">1</span><span>O restaurante entra em <strong>Loja › Integrações → API de pedidos (WhatsApp)</strong>, gera a chave e envia para você. A chave começa com <code>vdk_</code> e aparece uma vez só.</span></li>
                 <li class="flex gap-3"><span class="step-num">2</span><span>Envie a chave em todas as chamadas: <code>Authorization: Bearer vdk_...</code>. A chave define a empresa; a filial vai em cada chamada.</span></li>
                 <li class="flex gap-3"><span class="step-num">3</span><span>Na mesma tela, o restaurante cadastra a URL do seu webhook e recebe o segredo de assinatura.</span></li>
             </ol>

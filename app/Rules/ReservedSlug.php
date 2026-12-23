@@ -28,6 +28,8 @@ class ReservedSlug implements ValidationRule
         'up',
         'termos-de-uso',
         'politica-de-privacidade',
+        'politica-de-cancelamento',
+        'politica-de-entrega',
         // Pastas e prefixos servidos fora do chat (public/, Livewire, storage:link)
         'build',
         'images',

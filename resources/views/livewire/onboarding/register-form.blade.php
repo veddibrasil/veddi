@@ -352,14 +352,14 @@
                 @endif
             </div>
 
-            {{-- Termos de Responsabilidade --}}
+            {{-- Termos de Uso e políticas --}}
             <div class="flex items-start gap-3">
                 <input type="checkbox" id="terms-accepted" x-model="termsAccepted" class="mt-0.5 accent-[#7A00A3] shrink-0">
                 <span class="text-sm text-zinc-600">
-                    <label for="terms-accepted" class="cursor-pointer">Li e aceito os <span class="sr-only">Termos de Responsabilidade</span></label>
+                    <label for="terms-accepted" class="cursor-pointer">Li e aceito os <span class="sr-only">Termos de Uso e políticas</span></label>
                     <button type="button" x-on:click.prevent="showTerms = true"
                             class="text-[#7A00A3] hover:underline font-medium">
-                        Termos de Responsabilidade
+                        Termos de Uso e políticas
                     </button>
                 </span>
             </div>
@@ -420,7 +420,7 @@
         </div>
     @endif
 
-{{-- Modal de Termos de Responsabilidade --}}
+{{-- Modal de Termos de Uso e políticas --}}
 <div
     x-show="showTerms"
     role="dialog" aria-modal="true" aria-labelledby="terms-title"
@@ -442,7 +442,7 @@
             class="relative w-full max-w-2xl transform rounded-2xl bg-white shadow-2xl transition-all"
         >
             <div class="flex items-center justify-between p-6 border-b border-zinc-100">
-                <h2 id="terms-title" class="text-xl font-extrabold text-zinc-900" style="font-family: 'Montserrat', sans-serif;">Termos de Responsabilidade</h2>
+                <h2 id="terms-title" class="text-xl font-extrabold text-zinc-900" style="font-family: 'Montserrat', sans-serif;">Termos de Uso e políticas</h2>
                 <button type="button" aria-label="Fechar termos" @click="showTerms = false" class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-1.5 text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 transition-colors">
                     <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
@@ -450,52 +450,8 @@
                 </button>
             </div>
 
-            <div class="p-6 space-y-4 text-sm text-zinc-700">
-                <p><strong>Última atualização:</strong> 10/12/2026</p>
-
-                <p>Ao criar sua conta na plataforma <strong>Veddi</strong>, você declara que leu, compreendeu e concorda com os termos e condições descritos abaixo.</p>
-
-                <div>
-                    <h3 class="font-semibold text-zinc-900 mb-1">1. Contratação e Pagamento</h3>
-                    <p>A conta começa com um período de teste grátis de {{ config('plans.trial_days') }} dias, sem cobrança. Para continuar depois dele, é preciso assinar: taxa de ativação única e mensalidade recorrente, na data de vencimento estabelecida na assinatura. O não pagamento dentro do prazo resultará no bloqueio temporário do acesso à plataforma até a regularização do débito.</p>
-                </div>
-
-                <div>
-                    <h3 class="font-semibold text-zinc-900 mb-1">2. Dados de Pagamento</h3>
-                    <p>Os dados do cartão de crédito são transmitidos diretamente à operadora de pagamentos (<strong>Asaas</strong>) via checkout transparente e não são armazenados em nossos servidores.</p>
-                </div>
-
-                <div>
-                    <h3 class="font-semibold text-zinc-900 mb-1">3. Limites de Uso</h3>
-                    <p>Cada plano possui limites específicos de uso, como a quantidade de filiais e as funcionalidades disponíveis. Módulos opcionais são cobrados à parte.</p>
-                </div>
-
-                <div>
-                    <h3 class="font-semibold text-zinc-900 mb-1">4. Cancelamento</h3>
-                    <p>O cancelamento pode ser solicitado a qualquer momento diretamente pelo painel; o acesso continua até o fim do período já pago. Não há reembolso proporcional de períodos parciais utilizados.</p>
-                </div>
-
-                <div>
-                    <h3 class="font-semibold text-zinc-900 mb-1">5. Responsabilidades do Contratante</h3>
-                    <p>É de responsabilidade exclusiva do contratante: manter dados atualizados, garantir uso adequado e zelar pela segurança das credenciais.</p>
-                </div>
-
-                <div>
-                    <h3 class="font-semibold text-zinc-900 mb-1">6. Responsabilidades da Plataforma</h3>
-                    <p>A Veddi se compromete a manter a plataforma funcional, mas não se responsabiliza por falhas de terceiros ou mau uso do contratante.</p>
-                </div>
-
-                <div>
-                    <h3 class="font-semibold text-zinc-900 mb-1">7. Proteção de Dados (LGPD)</h3>
-                    <p>Ao contratar, você consente com o tratamento de dados para fins de cobrança e suporte, conforme a <strong>Lei nº 13.709/2018</strong>.</p>
-                </div>
-
-                <div>
-                    <h3 class="font-semibold text-zinc-900 mb-1">8. Alterações nos Termos</h3>
-                    <p>Notificaremos por e-mail com antecedência mínima de <strong>15 dias</strong> sobre alterações relevantes.</p>
-                </div>
-
-                <p class="text-xs text-zinc-400 pt-2 border-t border-zinc-50">Em caso de dúvidas, entre em contato com nosso suporte.</p>
+            <div class="max-h-[60vh] overflow-y-auto p-6">
+                <x-legal.summary />
             </div>
 
             <div class=" flex-col sm:flex-row items-center justify-between gap-3 p-6 border-t border-zinc-100 bg-zinc-50/50 rounded-b-2xl">
@@ -504,7 +460,7 @@
                     class="w-full sm:flex-1 rounded-xl px-6 py-3 text-sm font-bold text-white shadow-md transition-all duration-200 active:scale-95"
                     style="background: linear-gradient(135deg, #5c0079, #7A00A3);"
                 >
-                    Li e aceito os termos
+                    Li e aceito
                 </button>
                 <button
                     @click="showTerms = false"

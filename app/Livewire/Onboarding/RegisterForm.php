@@ -316,7 +316,7 @@ class RegisterForm extends Component
             ],
             4 => [
                 'plan.required' => 'Selecione um plano.',
-                'termsAccepted.accepted' => 'Aceite os Termos de Responsabilidade para continuar.',
+                'termsAccepted.accepted' => 'Aceite os Termos de Uso e as políticas para continuar.',
                 'plan.in' => 'Selecione um plano válido.',
                 'asaasCpfCnpj.required' => 'CPF ou CNPJ é obrigatório para a conta de pagamento.',
                 'asaasCpfCnpj.min' => 'Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.',

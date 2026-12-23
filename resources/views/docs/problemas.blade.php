@@ -18,7 +18,7 @@
             'Como instalar o Totem ou o Painel de senhas como app na TV ou tablet?' => 'Abra /totem/app no aparelho do totem ou /painel-senhas/{token} na TV pelo navegador e escolha "Instalar app" ou "Adicionar à tela inicial". Os dois apps são independentes.',
         ],
         'Estoque, financeiro e fiscal' => [
-            'O pagamento online não caiu para mim' => 'Confira o e-mail da conta Vindi em Configurações › Empresa. Depois veja os prazos de liberação em Carteira.',
+            'O pagamento online não caiu para mim' => 'Confira o e-mail da conta Vindi em Loja › Empresa. Depois veja os prazos de liberação em Carteira ou, com o módulo Financeiro, em Recebíveis.',
             'O cliente diz que pagou o PIX e o pedido não mudou' => 'Aguarde alguns instantes e atualize a tela. O PIX vale por 30 minutos. Não entregue sem a confirmação no painel; persistindo, abra um chamado com o número do pedido.',
             'A nota foi rejeitada' => 'Abra o motivo em Fiscal › Controle de notas, corrija o cadastro (empresa, filial ou produto) e emita de novo. Com várias rejeições seguidas, a emissão automática pausa até você retomar.',
             'Nota de fornecedor (MD-e) não apareceu em Estoque › Entradas' => 'Verifique se o recebimento automático via Focus NFe está ativado para a filial em Estoque › Ajustes. Se preferir, importe o arquivo XML manualmente na aba Entradas.',
@@ -52,4 +52,5 @@
         </div>
     @endforeach
     <p class="text-sm text-zinc-600">Não resolveu? Use <strong>Suporte via WhatsApp</strong> no rodapé do menu do painel e informe o número do pedido, a filial e o horário do ocorrido.</p>
+    <x-docs.demo name="problemas" alt="Dúvida sobre produtos no PDV com orientação aberta" guide="Consultar respostas para problemas comuns" />
 </x-docs.section>
