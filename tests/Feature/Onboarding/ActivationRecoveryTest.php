@@ -33,14 +33,18 @@ function pendingActivationCompany(array $overrides = []): array
 function fakeApprovedActivation(): void
 {
     $asaas = Mockery::mock(AsaasServiceInterface::class);
-    $asaas->shouldReceive('getPaymentsByReference')->andReturn([]);
     $asaas->shouldReceive('getSubscriptionsByReference')->andReturn([]);
-    $asaas->shouldReceive('createSubscription')->once()->andReturn([
-        'id' => 'sub_recuperada', 'value' => 59.0, 'nextDueDate' => now()->addMonth()->toDateString(),
-    ]);
-    $asaas->shouldReceive('createCreditCardCharge')->once()->andReturn([
-        'id' => 'pay_recuperado', 'status' => 'CONFIRMED',
-    ]);
+    $asaas->shouldReceive('createSubscription')
+        ->once()
+        ->withArgs(fn ($customerId, $plan, $billingType, $creditCard, $holderInfo, $nextDueDate) => $billingType === 'CREDIT_CARD'
+            && $nextDueDate === now()->addDays(7)->toDateString())
+        ->andReturn([
+            'id' => 'sub_recuperada',
+            'value' => 59.0,
+            'nextDueDate' => now()->addDays(7)->toDateString(),
+            'creditCard' => ['creditCardToken' => 'tok_rec_001', 'creditCardNumber' => '2220', 'creditCardBrand' => 'VISA'],
+        ]);
+    $asaas->shouldNotReceive('createCreditCardCharge');
     app()->instance(AsaasServiceInterface::class, $asaas);
 }
 
@@ -68,7 +72,9 @@ test('quem saiu do cadastro sem pagar consegue pagar pela Assinatura', function 
 
     expect($company->status)->toBe('ACTIVE')
         ->and($company->asaas_subscription_id)->toBe('sub_recuperada')
-        ->and($company->setup_fee_paid_at)->not->toBeNull();
+        ->and($company->asaas_credit_card_token)->toBe('tok_rec_001')
+        ->and($company->setup_fee_paid_at)->toBeNull()
+        ->and($company->setup_fee_due_at?->toDateString())->toBe(now()->addDays(7)->toDateString());
 });
 
 test('pagamento da ativação não cobra empresa já ativa', function () {
@@ -90,7 +96,8 @@ test('sem pagar a ativação não há módulos, e trocar de plano não cobra nad
     app()->instance('current.company', $company);
 
     Livewire::test(BillingSettings::class)
-        ->assertSee('Pague para ativar sua conta')
+        ->assertSee('Ative sua conta agora')
+        ->assertSee('R$ 0,00 hoje')
         ->assertDontSeeHtml('wire:click="confirmModuleActivation')
         ->assertDontSee('link PIX por e-mail')
         ->set('targetPlan', 'veddi')

@@ -38,6 +38,38 @@ trait PaysActivationByCard
 
     abstract protected function afterActivation(Company $company): void;
 
+    /**
+     * Grade opcional de módulos escolhidos na ativação (`filial_id => [modulo => bool]`), ou null
+     * para manter os módulos atuais da empresa sem alterar.
+     *
+     * @return array<int|string, array<string, mixed>>|null
+     */
+    protected function activationModuleGrid(): ?array
+    {
+        return null;
+    }
+
+    /**
+     * Quantidade opcional de maquininhas contratadas por filial na ativação (`filial_id => int`),
+     * ou null para manter a contagem atual sem alterar.
+     *
+     * @return array<int|string, int>|null
+     */
+    protected function activationTerminalCounts(): ?array
+    {
+        return null;
+    }
+
+    /**
+     * Filiais novas planejadas para criar junto com a ativação, ou null.
+     *
+     * @return list<array{key: string, name: string, phone?: string}>|null
+     */
+    protected function activationPlannedBranches(): ?array
+    {
+        return null;
+    }
+
     protected function activationUnavailableMessage(): string
     {
         return 'Não foi possível continuar o pagamento. Recarregue a página e tente novamente.';
@@ -151,6 +183,9 @@ trait PaysActivationByCard
                     mobilePhone: $phone,
                     phone: $phone,
                 ),
+                $this->activationModuleGrid(),
+                $this->activationTerminalCounts(),
+                $this->activationPlannedBranches(),
             );
 
             if (! $paid) {
@@ -158,6 +193,11 @@ trait PaysActivationByCard
                 $this->cardProcessing = false;
 
                 return;
+            }
+
+            if (auth()->id()) {
+                app(\App\Services\Legal\LegalAcceptanceService::class)
+                    ->record($company, auth()->id(), \App\Services\Legal\LegalAcceptanceService::CONTEXT_SUBSCRIPTION);
             }
 
             $this->cardSuccess = true;

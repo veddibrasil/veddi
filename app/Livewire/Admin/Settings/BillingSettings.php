@@ -50,6 +50,9 @@ class BillingSettings extends Component
     #[Locked]
     public ?string $setupFeePaidAt = null;
 
+    #[Locked]
+    public ?string $setupFeeDueAt = null;
+
     /** Conta criada e ainda sem pagar a ativação: a tela só oferece o pagamento. */
     #[Locked]
     public bool $awaitingActivation = false;
@@ -218,12 +221,16 @@ class BillingSettings extends Component
     {
         $company = app('current.company');
         $this->fromSetup = request()->query('origem') === 'guia';
-        $this->setupReturn = request()->query('volta') === 'pronto' ? 'pronto' : 'modulos';
+        $volta = (string) request()->query('volta');
+        $this->setupReturn = in_array($volta, ['pronto', 'filial', 'nova-filial'], true) ? $volta : 'modulos';
 
         $this->plan = $company->plan?->value ?? 'veddi';
         $this->status = $company->status ?? 'ACTIVE';
         $this->asaasSubscriptionId = $company->asaas_subscription_id;
         $this->setupFeePaidAt = $company->setup_fee_paid_at?->format('d/m/Y');
+        $this->setupFeeDueAt = ($company->setup_fee_paid_at === null && $company->setup_fee_due_at !== null)
+            ? $company->setup_fee_due_at->format('d/m/Y')
+            : null;
         $this->awaitingActivation = ActivationPaymentService::isAwaitingActivation($company);
         // Fatura de ativação antiga de quem já pagou não vale mais.
         $this->activationInvoiceUrl = $company->setup_fee_paid_at === null ? $company->asaas_setup_invoice_url : null;
@@ -354,6 +361,7 @@ class BillingSettings extends Component
 
         $this->cancelsAt = $endsAt->format('d/m/Y');
         $this->asaasSubscriptionId = null;
+        $this->setupFeeDueAt = null;
         $this->subscriptionOnCard = false;
         $this->nextDueDate = null;
         $this->payments = [];

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Delivery;
 
+use App\Livewire\Admin\Concerns\EmbeddedInSetup;
 use App\Models\Branch;
 use App\Models\DeliveryDriver;
 use App\Models\DeliveryDriverSettlement;
@@ -26,6 +27,8 @@ use Livewire\Component;
  */
 class Dispatch extends Component
 {
+    use EmbeddedInSetup;
+
     #[Url(as: 'filial')]
     public int $branchId = 0;
 
@@ -42,13 +45,15 @@ class Dispatch extends Component
     #[Locked]
     public ?int $editingDriverId = null;
 
-    public function mount(): void
+    public function mount(?int $initialBranchId = null): void
     {
         $this->authorizeScreen();
         $this->resetForm();
 
         $branches = $this->branches();
-        if (! $branches->contains('id', $this->branchId)) {
+        if ($initialBranchId && $branches->contains('id', $initialBranchId)) {
+            $this->branchId = $initialBranchId;
+        } elseif (! $branches->contains('id', $this->branchId)) {
             $this->branchId = $this->defaultBranchId($branches);
         }
     }
@@ -241,6 +246,7 @@ class Dispatch extends Component
 
         $this->editingDriverId = null;
         $this->resetForm();
+        $this->returnToSetup();
     }
 
     public function editDriver(int $id): void

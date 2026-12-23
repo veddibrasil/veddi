@@ -56,6 +56,9 @@ class PaymentSettings extends Component
 
         $this->branch->update(['payment_methods' => $validated['methods']]);
         Cache::forget("branches:company:{$this->branch->company_id}");
+        if ($this->branch->company) {
+            app(\App\Services\Company\SetupProgress::class)->forgetNotice($this->branch->company);
+        }
         session()->flash('status', 'Formas de pagamento salvas.');
         $this->returnToSetup($this->branch->id);
     }

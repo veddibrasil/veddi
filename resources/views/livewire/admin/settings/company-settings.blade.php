@@ -45,7 +45,7 @@
             </div>
             <div>
                 <flux:input wire:model="email" type="email" label="E-mail da empresa" placeholder="empresa@exemplo.com" />
-                <p class="text-xs text-neutral-600 mt-1 dark:text-neutral-400">Necessário para o pagamento ser aplicado nos pedidos. Sem e-mail, o repasse fica retido.</p>
+                <p class="text-xs text-neutral-600 mt-1 dark:text-neutral-400">Opcional agora, mas será necessário para receber pagamentos online (Pix e cartão pelo chat). Sem e-mail, o repasse fica retido.</p>
             </div>
         </div>
 

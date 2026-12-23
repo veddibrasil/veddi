@@ -9,6 +9,12 @@
 
     <x-admin.finance-nav current="accounts" />
 
+    @if ($setupStep !== null && $canManage)
+        <div class="flex flex-wrap items-center justify-end gap-2">
+            <x-admin.button icon="plus" wire:click="openCreate">Nova conta</x-admin.button>
+        </div>
+    @endif
+
     <x-admin.flash-status />
     <x-admin.flash-error />
 

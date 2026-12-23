@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Finance;
 
+use App\Livewire\Admin\Concerns\EmbeddedInSetup;
 use App\Models\AcquirerFeeRule;
 use App\Models\FinanceAccount;
 use App\Services\Finance\FinanceSetupService;
@@ -17,6 +18,8 @@ use Livewire\Component;
  */
 class Settings extends Component
 {
+    use EmbeddedInSetup;
+
     public const MARKETPLACES = ['ifood' => 'iFood', '99food' => '99Food', 'keeta' => 'Keeta'];
 
     public const METHODS = ['credit' => 'Crédito', 'debit' => 'Débito', 'pix' => 'Pix'];
@@ -106,6 +109,7 @@ class Settings extends Component
 
         $company->update(['finance_settings' => $settings]);
         session()->flash('status', 'Termos dos marketplaces salvos. Valem para as vendas aceitas daqui para frente.');
+        $this->returnToSetup();
     }
 
     public function openRuleCreate(): void
@@ -209,6 +213,7 @@ class Settings extends Component
         session()->flash('status', 'Taxa salva. Vale para os pagamentos recebidos daqui para frente.');
         $this->editingId = null;
         Flux::modal('rule-form')->close();
+        $this->returnToSetup();
     }
 
     public function deleteRule(int $id): void

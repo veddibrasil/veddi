@@ -22,7 +22,7 @@ class BillingLifecycleService
     public function __construct(private AsaasServiceInterface $asaas) {}
 
     /**
-     * @return array{announced: int, reminded: int, expired: int, cancelled: int}
+     * @return array{announced: int, reminded: int, expired: int, cancelled: int, setup_fees_charged: int}
      */
     public function run(): array
     {
@@ -31,7 +31,40 @@ class BillingLifecycleService
             'reminded' => $this->remindTrialEnding(),
             'expired' => $this->expireTrials(),
             'cancelled' => $this->finishCancellations(),
+            'setup_fees_charged' => $this->chargeDeferredSetupFees(),
         ];
+    }
+
+    /** Cobra a taxa de ativação única de contas que ativaram com carência de D+7. */
+    private function chargeDeferredSetupFees(): int
+    {
+        $companies = Company::query()
+            ->whereIn('status', ['ACTIVE', 'OVERDUE'])
+            ->whereNotNull('setup_fee_due_at')
+            ->where('setup_fee_due_at', '<=', now())
+            ->whereNull('setup_fee_paid_at')
+            ->whereNull('cancels_at')
+            ->whereNotNull('asaas_subscription_id')
+            ->get();
+
+        $charged = 0;
+        $activation = app(ActivationPaymentService::class);
+
+        foreach ($companies as $company) {
+            try {
+                $outcome = $activation->chargeDeferredSetupFee($company);
+                if (in_array($outcome, ['charged', 'already_paid'], true)) {
+                    $charged++;
+                }
+            } catch (\Throwable $e) {
+                Log::channel('payments')->warning('Falha temporária ao cobrar taxa de ativação D+7 — será tentada no próximo ciclo', [
+                    'company_id' => $company->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        return $charged;
     }
 
     /** Avisa quem estava no plano Grátis (marcado pela migration). */

@@ -1,6 +1,6 @@
 {{-- Formulário de cartão da ativação (trait PaysActivationByCard).
      Número, validade e CVV ficam só no Alpine (card) e vão como parâmetro de submitCard(). --}}
-@props(['total', 'monthly' => 0, 'cardSuccess' => false, 'cardError' => null, 'cardProcessing' => false])
+@props(['total', 'monthly' => 0, 'delayDays' => 0, 'billingDate' => null, 'cardSuccess' => false, 'cardError' => null, 'cardProcessing' => false])
 
 <div
         x-data="{
@@ -56,7 +56,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
                         </svg>
                     </div>
-                    <p class="font-semibold text-zinc-800">Pagamento confirmado!</p>
+                    <p class="font-semibold text-zinc-800 dark:text-zinc-100">{{ $delayDays > 0 ? 'Conta ativada!' : 'Pagamento confirmado!' }}</p>
                     <p class="text-sm text-zinc-500">Entrando no seu painel...</p>
                 </div>
             @else
@@ -177,7 +177,11 @@
                         <svg class="h-4 w-4 inline mr-1" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 0 0 2.25-2.25V6.75A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25v10.5A2.25 2.25 0 0 0 4.5 19.5Z" />
                         </svg>
-                        Pagar R$ {{ number_format($total, 2, ',', '.') }}
+                        @if ($delayDays > 0)
+                            Ativar agora (R$ 0,00 hoje)
+                        @else
+                            Pagar R$ {{ number_format($total, 2, ',', '.') }}
+                        @endif
                     </span>
                     <span wire:loading wire:target="submitCard" class="flex items-center gap-2">
                         <svg class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
@@ -188,8 +192,12 @@
                     </span>
                 </button>
 
-                @if($monthly > 0)
-                    <p class="text-center text-xs text-zinc-500">
+                @if($delayDays > 0 && $billingDate)
+                    <p class="text-center text-xs text-zinc-500 dark:text-zinc-400">
+                        Cobrança em {{ $delayDays }} dias ({{ $billingDate }}): R$ {{ number_format($total, 2, ',', '.') }}. Depois, R$ {{ number_format($monthly, 2, ',', '.') }}/mês.
+                    </p>
+                @elseif($monthly > 0)
+                    <p class="text-center text-xs text-zinc-500 dark:text-zinc-400">
                         A partir do 2º mês: R$ {{ number_format($monthly, 2, ',', '.') }}/mês
                     </p>
                 @endif

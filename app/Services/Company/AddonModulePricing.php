@@ -103,16 +103,17 @@ class AddonModulePricing
     /**
      * Quantas filiais pagam cada módulo (fora cortesia e estoque incluso por combo).
      *
-     * @param  array<int, array<string, bool>>  $overrides
+     * @param  array<int, array<string, bool|string>>  $overrides
+     * @param  array<string, array<string, bool>>  $plannedBranchModules  filial planejada => módulo => é cortesia
      * @return array<string, int>
      */
-    public static function billableCounts(Company $company, array $overrides = []): array
+    public static function billableCounts(Company $company, array $overrides = [], array $plannedBranchModules = []): array
     {
         $counts = array_fill_keys(array_keys(self::MODULES), 0);
 
-        foreach (self::branchState($company, $overrides) as $modules) {
+        foreach ([...array_values(self::branchState($company, $overrides)), ...array_values($plannedBranchModules)] as $modules) {
             foreach ($modules as $module => $complimentary) {
-                if ($complimentary || ($module === 'stock' && ModuleAccess::stockIncluded($modules))) {
+                if (! array_key_exists($module, $counts) || $complimentary || ($module === 'stock' && ModuleAccess::stockIncluded($modules))) {
                     continue;
                 }
 
@@ -140,18 +141,25 @@ class AddonModulePricing
 
     /**
      * Tudo que soma à mensalidade base: módulos de cada filial, filiais além das inclusas no plano e
-     * maquininhas. `$plan`, `$activeBranches` e `$terminals` simulam a fatura de outro plano ou de
-     * outra quantidade de filiais ou maquininhas.
+     * maquininhas. `$plan`, `$activeBranches`, `$terminals` e `$plannedBranchModules` simulam a fatura
+     * de outro plano ou de outra quantidade de filiais, módulos ou maquininhas.
      *
-     * @param  array<int, array<string, bool>>  $overrides
+     * @param  array<int, array<string, bool|string>>  $overrides
+     * @param  array<string, array<string, bool>>  $plannedBranchModules
      * @return array{amount: float, description: string}
      */
-    public static function extraFor(Company $company, array $overrides = [], ?Plan $plan = null, ?int $activeBranches = null, ?int $terminals = null): array
-    {
+    public static function extraFor(
+        Company $company,
+        array $overrides = [],
+        ?Plan $plan = null,
+        ?int $activeBranches = null,
+        ?int $terminals = null,
+        array $plannedBranchModules = [],
+    ): array {
         $amount = 0.0;
         $parts = [];
 
-        foreach (self::billableCounts($company, $overrides) as $module => $count) {
+        foreach (self::billableCounts($company, $overrides, $plannedBranchModules) as $module => $count) {
             if ($count === 0) {
                 continue;
             }

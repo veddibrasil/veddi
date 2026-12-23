@@ -5,8 +5,8 @@
             'title' => 'Dados da empresa',
             'where' => 'Loja › Empresa',
             'link' => 'configuracoes',
-            'required' => ['Nome da empresa', 'Prefixo dos pedidos', 'E-mail da empresa: o mesmo da conta Vindi'],
-            'optional' => ['Logo', 'Cores e destaques do chat (planos pagos)', 'Slogan e texto do rodapé', 'Pixels de rastreamento', 'Prazo para aceite e agendamento de pedidos'],
+            'required' => ['Nome da empresa', 'Prefixo dos pedidos'],
+            'optional' => ['E-mail da empresa (necessário para receber pagamentos online pela Vindi)', 'Logo', 'Cores e destaques do chat (planos pagos)', 'Slogan e texto do rodapé', 'Pixels de rastreamento', 'Prazo para aceite e agendamento de pedidos'],
             'warning' => 'Sem o e-mail da conta Vindi, o repasse dos pagamentos online fica retido. O endereço do link da loja é o escolhido no cadastro.',
         ],
         [

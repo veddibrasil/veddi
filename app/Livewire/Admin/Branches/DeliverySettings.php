@@ -278,6 +278,9 @@ class DeliverySettings extends Component
         if (! $this->offers_delivery) {
             $this->branch->update(['offers_delivery' => false, 'requires_delivery_config' => true]);
             Cache::forget("branches:company:{$this->branch->company_id}");
+            if ($this->branch->company) {
+                app(\App\Services\Company\SetupProgress::class)->forgetNotice($this->branch->company);
+            }
             session()->flash('status', 'Filial marcada como sem entrega: o chat oferece só retirada.');
 
             if (! $this->returnToSetup($this->branch->id)) {
@@ -351,6 +354,9 @@ class DeliverySettings extends Component
         });
 
         Cache::forget("branches:company:{$this->branch->company_id}");
+        if ($this->branch->company) {
+            app(\App\Services\Company\SetupProgress::class)->forgetNotice($this->branch->company);
+        }
         if ($settings) {
             Cache::forget("delivery:neighborhoods:settings:{$settings->id}");
             Cache::forget("delivery:distance_tiers:settings:{$settings->id}");

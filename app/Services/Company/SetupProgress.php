@@ -2,11 +2,14 @@
 
 namespace App\Services\Company;
 
+use App\Models\AcquirerFeeRule;
 use App\Models\Branch;
 use App\Models\BranchPrinter;
 use App\Models\BranchServiceCharge;
 use App\Models\Company;
 use App\Models\CompanyFiscalConfig;
+use App\Models\DeliveryDriver;
+use App\Models\FinanceAccount;
 use App\Models\Food99Integration;
 use App\Models\IfoodIntegration;
 use App\Models\KeetaIntegration;
@@ -20,6 +23,7 @@ use App\Models\ProductCategory;
 use App\Models\RestaurantTable;
 use App\Models\Role;
 use App\Models\Scopes\CompanyScope;
+use App\Support\CompanyFeature;
 use App\Support\Marketplaces;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -27,7 +31,8 @@ use Illuminate\Support\Facades\Cache;
 
 /**
  * Única fonte do estado do guia de configuração inicial (docs/plano-cadastro-inicial.md).
- * Tudo é deduzido dos dados reais; companies.setup_state guarda só passos adiados e a conclusão.
+ * Tudo é deduzido dos dados reais; companies.setup_state guarda só passos adiados, aulas
+ * marcadas como concluídas e a conclusão dos passos obrigatórios.
  *
  * Roda também fora de request (relatório), por isso as consultas tiram o escopo de empresa e
  * filtram company_id explicitamente.
@@ -35,6 +40,20 @@ use Illuminate\Support\Facades\Cache;
 class SetupProgress
 {
     private const ACCEPTED_STATUSES = ['preparing', 'ready', 'out_for_delivery', 'delivered'];
+
+    /** Passos gerados dinamicamente conforme os módulos pagos adquiridos pela empresa. */
+    public const ACQUIRED_MODULE_STEPS = ['fiscal', 'pdv', 'maquininha', 'garcom', 'totem', 'estoque', 'entregas', 'financeiro'];
+
+    /** Mapa de chave do módulo (`AddonModulePricing::MODULES`) para passos nos Primeiros Passos. */
+    public const MODULE_TO_STEP_KEYS = [
+        'pdv' => ['pdv', 'maquininha'],
+        'fiscal' => ['fiscal'],
+        'waiter' => ['garcom'],
+        'kiosk' => ['totem'],
+        'stock' => ['estoque'],
+        'delivery' => ['entregas'],
+        'finance' => ['financeiro'],
+    ];
 
     /** @return Collection<int, Branch> */
     public function branches(Company $company): Collection
@@ -91,7 +110,7 @@ class SetupProgress
             $steps['fiscal'] = ['Nota fiscal', false, $this->fiscalMissing($company, $branch)];
         }
 
-        $steps += $this->moduleSteps($company);
+        $steps += $this->moduleSteps($company, $branch);
 
         $steps['teste'] = ['Pedido de teste e abertura', false, $this->hasAcceptedChatOrder($company)
             ? [] : ['Fazer um pedido pelo link da loja e aceitar no painel']];
@@ -125,6 +144,161 @@ class SetupProgress
         $state = (array) $company->setup_state;
         $state['skipped'] = array_values(array_unique([...(array) ($state['skipped'] ?? []), $key]));
         $company->forceFill(['setup_state' => $state])->save();
+        $this->forgetNotice($company);
+    }
+
+    /**
+     * Resumo de prontidão por filial ativa (usado na barra de filiais do guia e no checklist).
+     *
+     * @return list<array{
+     *     id: int,
+     *     name: string,
+     *     ready: bool,
+     *     requiredDone: int,
+     *     requiredTotal: int,
+     *     pendingCount: int,
+     *     firstPendingStep: ?string,
+     *     missing: list<string>,
+     * }>
+     */
+    public function branchSummaries(Company $company): array
+    {
+        $summaries = [];
+
+        foreach ($this->branches($company) as $branch) {
+            $required = collect($this->steps($company, $branch))->where('required', true);
+            $pending = $required->where('done', false);
+            $requiredTotal = $required->count();
+            $pendingCount = $pending->count();
+
+            $summaries[] = [
+                'id' => $branch->id,
+                'name' => $branch->name,
+                'ready' => $pendingCount === 0,
+                'requiredDone' => $requiredTotal - $pendingCount,
+                'requiredTotal' => $requiredTotal,
+                'pendingCount' => $pendingCount,
+                'firstPendingStep' => $pending->first()['key'] ?? null,
+                'missing' => $pending->flatMap(fn (array $step) => $step['missing'])->values()->all(),
+            ];
+        }
+
+        return $summaries;
+    }
+
+    /**
+     * Filiais ativas que ainda têm passos obrigatórios pendentes.
+     *
+     * @return list<array{
+     *     id: int,
+     *     name: string,
+     *     ready: bool,
+     *     requiredDone: int,
+     *     requiredTotal: int,
+     *     pendingCount: int,
+     *     firstPendingStep: ?string,
+     *     missing: list<string>,
+     * }>
+     */
+    public function incompleteBranches(Company $company): array
+    {
+        return array_values(array_filter(
+            $this->branchSummaries($company),
+            fn (array $summary) => ! $summary['ready'],
+        ));
+    }
+
+    public function hasIncompleteBranches(Company $company): bool
+    {
+        return Cache::remember(
+            $this->incompleteBranchesKey($company),
+            60,
+            fn () => $this->incompleteBranches($company) !== [],
+        );
+    }
+
+    /**
+     * Passos de módulos adquiridos ainda pendentes (nem concluídos nem adiados).
+     * Usado para manter/reabrir os Primeiros Passos quando o lojista contrata módulos novos.
+     *
+     * @return array<string, array{key: string, title: string, required: bool, done: bool, skipped: bool, missing: array<int, string>}>
+     */
+    public function pendingModuleSteps(Company $company, ?Branch $branch = null): array
+    {
+        return collect($this->steps($company, $branch))
+            ->only(self::ACQUIRED_MODULE_STEPS)
+            ->filter(fn (array $step) => ! $step['done'] && ! $step['skipped'])
+            ->all();
+    }
+
+    public function hasPendingModuleSteps(Company $company): bool
+    {
+        return Cache::remember(
+            $this->pendingModulesKey($company),
+            60,
+            fn () => $this->pendingModuleSteps($company) !== [],
+        );
+    }
+
+    /**
+     * Reabre passos de módulos recém-adquiridos (remove de `skipped`, inicializa `setup_state`
+     * quando necessário e limpa o cache de avisos).
+     *
+     * @param  list<string>  $modules  chaves de `AddonModulePricing::MODULES`
+     */
+    public function unskipForModules(Company $company, array $modules): void
+    {
+        $stepKeys = [];
+
+        foreach ($modules as $module) {
+            foreach (self::MODULE_TO_STEP_KEYS[$module] ?? [] as $stepKey) {
+                $stepKeys[] = $stepKey;
+            }
+        }
+
+        if ($stepKeys === []) {
+            return;
+        }
+
+        $state = is_array($company->setup_state) ? $company->setup_state : [];
+        $skipped = (array) ($state['skipped'] ?? []);
+        $remaining = array_values(array_diff($skipped, $stepKeys));
+
+        if ($remaining !== $skipped || ! is_array($company->setup_state)) {
+            $state['skipped'] = $remaining;
+            $company->forceFill(['setup_state' => $state])->save();
+        }
+
+        $this->forgetNotice($company);
+    }
+
+    /** @return list<string> chaves de passos cujas aulas foram marcadas como concluídas */
+    public function completedLessons(Company $company): array
+    {
+        return array_values(array_unique(array_filter(
+            (array) ($company->setup_state['learned'] ?? []),
+            'is_string',
+        )));
+    }
+
+    /** Alterna o estado "aprendido" da aula de um passo; retorna true quando marcada como concluída. */
+    public function toggleLesson(Company $company, string $key): bool
+    {
+        $state = is_array($company->setup_state) ? $company->setup_state : [];
+        $learned = $this->completedLessons($company);
+
+        if (in_array($key, $learned, true)) {
+            $learned = array_values(array_diff($learned, [$key]));
+            $completed = false;
+        } else {
+            $learned[] = $key;
+            $completed = true;
+        }
+
+        $state['learned'] = $learned;
+        $company->forceFill(['setup_state' => $state])->save();
+
+        return $completed;
     }
 
     /** Grava a primeira vez em que os obrigatórios ficaram completos. */
@@ -154,11 +328,23 @@ class SetupProgress
     public function forgetNotice(Company $company): void
     {
         Cache::forget($this->noticeKey($company));
+        Cache::forget($this->pendingModulesKey($company));
+        Cache::forget($this->incompleteBranchesKey($company));
     }
 
     private function noticeKey(Company $company): string
     {
         return "setup:notice:{$company->id}";
+    }
+
+    private function pendingModulesKey(Company $company): string
+    {
+        return "setup:pending-modules:{$company->id}";
+    }
+
+    private function incompleteBranchesKey(Company $company): string
+    {
+        return "setup:incomplete-branches:{$company->id}";
     }
 
     /** @return array<int, string> */
@@ -167,8 +353,6 @@ class SetupProgress
         return array_values(array_filter([
             blank($company->name) ? 'Nome da empresa' : null,
             blank($company->order_prefix) ? 'Prefixo dos pedidos' : null,
-            // Mesma regra que tira o chat do ar (Company::lacksPayoutEmail).
-            $company->lacksPayoutEmail() ? 'E-mail da conta Vindi (necessário para receber pagamentos online)' : null,
         ]));
     }
 
@@ -242,7 +426,7 @@ class SetupProgress
     }
 
     /** Módulos contratados: cada um reaproveita a própria tela. */
-    private function moduleSteps(Company $company): array
+    private function moduleSteps(Company $company, ?Branch $branch = null): array
     {
         $steps = [];
 
@@ -256,8 +440,18 @@ class SetupProgress
                 $this->scoped(PdvCashSession::class, $company)->whereNotNull('closed_at')->exists()
                     ? null : 'Abrir e fechar um caixa de teste',
             ]))];
-            $steps['maquininha'] = ['Maquininha integrada', false, $this->scoped(PaymentTerminal::class, $company)->exists()
-                ? [] : ['Vincular uma maquininha, se você usa a integrada']];
+            $hasActiveTerminal = $this->scoped(PaymentTerminal::class, $company)
+                ->where('status', PaymentTerminal::STATUS_ACTIVE)
+                ->exists();
+            $hasPendingTerminal = ! $hasActiveTerminal && $this->scoped(PaymentTerminal::class, $company)
+                ->where('status', PaymentTerminal::STATUS_PENDING)
+                ->exists();
+
+            $steps['maquininha'] = ['Maquininha integrada', false, match (true) {
+                $hasActiveTerminal => [],
+                $hasPendingTerminal => ['Gerar o QR e vincular a maquininha contratada no aparelho'],
+                default => ['Vincular uma maquininha, se você usa a integrada'],
+            }];
 
             if ($company->waiter_module_enabled) {
                 $steps['garcom'] = ['Garçom', false, $this->hasWaiter($company)
@@ -281,6 +475,20 @@ class SetupProgress
             ]))];
         }
 
+        if (CompanyFeature::enabled('delivery', $company->id) && $company->delivery_module_enabled) {
+            $hasDriver = $this->scoped(DeliveryDriver::class, $company)
+                ->where('active', true)
+                ->when($branch !== null, fn (Builder $query) => $query->where('branch_id', $branch->id))
+                ->exists();
+
+            $steps['entregas'] = ['Entregas próprias', false, $hasDriver
+                ? [] : ['Cadastrar ao menos um entregador ativo']];
+        }
+
+        if ($company->hasFinanceModule()) {
+            $steps['financeiro'] = ['Financeiro', false, $this->financeMissing($company)];
+        }
+
         if ($company->canUseMarketplaceIntegrations()) {
             $connected = collect([IfoodIntegration::class, Food99Integration::class, KeetaIntegration::class])
                 ->contains(fn (string $model) => $this->scoped($model, $company)->get()->contains(fn ($integration) => $integration->isOperational(true)));
@@ -289,6 +497,25 @@ class SetupProgress
         }
 
         return $steps;
+    }
+
+    /** @return array<int, string> */
+    private function financeMissing(Company $company): array
+    {
+        $hasManualAccount = $this->scoped(FinanceAccount::class, $company)
+            ->whereNull('system_key')
+            ->where('active', true)
+            ->exists();
+
+        $hasFeeRule = $this->scoped(AcquirerFeeRule::class, $company)->exists();
+        $hasMarketplaceTerms = collect((array) $company->financeSetting('marketplaces', []))
+            ->contains(fn (mixed $terms) => is_array($terms) && $terms !== []);
+
+        if ($hasManualAccount || $hasFeeRule || $hasMarketplaceTerms) {
+            return [];
+        }
+
+        return ['Cadastrar sua conta bancária principal ou configurar taxas de maquininha/marketplaces'];
     }
 
     private function hasWaiter(Company $company): bool

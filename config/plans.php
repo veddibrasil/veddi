@@ -14,6 +14,10 @@ return [
     // Dias de teste grátis (sem cartão) no cadastro. Chave de topo: não é um plano.
     'trial_days' => (int) env('PLAN_TRIAL_DAYS', 7),
 
+    // Carência em dias após informar o cartão na ativação para a 1ª cobrança (taxa + 1º mês).
+    // 0 = cobra na hora da ativação; > 0 = valida o cartão agora e cobra no D+N (cancela sem custo antes).
+    'activation_billing_delay_days' => (int) env('PLAN_ACTIVATION_BILLING_DELAY_DAYS', 7),
+
     // Teste grátis por módulo na filial (M-Plat-2, onda 4; decisão D5: expira sem cobrar).
     'module_trial_enabled' => (bool) env('MODULE_TRIAL_ENABLED', true),
     'module_trial_days' => (int) env('MODULE_TRIAL_DAYS', 14),

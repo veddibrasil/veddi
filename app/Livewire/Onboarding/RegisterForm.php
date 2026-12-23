@@ -7,6 +7,9 @@ use App\Enums\Plan;
 use App\Helpers\Validation;
 use App\Models\Company;
 use App\Rules\ReservedSlug;
+use App\Services\Company\ActivationPaymentService;
+use App\Services\Company\AddonModulePricing;
+use App\Services\Company\BranchModuleService;
 use App\Services\Company\OnboardingService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -25,6 +28,8 @@ class RegisterForm extends Component
 
     private const SUBMIT_DECAY_SECONDS = 3600;
 
+    public const MAX_EXTRA_BRANCHES = ActivationPaymentService::MAX_PLANNED_BRANCHES - 1;
+
     public int $currentStep = 1;
 
     // Step 1: Company
@@ -34,7 +39,7 @@ class RegisterForm extends Component
 
     public bool $slugManuallyEdited = false;
 
-    // Step 2: Branch
+    // Step 2: Branches
     public string $branchName = '';
 
     public string $branchPhone = '';
@@ -42,6 +47,11 @@ class RegisterForm extends Component
     public bool $branchPhoneValid = false;
 
     public ?string $branchPhoneError = null;
+
+    /** @var list<array{key: string, name: string, phone: string}> */
+    public array $extraBranches = [];
+
+    public int $extraBranchSeq = 0;
 
     // Step 3: User
     public string $userName = '';
@@ -58,8 +68,24 @@ class RegisterForm extends Component
     // Aceite de e-mail marketing (LGPD): opcional, desmarcado por padrão.
     public bool $marketingOptIn = false;
 
-    // Step 4: Plan
+    // Step 4: Plan & Modules
     public string $plan = 'veddi';
+
+    /** @var list<string> */
+    public array $selectedModules = [];
+
+    public int $cardTerminals = 0;
+
+    /** Quando há 2+ filiais: aplica os mesmos módulos/maquininhas em todas ou personaliza por filial. */
+    public bool $sameModulesForAllBranches = true;
+
+    public string $activeModuleBranchKey = 'primary';
+
+    /** @var array<string, list<string>> */
+    public array $branchModules = [];
+
+    /** @var array<string, int> */
+    public array $branchTerminals = [];
 
     public string $asaasCpfCnpj = '';
 
@@ -81,6 +107,378 @@ class RegisterForm extends Component
     public function planSetupFee(): float
     {
         return (float) (Plan::tryFrom($this->plan)?->setupFee() ?? 0.0);
+    }
+
+    #[Computed]
+    public function includedBranches(): int
+    {
+        return Plan::tryFrom($this->plan)?->includedBranches() ?? 1;
+    }
+
+    #[Computed]
+    public function extraBranchUnitPrice(): float
+    {
+        return (float) (Plan::tryFrom($this->plan)?->extraBranchPrice() ?? 0.0);
+    }
+
+    /**
+     * @return list<array{key: string, name: string, is_primary: bool}>
+     */
+    #[Computed]
+    public function allBranchEntries(): array
+    {
+        $entries = [
+            [
+                'key' => 'primary',
+                'name' => trim($this->branchName) !== '' ? trim($this->branchName) : 'Filial principal',
+                'is_primary' => true,
+            ],
+        ];
+
+        foreach ($this->extraBranches as $index => $extra) {
+            $name = trim((string) ($extra['name'] ?? ''));
+            $entries[] = [
+                'key' => (string) ($extra['key'] ?? 'extra_'.($index + 1)),
+                'name' => $name !== '' ? $name : 'Filial '.($index + 2),
+                'is_primary' => false,
+            ];
+        }
+
+        return $entries;
+    }
+
+    #[Computed]
+    public function totalBranchCount(): int
+    {
+        return 1 + count($this->extraBranches);
+    }
+
+    #[Computed]
+    public function extraBranchesCount(): int
+    {
+        if ($this->extraBranchUnitPrice <= 0) {
+            return 0;
+        }
+
+        return max(0, $this->totalBranchCount - $this->includedBranches);
+    }
+
+    #[Computed]
+    public function extraBranchesPrice(): float
+    {
+        return round($this->extraBranchesCount * $this->extraBranchUnitPrice, 2);
+    }
+
+    /**
+     * Catálogo de módulos opcionais selecionáveis já no cadastro (preço sempre do servidor).
+     *
+     * @return array<string, array{label: string, price: float, description: string, requires: ?string}>
+     */
+    #[Computed]
+    public function availableModules(): array
+    {
+        $descriptions = [
+            'pdv' => 'Terminal de balcão, caixa, mesas e comandas.',
+            'fiscal' => 'Emissão de NFC-e direto do painel.',
+            'waiter' => 'Acesso de garçom nas mesas (requer PDV).',
+            'kiosk' => 'Totem de autoatendimento com senha de retirada.',
+            'stock' => 'Insumos, fichas técnicas, XML/NF-e e CMV (grátis com PDV + Fiscal).',
+            'delivery' => 'Despacho, rotas e acerto de entregadores próprios.',
+            'finance' => 'Contas a pagar/receber, conciliação, DRE e impostos.',
+        ];
+
+        $catalog = [];
+
+        foreach (BranchModuleService::availableModulesFor() as $key) {
+            $catalog[$key] = [
+                'label' => AddonModulePricing::MODULES[$key]['label'],
+                'price' => AddonModulePricing::price($key),
+                'description' => $descriptions[$key] ?? '',
+                'requires' => $key === 'waiter' ? 'pdv' : null,
+            ];
+        }
+
+        return $catalog;
+    }
+
+    /** @return list<string> */
+    public function modulesForBranch(string $key): array
+    {
+        if ($this->sameModulesForAllBranches || $this->extraBranches === []) {
+            return BranchModuleService::normalizeModuleList($this->selectedModules);
+        }
+
+        return BranchModuleService::normalizeModuleList((array) ($this->branchModules[$key] ?? []));
+    }
+
+    public function terminalsForBranch(string $key): int
+    {
+        if (! in_array('pdv', $this->modulesForBranch($key), true)) {
+            return 0;
+        }
+
+        $raw = ($this->sameModulesForAllBranches || $this->extraBranches === [])
+            ? $this->cardTerminals
+            : (int) ($this->branchTerminals[$key] ?? 0);
+
+        return max(0, min(ActivationPaymentService::MAX_TERMINALS_PER_BRANCH, $raw));
+    }
+
+    /** @return list<string> */
+    #[Computed]
+    public function normalizedSelectedModules(): array
+    {
+        return BranchModuleService::normalizeModuleList($this->selectedModules);
+    }
+
+    #[Computed]
+    public function stockIncludedInCombo(): bool
+    {
+        $selected = $this->normalizedSelectedModules;
+
+        return in_array('pdv', $selected, true) && in_array('fiscal', $selected, true);
+    }
+
+    #[Computed]
+    public function selectedModulesPrice(): float
+    {
+        $total = 0.0;
+
+        foreach ($this->allBranchEntries as $entry) {
+            $selected = $this->modulesForBranch($entry['key']);
+            $bundleStock = in_array('pdv', $selected, true) && in_array('fiscal', $selected, true);
+
+            foreach ($selected as $module) {
+                if ($module === 'stock' && $bundleStock) {
+                    continue;
+                }
+
+                $total += AddonModulePricing::price($module);
+            }
+        }
+
+        return round($total, 2);
+    }
+
+    #[Computed]
+    public function totalSelectedModuleCount(): int
+    {
+        $count = 0;
+
+        foreach ($this->allBranchEntries as $entry) {
+            $count += count($this->modulesForBranch($entry['key']));
+        }
+
+        return $count;
+    }
+
+    #[Computed]
+    public function terminalUnitPrice(): float
+    {
+        return AddonModulePricing::terminalPrice();
+    }
+
+    #[Computed]
+    public function effectiveCardTerminals(): int
+    {
+        return $this->terminalsForBranch('primary');
+    }
+
+    #[Computed]
+    public function totalCardTerminals(): int
+    {
+        $total = 0;
+
+        foreach ($this->allBranchEntries as $entry) {
+            $total += $this->terminalsForBranch($entry['key']);
+        }
+
+        return $total;
+    }
+
+    #[Computed]
+    public function selectedTerminalsPrice(): float
+    {
+        return round($this->totalCardTerminals * $this->terminalUnitPrice, 2);
+    }
+
+    #[Computed]
+    public function estimatedMonthlyTotal(): float
+    {
+        return round($this->planMonthlyPrice + $this->extraBranchesPrice + $this->selectedModulesPrice + $this->selectedTerminalsPrice, 2);
+    }
+
+    public function addExtraBranch(): void
+    {
+        if (count($this->extraBranches) >= self::MAX_EXTRA_BRANCHES) {
+            return;
+        }
+
+        $key = 'extra_'.(++$this->extraBranchSeq);
+        $this->extraBranches[] = [
+            'key' => $key,
+            'name' => '',
+            'phone' => '',
+        ];
+
+        $this->branchModules[$key] = $this->sameModulesForAllBranches
+            ? $this->normalizedSelectedModules
+            : [];
+        $this->branchTerminals[$key] = $this->sameModulesForAllBranches
+            ? $this->effectiveCardTerminals
+            : 0;
+    }
+
+    public function removeExtraBranch(string $key): void
+    {
+        $this->extraBranches = array_values(array_filter(
+            $this->extraBranches,
+            fn (array $item) => ($item['key'] ?? '') !== $key,
+        ));
+
+        unset($this->branchModules[$key], $this->branchTerminals[$key]);
+
+        if ($this->activeModuleBranchKey === $key) {
+            $this->activeModuleBranchKey = 'primary';
+        }
+
+        if ($this->extraBranches === []) {
+            $this->sameModulesForAllBranches = true;
+            $this->activeModuleBranchKey = 'primary';
+        }
+
+        $this->resetValidation('extraBranches');
+    }
+
+    public function updatedExtraBranches(mixed $value, string $key): void
+    {
+        if (! str_ends_with($key, '.phone')) {
+            return;
+        }
+
+        $index = (int) explode('.', $key)[0];
+        if (! isset($this->extraBranches[$index])) {
+            return;
+        }
+
+        $digits = preg_replace('/\D/', '', (string) $value);
+        $this->extraBranches[$index]['phone'] = $this->formatPhone($digits);
+    }
+
+    public function updatedSameModulesForAllBranches(bool $value): void
+    {
+        if (! $value) {
+            $seedModules = $this->normalizedSelectedModules;
+            $seedTerminals = $this->effectiveCardTerminals;
+
+            foreach ($this->allBranchEntries as $entry) {
+                $k = $entry['key'];
+                if (! array_key_exists($k, $this->branchModules)) {
+                    $this->branchModules[$k] = $seedModules;
+                }
+                if (! array_key_exists($k, $this->branchTerminals)) {
+                    $this->branchTerminals[$k] = $seedTerminals;
+                }
+            }
+
+            $this->activeModuleBranchKey = 'primary';
+
+            return;
+        }
+
+        if (array_key_exists('primary', $this->branchModules)) {
+            $this->selectedModules = $this->cleanRawModuleList($this->branchModules['primary']);
+            $this->cardTerminals = in_array('pdv', $this->selectedModules, true)
+                ? max(0, min(ActivationPaymentService::MAX_TERMINALS_PER_BRANCH, (int) ($this->branchTerminals['primary'] ?? 0)))
+                : 0;
+        }
+    }
+
+    public function selectModuleBranch(string $key): void
+    {
+        $validKeys = array_column($this->allBranchEntries, 'key');
+        $this->activeModuleBranchKey = in_array($key, $validKeys, true) ? $key : 'primary';
+    }
+
+    public function incrementTerminals(): void
+    {
+        if (! in_array('pdv', $this->normalizedSelectedModules, true)) {
+            return;
+        }
+
+        $this->cardTerminals = min(ActivationPaymentService::MAX_TERMINALS_PER_BRANCH, $this->cardTerminals + 1);
+    }
+
+    public function decrementTerminals(): void
+    {
+        $this->cardTerminals = max(0, $this->cardTerminals - 1);
+    }
+
+    public function incrementBranchTerminals(string $key): void
+    {
+        if ($this->sameModulesForAllBranches || $this->extraBranches === []) {
+            $this->incrementTerminals();
+
+            return;
+        }
+
+        if (! in_array('pdv', $this->modulesForBranch($key), true)) {
+            return;
+        }
+
+        $current = (int) ($this->branchTerminals[$key] ?? 0);
+        $this->branchTerminals[$key] = min(ActivationPaymentService::MAX_TERMINALS_PER_BRANCH, $current + 1);
+    }
+
+    public function decrementBranchTerminals(string $key): void
+    {
+        if ($this->sameModulesForAllBranches || $this->extraBranches === []) {
+            $this->decrementTerminals();
+
+            return;
+        }
+
+        $current = (int) ($this->branchTerminals[$key] ?? 0);
+        $this->branchTerminals[$key] = max(0, $current - 1);
+    }
+
+    public function updatedSelectedModules(): void
+    {
+        $clean = $this->cleanRawModuleList($this->selectedModules);
+
+        if (! in_array('pdv', $clean, true)) {
+            $this->cardTerminals = 0;
+        }
+
+        $this->selectedModules = $clean;
+    }
+
+    public function updatedBranchModules(): void
+    {
+        foreach ($this->branchModules as $branchKey => $list) {
+            $clean = $this->cleanRawModuleList((array) $list);
+            $this->branchModules[$branchKey] = $clean;
+
+            if (! in_array('pdv', $clean, true)) {
+                $this->branchTerminals[$branchKey] = 0;
+            }
+        }
+    }
+
+    /**
+     * @param  array<int, mixed>  $raw
+     * @return list<string>
+     */
+    private function cleanRawModuleList(array $raw): array
+    {
+        $available = BranchModuleService::availableModulesFor();
+        $clean = array_values(array_intersect($available, array_values(array_filter($raw, 'is_string'))));
+
+        if (! in_array('pdv', $clean, true)) {
+            $clean = array_values(array_diff($clean, ['waiter']));
+        }
+
+        return $clean;
     }
 
     public function updatedCompanyName(string $value): void
@@ -267,6 +665,9 @@ class RegisterForm extends Component
             2 => [
                 'branchName' => ['required', 'string', 'max:100'],
                 'branchPhone' => ['required', Validation::PHONE_RULE],
+                'extraBranches' => ['array', 'max:'.self::MAX_EXTRA_BRANCHES],
+                'extraBranches.*.name' => ['required', 'string', 'max:100'],
+                'extraBranches.*.phone' => ['nullable', Validation::PHONE_RULE],
             ],
             3 => [
                 'userName' => ['required', 'string', 'max:100'],
@@ -275,6 +676,9 @@ class RegisterForm extends Component
             ],
             4 => [
                 'plan' => ['required', 'in:'.implode(',', array_column(Plan::sellable(), 'value'))],
+                'selectedModules' => ['array'],
+                'selectedModules.*' => ['string'],
+                'cardTerminals' => ['integer', 'min:0', 'max:'.ActivationPaymentService::MAX_TERMINALS_PER_BRANCH],
                 'termsAccepted' => ['accepted'],
                 'asaasCpfCnpj' => ['required', 'string', function (string $attr, mixed $value, \Closure $fail) {
                     $digits = preg_replace('/\D/', '', $value);
@@ -304,6 +708,10 @@ class RegisterForm extends Component
                 'branchName.required' => 'Informe o nome da filial.',
                 'branchPhone.required' => 'Informe o telefone da filial.',
                 'branchPhone.regex' => 'Telefone inválido. Use o formato (XX) XXXXX-XXXX.',
+                'extraBranches.max' => 'É possível cadastrar até '.self::MAX_EXTRA_BRANCHES.' filiais extras nesta etapa.',
+                'extraBranches.*.name.required' => 'Informe o nome desta filial (ou remova a linha).',
+                'extraBranches.*.name.max' => 'O nome da filial pode ter no máximo 100 caracteres.',
+                'extraBranches.*.phone.regex' => 'Telefone inválido. Use o formato (XX) XXXXX-XXXX.',
             ],
             3 => [
                 'userName.required' => 'Informe seu nome.',
@@ -368,6 +776,17 @@ class RegisterForm extends Component
         $this->errorMessage = null;
 
         try {
+            $extraBranchesPayload = [];
+            foreach ($this->extraBranches as $index => $extra) {
+                $key = (string) ($extra['key'] ?? 'extra_'.($index + 1));
+                $extraBranchesPayload[] = [
+                    'name' => trim((string) ($extra['name'] ?? '')),
+                    'phone' => trim((string) ($extra['phone'] ?? '')),
+                    'modules' => $this->modulesForBranch($key),
+                    'terminals' => $this->terminalsForBranch($key),
+                ];
+            }
+
             $dto = new OnboardingDTO(
                 companyName: $this->companyName,
                 slug: $this->slug,
@@ -381,6 +800,9 @@ class RegisterForm extends Component
                 paymentMethod: 'CREDIT_CARD',
                 marketingOptIn: $this->marketingOptIn,
                 termsAccepted: $this->termsAccepted,
+                selectedModules: $this->modulesForBranch('primary'),
+                cardTerminals: $this->terminalsForBranch('primary'),
+                extraBranches: $extraBranchesPayload,
             );
 
             $company = app(OnboardingService::class)->handle($dto);

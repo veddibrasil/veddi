@@ -19,6 +19,8 @@ use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
+beforeEach(fn () => config(['plans.activation_billing_delay_days' => 0]));
+
 /**
  * Asaas falso com memória (cobranças e assinaturas), atrás do AsaasService de verdade. `$asaas->fail` simula
  * falhas por operação, antes ou depois de o Asaas registrar.

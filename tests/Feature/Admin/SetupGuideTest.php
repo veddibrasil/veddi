@@ -89,7 +89,7 @@ test('empresa recém-cadastrada tem os obrigatórios pendentes, mesmo com a fili
         ->and($steps['entrega']['done'])->toBeFalse()
         ->and($steps['pagamentos']['done'])->toBeFalse()
         ->and($steps['produtos']['done'])->toBeFalse()
-        ->and($steps['empresa']['done'])->toBeFalse()
+        ->and($steps['empresa']['done'])->toBeTrue()
         // Agendamento vem ligado por padrão: não pode marcar "Operação" como feita.
         ->and($steps['operacao']['done'])->toBeFalse();
 });
@@ -675,19 +675,27 @@ test('todos os passos opcionais e de módulos renderizam embutidos com suas sub-
     }
 });
 
-test('desativar pagamentos online direto no passo Empresa conclui o passo sem sair da tela', function () {
+test('dados da empresa não exige e-mail da Vindi, mas exibe o aviso de que será necessário', function () {
     $company = sgCompany(['email' => null]);
     $branch = sgBranch($company);
     $admin = sgUser($company);
 
-    expect(sgSteps($company)['empresa']['done'])->toBeFalse();
+    expect(sgSteps($company)['empresa']['done'])->toBeTrue()
+        ->and($company->fresh()->lacksPayoutEmail())->toBeTrue();
 
     Livewire::actingAs($admin)->withQueryParams(['passo' => 'empresa', 'filial' => $branch->id])->test(Wizard::class)
+        ->assertSee('Vai receber Pix ou cartão pelo chat?')
+        ->assertSee('Crie sua conta na Vindi')
         ->call('disableOnlinePayments')
         ->assertRedirect(route('admin.setup', ['passo' => 'empresa', 'filial' => $branch->id]));
 
     expect($company->fresh()->lacksPayoutEmail())->toBeFalse()
         ->and(sgSteps($company)['empresa']['done'])->toBeTrue();
+
+    Livewire::actingAs($admin)->test(\App\Livewire\Admin\Settings\CompanySettings::class)
+        ->set('email', '')
+        ->call('save')
+        ->assertHasNoErrors();
 });
 
 test('sem filial cadastrada o guia embute o formulário de criação de filial sem sair do guia', function () {

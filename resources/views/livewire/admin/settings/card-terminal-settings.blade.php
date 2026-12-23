@@ -205,7 +205,9 @@
                                         <flux:button size="sm" wire:click="openMove({{ $terminal->id }})" wire:loading.attr="disabled">Mover para filial</flux:button>
                                     @endif
                                     @if ($terminal->status === 'pending_identification' && ! $pendingTerminalId && $branch->hasModule('pdv') && ! $this->needsBranchDocument && ! $this->awaitingActivation)
-                                        <flux:button size="sm" wire:click="restartLinking({{ $terminal->id }})" wire:loading.attr="disabled">Gerar novo QR</flux:button>
+                                        <flux:button size="sm" :variant="$terminal->identification_reference ? null : 'primary'" wire:click="restartLinking({{ $terminal->id }})" wire:loading.attr="disabled">
+                                            {{ $terminal->identification_reference ? 'Gerar novo QR' : 'Gerar QR de vínculo' }}
+                                        </flux:button>
                                     @endif
                                     <flux:button size="sm" wire:click="deactivate({{ $terminal->id }})" wire:loading.attr="disabled"
                                         wire:confirm="Ela sairá do PDV desta filial. Se estiver na fatura, a mensalidade cai no próximo vencimento, sem estorno."

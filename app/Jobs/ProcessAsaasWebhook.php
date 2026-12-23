@@ -243,21 +243,25 @@ class ProcessAsaasWebhook implements ShouldBeUnique, ShouldQueue
         $paymentId = $this->payload['payment']['id'] ?? null;
         $subscriptionId = $this->payload['payment']['subscription'] ?? null;
 
+        $reference = (string) ($this->payload['payment']['externalReference'] ?? '');
+
         // Identify setup fee payment: charge ID matches stored setup charge,
-        // OR fallback when job hasn't stored the ID yet (no subscription, setup not yet paid).
+        // externalReference matches the company's activation/setup charge reference,
+        // OR legacy fallback (empty reference, no subscription, no deferred setup due).
         $isSetupFee = $paymentId && (
             $paymentId === $company->asaas_setup_charge_id
+            || $reference === ActivationPaymentService::chargeReference($company)
             || (
                 $company->asaas_setup_charge_id === null
                 && $subscriptionId === null
                 && ! $company->hasSetupFeePaid()
+                && $company->setup_fee_due_at === null
+                && $reference === ''
             )
         );
 
         // Quem volta (cancelou, ex-grátis) paga com a referência do ciclo, não com a taxa
         // gravada. Cobre a gravação que falhou no checkout sem o cliente tentar de novo.
-        $reference = (string) ($this->payload['payment']['externalReference'] ?? '');
-
         if (str_starts_with($reference, "activation_{$company->id}_")
             && $reference === ActivationPaymentService::chargeReference($company)) {
             $company->update(['asaas_setup_charge_id' => $paymentId, 'trial_ends_at' => null, 'cancels_at' => null]);
@@ -279,7 +283,16 @@ class ProcessAsaasWebhook implements ShouldBeUnique, ShouldQueue
             // No cartão a mesma cobrança gera PAYMENT_CONFIRMED e, uns 30 dias depois,
             // PAYMENT_RECEIVED: a data da taxa (e o fim do teste) é a do primeiro aviso.
             if (! $company->hasSetupFeePaid()) {
-                $company->update(['setup_fee_paid_at' => now(), 'trial_ends_at' => null]);
+                $notices = $company->billing_notices ?? [];
+                unset($notices['deferred_setup_failed']);
+
+                $company->update([
+                    'asaas_setup_charge_id' => $company->asaas_setup_charge_id ?? $paymentId,
+                    'setup_fee_paid_at' => now(),
+                    'setup_fee_due_at' => null,
+                    'trial_ends_at' => null,
+                    'billing_notices' => $notices ?: null,
+                ]);
             }
 
             Log::channel('payments')->info('Taxa de ativação confirmada', [

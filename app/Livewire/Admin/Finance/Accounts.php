@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Finance;
 
+use App\Livewire\Admin\Concerns\EmbeddedInSetup;
 use App\Models\Branch;
 use App\Models\FinanceAccount;
 use App\Services\Finance\FinanceLedger;
@@ -14,6 +15,8 @@ use Livewire\Component;
 /** Contas financeiras: onde o dinheiro está (banco, caixa, Vindi, adquirente, marketplace, cartão). */
 class Accounts extends Component
 {
+    use EmbeddedInSetup;
+
     /** Tipos que o lojista cria à mão; os de sistema (Vindi, caixa, marketplace) nascem sozinhos. */
     public const MANUAL_TYPES = ['bank', 'cash', 'acquirer', 'credit_card', 'other'];
 
@@ -148,6 +151,7 @@ class Accounts extends Component
         session()->flash('status', $this->editingId ? 'Conta atualizada.' : 'Conta criada.');
         $this->editingId = null;
         Flux::modal('account-form')->close();
+        $this->returnToSetup();
     }
 
     public function toggleActive(int $id): void

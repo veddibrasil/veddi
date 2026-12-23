@@ -10,6 +10,8 @@ use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
+beforeEach(fn () => config(['plans.activation_billing_delay_days' => 0]));
+
 /** Teste grátis encerrado sem pagamento: o primeiro cartão é cobrado na tela de Assinatura. */
 function cardActivationScreen(): array
 {

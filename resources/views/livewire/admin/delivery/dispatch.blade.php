@@ -20,7 +20,7 @@
         </x-admin.empty-state>
     @else
         @if ($branches->count() > 1)
-            <div class="max-w-sm" data-unsaved-ignore>
+            <div class="max-w-sm" data-unsaved-ignore data-setup-hide>
                 <flux:select wire:model.live="branchId" label="Filial">
                     @foreach ($branches as $b)
                         <option value="{{ $b->id }}">{{ $b->name }}</option>

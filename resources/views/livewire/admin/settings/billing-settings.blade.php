@@ -18,10 +18,10 @@
         'stock' => ['icon' => 'archive-box', 'description' => 'Controle de insumos, fichas técnicas, entradas por XML/NF-e, contagem, perdas, lista de compras e CMV. Grátis na filial com PDV + Nota Fiscal.', 'cancel' => 'O consumo automático de insumos será pausado e o histórico permanece salvo.', 'next' => route('admin.setup', ['passo' => 'estoque']), 'next_label' => 'Configurar agora', 'open' => route('admin.stock.index'), 'open_label' => 'Abrir estoque'],
     ];
     if (\App\Support\CompanyFeature::enabled('delivery',app('current.company')->id)) {
-        $modules['delivery'] = ['icon'=>'truck','description'=>'Despacho, rotas e acerto dos entregadores próprios.', 'cancel'=>'O despacho e o app dos entregadores ficam indisponíveis.', 'next'=>route('admin.delivery.dispatch'),'next_label'=>'Abrir despacho','open'=>route('admin.delivery.dispatch'),'open_label'=>'Abrir despacho'];
+        $modules['delivery'] = ['icon'=>'truck','description'=>'Despacho, rotas e acerto dos entregadores próprios.', 'cancel'=>'O despacho e o app dos entregadores ficam indisponíveis.', 'next'=>route('admin.setup', ['passo' => 'entregas']),'next_label'=>'Configurar agora','open'=>route('admin.delivery.dispatch'),'open_label'=>'Abrir despacho'];
     }
     if (app('current.company')->canUseFinance()) {
-        $modules['finance'] = ['icon' => 'calculator', 'description' => 'Contas a pagar e receber, recebíveis de Pix, cartão, maquininha e marketplaces, conciliação bancária (OFX/CSV), fluxo de caixa, DRE, estimativa de impostos e pacote do contador.', 'cancel' => 'O financeiro deixa de receber lançamentos automáticos; o histórico permanece salvo.', 'next' => route('admin.finance.dashboard'), 'next_label' => 'Abrir financeiro', 'open' => route('admin.finance.dashboard'), 'open_label' => 'Abrir financeiro'];
+        $modules['finance'] = ['icon' => 'calculator', 'description' => 'Contas a pagar e receber, recebíveis de Pix, cartão, maquininha e marketplaces, conciliação bancária (OFX/CSV), fluxo de caixa, DRE, estimativa de impostos e pacote do contador.', 'cancel' => 'O financeiro deixa de receber lançamentos automáticos; o histórico permanece salvo.', 'next' => route('admin.setup', ['passo' => 'financeiro']), 'next_label' => 'Configurar agora', 'open' => route('admin.finance.dashboard'), 'open_label' => 'Abrir financeiro'];
     }
     foreach ($modules as $key => $info) {
         $modules[$key]['label'] = \App\Services\Company\AddonModulePricing::MODULES[$key]['label'];
@@ -41,7 +41,11 @@
     @if ($fromSetup)
         {{-- Fixo: o link do guia rola direto até o módulo e o botão de volta sairia da tela. --}}
         <div class="sticky top-16 z-20 shadow-md flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-4 dark:bg-zinc-800 dark:border-zinc-700">
-            <p class="text-sm text-neutral-600 dark:text-neutral-300">Você veio dos primeiros passos. Ative o módulo abaixo, se quiser, e volte para o guia.</p>
+            <p class="text-sm text-neutral-600 dark:text-neutral-300">
+                {{ $awaitingActivation
+                    ? 'Você veio dos primeiros passos. Ative sua conta abaixo (com filiais e módulos, se quiser) ou volte para o guia.'
+                    : 'Você veio dos primeiros passos. Ative o módulo abaixo, se quiser, e volte para o guia.' }}
+            </p>
             <flux:button icon="arrow-left" :href="route('admin.setup', ['passo' => $setupReturn])">Voltar aos primeiros passos</flux:button>
         </div>
     @endif
@@ -161,6 +165,10 @@
 
         @if($setupFeePaidAt && $asaasSubscriptionId)
             <p class="text-xs text-neutral-600 dark:text-neutral-400">Taxa de ativação paga em {{ $setupFeePaidAt }}</p>
+        @elseif($setupFeeDueAt && $asaasSubscriptionId && ! $cancelsAt)
+            <div class="bg-blue-50 border border-blue-200 rounded-lg px-4 py-3 text-sm text-blue-900 dark:bg-blue-900/20 dark:border-blue-700/50 dark:text-blue-200">
+                Cobrança inicial agendada para <strong>{{ $setupFeeDueAt }}</strong> (taxa de ativação + 1ª mensalidade no cartão cadastrado). Se cancelar antes dessa data, nada será cobrado.
+            </div>
         @endif
 
         @if($asaasSubscriptionId && $amount)

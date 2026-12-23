@@ -28,9 +28,16 @@ class CompanyService
             ->update(['status' => 'ACTIVE', 'active' => true, 'overdue_since' => null]);
 
         if ($company->asaas_subscription_id) {
+            $subscriptionUpdate = ['status' => 'active'];
+
+            // Na ativação adiada (D+7) nada foi cobrado hoje: não carimba "último pagamento" antes da hora.
+            if (! ($company->setup_fee_due_at !== null && $company->setup_fee_paid_at === null)) {
+                $subscriptionUpdate['last_payment_at'] = now();
+            }
+
             Subscription::where('company_id', $company->id)
                 ->where('asaas_subscription_id', $company->asaas_subscription_id)
-                ->update(['status' => 'active', 'last_payment_at' => now()]);
+                ->update($subscriptionUpdate);
         }
 
         Log::channel('payments')->info('Empresa ativada', ['company_id' => $company->id]);

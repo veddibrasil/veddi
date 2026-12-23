@@ -50,11 +50,35 @@
             'example' => 'Cada hambúrguer vendido baixa automaticamente o pão, a carne e a embalagem da sua filial.',
             'configure' => 'estoque',
         ],
+        'delivery' => [
+            'name' => 'Entregas próprias',
+            'icon' => 'truck',
+            'active' => (bool) $company->delivery_module_enabled,
+            'what' => 'Despacho de pedidos prontos em rotas, acompanhamento de entregadores e acerto por turno, entrega ou km.',
+            'fits' => 'Lojas com entregadores próprios ou motoboys fixos.',
+            'example' => 'Ao sair 3 pedidos da mesma região, você agrupa numa rota e acompanha a entrega pelo app do entregador.',
+            'configure' => 'entregas',
+        ],
+        'finance' => [
+            'name' => 'Financeiro',
+            'icon' => 'calculator',
+            'active' => (bool) $company->finance_module_enabled,
+            'what' => 'Contas a pagar e receber, recebíveis automáticos das vendas, conciliação bancária OFX/CSV, fluxo de caixa, DRE e impostos.',
+            'fits' => 'Quem quer controlar lucro real, taxas de maquininha/marketplaces e fechar o mês com o contador.',
+            'example' => 'Cada venda no Pix, cartão ou iFood vira recebível previsto já descontando a taxa configurada.',
+            'configure' => 'financeiro',
+        ],
     ];
 
-    // Mesmo corte da Assinatura: sem o estoque liberado não há card para contratar lá.
+    // Mesmo corte da Assinatura: só mostra os módulos liberados para esta empresa.
     if (! $company->canUseSupplyStock()) {
         unset($modules['stock']);
+    }
+    if (! \App\Support\CompanyFeature::enabled('delivery', $company->id)) {
+        unset($modules['delivery']);
+    }
+    if (! $company->canUseFinance()) {
+        unset($modules['finance']);
     }
 @endphp
 

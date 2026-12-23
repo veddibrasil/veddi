@@ -167,6 +167,145 @@ class BranchModuleService
     }
 
     /**
+     * Módulos selecionáveis para uma empresa existente (ou para um novo cadastro quando `$company === null`),
+     * respeitando os feature flags da plataforma.
+     *
+     * @return list<string>
+     */
+    public static function availableModulesFor(?Company $company = null): array
+    {
+        $modules = [];
+
+        foreach (array_keys(AddonModulePricing::MODULES) as $module) {
+            $allowed = match ($module) {
+                'stock' => $company
+                    ? $company->canUseSupplyStock()
+                    : ((bool) config('stock.enabled') && (array) config('stock.company_ids', []) === []),
+                'delivery' => $company
+                    ? \App\Support\CompanyFeature::enabled('delivery', $company->id)
+                    : ((bool) config('delivery.enabled') && (array) config('delivery.company_ids', []) === []),
+                'finance' => $company
+                    ? $company->canUseFinance()
+                    : ((bool) config('finance.enabled') && (array) config('finance.company_ids', []) === []),
+                default => true,
+            };
+
+            if ($allowed) {
+                $modules[] = $module;
+            }
+        }
+
+        return $modules;
+    }
+
+    /**
+     * Normaliza uma lista plana de módulos (ex.: escolhidos no /cadastro para a filial inicial).
+     * Aplica feature flags, dependência Garçom -> PDV e combo grátis PDV + Fiscal -> Estoque Geral.
+     *
+     * @param  array<int, mixed>  $selected
+     * @return list<string>
+     */
+    public static function normalizeModuleList(array $selected, ?Company $company = null): array
+    {
+        $available = self::availableModulesFor($company);
+        $picked = array_values(array_intersect(
+            $available,
+            array_values(array_filter($selected, 'is_string')),
+        ));
+
+        if (! in_array('pdv', $picked, true)) {
+            $picked = array_values(array_diff($picked, ['waiter']));
+        }
+
+        if (in_array('pdv', $picked, true)
+            && in_array('fiscal', $picked, true)
+            && in_array('stock', $available, true)
+            && ! in_array('stock', $picked, true)) {
+            $picked[] = 'stock';
+        }
+
+        return array_values(array_intersect(array_keys(AddonModulePricing::MODULES), $picked));
+    }
+
+    /**
+     * Normaliza uma grade filial × módulo escolhida na ativação da conta (permite contratar vários
+     * módulos novos de uma vez por filial). Respeita feature flags, cortesia já concedida,
+     * dependência Garçom -> PDV e combo grátis PDV + Fiscal -> Estoque Geral.
+     *
+     * @param  array<int|string, array<string, mixed>>  $grid  filial => módulo => bool|off|paid|complimentary
+     * @return array{grid: array<int, array<string, string>>, overrides: array<int, array<string, bool|string>>}
+     */
+    public function normalizeActivationSelection(Company $company, array $grid): array
+    {
+        $this->access->flush();
+        $available = self::availableModulesFor($company);
+        $result = ['grid' => [], 'overrides' => []];
+
+        foreach ($this->access->activeBranches($company) as $branch) {
+            $contracted = $this->access->modulesOf($branch->id);
+            $requested = (array) ($grid[$branch->id] ?? []);
+            $states = [];
+
+            foreach (array_keys(AddonModulePricing::MODULES) as $module) {
+                $isAvailable = in_array($module, $available, true);
+                $alreadyContracted = array_key_exists($module, $contracted);
+
+                if (! $isAvailable && ! $alreadyContracted) {
+                    continue;
+                }
+
+                $raw = $requested[$module] ?? null;
+
+                if ($raw === null) {
+                    $states[$module] = match (true) {
+                        ! $alreadyContracted => 'off',
+                        $contracted[$module] === true => 'complimentary',
+                        default => 'paid',
+                    };
+
+                    continue;
+                }
+
+                $enabled = $raw === true || $raw === 'paid' || $raw === 'complimentary' || $raw === '1' || $raw === 1;
+
+                if (! $enabled) {
+                    $states[$module] = 'off';
+                } elseif ($alreadyContracted && $contracted[$module] === true) {
+                    $states[$module] = 'complimentary';
+                } else {
+                    $states[$module] = 'paid';
+                }
+            }
+
+            if (($states['pdv'] ?? 'off') === 'off' && isset($states['waiter'])) {
+                $states['waiter'] = 'off';
+            }
+
+            // O estoque que veio de graça pelo combo sai junto se o combo for desfeito, a menos
+            // que o usuário volte a marcá-lo avulso.
+            if (isset($states['stock']) && ModuleAccess::stockIncluded($contracted)
+                && (($states['pdv'] ?? 'off') === 'off' || ($states['fiscal'] ?? 'off') === 'off')) {
+                $states['stock'] = 'off';
+            }
+
+            if (($states['pdv'] ?? 'off') !== 'off'
+                && ($states['fiscal'] ?? 'off') !== 'off'
+                && in_array('stock', $available, true)) {
+                $states['stock'] = ($states['stock'] ?? 'off') === 'complimentary' ? 'complimentary' : 'paid';
+            }
+
+            $result['grid'][$branch->id] = $states;
+            $result['overrides'][$branch->id] = array_map(fn (string $state) => match ($state) {
+                'off' => false,
+                'complimentary' => 'complimentary',
+                default => true,
+            }, $states);
+        }
+
+        return $result;
+    }
+
+    /**
      * Ajusta a grade filial × módulo escolhida na migração de plano. Só entram filiais ativas da
      * empresa e módulos que a filial já tem (contratar módulo novo cobra proporcional e fica no
      * fluxo de módulos). Cortesia só quando quem escolhe é a plataforma.
@@ -351,6 +490,17 @@ class BranchModuleService
         }
 
         $company->update($changed);
+
+        $newlyEnabled = [];
+        foreach (AddonModulePricing::MODULES as $module => $definition) {
+            if (($changed[$definition['column']] ?? null) === true) {
+                $newlyEnabled[] = $module;
+            }
+        }
+
+        if ($newlyEnabled !== []) {
+            app(SetupProgress::class)->unskipForModules($company, $newlyEnabled);
+        }
 
         if (array_key_exists('pdv_module_enabled', $changed)) {
             $changed['pdv_module_enabled']

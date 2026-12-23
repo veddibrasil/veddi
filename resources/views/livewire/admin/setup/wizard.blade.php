@@ -15,11 +15,14 @@
         'maquininha' => 'Opcional: o PDV envia a cobrança direto para a maquininha.',
         'totem' => 'Cadastre o totem, libere produtos para ele e pareie o aparelho.',
         'estoque' => 'Cadastre os insumos (ou use a Lista pronta), faça a contagem/entrada inicial e vincule as fichas técnicas dos produtos.',
+        'entregas' => 'Cadastre seus entregadores próprios para montar rotas no despacho e fechar o acerto do turno.',
+        'financeiro' => 'Cadastre sua conta bancária principal e revise as taxas da maquininha e dos marketplaces.',
         'integracoes' => 'Receba os pedidos dos marketplaces no mesmo painel.',
         'teste' => 'Antes de divulgar, faça um pedido como cliente e aceite direto por aqui.',
         'garcom' => 'Crie o login de quem atende as mesas. Ele só vê comandas, sem o caixa.',
         'opcionais' => 'Nada aqui impede de vender. Abra o que fizer sentido agora ou continue e volte depois.',
-        'pronto' => 'Seus clientes já podem pedir. Abaixo, o que dá para acrescentar quando quiser.',
+        'pronto' => 'Seus clientes já podem pedir. Abaixo, suas filiais e o que dá para acrescentar quando quiser.',
+        'nova-filial' => 'Cadastre uma filial de cada vez. Você pode copiar cardápio, horários e formas de pagamento de uma filial existente para terminar rapidinho.',
     ];
 
     // As poucas telas que abrem fora (PDV, Assinatura) voltam exatamente para o mesmo passo e filial.
@@ -78,7 +81,7 @@
             {{-- No celular a lista inteira empurrava o formulário para fora da primeira tela. --}}
             <button type="button" x-on:click="open = ! open" x-bind:aria-expanded="open.toString()" aria-controls="setup-steps-list"
                 class="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-sm font-medium text-neutral-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-600 lg:hidden dark:text-neutral-300">
-                <span class="truncate">{{ $step === 'pronto' ? 'Sua loja está pronta' : "Passo {$position} de ".count($flow).": {$current['title']}" }}</span>
+                <span class="truncate">{{ in_array($step, ['pronto', 'nova-filial'], true) ? $current['title'] : "Passo {$position} de ".count($flow).": {$current['title']}" }}</span>
                 <flux:icon.chevron-down class="size-4 shrink-0" x-bind:class="open && 'rotate-180'" />
             </button>
             <ol id="setup-steps-list" class="space-y-0.5 max-lg:hidden" x-bind:class="open && 'max-lg:!block'">
@@ -108,25 +111,75 @@
 
         <div class="min-w-0 space-y-4">
             <div class="space-y-1">
-                @if ($step !== 'pronto')
+                @if ($step === 'nova-filial')
+                    <p class="text-xs font-semibold uppercase tracking-wide text-[#7A00A3] dark:text-purple-300">Filiais · Cadastro guiado</p>
+                @elseif ($step !== 'pronto')
                     <p class="text-xs font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Passo {{ $position }} de {{ count($flow) }}{{ $insideHub ? ' · Ajustes opcionais' : '' }}</p>
                 @endif
                 <h2 class="text-xl font-bold text-neutral-800 dark:text-neutral-100">{{ $current['title'] }}</h2>
                 <p class="text-sm text-neutral-600 dark:text-neutral-400">{{ $intros[$step] }}</p>
             </div>
 
-            @if ($branchStep && $branches->count() > 1)
-                <div class="flex flex-wrap items-center gap-2 text-sm">
-                    <span class="text-neutral-500">Filial:</span>
-                    @foreach ($branches as $option)
-                        <a href="{{ route('admin.setup', array_filter(['passo' => $step, 'filial' => $option->id, 'sub' => $subTab])) }}" @if ($option->id === $branchId) aria-current="true" @endif
-                            class="tap rounded-full border px-3 py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-600 {{ $option->id === $branchId ? 'border-purple-600 bg-purple-600 text-white' : 'border-neutral-300 text-neutral-700 dark:border-zinc-600 dark:text-neutral-300' }}">{{ $option->name }}</a>
-                    @endforeach
+            @if (($branchStep || in_array($step, ['pronto', 'nova-filial'], true)) && ($branches->count() > 1 || ($canAddBranchNow && $branches->isNotEmpty())))
+                <div role="region" aria-label="Filiais da empresa" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 text-sm dark:border-zinc-700 dark:bg-zinc-800">
+                    <div class="flex flex-wrap items-center gap-2 min-w-0">
+                        <span class="text-xs font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Filiais:</span>
+                        @foreach ($branchSummaries as $summary)
+                            @php
+                                $isSelectedBranch = $step !== 'nova-filial' && $summary['id'] === $branchId;
+                                $branchHref = route('admin.setup', array_filter([
+                                    'passo' => $step === 'nova-filial' ? ($summary['firstPendingStep'] ?? 'filial') : $step,
+                                    'filial' => $summary['id'],
+                                    'sub' => $step === 'nova-filial' ? null : $subTab,
+                                ]));
+                            @endphp
+                            <a href="{{ $branchHref }}" @if ($isSelectedBranch) aria-current="true" @endif
+                                class="tap inline-flex min-h-11 sm:min-h-10 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs sm:text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-600 {{ $isSelectedBranch ? 'border-[#7A00A3] bg-[#7A00A3] text-white' : 'border-neutral-300 text-neutral-700 hover:bg-neutral-50 dark:border-zinc-600 dark:text-neutral-200 dark:hover:bg-zinc-700' }}">
+                                @if ($summary['ready'])
+                                    <span class="size-2 rounded-full {{ $isSelectedBranch ? 'bg-green-300' : 'bg-green-500' }}" aria-hidden="true"></span>
+                                    <span class="sr-only">Pronta:</span>
+                                @else
+                                    <span class="size-2 rounded-full {{ $isSelectedBranch ? 'bg-yellow-300' : 'bg-yellow-500' }}" aria-hidden="true"></span>
+                                    <span class="sr-only">Pendente:</span>
+                                @endif
+                                <span>{{ $summary['name'] }}</span>
+                                @if (! $summary['ready'] && count($branchSummaries) > 1)
+                                    <span class="rounded-full px-1.5 py-0.5 text-[10px] font-semibold {{ $isSelectedBranch ? 'bg-white/20 text-white' : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300' }}">
+                                        {{ $summary['pendingCount'] }}<span class="sr-only"> {{ $summary['pendingCount'] === 1 ? 'passo pendente' : 'passos pendentes' }}</span>
+                                    </span>
+                                @endif
+                            </a>
+                        @endforeach
+                    </div>
+
+                    @if ($canAddBranchNow)
+                        <a href="{{ route('admin.setup', array_filter(['passo' => 'nova-filial', 'filial' => $branchId])) }}"
+                            @if ($step === 'nova-filial') aria-current="page" @endif
+                            class="tap inline-flex min-h-11 sm:min-h-10 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-600 {{ $step === 'nova-filial' ? 'border-[#7A00A3] bg-[#7A00A3] text-white' : 'border-dashed border-purple-400 text-[#7A00A3] hover:bg-purple-50 dark:border-purple-500 dark:text-purple-300 dark:hover:bg-purple-950/30' }}">
+                            <flux:icon.plus class="size-4 shrink-0" aria-hidden="true" />
+                            <span>Nova filial</span>
+                        </a>
+                    @endif
                 </div>
             @endif
 
-            @if (in_array($step, ['modulos', 'opcionais', 'pronto'], true))
-                {{-- Vitrine e lista de opcionais: nada "falta" aqui, então sem caixa de pendência. --}}
+            @if ($ready && $otherIncompleteBranches !== [] && ! in_array($step, ['nova-filial', 'pronto'], true))
+                @php $nextIncomplete = $otherIncompleteBranches[0]; @endphp
+                <div role="status" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-purple-200 bg-purple-50/70 px-4 py-3 text-sm text-neutral-800 dark:border-purple-800/60 dark:bg-purple-950/25 dark:text-neutral-200">
+                    <span>
+                        <strong>{{ $branch?->name }}</strong> está pronta para vender.
+                        Falta configurar <strong>{{ $nextIncomplete['name'] }}</strong>
+                        ({{ $nextIncomplete['pendingCount'] }} {{ $nextIncomplete['pendingCount'] === 1 ? 'passo' : 'passos' }}).
+                    </span>
+                    <flux:button size="sm" variant="primary" icon-trailing="arrow-right" class="max-sm:min-h-11"
+                        :href="route('admin.setup', ['passo' => $nextIncomplete['firstPendingStep'] ?? 'filial', 'filial' => $nextIncomplete['id']])">
+                        Configurar {{ $nextIncomplete['name'] }}
+                    </flux:button>
+                </div>
+            @endif
+
+            @if (in_array($step, ['modulos', 'opcionais', 'pronto', 'nova-filial'], true))
+                {{-- Vitrine, lista de opcionais e cadastro guiado de nova filial: sem caixa de pendência. --}}
             @elseif ($current['done'])
                 {{-- Salvar fica no meio da tela: o caminho adiante precisa estar visível sem rolar até o rodapé. --}}
                 <div role="status" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 dark:border-green-700 dark:bg-green-900/30 dark:text-green-300">
@@ -234,6 +287,8 @@
                 </nav>
             @endif
 
+            @include('livewire.admin.setup._lesson')
+
             <div class="setup-embedded space-y-4">
                 @if ($step === 'empresa')
                     @livewire(\App\Livewire\Admin\Settings\CompanySettings::class, ['setupStep' => $step, 'setupBranchId' => $branchId, 'setupSection' => 'identity'], key('setup-empresa'))
@@ -241,6 +296,40 @@
                     @include('livewire.admin.setup._optional')
                 @elseif ($step === 'modulos')
                     @include('livewire.admin.setup._modules')
+                @elseif ($step === 'nova-filial')
+                    @if ($canAddBranchNow)
+                        {{-- Roteiro rápido visual para deixar claro que são poucos cliques por filial --}}
+                        <ol aria-label="Etapas para ativar uma nova filial" class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                            <li class="flex items-center gap-2.5 rounded-xl border border-purple-200 bg-purple-50/50 px-3.5 py-2.5 text-xs dark:border-purple-800/60 dark:bg-purple-950/20">
+                                <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#7A00A3] font-bold text-white">1</span>
+                                <span class="font-medium text-neutral-800 dark:text-neutral-100">Dados, CEP e cópia do cardápio</span>
+                            </li>
+                            <li class="flex items-center gap-2.5 rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 text-xs dark:border-zinc-700 dark:bg-zinc-800">
+                                <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-neutral-200 font-bold text-neutral-700 dark:bg-zinc-700 dark:text-neutral-200">2</span>
+                                <span class="text-neutral-600 dark:text-neutral-300">Frete e área de entrega</span>
+                            </li>
+                            <li class="flex items-center gap-2.5 rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 text-xs dark:border-zinc-700 dark:bg-zinc-800">
+                                <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-neutral-200 font-bold text-neutral-700 dark:bg-zinc-700 dark:text-neutral-200">3</span>
+                                <span class="text-neutral-600 dark:text-neutral-300">Filial pronta para vender</span>
+                            </li>
+                        </ol>
+
+                        @if ($company->isOnTrial() && $extraBranchPrice > 0)
+                            <p class="text-sm text-neutral-700 dark:text-neutral-300">
+                                Após o teste grátis, cada filial extra custa <strong>R$ {{ number_format($extraBranchPrice, 2, ',', '.') }}/mês</strong>.
+                            </p>
+                        @elseif ($billsExtraBranch && $extraBranchPrice !== null)
+                            <div class="rounded-xl border border-purple-200 bg-purple-50/50 px-4 py-3 text-sm text-neutral-700 dark:border-purple-800/60 dark:bg-purple-950/25 dark:text-neutral-200">
+                                Cada filial extra soma <strong>+ R$ {{ number_format($extraBranchPrice, 2, ',', '.') }}/mês</strong> na assinatura.
+                                Ao clicar em <strong>Criar filial</strong>, você vê o valor proporcional exato até o próximo vencimento e confirma antes de qualquer cobrança.
+                            </div>
+                        @endif
+
+                        @livewire(\App\Livewire\Admin\Branches\Form::class, ['setupStep' => 'nova-filial', 'setupBranchId' => $branchId], key('setup-nova-filial-'.($branchId ?? 0)))
+                    @else
+                        <p>Não é mais possível adicionar uma filial neste momento.</p>
+                        <flux:button :href="$this->stepUrl($storeReady ? 'pronto' : 'filial')">Voltar ao guia</flux:button>
+                    @endif
                 @elseif ($step === 'pronto')
                     @php $storeUrl = route('chat.company', $company->slug); @endphp
                     <x-admin.form-card title="Link da sua loja">
@@ -248,6 +337,52 @@
                         <canvas width="200" height="200" class="size-[200px]" x-data x-init="window.QRCode && QRCode.toCanvas($el, @js($storeUrl), { width: 200, margin: 1 })" role="img" aria-label="QR code do link da loja"></canvas>
                         <flux:button :href="$storeUrl" target="_blank" icon-trailing="arrow-top-right-on-square">Abrir a loja</flux:button>
                     </x-admin.form-card>
+
+                    @if ($branchSummaries !== [])
+                        <x-admin.form-card title="Suas filiais">
+                            <p class="text-sm text-neutral-600 dark:text-neutral-400">
+                                Confira o que falta para começar a vender em cada filial.
+                            </p>
+                            <ul class="divide-y divide-neutral-200 dark:divide-zinc-700">
+                                @foreach ($branchSummaries as $summary)
+                                    <li class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                                        <div class="min-w-0 flex items-center gap-2.5">
+                                            @if ($summary['ready'])
+                                                <flux:icon.check-circle variant="solid" class="size-5 shrink-0 text-green-600" aria-hidden="true" />
+                                            @else
+                                                <span class="size-5 shrink-0 rounded-full border-2 border-yellow-500" aria-hidden="true"></span>
+                                            @endif
+                                            <div class="min-w-0">
+                                                <p class="font-semibold text-sm text-neutral-800 dark:text-neutral-100">{{ $summary['name'] }}</p>
+                                                <p class="text-xs text-neutral-500 dark:text-neutral-400">
+                                                    @if ($summary['ready'])
+                                                        Pronta para vender
+                                                    @else
+                                                        Faltam {{ $summary['pendingCount'] }} {{ $summary['pendingCount'] === 1 ? 'passo obrigatório' : 'passos obrigatórios' }}
+                                                    @endif
+                                                </p>
+                                            </div>
+                                        </div>
+                                        @if (! $summary['ready'])
+                                            <flux:button size="sm" variant="primary" icon-trailing="arrow-right"
+                                                :href="route('admin.setup', ['passo' => $summary['firstPendingStep'] ?? 'filial', 'filial' => $summary['id']])">
+                                                Configurar filial
+                                            </flux:button>
+                                        @endif
+                                    </li>
+                                @endforeach
+                            </ul>
+                            @if ($canAddBranchNow)
+                                <div class="pt-1">
+                                    <flux:button variant="outline" icon="plus" class="max-sm:w-full max-sm:min-h-11"
+                                        :href="route('admin.setup', array_filter(['passo' => 'nova-filial', 'filial' => $branchId]))">
+                                        Cadastrar outra filial
+                                    </flux:button>
+                                </div>
+                            @endif
+                        </x-admin.form-card>
+                    @endif
+
                     @include('livewire.admin.setup._modules')
                 @elseif ($showingInlineImport)
                     @livewire(\App\Livewire\Admin\Products\Import::class, ['branchId' => $branch->id, 'setupStep' => $step, 'setupBranchId' => $branch->id, 'setupTab' => 'importar'], key("setup-import-{$step}-{$branch->id}"))
@@ -324,6 +459,20 @@
                     @else
                         @livewire(\App\Livewire\Admin\Stock\Items::class, ['setupStep' => $step, 'setupBranchId' => $branchId, 'setupTab' => 'itens'], key('setup-estoque-itens'))
                     @endif
+                @elseif ($step === 'entregas')
+                    @if ($branch && ! $branch->hasModule('delivery'))
+                        <x-admin.alert variant="info">
+                            A filial <strong>{{ $branch->name }}</strong> não tem o módulo Entregas próprias ativo. Selecione outra filial acima ou ative o módulo em Assinatura.
+                        </x-admin.alert>
+                    @else
+                        @livewire(\App\Livewire\Admin\Delivery\Dispatch::class, ['initialBranchId' => $branchId, 'setupStep' => $step, 'setupBranchId' => $branchId], key('setup-entregas-'.($branchId ?? 0)))
+                    @endif
+                @elseif ($step === 'financeiro')
+                    @if ($activeSub === 'taxas' && (auth()->user()->isSuperAdmin() || (auth()->user()->hasPermission('finance.manage', $company) && ! auth()->user()->lockedBranchId($company))))
+                        @livewire(\App\Livewire\Admin\Finance\Settings::class, ['setupStep' => $step, 'setupBranchId' => $branchId, 'setupTab' => 'taxas'], key('setup-financeiro-taxas'))
+                    @else
+                        @livewire(\App\Livewire\Admin\Finance\Accounts::class, ['setupStep' => $step, 'setupBranchId' => $branchId, 'setupTab' => 'contas'], key('setup-financeiro-contas'))
+                    @endif
                 @elseif ($step === 'integracoes')
                     @if ($activeSub === 'food99' && config('food99.enabled') && $company->canUseFood99Integration())
                         @livewire(\App\Livewire\Admin\Settings\Food99IntegrationSettings::class, ['initialBranchId' => $branchId, 'setupStep' => $step, 'setupBranchId' => $branchId, 'setupTab' => 'food99'], key('setup-integracoes-food99-'.($branchId ?? 0)))
@@ -391,6 +540,8 @@
             <nav aria-label="Navegação entre passos" class="flex flex-wrap items-center gap-3 rounded-xl border bg-white p-4 dark:bg-zinc-800 dark:border-zinc-700">
                 @if ($step === 'pronto')
                     <flux:button icon="arrow-left" :href="$this->stepUrl('teste')">Voltar</flux:button>
+                @elseif ($step === 'nova-filial')
+                    <flux:button icon="arrow-left" :href="$this->stepUrl($storeReady ? 'pronto' : 'filial')">Voltar ao guia</flux:button>
                 @elseif ($insideHub)
                     <flux:button icon="arrow-left" :href="$this->stepUrl('opcionais')">Voltar aos opcionais</flux:button>
                 @elseif ($previousStep)
@@ -400,7 +551,9 @@
                     @if ($moduleStep && $storeReady)
                         <flux:button variant="ghost" icon-trailing="arrow-right" :href="$this->stepUrl('pronto')">Concluir guia</flux:button>
                     @endif
-                    @if ($step === 'opcionais')
+                    @if ($step === 'nova-filial')
+                        {{-- Cadastro guiado de filial: o botão de salvar fica no formulário acima. --}}
+                    @elseif ($step === 'opcionais')
                         <flux:button variant="primary" icon-trailing="arrow-right" :href="$this->stepUrl('teste')">Continuar</flux:button>
                     @elseif (! $current['required'] && ! $current['done'])
                         <flux:button icon-trailing="forward" wire:click="skip">{{ $step === 'modulos' ? 'Seguir sem módulos' : 'Fazer depois' }}</flux:button>
@@ -409,11 +562,11 @@
                         <flux:button variant="primary" :href="route('admin.dashboard')">Ir para o painel</flux:button>
                     @elseif ($step === 'teste' && $current['done'] && $storeReady)
                         <flux:button variant="primary" icon-trailing="arrow-right" :href="$this->stepUrl('pronto')">Concluir</flux:button>
-                    @elseif ($step !== 'opcionais' && ! $insideHub && $current['done'] && $forwardStep)
+                    @elseif ($step !== 'opcionais' && $step !== 'nova-filial' && ! $insideHub && $current['done'] && $forwardStep)
                         <flux:button variant="primary" icon-trailing="arrow-right" :href="$this->stepUrl($forwardStep)">Continuar</flux:button>
-                    @elseif ($step !== 'opcionais' && $step !== 'teste' && ! $insideHub && $ready)
+                    @elseif ($step !== 'opcionais' && $step !== 'teste' && $step !== 'nova-filial' && ! $insideHub && $ready)
                         <flux:button :href="route('admin.dashboard')">Ir para o painel</flux:button>
-                    @elseif (! $insideHub && $current['required'] && ! $current['done'] && $nextStep)
+                    @elseif (! $insideHub && $step !== 'nova-filial' && $current['required'] && ! $current['done'] && $nextStep)
                         {{-- Quem espera um dado (conta Vindi, CEP) segue sem travar; o passo continua pendente. --}}
                         <flux:button variant="ghost" icon-trailing="arrow-right" :href="$this->stepUrl($nextStep)">Preencher depois</flux:button>
                     @endif

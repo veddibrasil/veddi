@@ -137,7 +137,7 @@ test('empresa paga não é afetada pelo comando', function () {
 
     $this->travel(40)->days();
 
-    expect(app(BillingLifecycleService::class)->run())->toBe(['announced' => 0, 'reminded' => 0, 'expired' => 0, 'cancelled' => 0]);
+    expect(app(BillingLifecycleService::class)->run())->toBe(['announced' => 0, 'reminded' => 0, 'expired' => 0, 'cancelled' => 0, 'setup_fees_charged' => 0]);
     expect($company->refresh()->status)->toBe('ACTIVE');
 });
 

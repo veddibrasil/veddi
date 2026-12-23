@@ -20,8 +20,13 @@
         $isStationOnly = in_array($roleSlug, ['cozinha', 'bar'], true);
         // Caixa não precisa de notificações de pedido — opera o PDV diretamente.
         $isCashier = $roleSlug === 'caixa';
-        // Guia de primeiros passos: só enquanto setup_state existe e ainda não tem completed_at.
-        $showSetupGuide = $company && is_array($company->setup_state) && ! isset($company->setup_state['completed_at']);
+        // Guia de primeiros passos: só para admin (ou super admin), enquanto faltam obrigatórios, filiais ou módulos adquiridos pendentes.
+        $canSeeSetupGuide = $company && ($user?->isSuperAdmin() || $user?->isCompanyAdmin($company));
+        $showSetupGuide = $canSeeSetupGuide && is_array($company->setup_state) && (
+            ! isset($company->setup_state['completed_at'])
+            || app(\App\Services\Company\SetupProgress::class)->hasPendingModuleSteps($company)
+            || app(\App\Services\Company\SetupProgress::class)->hasIncompleteBranches($company)
+        );
         $canPauseProducts = $company && $user?->canPauseProducts($company);
         // Sino, toasts e alarme abrem o pedido: sem orders.view (ex.: tipo só de garçom) cada clique dava 403.
         // Preenchidos no bloco do painel da empresa: telas fora da sidebar que a busca (Ctrl+K) precisa achar e o selo de Novidades.

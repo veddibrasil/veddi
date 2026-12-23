@@ -15,7 +15,7 @@ class EnforceBillingStatus extends Command
     {
         $result = $lifecycle->run();
 
-        $this->info("Avisos do fim do Grátis: {$result['announced']}; lembretes: {$result['reminded']}; testes encerrados: {$result['expired']}; cancelamentos concluídos: {$result['cancelled']}.");
+        $this->info("Avisos do fim do Grátis: {$result['announced']}; lembretes: {$result['reminded']}; testes encerrados: {$result['expired']}; cancelamentos concluídos: {$result['cancelled']}; taxas D+7 cobradas: {$result['setup_fees_charged']}.");
 
         return self::SUCCESS;
     }

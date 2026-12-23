@@ -17,6 +17,11 @@ readonly class OnboardingDTO
         public string $paymentMethod = 'PIX',
         public bool $marketingOptIn = false,
         public bool $termsAccepted = false,
+        /** @var list<string> */
+        public array $selectedModules = [],
+        public int $cardTerminals = 0,
+        /** @var list<array{name: string, phone?: string, modules?: list<string>, terminals?: int}> */
+        public array $extraBranches = [],
     ) {}
 
     public static function fromArray(array $data): self
@@ -34,6 +39,9 @@ readonly class OnboardingDTO
             paymentMethod: $data['payment_method'] ?? 'PIX',
             marketingOptIn: (bool) ($data['marketing_opt_in'] ?? false),
             termsAccepted: (bool) ($data['terms_accepted'] ?? false),
+            selectedModules: array_values(array_filter((array) ($data['selected_modules'] ?? []), 'is_string')),
+            cardTerminals: max(0, (int) ($data['card_terminals'] ?? 0)),
+            extraBranches: array_values(array_filter((array) ($data['extra_branches'] ?? []), 'is_array')),
         );
     }
 }

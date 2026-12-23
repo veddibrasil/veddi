@@ -5,14 +5,14 @@
         <p class="text-xs font-semibold uppercase tracking-widest text-[#7A00A3] mb-2">{{ config('plans.trial_days') }} dias grátis, sem cartão</p>
         <h1 class="text-2xl lg:text-3xl font-extrabold text-zinc-900 leading-tight" style="font-family: 'Montserrat', sans-serif;">
             @if($currentStep === 1) Dados da empresa
-            @elseif($currentStep === 2) Sua primeira filial
+            @elseif($currentStep === 2) Suas filiais
             @elseif($currentStep === 3) Sua conta de acesso
             @else Seu plano
             @endif
         </h1>
         <p class="mt-1 text-sm text-zinc-500">
             @if($currentStep === 1) Como sua empresa será identificada na plataforma.
-            @elseif($currentStep === 2) Você pode adicionar mais filiais depois.
+            @elseif($currentStep === 2) Inclua aqui todas as lojas que quer testar. Depois, configure cada uma nos Primeiros Passos.
             @elseif($currentStep === 3) Esses são os dados para acessar o painel.
             @else Teste grátis, sem cartão. Um plano só, para qualquer número de filiais.
             @endif
@@ -21,7 +21,7 @@
 
     {{-- ── Step progress ── --}}
     <div class="flex items-center gap-2">
-        @foreach(['Empresa', 'Filial', 'Usuário', 'Plano'] as $i => $label)
+        @foreach(['Empresa', 'Filiais', 'Usuário', 'Plano'] as $i => $label)
             @php $s = $i + 1; @endphp
             <div class="flex items-center {{ $s < 4 ? 'flex-1' : '' }}">
                 <div class="flex flex-col items-center gap-1">
@@ -95,40 +95,141 @@
     @endif
 
     {{-- ════════════════════════════════════
-         STEP 2 — Branch
+         STEP 2 — Branches
     ════════════════════════════════════ --}}
     @if($currentStep === 2)
         <form wire:submit="nextStep" class="flex flex-col gap-5" novalidate>
-            <flux:input
-                wire:model="branchName"
-                x-init="$nextTick(() => $el.focus())"
-                label="Nome da filial principal"
-                placeholder="Ex: Loja Centro"
-                required
-                autofocus
-            />
+            <div class="space-y-4 {{ $extraBranches !== [] ? 'rounded-2xl border border-zinc-200 bg-white p-4' : '' }}">
+                @if($extraBranches !== [])
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold uppercase tracking-wide text-zinc-700">Filial 1 · Principal</span>
+                        <span class="rounded-full bg-green-50 px-2.5 py-0.5 text-[11px] font-semibold text-green-700">Inclusa no plano</span>
+                    </div>
+                @endif
 
-            <div>
                 <flux:input
-                    wire:model.live="branchPhone"
-                    label="Telefone da filial"
-                    placeholder="(11) 99999-9999"
+                    wire:model="branchName"
+                    x-init="$nextTick(() => $el.focus())"
+                    label="Nome da filial principal"
+                    placeholder="Ex: Loja Centro"
                     required
-                    maxlength="15"
+                    autofocus
                 />
-                @if($branchPhoneValid)
-                    <p class="mt-1.5 flex items-center gap-1.5 text-xs text-green-600">
-                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+
+                <div>
+                    <flux:input
+                        wire:model.live="branchPhone"
+                        label="Telefone da filial"
+                        placeholder="(11) 99999-9999"
+                        required
+                        maxlength="15"
+                    />
+                    @if($branchPhoneValid)
+                        <p class="mt-1.5 flex items-center gap-1.5 text-xs text-green-600">
+                            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                            </svg>
+                            Telefone válido
+                        </p>
+                    @elseif($branchPhoneError)
+                        <p class="mt-1.5 flex items-center gap-1.5 text-xs text-red-600">
+                            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
+                            </svg>
+                            {{ $branchPhoneError }}
+                        </p>
+                    @endif
+                </div>
+            </div>
+
+            {{-- Filiais extras adicionadas já no cadastro --}}
+            @if($extraBranches !== [])
+                <div class="space-y-3" aria-label="Filiais adicionais">
+                    @foreach($extraBranches as $index => $extra)
+                        <div
+                            wire:key="register-extra-branch-{{ $extra['key'] }}"
+                            @if($loop->last && $extra['name'] === '')
+                                x-init="$nextTick(() => $el.querySelector('input')?.focus())"
+                            @endif
+                            x-data
+                            x-init="$nextTick(() => $el.querySelector('input')?.focus())"
+                            class="rounded-2xl border border-[#7A00A3]/30 bg-purple-50/25 p-4 space-y-3.5 transition-all duration-150"
+                        >
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="text-xs font-bold uppercase tracking-wide text-[#5c0079]">Filial {{ $index + 2 }}</span>
+                                    @if($this->extraBranchUnitPrice > 0)
+                                        <span class="rounded-full bg-purple-100 px-2.5 py-0.5 text-[11px] font-semibold text-[#7A00A3]">
+                                            + R$ {{ number_format($this->extraBranchUnitPrice, 2, ',', '.') }}/mês após o teste
+                                        </span>
+                                    @endif
+                                </div>
+                                <button
+                                    type="button"
+                                    wire:click="removeExtraBranch('{{ $extra['key'] }}')"
+                                    aria-label="Remover filial {{ $index + 2 }}"
+                                    class="inline-flex min-h-11 sm:min-h-8 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-red-600 transition-transform duration-100 hover:bg-red-50 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-600"
+                                >
+                                    <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+                                    </svg>
+                                    Remover
+                                </button>
+                            </div>
+
+                            <flux:input
+                                wire:model="extraBranches.{{ $index }}.name"
+                                label="Nome da filial {{ $index + 2 }}"
+                                placeholder="Ex: Loja Shopping"
+                                required
+                            />
+
+                            <flux:input
+                                wire:model.live.debounce.300ms="extraBranches.{{ $index }}.phone"
+                                label="Telefone (opcional)"
+                                placeholder="(11) 99999-9999"
+                                maxlength="15"
+                            />
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+
+            @error('extraBranches')
+                <p class="text-xs text-red-600" role="alert">{{ $message }}</p>
+            @enderror
+
+            @if(count($extraBranches) < \App\Livewire\Onboarding\RegisterForm::MAX_EXTRA_BRANCHES)
+                <div class="space-y-1.5">
+                    <button
+                        type="button"
+                        wire:click="addExtraBranch"
+                        wire:loading.attr="disabled"
+                        wire:target="addExtraBranch"
+                        class="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-purple-300 bg-purple-50/30 px-4 py-2.5 text-sm font-semibold text-[#7A00A3] transition-all duration-150 hover:border-[#7A00A3] hover:bg-purple-50 active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7A00A3]"
+                    >
+                        <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
                         </svg>
-                        Telefone válido
-                    </p>
-                @elseif($branchPhoneError)
-                    <p class="mt-1.5 flex items-center gap-1.5 text-xs text-red-600">
-                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
-                        </svg>
-                        {{ $branchPhoneError }}
+                        <span>Adicionar outra filial</span>
+                    </button>
+                    @if($extraBranches === [] && $this->extraBranchUnitPrice > 0)
+                        <p class="text-xs text-zinc-600">
+                            Opcional. Após os {{ config('plans.trial_days') }} dias grátis, cada filial extra custa R$ {{ number_format($this->extraBranchUnitPrice, 2, ',', '.') }}/mês.
+                        </p>
+                    @endif
+                </div>
+            @endif
+
+            <div role="status" aria-atomic="true" @if($extraBranches === []) hidden @endif>
+                @if($extraBranches !== [])
+                    <p class="text-sm font-medium text-zinc-700">
+                        {{ $this->totalBranchCount }} filiais no cadastro
+                        @if($this->extraBranchesPrice > 0)
+                            <span class="block text-xs font-normal text-zinc-600">
+                                Após o teste grátis, as filiais extras somam R$ {{ number_format($this->extraBranchesPrice, 2, ',', '.') }}/mês.
+                            </span>
+                        @endif
                     </p>
                 @endif
             </div>
@@ -305,18 +406,198 @@
                 <p class="text-sm text-red-600 -mt-2">{{ $message }}</p>
             @enderror
 
+            {{-- Módulos opcionais: cliente já pode escolher vários de uma vez no teste grátis --}}
+            @if ($this->availableModules !== [])
+                @php
+                    $hasMultipleBranches = $this->totalBranchCount > 1;
+                    $editingPerBranch = $hasMultipleBranches && ! $sameModulesForAllBranches;
+                    $currentBranchKey = $editingPerBranch ? $activeModuleBranchKey : 'primary';
+                    $activeModules = $this->modulesForBranch($currentBranchKey);
+                    $activeHasPdv = in_array('pdv', $activeModules, true);
+                    $activeComboStock = $activeHasPdv && in_array('fiscal', $activeModules, true);
+                    $activeTerminals = $this->terminalsForBranch($currentBranchKey);
+                    $moduleModelPath = $editingPerBranch ? "branchModules.{$currentBranchKey}" : 'selectedModules';
+                @endphp
+                <div class="space-y-3">
+                    <div>
+                        <p class="text-sm font-bold text-zinc-900">Módulos extras (opcional)</p>
+                        <p class="text-xs text-zinc-500">
+                            Marque o que quiser já testar nos {{ config('plans.trial_days') }} dias grátis. Os Primeiros Passos incluem configuração e aulas de cada módulo escolhido.
+                        </p>
+                    </div>
+
+                    @if ($hasMultipleBranches)
+                        <div class="rounded-xl border border-zinc-200 bg-zinc-50/70 p-3 space-y-2.5">
+                            <flux:checkbox
+                                wire:model.live="sameModulesForAllBranches"
+                                :label="'Aplicar os mesmos módulos e maquininhas em todas as '.$this->totalBranchCount.' filiais'"
+                                description="Desmarque se quiser escolher módulos diferentes para cada unidade."
+                            />
+
+                            @if ($editingPerBranch)
+                                <div role="tablist" aria-label="Escolher filial para configurar módulos" class="flex flex-wrap gap-1.5 pt-1">
+                                    @foreach ($this->allBranchEntries as $entry)
+                                        @php
+                                            $isCurrentTab = $entry['key'] === $currentBranchKey;
+                                            $tabModCount = count($this->modulesForBranch($entry['key']));
+                                        @endphp
+                                        <button
+                                            type="button"
+                                            role="tab"
+                                            wire:key="register-mod-tab-{{ $entry['key'] }}"
+                                            wire:click="selectModuleBranch('{{ $entry['key'] }}')"
+                                            aria-selected="{{ $isCurrentTab ? 'true' : 'false' }}"
+                                            class="inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all duration-150 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7A00A3] {{ $isCurrentTab ? 'border-[#7A00A3] bg-[#7A00A3] text-white' : 'border-zinc-300 bg-white text-zinc-700 hover:border-zinc-400' }}"
+                                        >
+                                            <span>{{ $entry['name'] }}</span>
+                                            @if ($tabModCount > 0)
+                                                <span class="rounded-full px-1.5 py-0.5 text-[10px] {{ $isCurrentTab ? 'bg-white/20 text-white' : 'bg-purple-100 text-[#7A00A3]' }}">
+                                                    {{ $tabModCount }}
+                                                </span>
+                                            @endif
+                                        </button>
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
+                    @endif
+
+                    <div class="grid grid-cols-1 gap-2">
+                        @foreach ($this->availableModules as $modKey => $mod)
+                            @php
+                                $needsPdv = $mod['requires'] === 'pdv' && ! $activeHasPdv;
+                                $isComboStock = $modKey === 'stock' && $activeComboStock;
+                                $isChecked = in_array($modKey, $activeModules, true);
+                            @endphp
+                            <label wire:key="register-module-{{ $currentBranchKey }}-{{ $modKey }}"
+                                class="flex items-start gap-3 rounded-xl border p-3 transition-colors {{ $needsPdv ? 'cursor-not-allowed border-zinc-100 bg-zinc-50/70 opacity-60' : ($isChecked ? 'cursor-pointer border-[#7A00A3] bg-purple-50/40' : 'cursor-pointer border-zinc-200 bg-white hover:border-zinc-300') }}">
+                                @if ($isComboStock)
+                                    <input
+                                        wire:key="register-module-cb-{{ $currentBranchKey }}-{{ $modKey }}-combo"
+                                        type="checkbox"
+                                        value="{{ $modKey }}"
+                                        checked
+                                        disabled
+                                        class="mt-0.5 accent-[#7A00A3] shrink-0"
+                                    />
+                                @else
+                                    <input
+                                        wire:key="register-module-cb-{{ $currentBranchKey }}-{{ $modKey }}-select"
+                                        type="checkbox"
+                                        value="{{ $modKey }}"
+                                        wire:model.live="{{ $moduleModelPath }}"
+                                        @if ($needsPdv) disabled @endif
+                                        class="mt-0.5 accent-[#7A00A3] shrink-0"
+                                    />
+                                @endif
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <span class="text-sm font-semibold text-zinc-800">{{ $mod['label'] }}</span>
+                                        <span class="text-xs font-semibold {{ $isComboStock ? 'text-green-700' : 'text-zinc-600' }}">
+                                            @if ($isComboStock)
+                                                Grátis (combo PDV + Fiscal)
+                                            @else
+                                                + R$ {{ number_format($mod['price'], 2, ',', '.') }}/mês{{ $hasMultipleBranches && $sameModulesForAllBranches ? '/filial' : '' }}
+                                            @endif
+                                        </span>
+                                    </div>
+                                    <p class="text-xs text-zinc-500 mt-0.5">{{ $mod['description'] }}</p>
+                                </div>
+                            </label>
+                        @endforeach
+                    </div>
+
+                    {{-- Maquininhas integradas (vinculadas ao PDV) --}}
+                    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 transition-colors {{ $activeHasPdv ? ($activeTerminals > 0 ? 'border-[#7A00A3] bg-purple-50/40' : 'border-zinc-200 bg-white') : 'border-zinc-100 bg-zinc-50/70 opacity-60' }}">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <span class="text-sm font-semibold text-zinc-800">Maquininhas integradas (ConnectTEF)</span>
+                                <span class="text-xs font-semibold text-zinc-600">
+                                    + R$ {{ number_format($this->terminalUnitPrice, 2, ',', '.') }}/mês cada
+                                </span>
+                            </div>
+                            <p class="text-xs text-zinc-500 mt-0.5">
+                                {{ $activeHasPdv ? 'Escolha quantas maquininhas vai usar'.($hasMultipleBranches && $sameModulesForAllBranches ? ' em cada filial' : ' nesta filial').' (o QR de vínculo fica pronto nos Primeiros Passos).' : 'Requer o módulo PDV marcado acima.' }}
+                            </p>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button
+                                type="button"
+                                wire:click="decrementBranchTerminals('{{ $currentBranchKey }}')"
+                                @if (! $activeHasPdv || $activeTerminals <= 0) disabled @endif
+                                aria-label="Diminuir quantidade de maquininhas"
+                                class="flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-lg border border-zinc-300 bg-white text-sm font-bold text-zinc-700 transition-transform duration-100 hover:bg-zinc-50 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+                            >−</button>
+                            <span class="w-6 text-center text-sm font-bold text-zinc-900" data-terminal-count>{{ $activeTerminals }}</span>
+                            <button
+                                type="button"
+                                wire:click="incrementBranchTerminals('{{ $currentBranchKey }}')"
+                                @if (! $activeHasPdv || $activeTerminals >= \App\Services\Company\ActivationPaymentService::MAX_TERMINALS_PER_BRANCH) disabled @endif
+                                aria-label="Aumentar quantidade de maquininhas"
+                                class="flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-lg border border-zinc-300 bg-white text-sm font-bold text-zinc-700 transition-transform duration-100 hover:bg-zinc-50 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+                            >+</button>
+                        </div>
+                    </div>
+                </div>
+            @endif
+
             {{-- O que é cobrado e quando --}}
-            <div class="rounded-xl bg-zinc-50 border border-zinc-200 p-4 text-sm text-zinc-600 space-y-2">
+            <div aria-live="polite" class="rounded-xl bg-zinc-50 border border-zinc-200 p-4 text-sm text-zinc-600 space-y-2">
                 <div class="flex justify-between font-bold text-zinc-900">
                     <span>Total hoje</span>
-                    <span>R$ 0,00</span>
+                    <span class="text-green-700">R$ 0,00</span>
                 </div>
+
+                @if ($this->extraBranchesCount > 0 || $this->selectedModulesPrice > 0 || $this->selectedTerminalsPrice > 0)
+                    <div class="space-y-1 border-t border-zinc-200 pt-2 text-xs text-zinc-600">
+                        <div class="flex justify-between gap-2">
+                            <span>Plano ({{ $this->includedBranches }} {{ $this->includedBranches === 1 ? 'filial inclusa' : 'filiais inclusas' }})</span>
+                            <span class="whitespace-nowrap">R$ {{ number_format($this->planMonthlyPrice, 2, ',', '.') }}/mês</span>
+                        </div>
+                        @if ($this->extraBranchesCount > 0)
+                            <div class="flex justify-between gap-2">
+                                <span>Filiais extras ({{ $this->extraBranchesCount }} × R$ {{ number_format($this->extraBranchUnitPrice, 2, ',', '.') }})</span>
+                                <span class="whitespace-nowrap">+ R$ {{ number_format($this->extraBranchesPrice, 2, ',', '.') }}/mês</span>
+                            </div>
+                        @endif
+                        @if ($this->selectedModulesPrice > 0)
+                            <div class="flex justify-between gap-2">
+                                <span>Módulos extras</span>
+                                <span class="whitespace-nowrap">+ R$ {{ number_format($this->selectedModulesPrice, 2, ',', '.') }}/mês</span>
+                            </div>
+                        @endif
+                        @if ($this->selectedTerminalsPrice > 0)
+                            <div class="flex justify-between gap-2">
+                                <span>Maquininhas ({{ $this->totalCardTerminals }} × R$ {{ number_format($this->terminalUnitPrice, 2, ',', '.') }})</span>
+                                <span class="whitespace-nowrap">+ R$ {{ number_format($this->selectedTerminalsPrice, 2, ',', '.') }}/mês</span>
+                            </div>
+                        @endif
+                    </div>
+                @endif
+
                 <p>
                     Depois de {{ config('plans.trial_days') }} dias, se quiser continuar: taxa de ativação de
                     R$ {{ number_format($this->planSetupFee, 2, ',', '.') }} (única) e mensalidade de
-                    R$ {{ number_format($this->planMonthlyPrice, 2, ',', '.') }}.
+                    <strong>R$ {{ number_format($this->estimatedMonthlyTotal, 2, ',', '.') }}</strong>
+                    @php
+                        $summaryParts = [];
+                        if ($this->extraBranchesCount > 0) {
+                            $summaryParts[] = $this->extraBranchesCount.' '.($this->extraBranchesCount === 1 ? 'filial extra' : 'filiais extras');
+                        }
+                        if ($this->totalSelectedModuleCount > 0) {
+                            $summaryParts[] = $this->totalSelectedModuleCount.' '.($this->totalSelectedModuleCount === 1 ? 'módulo' : 'módulos');
+                        }
+                        if ($this->totalCardTerminals > 0) {
+                            $summaryParts[] = $this->totalCardTerminals.' '.($this->totalCardTerminals === 1 ? 'maquininha' : 'maquininhas');
+                        }
+                    @endphp
+                    @if ($summaryParts !== [])
+                        (plano + {{ implode(' + ', $summaryParts) }}).
+                    @else
+                        .
+                    @endif
                 </p>
-                <p class="text-xs text-zinc-500">Não pedimos cartão agora. Sem pagamento, a loja é suspensa no fim do teste e nada é cobrado.</p>
+                <p class="text-xs text-zinc-500">Não pedimos cartão agora. Você também pode ajustar filiais e módulos ao ativar em Assinatura.</p>
             </div>
 
             {{-- CPF/CNPJ --}}
@@ -372,7 +653,7 @@
                 <p class="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Dúvidas comuns</p>
                 @foreach ([
                     'Como recebo o dinheiro dos pedidos?' => 'Dinheiro, maquininha e Pix direto: o cliente paga você na entrega ou retirada. Pix e cartão online pelo chat passam pela Vindi, que cobra as próprias taxas; a conta Vindi pode ser criada depois, no passo a passo.',
-                    'PDV, nota fiscal e totem estão incluídos?' => 'Não. São módulos opcionais, contratados depois que você assina o plano, por mês, na mesma fatura: PDV '.$modulePrice('pdv').', nota fiscal '.$modulePrice('fiscal').', garçom '.$modulePrice('waiter').' (precisa do PDV), totem '.$modulePrice('kiosk').' e estoque geral '.$modulePrice('stock').' (grátis para quem contrata PDV + nota fiscal).',
+                    'PDV, nota fiscal e totem estão incluídos?' => 'Não. São módulos opcionais que você já pode marcar aqui para testar nos '.config('plans.trial_days').' dias grátis (ou ajustar ao ativar em Assinatura), na mesma fatura: PDV '.$modulePrice('pdv').', nota fiscal '.$modulePrice('fiscal').', garçom '.$modulePrice('waiter').' (precisa do PDV), totem '.$modulePrice('kiosk').' e estoque geral '.$modulePrice('stock').' (grátis para quem contrata PDV + nota fiscal).',
                     'Quando vem a primeira cobrança?' => 'Só quando você assinar, na tela Assinatura, até o fim do teste. Depois a mensalidade cai no mesmo cartão todo mês.',
                     'Posso cancelar?' => 'Sim, a qualquer momento em Assinatura. Quem cancela usa até o fim do período já pago, sem reembolso proporcional.',
                     'O que acontece depois do cadastro?' => 'Você entra direto no painel, num passo a passo: loja, endereço, entrega, pagamentos e cardápio.',

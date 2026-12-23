@@ -86,6 +86,7 @@ class Company extends Model
         'asaas_customer_id',
         'asaas_subscription_id',
         'setup_fee_paid_at',
+        'setup_fee_due_at',
         'trial_ends_at',
         'cancels_at',
         'plan_migration_requested_at',
@@ -164,6 +165,7 @@ class Company extends Model
         'pending_plan' => Plan::class,
         'status' => 'string',
         'setup_fee_paid_at' => 'datetime',
+        'setup_fee_due_at' => 'datetime',
         'trial_ends_at' => 'datetime',
         'cancels_at' => 'datetime',
         'plan_migration_requested_at' => 'datetime',
@@ -341,7 +343,12 @@ class Company extends Model
             return null;
         }
 
-        // Plano ilimitado no teste (ou sem o 1º pagamento): só as filiais inclusas, sem cobrar extra.
+        // Plano ilimitado no teste ativo libera configurar mais filiais sem sair do guia (teto de
+        // segurança no formulário); teste encerrado ou conta sem 1º pagamento restringe às inclusas.
+        if ($this->plan->maxBranches() === null && $this->isOnTrial()) {
+            return null;
+        }
+
         return $this->plan->maxBranches()
             ?? (ActivationPaymentService::isAwaitingActivation($this) ? $this->plan->includedBranches() : null);
     }

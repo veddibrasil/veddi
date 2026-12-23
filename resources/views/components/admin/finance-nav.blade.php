@@ -11,12 +11,12 @@
     $active = collect($groups)->flatMap(fn ($group) => $group['tabs'])->get($current);
 @endphp
 
-<div class="hidden sm:block">
+<div data-setup-hide class="hidden sm:block">
     <x-admin.tab-nav-grouped :groups="$groups" :current="$current" label="Seções do financeiro" />
 </div>
 
 @if ($active)
-    <nav aria-label="Navegação do financeiro" class="sm:hidden no-print">
+    <nav data-setup-hide aria-label="Navegação do financeiro" class="sm:hidden no-print">
         <details wire:key="finance-menu-{{ $current }}" class="group rounded-xl border border-neutral-200 bg-white dark:border-zinc-700 dark:bg-zinc-800">
             <summary class="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand-500">
                 <flux:icon :name="$active['icon']" class="size-4 shrink-0" aria-hidden="true" />

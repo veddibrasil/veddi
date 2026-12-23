@@ -8,8 +8,10 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\Scopes\CompanyScope;
 use App\Services\Company\SetupProgress;
+use App\Services\Company\SubscriptionBillingService;
 use App\Services\Order\OrderAcceptance;
 use App\Support\BranchPaymentMethods;
+use App\Support\Setup\SetupLessons;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
 use Livewire\Attributes\Locked;
@@ -27,11 +29,14 @@ class Wizard extends Component
     /** Tela final, fora da lista numerada: loja pronta e o que dá para acrescentar. */
     public const DONE = 'pronto';
 
+    /** Cadastro guiado de uma nova filial (uma de cada vez), fora da lista numerada. */
+    public const NEW_BRANCH = 'nova-filial';
+
     /** Passos de módulo contratado: têm o atalho de volta para a tela final. */
-    private const MODULE_STEPS = ['fiscal', 'pdv', 'maquininha', 'garcom', 'totem', 'estoque', 'integracoes'];
+    private const MODULE_STEPS = ['fiscal', 'pdv', 'maquininha', 'garcom', 'totem', 'estoque', 'entregas', 'financeiro', 'integracoes'];
 
     /** Passos cujos dados são de uma filial. */
-    private const BRANCH_STEPS = ['filial', 'entrega', 'pagamentos', 'produtos', 'operacao', 'impressora', 'fiscal', 'maquininha', 'integracoes'];
+    private const BRANCH_STEPS = ['filial', 'entrega', 'pagamentos', 'produtos', 'operacao', 'impressora', 'fiscal', 'maquininha', 'entregas', 'integracoes'];
 
     #[Locked]
     public string $step = 'empresa';
@@ -57,7 +62,8 @@ class Wizard extends Component
         $steps = $progress->steps($company, $branches->firstWhere('id', $this->branchId));
         $requested = (string) request()->query('passo');
         $done = $requested === self::DONE && $progress->isReady($progress->steps($company));
-        if (isset($steps[$requested]) || $requested === self::OPTIONAL_HUB || $done) {
+        $newBranch = $requested === self::NEW_BRANCH && $this->canAddBranchNow($company);
+        if (isset($steps[$requested]) || $requested === self::OPTIONAL_HUB || $done || $newBranch) {
             $this->step = $requested;
         } else {
             // Pendência opcional abre a tela que reúne os opcionais, não o item solto.
@@ -95,6 +101,17 @@ class Wizard extends Component
         }
 
         $this->redirect($this->stepUrl(self::OPTIONAL_HUB));
+    }
+
+    /** Marca ou desmarca a aula de ensino do passo atual como concluída. */
+    public function toggleLesson(string $stepKey, SetupProgress $progress): void
+    {
+        abort_unless(SetupLessons::for($stepKey) !== null, 404);
+
+        $company = $this->company();
+        $completed = $progress->toggleLesson($company, $stepKey);
+
+        session()->flash('status', $completed ? 'Aula marcada como concluída.' : 'Aula desmarcada.');
     }
 
     /** Desliga Pix e cartão online no chat para quem só recebe na entrega/retirada (destrava passo Empresa sem pular tela). */
@@ -185,10 +202,31 @@ class Wizard extends Component
             'skipped' => false,
             'missing' => [],
         ];
+        $flowNewBranch = [
+            'key' => self::NEW_BRANCH,
+            'title' => 'Cadastrar nova filial',
+            'required' => false,
+            'done' => false,
+            'skipped' => false,
+            'missing' => [],
+        ];
         $insideHub = $optional->has($this->step);
         $navKey = $insideHub ? self::OPTIONAL_HUB : $this->step;
         $keys = array_keys($flow);
         $position = (int) array_search($navKey, $keys, true);
+
+        $branchSummaries = $progress->branchSummaries($company);
+        $otherIncompleteBranches = array_values(array_filter(
+            $branchSummaries,
+            fn (array $item) => ! $item['ready'] && $item['id'] !== $this->branchId,
+        ));
+
+        $user = auth()->user();
+        $canAddBranchNow = $this->canAddBranchNow($company);
+        $billsExtraBranch = $canAddBranchNow
+            && ! $user->isSuperAdmin()
+            && app(SubscriptionBillingService::class)->billsExtraBranch($company);
+        $extraBranchPrice = $company->plan?->extraBranchPrice();
 
         $subTabs = $this->subTabsFor($company, $branch);
         $activeSub = $subTabs !== []
@@ -222,7 +260,11 @@ class Wizard extends Component
             'optional' => $optional,
             'insideHub' => $insideHub,
             'navKey' => $navKey,
-            'current' => $this->step === self::DONE ? $flowDone : ($steps[$this->step] ?? $flow[$this->step]),
+            'current' => match ($this->step) {
+                self::DONE => $flowDone,
+                self::NEW_BRANCH => $flowNewBranch,
+                default => $steps[$this->step] ?? $flow[$this->step],
+            },
             'moduleStep' => in_array($this->step, self::MODULE_STEPS, true),
             'position' => $position + 1,
             'previousStep' => $keys[$position - 1] ?? null,
@@ -236,10 +278,19 @@ class Wizard extends Component
             // A loja vende se ao menos uma filial estiver completa, mesmo que a selecionada não esteja.
             'storeReady' => $progress->isReady($steps) || $progress->isReady($progress->steps($company)),
             'branchStep' => in_array($this->step, self::BRANCH_STEPS, true),
+            'branchSummaries' => $branchSummaries,
+            'otherIncompleteBranches' => $otherIncompleteBranches,
+            'canAddBranchNow' => $canAddBranchNow,
+            'billsExtraBranch' => $billsExtraBranch,
+            'extraBranchPrice' => $extraBranchPrice,
             'subTabs' => $subTabs,
             'activeSub' => $activeSub,
             'branchProducts' => $branchProducts,
             'pendingTestOrders' => $pendingTestOrders,
+            'lesson' => SetupLessons::for($this->step),
+            'lessonMedia' => SetupLessons::mediaFiles($this->step),
+            'completedLessons' => $progress->completedLessons($company),
+            'acquiredModuleSteps' => collect($steps)->only(SetupProgress::ACQUIRED_MODULE_STEPS)->all(),
         ])->layout('layouts.app', ['title' => 'Primeiros passos']);
     }
 
@@ -272,6 +323,10 @@ class Wizard extends Component
                 'contagem' => 'Contagem inicial',
                 'fichas' => 'Fichas pendentes',
             ]),
+            'financeiro' => array_filter([
+                'contas' => ($user->isSuperAdmin() || $user->hasPermission('finance.view', $company)) ? 'Contas bancárias' : null,
+                'taxas' => ($user->isSuperAdmin() || ($user->hasPermission('finance.manage', $company) && ! $user->lockedBranchId($company))) ? 'Taxas e marketplaces' : null,
+            ]),
             'integracoes' => array_filter([
                 'ifood' => $company->canUseIfoodIntegration() ? 'iFood' : null,
                 'food99' => config('food99.enabled') && $company->canUseFood99Integration() ? '99Food' : null,
@@ -291,6 +346,14 @@ class Wizard extends Component
     private function branch(SetupProgress $progress): ?Branch
     {
         return $progress->branches($this->company())->firstWhere('id', $this->branchId);
+    }
+
+    private function canAddBranchNow(Company $company): bool
+    {
+        $user = auth()->user();
+
+        return $user->isSuperAdmin()
+            || ($user->hasPermission('branches.create', $company) && $company->canAddBranch());
     }
 
     private function company(): Company

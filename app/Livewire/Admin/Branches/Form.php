@@ -9,6 +9,7 @@ use App\Models\Company;
 use App\Models\Scopes\CompanyScope;
 use App\Services\Company\AddonModulePricing;
 use App\Services\Company\BranchMenuCopier;
+use App\Services\Company\SetupProgress;
 use App\Services\Company\SubscriptionBillingService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -126,6 +127,9 @@ class Form extends Component
     // Validada contra copySourceBranches(), que nunca sai da empresa da filial criada.
     public string $copyMenuFromBranchId = '';
 
+    // Só na criação: copiar também as formas de pagamento já salvas da filial de origem.
+    public bool $copyPaymentsFromSource = false;
+
     protected function rules(): array
     {
         $companyRule = $this->needsCompanySelect
@@ -211,6 +215,47 @@ class Form extends Component
 
         if ($branch?->exists) {
             $this->fillFromBranch($branch);
+
+            return;
+        }
+
+        // No guia "Nova filial", pré-seleciona atalhos (cardápio, horários e pagamentos) da loja
+        // existente para o administrador cadastrar uma nova filial em poucos cliques.
+        if ($this->setupStep === 'nova-filial') {
+            $this->prefillFromReferenceSource();
+        }
+    }
+
+    /** Aplica os horários e prazos padrão da filial escolhida para cópia (editável antes de salvar). */
+    public function applyHoursFromSource(): void
+    {
+        if ($this->isEditing || $this->copyMenuFromBranchId === '') {
+            return;
+        }
+
+        $source = $this->copySourceBranches()->firstWhere('id', (int) $this->copyMenuFromBranchId);
+        if (! $source) {
+            return;
+        }
+
+        $this->available_days = $source->available_days ?? [0, 1, 2, 3, 4, 5, 6];
+        $this->loadBusinessHours($source);
+        $this->default_prep_time_minutes = $source->default_prep_time_minutes ?? $this->default_prep_time_minutes;
+        $this->default_delivery_time_minutes = $source->default_delivery_time_minutes ?? $this->default_delivery_time_minutes;
+        session()->flash('status', "Horários e prazos copiados de {$source->name}. Confira antes de salvar.");
+    }
+
+    public function updatedCopyMenuFromBranchId(): void
+    {
+        if ($this->copyMenuFromBranchId === '') {
+            $this->copyPaymentsFromSource = false;
+
+            return;
+        }
+
+        $source = $this->copySourceBranches()->firstWhere('id', (int) $this->copyMenuFromBranchId);
+        if (! $source || $source->payment_methods === null) {
+            $this->copyPaymentsFromSource = false;
         }
     }
 
@@ -253,13 +298,19 @@ class Form extends Component
         // Filial e cardápio copiado entram juntos: se a cópia falhar, a filial não fica criada pela metade.
         $copiedFrom = null;
         $copiedProducts = 0;
+        $copiedPayments = false;
         $branch = null;
-        $persist = function () use ($validated, $copyFromBranchId, &$branch, &$copiedFrom, &$copiedProducts) {
+        $persist = function () use ($validated, $copyFromBranchId, &$branch, &$copiedFrom, &$copiedProducts, &$copiedPayments) {
             $branch = $this->persistBranch($validated);
 
             $copiedFrom = $copyFromBranchId ? $this->copySourceBranches()->firstWhere('id', $copyFromBranchId) : null;
             if ($copiedFrom) {
                 $copiedProducts = app(BranchMenuCopier::class)->copy($copiedFrom, $branch);
+
+                if ($this->copyPaymentsFromSource && $copiedFrom->payment_methods !== null) {
+                    $branch->forceFill(['payment_methods' => $copiedFrom->payment_methods])->save();
+                    $copiedPayments = true;
+                }
             }
         };
 
@@ -275,6 +326,41 @@ class Form extends Component
 
         Cache::forget("branches:company:{$companyId}");
         Cache::forget("open_branches:company:{$companyId}");
+
+        if ($companyForNotice = Company::withoutGlobalScopes()->find($companyId)) {
+            app(SetupProgress::class)->forgetNotice($companyForNotice);
+        }
+
+        if ($this->setupStep === 'nova-filial') {
+            $progress = app(SetupProgress::class);
+            $steps = $companyForNotice ? $progress->steps($companyForNotice, $branch->fresh()) : [];
+            $nextStep = collect($steps)->where('required', true)->first(fn (array $s) => ! $s['done'])['key'] ?? 'pronto';
+
+            $copiedParts = [];
+            if ($copiedFrom && $copiedProducts > 0) {
+                $copiedParts[] = "{$copiedProducts} produto(s)";
+            }
+            if ($copiedPayments) {
+                $copiedParts[] = 'formas de pagamento';
+            }
+
+            $copiedLabel = $copiedParts !== []
+                ? ' com '.implode(' e ', $copiedParts)." de {$copiedFrom->name}"
+                : '';
+
+            $tail = $nextStep === 'pronto'
+                ? 'Ela já está pronta para vender.'
+                : 'Agora conclua os ajustes abaixo para esta filial.';
+
+            $branchLabel = str_starts_with(mb_strtolower($branch->name), 'filial ')
+                ? $branch->name
+                : "Filial {$branch->name}";
+
+            session()->flash('status', "{$branchLabel} criada{$copiedLabel}! {$tail}");
+            $this->redirect(route('admin.setup', ['passo' => $nextStep, 'filial' => $branch->id]));
+
+            return;
+        }
 
         if ($this->setupStep !== null) {
             session()->flash('status', 'Filial salva.');
@@ -442,6 +528,9 @@ class Form extends Component
         $canCompanySettings = $company && auth()->user()->hasPermission('company.settings', $company);
         $copySources = $this->copySourceBranches();
         $copySourceProductCounts = $this->productCountsByBranch($copySources);
+        $selectedCopySource = $this->copyMenuFromBranchId !== ''
+            ? $copySources->firstWhere('id', (int) $this->copyMenuFromBranchId)
+            : null;
 
         // Prefixo da empresa, mostrado como fallback no campo da filial (não confiar em $this->company_id fora do super admin).
         $effectiveCompanyId = $this->needsCompanySelect
@@ -451,7 +540,7 @@ class Form extends Component
             ? Company::withoutGlobalScope(CompanyScope::class)->whereKey($effectiveCompanyId)->value('order_prefix')
             : null;
 
-        return view('livewire.admin.branches.form', compact('companies', 'schedulingEnabled', 'canCompanySettings', 'copySources', 'copySourceProductCounts', 'companyOrderPrefix'))
+        return view('livewire.admin.branches.form', compact('companies', 'schedulingEnabled', 'canCompanySettings', 'copySources', 'copySourceProductCounts', 'selectedCopySource', 'companyOrderPrefix'))
             ->layout('layouts.app', ['title' => $this->isEditing ? 'Editar filial' : 'Nova filial']);
     }
 
@@ -488,7 +577,60 @@ class Form extends Component
             ->where('company_id', $companyId)
             ->when($lockedBranchId, fn ($q) => $q->whereKey($lockedBranchId))
             ->orderBy('name')
-            ->get(['id', 'company_id', 'name', 'active']);
+            ->get([
+                'id',
+                'company_id',
+                'name',
+                'active',
+                'opens_at',
+                'closes_at',
+                'available_days',
+                'business_hours',
+                'payment_methods',
+                'default_prep_time_minutes',
+                'default_delivery_time_minutes',
+            ]);
+    }
+
+    private function prefillFromReferenceSource(): void
+    {
+        $sources = $this->copySourceBranches();
+        if ($sources->isEmpty()) {
+            return;
+        }
+
+        $productCounts = $this->productCountsByBranch($sources);
+        $hasReusableData = fn (Branch $b): bool => ($productCounts[$b->id] ?? 0) > 0
+            || $b->payment_methods !== null
+            || ! empty($b->business_hours);
+
+        $preferred = $this->setupBranchId ? $sources->firstWhere('id', $this->setupBranchId) : null;
+        $source = ($preferred && $hasReusableData($preferred))
+            ? $preferred
+            : $sources
+                ->sortByDesc(fn (Branch $b) => (($productCounts[$b->id] ?? 0) * 10)
+                    + ($b->payment_methods !== null ? 3 : 0)
+                    + (! empty($b->business_hours) ? 2 : 0))
+                ->first();
+
+        if (! $source || ! $hasReusableData($source)) {
+            return;
+        }
+
+        if (($productCounts[$source->id] ?? 0) > 0 || $source->payment_methods !== null) {
+            $this->copyMenuFromBranchId = (string) $source->id;
+        }
+
+        if ($source->payment_methods !== null) {
+            $this->copyPaymentsFromSource = true;
+        }
+
+        if (! empty($source->business_hours)) {
+            $this->available_days = $source->available_days ?? [0, 1, 2, 3, 4, 5, 6];
+            $this->loadBusinessHours($source);
+            $this->default_prep_time_minutes = $source->default_prep_time_minutes ?? $this->default_prep_time_minutes;
+            $this->default_delivery_time_minutes = $source->default_delivery_time_minutes ?? $this->default_delivery_time_minutes;
+        }
     }
 
     /**

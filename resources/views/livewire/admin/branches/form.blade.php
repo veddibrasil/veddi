@@ -214,9 +214,9 @@
 
         {{-- Só na criação e quando já existe outra filial: a nova passa a vender os mesmos produtos. --}}
         @if (! $isEditing && $copySources->isNotEmpty())
-            <x-admin.form-card title="Cardápio">
+            <x-admin.form-card title="Cardápio e atalhos da filial">
                 <div>
-                    <flux:select wire:model="copyMenuFromBranchId" label="Copiar produtos e categorias de">
+                    <flux:select wire:model.live="copyMenuFromBranchId" label="Copiar produtos e categorias de">
                         <flux:select.option value="">Não copiar — começar sem produtos</flux:select.option>
                         @foreach ($copySources as $source)
                             <flux:select.option value="{{ $source->id }}">
@@ -225,6 +225,27 @@
                         @endforeach
                     </flux:select>
                 </div>
+
+                @if ($selectedCopySource)
+                    <div class="space-y-3 rounded-lg border border-purple-100 bg-purple-50/40 p-3 dark:border-purple-800/50 dark:bg-purple-950/20">
+                        @if ($selectedCopySource->payment_methods !== null)
+                            <flux:checkbox
+                                wire:model="copyPaymentsFromSource"
+                                :label="'Copiar também as formas de pagamento de '.$selectedCopySource->name"
+                                description="A nova filial já nasce com as formas de pagamento salvas (você pode ajustar depois)."
+                            />
+                        @endif
+
+                        @if (! empty($selectedCopySource->business_hours))
+                            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                <span class="text-xs text-neutral-600 dark:text-neutral-300">Quer usar os mesmos horários e tempos de preparo?</span>
+                                <flux:button type="button" size="sm" variant="outline" icon="clock" wire:click="applyHoursFromSource" wire:loading.attr="disabled">
+                                    Aplicar horários de {{ $selectedCopySource->name }}
+                                </flux:button>
+                            </div>
+                        @endif
+                    </div>
+                @endif
 
                 <p class="text-xs text-neutral-600 dark:text-neutral-400">
                     A nova filial passa a vender os mesmos produtos da filial escolhida, com suas categorias e adicionais.

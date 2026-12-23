@@ -57,10 +57,17 @@ class SubscriptionBillingService
     public function quoteCardUpdate(Company $company): array
     {
         $overdue = $this->overdueInvoices($company, $this->cardSubscriptionId($company));
+        $overdueTotal = round((float) collect($overdue)->sum('value'), 2);
+        $overdueCount = count($overdue);
+
+        if ($this->hasPendingDeclinedSetupFee($company)) {
+            $overdueTotal = round($overdueTotal + (float) ($company->plan?->setupFee() ?? 0.0), 2);
+            $overdueCount++;
+        }
 
         return [
-            'overdue_total' => round((float) collect($overdue)->sum('value'), 2),
-            'overdue_count' => count($overdue),
+            'overdue_total' => $overdueTotal,
+            'overdue_count' => $overdueCount,
         ];
     }
 
@@ -89,6 +96,13 @@ class SubscriptionBillingService
             foreach ($this->overdueInvoices($company, $subscriptionId) as $invoice) {
                 $this->payOverdueInvoice($company, $invoice, $paid, $creditCard, $holderInfo);
                 $paid[] = $invoice;
+            }
+
+            if ($this->hasPendingDeclinedSetupFee($company)) {
+                $setupPaid = $this->payPendingDeferredSetupFee($company, $paid, $creditCard, $holderInfo);
+                if ($setupPaid !== null) {
+                    $paid[] = $setupPaid;
+                }
             }
 
             $cardUpdated = $this->replaceSubscriptionCard($company, $subscriptionId, $paid, $creditCard, $holderInfo, $remoteIp);
@@ -134,7 +148,13 @@ class SubscriptionBillingService
             $this->asaas->cancelSubscription($subscriptionId);
 
             DB::transaction(function () use ($company, $subscriptionId, $endsAt) {
-                $company->update(['cancels_at' => $endsAt, 'asaas_subscription_id' => null, 'pending_plan' => null]);
+                // Cancela também a taxa de ativação agendada (D+7): se cancelar antes, nada é cobrado.
+                $company->update([
+                    'cancels_at' => $endsAt,
+                    'asaas_subscription_id' => null,
+                    'pending_plan' => null,
+                    'setup_fee_due_at' => null,
+                ]);
 
                 Subscription::where('company_id', $company->id)
                     ->where('asaas_subscription_id', $subscriptionId)
@@ -181,7 +201,17 @@ class SubscriptionBillingService
             );
 
             DB::transaction(function () use ($company, $subscription) {
-                $company->update(['cancels_at' => null, 'asaas_subscription_id' => $subscription['id']]);
+                $restoreSetupFeeDueAt = ($company->setup_fee_paid_at === null
+                    && ($company->plan?->setupFee() ?? 0.0) > 0
+                    && ! isset($company->billing_notices['deferred_setup_failed']))
+                    ? $company->cancels_at->copy()->startOfDay()
+                    : $company->setup_fee_due_at;
+
+                $company->update([
+                    'cancels_at' => null,
+                    'asaas_subscription_id' => $subscription['id'],
+                    'setup_fee_due_at' => $restoreSetupFeeDueAt,
+                ]);
 
                 Subscription::create([
                     'company_id' => $company->id,
@@ -1938,7 +1968,8 @@ class SubscriptionBillingService
     private function replaceSubscriptionCard(Company $company, string $subscriptionId, array $paid, CreditCardDTO $creditCard, CreditCardHolderDTO $holderInfo, string $remoteIp): bool
     {
         try {
-            $this->asaas->updateSubscriptionCreditCard($subscriptionId, $creditCard, $holderInfo, $remoteIp);
+            $response = $this->asaas->updateSubscriptionCreditCard($subscriptionId, $creditCard, $holderInfo, $remoteIp);
+            $company->saveAsaasCreditCardFromCharge($response);
 
             return true;
         } catch (\Throwable $e) {
@@ -1956,6 +1987,95 @@ class SubscriptionBillingService
 
             return false;
         }
+    }
+
+    private function hasPendingDeclinedSetupFee(Company $company): bool
+    {
+        return $company->setup_fee_paid_at === null
+            && isset($company->billing_notices['deferred_setup_failed'])
+            && ($company->plan?->setupFee() ?? 0.0) > 0;
+    }
+
+    /**
+     * Quita a taxa de ativação D+7 recusada anteriormente usando o novo cartão durante `updateCard()`.
+     *
+     * @param  array<int, array{id: string, value: float, dueDate: string}>  $alreadyPaid
+     * @return array{id: string, value: float, dueDate: string}|null
+     */
+    private function payPendingDeferredSetupFee(
+        Company $company,
+        array $alreadyPaid,
+        CreditCardDTO $creditCard,
+        CreditCardHolderDTO $holderInfo,
+    ): ?array {
+        $plan = $company->plan ?? Plan::Veddi;
+        $fee = $plan->setupFee();
+
+        if ($fee <= 0) {
+            return null;
+        }
+
+        $reference = ActivationPaymentService::chargeReference($company);
+        $existing = collect($this->asaas->getPaymentsByReference($company->asaas_customer_id, $reference))
+            ->first(fn (array $c) => ! ($c['deleted'] ?? false)
+                && empty($c['refunds'])
+                && in_array($c['status'] ?? null, ['CONFIRMED', 'RECEIVED', 'RECEIVED_IN_CASH'], true));
+
+        if ($existing) {
+            $notices = $company->billing_notices ?? [];
+            unset($notices['deferred_setup_failed']);
+
+            $company->update([
+                'asaas_setup_charge_id' => $existing['id'],
+                'setup_fee_paid_at' => now(),
+                'setup_fee_due_at' => null,
+                'billing_notices' => $notices ?: null,
+            ]);
+
+            return ['id' => (string) $existing['id'], 'value' => $fee, 'dueDate' => now()->toDateString()];
+        }
+
+        $invoice = ['id' => $reference, 'value' => $fee, 'dueDate' => now()->toDateString()];
+
+        try {
+            $charge = $this->asaas->createCreditCardCharge(
+                customerId: $company->asaas_customer_id,
+                amount: $fee,
+                description: "Taxa de ativação ({$plan->label()}) — {$company->name}",
+                externalReference: $reference,
+                creditCard: $creditCard,
+                holderInfo: $holderInfo,
+            );
+        } catch (CardPaymentDeclinedException $e) {
+            throw $alreadyPaid === [] ? $e : $this->partialPaymentException($invoice, $alreadyPaid, $e->reason);
+        } catch (RuntimeException $e) {
+            if ($e->getCode() === 400) {
+                $declined = new CardPaymentDeclinedException($e->getMessage(), previous: $e);
+
+                throw $alreadyPaid === [] ? $declined : $this->partialPaymentException($invoice, $alreadyPaid, $declined->reason);
+            }
+
+            throw new SubscriptionBillingException('Não conseguimos confirmar o pagamento da taxa de ativação com o Asaas. Aguarde alguns minutos e tente de novo.');
+        }
+
+        if (! in_array($charge['status'] ?? null, ['CONFIRMED', 'RECEIVED', 'RECEIVED_IN_CASH'], true)) {
+            $declined = CardPaymentDeclinedException::fromCharge($charge);
+
+            throw $alreadyPaid === [] ? $declined : $this->partialPaymentException($invoice, $alreadyPaid, $declined->reason);
+        }
+
+        $notices = $company->billing_notices ?? [];
+        unset($notices['deferred_setup_failed']);
+
+        $company->update([
+            'asaas_setup_charge_id' => $charge['id'],
+            'setup_fee_paid_at' => now(),
+            'setup_fee_due_at' => null,
+            'billing_notices' => $notices ?: null,
+        ]);
+        $company->saveAsaasCreditCardFromCharge($charge);
+
+        return ['id' => (string) $charge['id'], 'value' => $fee, 'dueDate' => now()->toDateString()];
     }
 
     /**

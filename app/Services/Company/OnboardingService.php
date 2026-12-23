@@ -7,6 +7,7 @@ use App\DTOs\AsaasCustomerDTO;
 use App\DTOs\OnboardingDTO;
 use App\Models\Branch;
 use App\Models\Company;
+use App\Models\PaymentTerminal;
 use App\Models\User;
 use App\Services\Legal\LegalAcceptanceService;
 use Illuminate\Support\Facades\DB;
@@ -61,7 +62,7 @@ class OnboardingService
 
             // withoutGlobalScopes() prevents CompanyScope from filtering the create call,
             // since app('current.company') is null during onboarding.
-            Branch::withoutGlobalScopes()->create([
+            $branch = Branch::withoutGlobalScopes()->create([
                 'company_id' => $company->id,
                 'name' => $dto->branchName,
                 'phone' => $dto->branchPhone,
@@ -70,6 +71,43 @@ class OnboardingService
                 'active' => true,
                 'requires_delivery_config' => true,
             ]);
+
+            $planMax = $company->plan?->maxBranches();
+            $maxExtra = $planMax !== null
+                ? max(0, $planMax - 1)
+                : max(0, ActivationPaymentService::MAX_PLANNED_BRANCHES - 1);
+
+            $createdExtras = [];
+            foreach ($dto->extraBranches as $extra) {
+                if (count($createdExtras) >= $maxExtra) {
+                    break;
+                }
+
+                $extraName = mb_substr(trim((string) ($extra['name'] ?? '')), 0, 100);
+                if ($extraName === '') {
+                    continue;
+                }
+
+                $extraPhone = mb_substr(trim((string) ($extra['phone'] ?? '')), 0, 20);
+                $extraBranch = Branch::withoutGlobalScopes()->create([
+                    'company_id' => $company->id,
+                    'name' => $extraName,
+                    'phone' => $extraPhone,
+                    'address' => '',
+                    'city' => '',
+                    'active' => true,
+                    'requires_delivery_config' => true,
+                ]);
+
+                $createdExtras[] = [
+                    'branch' => $extraBranch,
+                    'modules' => BranchModuleService::normalizeModuleList(
+                        array_key_exists('modules', $extra) ? (array) $extra['modules'] : $dto->selectedModules,
+                        $company,
+                    ),
+                    'terminals' => max(0, (int) ($extra['terminals'] ?? 0)),
+                ];
+            }
 
             $user = User::create([
                 'name' => $dto->userName,
@@ -91,6 +129,49 @@ class OnboardingService
 
             if ($dto->termsAccepted) {
                 app(LegalAcceptanceService::class)->record($company, $user->id, LegalAcceptanceService::CONTEXT_REGISTER);
+            }
+
+            $modules = BranchModuleService::normalizeModuleList($dto->selectedModules, $company);
+            $moduleSelection = [];
+
+            if ($modules !== []) {
+                $moduleSelection[$branch->id] = array_fill_keys($modules, 'paid');
+            }
+
+            foreach ($createdExtras as $item) {
+                if ($item['modules'] !== []) {
+                    $moduleSelection[$item['branch']->id] = array_fill_keys($item['modules'], 'paid');
+                }
+            }
+
+            if ($moduleSelection !== []) {
+                app(BranchModuleService::class)->applySelection($company, $moduleSelection);
+                $company->refresh();
+            }
+
+            $createTerminals = function (Branch $targetBranch, array $branchModules, int $count) use ($company): void {
+                if (! in_array('pdv', $branchModules, true) || $count <= 0) {
+                    return;
+                }
+
+                $terminalCount = min(ActivationPaymentService::MAX_TERMINALS_PER_BRANCH, $count);
+
+                for ($i = 1; $i <= $terminalCount; $i++) {
+                    PaymentTerminal::withoutGlobalScopes()->create([
+                        'company_id' => $company->id,
+                        'branch_id' => $targetBranch->id,
+                        'name' => "Maquininha {$i}",
+                        'mode' => PaymentTerminal::MODE_CONNECTTEF,
+                        'status' => PaymentTerminal::STATUS_PENDING,
+                        'billing_exempt' => false,
+                    ]);
+                }
+            };
+
+            $createTerminals($branch, $modules, $dto->cardTerminals);
+
+            foreach ($createdExtras as $item) {
+                $createTerminals($item['branch'], $item['modules'], $item['terminals']);
             }
 
             return $company;
