@@ -17,7 +17,7 @@ Pronto quando: `vendor/bin/pest tests/Feature/Admin/OrderStatusBadgeTest.php tes
 
 Decisões de 22/12/2026: os testes de ambiente real rodam no ambiente de desenvolvimento depois que o usuário subir a branch; IBS/CBS foi adiado para março; o aviso Pix por WhatsApp será feito de outra forma (modelo `pedido_aguardando_pagamento` fora do plano).
 
-- **Código de 4 dígitos no rastreio do cliente**: exige sessão do chat. Roteiro: fazer um pedido no chat em banco descartável, abrir `/{empresa}/acompanhar` em outro navegador, errar e acertar o código. Conferir mensagem de erro, limite de tentativas e que o código não vai para log.
+- **Código de 4 dígitos no rastreio do cliente**. Em desenvolvimento, despachar um pedido do chat com um entregador vinculado a um usuário. Abrir `/{empresa}/acompanhar` com a sessão autorizada e depois em outro navegador sem acesso. Só a primeira sessão deve ver o código. No app do entregador, testar cinco erros, aguardar um minuto e confirmar com o código correto. Conferir que os logs não contêm o código. O código segue opcional para entrega própria. A suíte `WaveThreeTest` cobre o acesso por sessão, o limite por parada e a expiração.
 - **Push do `/gestor`**: gerar chaves VAPID (comando em `config/manager.php`), definir `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` e `VAPID_SUBJECT` só no ambiente de teste, instalar o app no celular e disparar um alerta. Conferir inscrição, entrega com a tela bloqueada e remoção da inscrição vencida (HTTP 410).
 - **Homologação fiscal de IBS/CBS (ADIADO para março/2027)**: a autorização de uma nota em homologação segue sem validação externa. Validar as sugestões com a contabilidade antes de ligar `FISCAL_IBSCBS_FALLBACK_BY_NCM` em produção.
 - **Modelo WhatsApp `pedido_aguardando_pagamento` (DESCARTADO: abordagem nova a definir)**: existe só no código. Para ligar o aviso Pix, criar e aprovar o modelo na conta da Meta e só então ligar `WHATSAPP_CHAT_OPT_IN_ENABLED`.
@@ -47,24 +47,14 @@ Decisão de 22/12/2026: fica a opção B (deixar o trial acabar e só então con
 
 Se for A: teste em sandbox do Asaas cobrindo trial no meio do ciclo, cancelamento logo após contratar e idempotência do clique duplo. Verificar também o caso da cobrança dupla da empresa 5 (já corrigida em `SubscriptionBillingService`).
 
-## 5. Publicação (nada foi enviado ainda)
+## 5. Publicação da dev
 
-A branch `feat/melhorias` tem todo o trabalho commitado localmente e não foi mesclada em `dev` nem em `main`.
-
-1. Rodar `composer lint:check`, `npm run build`, `npm run test:js` e a suíte PHP completa depois do item 1.
-2. Aplicar as migrações **antes** de carregar o código novo nos processos web e de fila, nesta ordem:
-   - `2026_12_30_000001_add_prep_time_and_eta_columns`
-   - `2026_12_30_100000_create_chat_funnel_sessions`
-   - `2026_12_30_100001_add_branch_sla_warning`
-   - `2027_01_05_000001_create_channel_pricing_tables`
-   - `2027_01_05_000002_create_cart_upsell_tables`
-   - `2027_01_05_000003_add_table_qr_ordering`
-   - `2027_01_05_000004_create_crm_tables`
-   - `2027_02_01_000001_create_wave_three_tables`
-   - `2027_03_01_000001_create_wave_four_tables`
-   - `2027_03_02_000001_add_ai_called_at_to_menu_import_jobs`
-3. Conferir variáveis no Cloud: `EXTERNAL_API_*` se aplicável, `WHATSAPP_CHAT_OPT_IN_ENABLED` (manter desligada até o item 2), chaves VAPID (item 2), segredo do webhook do Open Finance.
-4. Depois do deploy: abrir a loja pública de uma empresa real e conferir preço, horário e JSON-LD; abrir Reservas, Escalas e Rateio com um usuário real.
+1. Validar o commit candidato no GitHub Actions. Conferir PHP 8.4 e 8.5, build, testes JavaScript, Financeiro e PDV no Chromium, concorrência e restauração no MySQL.
+2. Conferir os valores efetivos do Cloud antes de gerar o cache. Manter `FISCAL_IBSCBS_FALLBACK_BY_NCM=false`, `FINANCE_OPEN_FINANCE_ENABLED=false`, `WHATSAPP_CHAT_OPT_IN_ENABLED=false` e `MANAGER_PWA_ENABLED=false` até a validação de cada recurso. Variáveis já definidas prevalecem sobre os padrões do código. Revisar `EXTERNAL_API_*` se a integração estiver em uso.
+3. Registrar o commit em produção e o horário do backup. Restaurar o backup em banco isolado sem integrações externas. Conferir `php artisan migrate:status`, aplicar as migrações e validar dados de empresas, filiais e pedidos. Entre `6a9d54f2` e `509a3ae4` há 15 migrações, de `2026_12_30_000001_add_prep_time_and_eta_columns` até `2027_03_07_000001_add_setup_fee_due_at_to_companies_table`.
+4. No deploy, conferir a execução de `php artisan migrate --force` antes da troca dos processos web e workers. A versão nova já grava `companies.public_store_enabled` na criação de empresa. Confirmar que não restaram migrações pendentes.
+5. Conferir scheduler, processamento de cobrança e filas `critical`, `default`, `low`, `whatsapp` e `marketing` pelo [roteiro operacional](operacao-validacao-imediata.md). Com monitor ativo, verificar `/health` e a retomada dos workers. Em uma empresa de teste, verificar a loja pública, preços, horários, JSON-LD, Reservas, Escalas e Rateio.
+6. Se houver falha, pausar os processos afetados e verificar compatibilidade do esquema com a versão anterior. Se compatível, reativar o commit anterior e reiniciar os workers. Evitar reversão automática das migrações, pois pode apagar aceites legais e dados de cobrança. Se precisar restaurar o backup, preservar e reconciliar os pedidos, pagamentos e webhooks recebidos desde o backup antes de retomar a operação.
 
 ## 6. Observações de risco
 

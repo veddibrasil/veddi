@@ -76,7 +76,7 @@ it('despacha e fecha uma rota uma única vez', function () {
     $this->actingAs($u)->get('/entregador')->assertOk();
     $stop = DeliveryRunStop::firstOrFail();
     Livewire::test(\App\Livewire\Driver::class)->call('start')->call('change', $stop->id, 'arrive')->assertSet('notice', 'Chegada registrada.')
-        ->set('code', '0000')->call('change', $stop->id, 'delivered')->assertHasErrors('code')->assertDontSee('role="alert" class="rounded-xl border border-red-500/50', false)
+        ->set('code', $stop->confirmation_code === '0000' ? '1111' : '0000')->call('change', $stop->id, 'delivered')->assertHasErrors('code')->assertDontSee('role="alert" class="rounded-xl border border-red-500/50', false)
         ->set('code', $stop->confirmation_code)->call('change', $stop->id, 'delivered')->assertSet('notice', 'Entrega registrada.');
     expect($o->refresh()->status)->toBe('delivered');
     $service = app(DriverSettlementService::class);
@@ -210,6 +210,43 @@ it('código de confirmação errado não conclui a entrega', function () {
         ->toThrow(\Illuminate\Validation\ValidationException::class);
     app(DispatchService::class)->advanceStop($driver, $stop->id, 'delivered', code: $stop->confirmation_code);
 
+    expect($order->refresh()->status)->toBe('delivered');
+});
+
+it('mostra o código de quatro dígitos apenas na sessão com acesso ao pedido', function () {
+    $user = matrixUser($this->c, $this->b, 'entrega');
+    $driver = waveDriver($this->c, $this->b, $user->id);
+    $order = waveReadyOrder($this->w);
+    app(DispatchService::class)->dispatch($this->b, $driver->id, [$order->id]);
+    $stop = DeliveryRunStop::firstOrFail();
+    expect($stop->confirmation_code)->toMatch('/^[0-9]{4}$/');
+    $stop->update(['confirmation_code' => '0123']);
+    auth()->logout();
+    $url = '/'.$this->c->slug.'/acompanhar';
+    $tracking = ["chat_tracking.{$this->c->id}" => $order->id];
+
+    $this->withSession($tracking)->get($url)->assertOk()->assertDontSee('Código da entrega:');
+    app(\App\Services\Chat\ChatAccess::class)->grantOrder($order->refresh(), false);
+    $this->withSession($tracking)->get($url)->assertOk()->assertSee('Código da entrega:')->assertSee('>0123</strong>', false);
+    $this->flushSession();
+    $this->get($url)->assertOk()->assertDontSee('Código da entrega:');
+});
+
+it('limita erros por parada e volta a aceitar o código após um minuto', function () {
+    $user = matrixUser($this->c, $this->b, 'entrega');
+    $driver = waveDriver($this->c, $this->b, $user->id);
+    $order = waveReadyOrder($this->w);
+    app(DispatchService::class)->dispatch($this->b, $driver->id, [$order->id]);
+    $stop = DeliveryRunStop::firstOrFail();
+    $stop->update(['confirmation_code' => '0123']);
+    $screen = Livewire::actingAs($user)->test(\App\Livewire\Driver::class)->call('start')->call('change', $stop->id, 'arrive')->set('code', '1234');
+    for ($i = 0; $i < 5; $i++) {
+        $screen->call('change', $stop->id, 'delivered')->assertSee('Código de confirmação não confere.');
+    }
+    $screen->set('code', '0123')->call('change', $stop->id, 'delivered')->assertSee('Muitas tentativas.');
+    expect($order->refresh()->status)->toBe('out_for_delivery');
+    $this->travel(61)->seconds();
+    $screen->call('change', $stop->id, 'delivered')->assertHasNoErrors();
     expect($order->refresh()->status)->toBe('delivered');
 });
 

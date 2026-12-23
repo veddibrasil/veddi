@@ -9,6 +9,10 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
+beforeEach(function () {
+    config(['whatsapp.chat_opt_in_enabled' => true]);
+});
+
 /**
  * Empresa com chat público. Por padrão o WhatsApp está ativo (notificações ligadas + conexão ativa),
  * que é quando o chat pede o consentimento do cliente.

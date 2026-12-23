@@ -125,13 +125,24 @@ test('planos antigos mantêm o preço e não cobram filial', function () {
 
 // ─── Limite ─────────────────────────────────────────────────────────────────
 
-test('VEDDI pago não tem limite; no teste vale só a filial inclusa', function () {
+test('VEDDI pago permite filiais adicionais', function () {
     [$company] = veddiCompany(1);
 
     expect($company->maxBranches())->toBeNull()
         ->and($company->canAddBranch())->toBeTrue();
+});
 
-    $company->update(['trial_ends_at' => now()->addDays(3), 'asaas_subscription_id' => null]);
+test('VEDDI permite filiais durante o teste e volta ao limite incluso após vencer sem ativação', function () {
+    [$company] = veddiCompany(1, [
+        'trial_ends_at' => now()->addDays(3),
+        'asaas_subscription_id' => null,
+        'setup_fee_paid_at' => null,
+    ]);
+
+    expect($company->maxBranches())->toBeNull()
+        ->and($company->canAddBranch())->toBeTrue();
+
+    $this->travel(4)->days();
 
     expect($company->maxBranches())->toBe(1)
         ->and($company->canAddBranch())->toBeFalse();

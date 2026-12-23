@@ -31,7 +31,7 @@ class OpenFinanceSyncService
         $ids = config('finance.open_finance_company_ids', []);
 
         return $companyId > 0
-            && (bool) config('finance.open_finance_enabled', true)
+            && (bool) config('finance.open_finance_enabled', false)
             && ($ids === [] || in_array($companyId, $ids, true));
     }
 

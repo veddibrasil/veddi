@@ -12,7 +12,7 @@ class OpenFinanceWebhookController extends Controller
 {
     public function __invoke(string $provider, Request $request, OpenFinanceProviderInterface $openFinance): JsonResponse
     {
-        if (! config('finance.open_finance_enabled', true)) {
+        if (! config('finance.open_finance_enabled', false)) {
             return response()->json(['status' => 'disabled'], 200);
         }
 

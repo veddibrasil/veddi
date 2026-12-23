@@ -21,7 +21,7 @@ class SyncOpenFinanceTransactionsJob implements ShouldQueue
 
     public function handle(OpenFinanceSyncService $service): void
     {
-        if (! config('finance.open_finance_enabled', true)) {
+        if (! config('finance.open_finance_enabled', false)) {
             return;
         }
 

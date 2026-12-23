@@ -50,7 +50,7 @@ return [
     'tax_paid_diff_warning' => 5,
 
     // Open Finance (M-Fin-2, onda 4): ligado por padrão.
-    'open_finance_enabled' => (bool) env('FINANCE_OPEN_FINANCE_ENABLED', true),
+    'open_finance_enabled' => (bool) env('FINANCE_OPEN_FINANCE_ENABLED', false),
     'open_finance_company_ids' => array_values(array_filter(array_map('intval', explode(',', (string) env('FINANCE_OPEN_FINANCE_COMPANY_IDS', ''))))),
     'open_finance_provider' => (string) env('OPEN_FINANCE_PROVIDER', 'pluggy'),
     'open_finance_webhook_secret' => (string) env('OPEN_FINANCE_WEBHOOK_SECRET', ''),

@@ -150,7 +150,8 @@ test('NFC-e do Simples Nacional (CRT 1) e MEI (CRT 4) envia IBS/CBS explícito n
     'MEI (CRT 4)' => 4,
 ]);
 
-test('NFC-e sem IBS/CBS preenchido usa padrão pelo NCM quando fallback está ativo', function () {
+test('NFC-e sem IBS/CBS preenchido só usa padrão pelo NCM quando fallback está ativo', function (bool $enabled) {
+    config(['fiscal.ibscbs.fallback_by_ncm' => $enabled]);
     ['order' => $order] = ibscbsContext(1, [
         'ncm' => '22021000',
         'cfop' => '5102',
@@ -164,9 +165,16 @@ test('NFC-e sem IBS/CBS preenchido usa padrão pelo NCM quando fallback está at
     $note = app(FiscalNoteService::class)->issue($order);
 
     expect($note->status)->toBe('authorized');
+    if (! $enabled) {
+        Http::assertSent(fn ($request) => ! array_key_exists('ibs_cbs_situacao_tributaria', $request['items'][0])
+            && ! array_key_exists('ibs_cbs_classificacao_tributaria', $request['items'][0]));
+
+        return;
+    }
+
     Http::assertSent(fn ($request) => $request['items'][0]['ibs_cbs_situacao_tributaria'] === '000'
         && $request['items'][0]['ibs_cbs_classificacao_tributaria'] === '000001');
-});
+})->with([false, true]);
 
 test('NF-e modelo 55 também inclui IBS/CBS no payload enviado à Focus NFe', function () {
     ['order' => $order] = ibscbsContext(1, [

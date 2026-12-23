@@ -778,7 +778,7 @@ class FiscalNoteService
                 return [];
             }
             if (config('fiscal.ibscbs.enabled', true) && $ibsCbsCst === null && $ibsCbsClassTrib === null) {
-                if (config('fiscal.ibscbs.fallback_by_ncm', true)) {
+                if (config('fiscal.ibscbs.fallback_by_ncm', false)) {
                     $defaultIbscbs = IbscbsNcmDefaults::resolve($effectiveNcm);
                     $ibsCbsCst = $defaultIbscbs['ibs_cbs_cst'];
                     $ibsCbsClassTrib = $defaultIbscbs['ibs_cbs_class_trib'];

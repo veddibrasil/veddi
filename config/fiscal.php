@@ -44,7 +44,7 @@ return [
     'ibscbs' => [
         'enabled' => (bool) env('FISCAL_IBSCBS_ENABLED', true),
         'enforce_required' => (bool) env('FISCAL_IBSCBS_ENFORCE_REQUIRED', false),
-        'fallback_by_ncm' => (bool) env('FISCAL_IBSCBS_FALLBACK_BY_NCM', true),
+        'fallback_by_ncm' => (bool) env('FISCAL_IBSCBS_FALLBACK_BY_NCM', false),
         'cst_key' => env('FISCAL_IBSCBS_CST_KEY', 'ibs_cbs_situacao_tributaria'),
         'class_trib_key' => env('FISCAL_IBSCBS_CLASS_TRIB_KEY', 'ibs_cbs_classificacao_tributaria'),
     ],

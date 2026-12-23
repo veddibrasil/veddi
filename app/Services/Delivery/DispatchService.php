@@ -23,6 +23,7 @@ use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Throwable;
@@ -253,8 +254,19 @@ class DispatchService
             }
 
             // Código da loja é opcional; quando digitado, precisa bater. Em marketplace o código pertence à plataforma.
-            if (! $order->isMarketplaceOrder() && filled($code) && ! hash_equals((string) $stop->confirmation_code, (string) $code)) {
-                throw ValidationException::withMessages(['code' => 'Código de confirmação não confere.']);
+            if (! $order->isMarketplaceOrder() && filled($code)) {
+                $key = "delivery-code:{$companyId}:{$stop->id}";
+                if (RateLimiter::tooManyAttempts($key, 5)) {
+                    throw ValidationException::withMessages(['code' => 'Muitas tentativas. Aguarde um minuto e tente novamente.']);
+                }
+
+                if (! hash_equals((string) $stop->confirmation_code, (string) $code)) {
+                    RateLimiter::hit($key, 60);
+
+                    throw ValidationException::withMessages(['code' => 'Código de confirmação não confere.']);
+                }
+
+                RateLimiter::clear($key);
             }
 
             if ($order->status !== 'delivered') {

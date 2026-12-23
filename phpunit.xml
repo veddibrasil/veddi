@@ -62,6 +62,10 @@
         <env name="RESEND_API_KEY" value="" force="true"/>
         <env name="RESEND_WEBHOOK_SECRET" value="" force="true"/>
         <!-- Flags fixas: o .env local (ou o .env.example do CI) não muda o resultado da suíte. Estoque e login do chat ligados, como os testes esperam. -->
+        <env name="FINANCE_OPEN_FINANCE_ENABLED" value="false" force="true"/>
+        <env name="FISCAL_IBSCBS_FALLBACK_BY_NCM" value="false" force="true"/>
+        <env name="WHATSAPP_CHAT_OPT_IN_ENABLED" value="false" force="true"/>
+        <env name="MANAGER_PWA_ENABLED" value="false" force="true"/>
         <env name="FINANCE_ENABLED" value="false" force="true"/>
         <env name="FINANCE_COMPANY_IDS" value="" force="true"/>
         <env name="EXTERNAL_API_ENABLED" value="false" force="true"/>

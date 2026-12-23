@@ -463,6 +463,6 @@ Schedule::command('stock:check-expiring-lots')
 Schedule::job(new \App\Jobs\SyncOpenFinanceTransactionsJob)
     ->name('sync-open-finance-transactions')
     ->twiceDaily(6, 18)
-    ->when(fn () => (bool) config('finance.enabled') && (bool) config('finance.open_finance_enabled', true))
+    ->when(fn () => (bool) config('finance.enabled') && (bool) config('finance.open_finance_enabled', false))
     ->withoutOverlapping()
     ->onOneServer();

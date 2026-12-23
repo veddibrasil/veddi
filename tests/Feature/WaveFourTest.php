@@ -734,7 +734,17 @@ test('N3 fase 2 cota, solicita entrega parceira, processa webhook idempotente e 
 // ---------------------------------------------------------------------------
 // M-Fin-2: Open Finance extrato automático idempotente + alerta de vencimento
 // ---------------------------------------------------------------------------
+test('Open Finance desligado ignora webhooks sem enfileirar sincronização', function () {
+    Illuminate\Support\Facades\Queue::fake();
+
+    expect(OpenFinanceSyncService::enabledFor(1))->toBeFalse();
+    $this->postJson('/webhooks/open-finance/pluggy', ['event' => 'transactions/created'])
+        ->assertOk()->assertJson(['status' => 'disabled']);
+    Illuminate\Support\Facades\Queue::assertNothingPushed();
+});
+
 test('M-Fin-2 importa extrato Open Finance sem duplicar e notifica consentimento próximo do vencimento', function () {
+    config(['finance.open_finance_enabled' => true]);
     ['company' => $company] = w4World();
 
     app(FinanceSetupService::class)->ensure($company);
@@ -905,6 +915,7 @@ test('importação de cardápio: redirect para endereço interno é recusado (SS
 });
 
 test('Open Finance: webhook sem identificador não dispara sync e falha do provedor marca a conexão com erro', function () {
+    config(['finance.open_finance_enabled' => true]);
     ['company' => $company] = w4World();
     app(FinanceSetupService::class)->ensure($company);
     $account = FinanceAccount::withoutGlobalScopes()->create(['company_id' => $company->id, 'name' => 'Banco', 'type' => 'bank', 'active' => true]);
