@@ -68,7 +68,7 @@ class FiscalAutoIssuePolicy
     }
 
     /**
-     * Filtro sem consulta antes de enfileirar: pedido na etapa certa e sem esperar aceite. O
+     * Filtro antes de enfileirar (agendados consultam o saldo): pedido na etapa certa e sem esperar aceite. O
      * dispatcher confere a filial e o pagamento depois; esperando aceite ou pagamento não
      * enfileira, porque o aceite/pagamento grava o pedido (ou o Payment) de novo e volta aqui.
      */
@@ -79,7 +79,7 @@ class FiscalAutoIssuePolicy
             && ! $order->isStaffConsumption()
             && ! $order->is_open_tab
             && ! $order->isMarketplaceOrder()
-            && in_array($order->status, Order::FISCAL_ISSUABLE_STATUSES, true)
+            && $order->hasIssuableFiscalStatus()
             && ! $order->waitsForAcceptance();
     }
 
@@ -105,7 +105,7 @@ class FiscalAutoIssuePolicy
         if ($order->isClosed()) {
             return FiscalAutoIssueVerdict::skip('Pedido cancelado.');
         }
-        if ($order->is_open_tab || ! in_array($order->status, Order::FISCAL_ISSUABLE_STATUSES, true)) {
+        if ($order->is_open_tab || ! $order->hasIssuableFiscalStatus()) {
             return FiscalAutoIssueVerdict::wait('Pedido ainda não confirmado.');
         }
         if ($order->waitsForAcceptance()) {

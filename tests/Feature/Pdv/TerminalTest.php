@@ -517,9 +517,10 @@ test('checkbox marcado com configuração fiscal desabilitada na filial conclui 
     Bus::assertNotDispatched(IssueFiscalNote::class);
 });
 
-test('pedido agendado não emite nota mesmo com o checkbox marcado — vai pro Controle de notas', function () {
+test('pedido agendado quitado respeita a escolha de emissão no caixa sem antecipar o preparo', function (bool $auto, bool $emitir) {
     ['admin' => $admin, 'company' => $company, 'branch' => $branch, 'product' => $product] = pdvContext();
     enableFiscalForPdv($company, $branch);
+    CompanyFiscalConfig::where('branch_id', $branch->id)->update(['auto_issue_enabled' => $auto]);
     $company->update(['schedule_min_advance_minutes' => 30]);
 
     $customer = Customer::withoutGlobalScopes()->create([
@@ -535,18 +536,21 @@ test('pedido agendado não emite nota mesmo com o checkbox marcado — vai pro C
         ->call('addProduct', $product->id)
         ->call('proceedToPayment')
         ->call('selectCustomer', $customer->id)
-        ->set('issueFiscalNote', true)
+        ->set('issueFiscalNote', $emitir)
         ->set('isScheduled', true)
-        ->assertSee('emita pelo Controle de notas')
+        ->assertDontSee('emita pelo Controle de notas')
         ->set('scheduleDate', now()->addDay()->format('Y-m-d'))
         ->set('scheduleTime', '12:00')
         ->set('paymentMethod', 'cash')
         ->call('processOrder')
         ->assertHasNoErrors();
 
-    expect(Order::withoutGlobalScopes()->first()->status)->toBe('scheduled');
-    Bus::assertNotDispatched(IssueFiscalNote::class);
-});
+    $order = Order::withoutGlobalScopes()->sole();
+    expect($order->status)->toBe('scheduled')
+        ->and((bool) $order->fiscal_auto_skip)->toBe($auto);
+    Bus::assertDispatchedTimes(IssueFiscalNote::class, $emitir ? 1 : 0);
+    Bus::assertNotDispatched(\App\Jobs\AutoIssueFiscalNote::class);
+})->with([[false, true], [true, true], [true, false]]);
 
 test('pagamento sem marcar o checkbox e sem impressora de auto-print não dispara order-paid', function () {
     ['admin' => $admin, 'product' => $product] = pdvContext();

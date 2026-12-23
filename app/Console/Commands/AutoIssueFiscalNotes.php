@@ -44,7 +44,7 @@ class AutoIssueFiscalNotes extends Command
                 ->whereNull('fiscal_auto_attempted_at')
                 ->where('fiscal_auto_skip', false)
                 ->where('is_open_tab', false)
-                ->whereIn('status', Order::FISCAL_ISSUABLE_STATUSES)
+                ->fiscalIssuable()
                 ->where(fn ($query) => $query->whereNull('channel')->orWhereNotIn('channel', OrderChannel::marketplaceValues()))
                 ->where('created_at', '>=', $since)
                 // Pré-filtro em SQL do que FiscalAutoIssuePolicy::evaluate() espera (a decisão é

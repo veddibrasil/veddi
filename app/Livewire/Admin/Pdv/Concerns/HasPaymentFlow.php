@@ -331,13 +331,13 @@ trait HasPaymentFlow
     }
 
     /**
-     * "Emitir e imprimir nota fiscal" só vale pra venda que já nasce 'paid' — agendada ou a
+     * "Emitir e imprimir nota fiscal" vale para venda quitada no caixa, inclusive agendada. Venda a
      * receber na entrega/retirada vai pro Controle de notas e é emitida depois do pagamento.
      */
     #[Computed]
     public function fiscalNoteAvailableOnCheckout(): bool
     {
-        return $this->checkoutSettlesNow() && ! $this->isScheduled && ! $this->isStaffConsumption();
+        return $this->checkoutSettlesNow() && ! $this->isStaffConsumption();
     }
 
     private function isStaffConsumption(): bool

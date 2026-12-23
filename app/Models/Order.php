@@ -9,6 +9,7 @@ use App\Support\Food99\Food99OrderDetails;
 use App\Support\Ifood\IfoodOrderDetails;
 use App\Support\Keeta\KeetaOrderDetails;
 use App\Support\Marketplace\MarketplaceOrderDetails;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -401,6 +402,31 @@ class Order extends Model
     public function paidAmount(): float
     {
         return round((float) $this->payments()->where('status', 'paid')->sum('amount'), 2);
+    }
+
+    /** O agendamento mantém o status operacional mesmo após a quitação. */
+    public function hasIssuableFiscalStatus(): bool
+    {
+        return in_array($this->status, self::FISCAL_ISSUABLE_STATUSES, true)
+            || $this->isFullyPaidScheduledOrder();
+    }
+
+    public function isFullyPaidScheduledOrder(): bool
+    {
+        return $this->status === 'scheduled' && $this->total > 0 && $this->tabBalance() === 0.0;
+    }
+
+    public function scopeFiscalIssuable(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $orders) => $orders
+            ->whereIn('orders.status', self::FISCAL_ISSUABLE_STATUSES)
+            ->orWhere(fn (Builder $scheduled) => $scheduled
+                ->where('orders.status', 'scheduled')
+                ->where('orders.total', '>', 0)
+                ->where('orders.total', '<=', Payment::query()
+                    ->selectRaw('ROUND(SUM(amount), 2)')
+                    ->whereColumn('payments.order_id', 'orders.id')
+                    ->where('payments.status', 'paid'))));
     }
 
     /** Total já recebido desta comanda. */

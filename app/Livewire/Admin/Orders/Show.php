@@ -1944,7 +1944,7 @@ class Show extends Component
     #[Computed]
     public function fiscalCardIssues(): ?array
     {
-        if (! $this->canIssueFiscal || $this->order->isStaffConsumption() || $this->order->activeFiscalNote || ! in_array($this->order->status, Order::FISCAL_ISSUABLE_STATUSES, true)) {
+        if (! $this->canIssueFiscal || $this->order->isStaffConsumption() || $this->order->activeFiscalNote || ! $this->order->hasIssuableFiscalStatus()) {
             return null;
         }
 
@@ -1962,7 +1962,7 @@ class Show extends Component
     public function issueFiscalNote(?string $confirmedModel = null): void
     {
         abort_unless($this->canIssueFiscal, 403);
-        abort_unless(in_array($this->order->status, Order::FISCAL_ISSUABLE_STATUSES, true), 422);
+        abort_unless($this->order->hasIssuableFiscalStatus(), 422);
         abort_if($this->order->isStaffConsumption(), 422);
 
         $this->resetValidation(['fiscalCustomerDocument', 'fiscalEmission']);

@@ -124,6 +124,24 @@ test('usuário com permissão fiscal.issue vê botão de emitir NFC-e quando o p
         ->assertSee('Emitir NFC-e');
 });
 
+test('pedido agendado já cadastrado só mostra a emissão após o pagamento integral', function () {
+    ['company' => $company, 'order' => $order] = fiscalOrderShowContext();
+    $admin = User::factory()->create();
+    $admin->companies()->attach($company->id, ['role' => 'company_admin']);
+    grantFiscalIssuePermission($admin, $company);
+    $order->update(['status' => 'scheduled', 'scheduled_at' => now()->addDay()]);
+    $payment = $order->payments()->create(['payment_gateway' => 'cash', 'amount' => 25, 'status' => 'pending']);
+
+    Livewire::actingAs($admin)->test(Show::class, ['order' => $order])
+        ->assertDontSee('Emitir NFC-e')
+        ->call('issueFiscalNote')
+        ->assertStatus(422);
+
+    $payment->update(['status' => 'paid', 'paid_at' => now()]);
+    Livewire::actingAs($admin)->test(Show::class, ['order' => $order->fresh()])
+        ->assertSee('Emitir NFC-e');
+});
+
 test('nota fiscal autorizada aparece na tela do pedido com link pro DANFE', function () {
     ['company' => $company, 'order' => $order] = fiscalOrderShowContext();
 

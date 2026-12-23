@@ -74,14 +74,14 @@ trait HasCheckoutFiscalNote
      * Venda que nasce paga com a NFC-e automática ligada: o PDV decide a nota na hora (emite se
      * marcado, fica sem nota se desmarcado) e grava orders.fiscal_auto_skip para a automática não
      * repetir nem contrariar o caixa. Lê a chave da filial agora, não a da abertura da tela: o
-     * disjuntor pode ter pausado no meio do turno. Venda a receber ou agendada não decide aqui:
+     * disjuntor pode ter pausado no meio do turno. Venda a receber não decide aqui, mesmo agendada:
      * a automática emite quando pagar.
      *
      * @return array<string, mixed>
      */
     private function checkoutFiscalAutoAttributes(string $status): array
     {
-        if (! $this->canUseFiscalNotes || $status !== 'paid') {
+        if (! $this->canUseFiscalNotes || ! in_array($status, ['paid', 'scheduled'], true)) {
             return [];
         }
 
@@ -342,8 +342,8 @@ trait HasCheckoutFiscalNote
     }
 
     /**
-     * Enfileira a emissão quando o caixa pediu. Só pedido 'paid' de verdade: agendado fica
-     * 'scheduled' até a hora combinada e é emitido pelo Controle de notas depois.
+     * Enfileira a emissão quando o caixa pediu. Pedido agendado quitado mantém o status
+     * 'scheduled' e pode emitir no caixa sem antecipar o preparo.
      *
      * Roda depois do commit, com o pedido já pago — falha aqui (fila fora do ar) nunca pode
      * virar "erro ao processar" e induzir o operador a refazer a venda; só registra no log.
@@ -352,7 +352,11 @@ trait HasCheckoutFiscalNote
      */
     private function issueFiscalNoteIfRequested(Order $order): bool
     {
-        if (! $this->issueFiscalNote || ! $this->canUseFiscalNotes || $order->status !== 'paid' || $order->isStaffConsumption()) {
+        if (! $this->issueFiscalNote || ! $this->canUseFiscalNotes || $order->isStaffConsumption()) {
+            return false;
+        }
+
+        if ($order->status !== 'paid' && ! $order->isFullyPaidScheduledOrder()) {
             return false;
         }
 

@@ -504,7 +504,7 @@ class IssueControl extends Component
         return Order::query()
             ->whereKey(array_map('intval', $ids))
             ->excludingStaffConsumption()
-            ->whereIn('status', Order::FISCAL_ISSUABLE_STATUSES)
+            ->fiscalIssuable()
             ->when($this->lockedBranchId, fn (Builder $q) => $q->where('branch_id', $this->lockedBranchId))
             ->whereDoesntHave('fiscalNotes', fn (Builder $q) => $q->whereIn('status', ['pending', 'authorized']))
             ->with(['company', 'customer', 'branch', 'items.product'])
@@ -519,11 +519,13 @@ class IssueControl extends Component
 
         // "Pedido cancelado com nota ativa": cancelamento automático da nota que não saiu
         // (prazo da SEFAZ vencido, rejeição). Os demais filtros olham só pedidos pagos.
-        $statuses = $this->situationFilter === 'cancelled_order' ? ['cancelled', 'refunded'] : Order::FISCAL_ISSUABLE_STATUSES;
-
         return Order::query()
             ->excludingStaffConsumption()
-            ->whereIn('status', $statuses)
+            ->when(
+                $this->situationFilter === 'cancelled_order',
+                fn (Builder $q) => $q->whereIn('status', ['cancelled', 'refunded']),
+                fn (Builder $q) => $q->fiscalIssuable(),
+            )
             ->when($this->lockedBranchId, fn (Builder $q) => $q->where('branch_id', $this->lockedBranchId))
             ->when(! $this->lockedBranchId && $this->branchFilter !== '', fn (Builder $q) => $q->where('branch_id', (int) $this->branchFilter))
             ->when($from, fn (Builder $q) => $q->where('created_at', '>=', $from))

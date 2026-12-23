@@ -301,6 +301,10 @@ class FiscalNoteService
     {
         $company = $order->company;
 
+        if ($order->status === 'scheduled' && ! $order->hasIssuableFiscalStatus()) {
+            throw FiscalPreflightException::single('order', 'Pedido agendado precisa estar integralmente pago para emitir nota fiscal.');
+        }
+
         if ($order->isStaffConsumption()) {
             throw FiscalPreflightException::single('order', 'Consumo de funcionário não é venda: não emite nota fiscal.');
         }

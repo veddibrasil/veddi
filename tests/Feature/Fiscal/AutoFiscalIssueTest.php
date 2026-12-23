@@ -280,17 +280,22 @@ test('venda do PDV a receber só emite depois do pagamento, mesmo já entregue',
     expect(FiscalNote::withoutGlobalScopes()->where('order_id', $order->id)->sole()->status)->toBe('authorized');
 });
 
-test('pedido agendado espera a hora: emite quando entra em preparo', function () {
+test('pedido agendado só emite após quitação integral e mantém o agendamento', function () {
     Queue::fake();
     autoIssueFakeProvider();
     ['order' => $order] = autoIssueContext(['status' => 'scheduled', 'order_type' => 'pdv', 'scheduled_at' => now()->addHours(2)]);
-    Payment::create(['order_id' => $order->id, 'payment_gateway' => 'cash', 'amount' => 30.00, 'status' => 'paid', 'paid_at' => now()]);
-
+    $payment = Payment::create(['order_id' => $order->id, 'payment_gateway' => 'cash', 'amount' => 29.99, 'status' => 'pending']);
+    expect(Order::query()->fiscalIssuable()->whereKey($order)->exists())->toBeFalse();
+    $payment->update(['status' => 'paid', 'paid_at' => now()]);
+    expect(Order::query()->fiscalIssuable()->whereKey($order)->exists())->toBeFalse();
     Queue::assertNotPushed(AutoIssueFiscalNote::class);
 
-    $order->update(['status' => 'preparing']);
+    Payment::create(['order_id' => $order->id, 'payment_gateway' => 'cash', 'amount' => 0.01, 'status' => 'paid', 'paid_at' => now()]);
+    expect(Order::query()->fiscalIssuable()->whereKey($order)->exists())->toBeTrue();
     Queue::assertPushed(AutoIssueFiscalNote::class);
     runAutoIssue($order->id);
+    expect($order->fresh()->status)->toBe('scheduled')
+        ->and($order->fresh()->scheduled_at->equalTo($order->scheduled_at))->toBeTrue();
     expect(FiscalNote::withoutGlobalScopes()->where('order_id', $order->id)->exists())->toBeTrue();
 });
 

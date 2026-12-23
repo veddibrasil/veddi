@@ -1146,7 +1146,7 @@
         $activeFiscalNote = $order->activeFiscalNote;
         $fiscalCompany = app()->bound('current.company') ? app('current.company') : null;
         $fiscalEnabled = $fiscalCompany?->canUseFiscalNotes();
-        $canShowFiscal = $fiscalEnabled && in_array($order->status, \App\Models\Order::FISCAL_ISSUABLE_STATUSES, true);
+        $canShowFiscal = $fiscalEnabled && $order->hasIssuableFiscalStatus();
     @endphp
     @if($canShowFiscal || $activeFiscalNote)
         <div class="mt-6" @if($fiscalPendingAfterNoteId !== null) wire:poll.2s="refreshFiscalStatus" @endif>
